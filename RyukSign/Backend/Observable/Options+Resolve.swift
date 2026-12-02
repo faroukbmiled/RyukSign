@@ -52,6 +52,19 @@ extension Options {
 		return options
 	}
 
+	mutating func copyIdentity(from other: Options) {
+		appName = other.appName
+		appVersion = other.appVersion
+		appIdentifier = other.appIdentifier
+	}
+
+	// Keeps identity so one preset can't give every app the same bundle ID.
+	func applyingShared(_ preset: SigningPreset) -> Options {
+		var options = preset.options
+		options.copyIdentity(from: self)
+		return options
+	}
+
 	static func autoInjectSpecs(for app: AppInfoPresentable) -> [TweakInjectionSpec] {
 		let appex = AppExtensionEnumerator.appexNames(for: app)
 		return TweakManager.shared.resolveAutoInject(forBundleId: app.identifier)

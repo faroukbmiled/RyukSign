@@ -42,6 +42,7 @@ struct SigningEntitlementsView: View {
 		}
 		.toolbar {
 			NBToolbarMenu(
+				.localized("Add"),
 				systemImage: "plus",
 				style: .icon,
 				placement: .topBarTrailing

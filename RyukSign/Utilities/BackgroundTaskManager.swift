@@ -39,8 +39,8 @@ final class BackgroundTaskManager {
 
 	init(
 		taskName: String,
-		expirationTitle: String = "Task continuing",
-		expirationBody: String = "The task will continue when you reopen the app"
+		expirationTitle: String = .localized("Task continuing"),
+		expirationBody: String = .localized("The task will continue when you reopen the app")
 	) {
 		self.taskName = taskName
 		self.expirationNotificationTitle = expirationTitle

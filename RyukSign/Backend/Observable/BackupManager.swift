@@ -152,7 +152,8 @@ final class BackupManager {
 	/// Backs up any key in the app's namespaces; only device/install-specific keys are excluded.
 	private static let _settingPrefixes = ["Feather.", "feather.", "RyukSign.", "signing_options"]
 	private static let _settingDenylist: Set<String> = [
-		"feather.selectedCert",              // restored by uuid remap, not by raw index
+		Storage.selectedCertificateKey,      // restored from the manifest only when that cert comes back
+		"feather.selectedCert",
 		"RyukSign.premiumSourceHosts",       // premium activation is install-bound
 		"RyukSign.defaultImportFolderName",
 		"RyukSign.defaultImportFolderBookmark", // security-scoped, dead on another install
@@ -213,8 +214,8 @@ final class BackupManager {
 				))
 			}
 
-			let selectedIndex = UserDefaults.standard.integer(forKey: "feather.selectedCert")
-			selectedUUID = (selectedIndex >= 0 && selectedIndex < certs.count) ? certs[selectedIndex].uuid : nil
+			let stored = UserDefaults.standard.string(forKey: Storage.selectedCertificateKey)
+			selectedUUID = certs.first { $0.uuid == stored }?.uuid
 			if !certEntries.isEmpty { written.insert(.certificates) }
 		}
 
@@ -337,11 +338,8 @@ final class BackupManager {
 			}
 			summary.record(.certificates, added: added, skipped: skipped)
 
-			if
-				let uuid = manifest.selectedCertUUID,
-				let index = Storage.shared.getAllCertificates().firstIndex(where: { $0.uuid == uuid })
-			{
-				UserDefaults.standard.set(index, forKey: "feather.selectedCert")
+			if let cert = Storage.shared.certificate(for: manifest.selectedCertUUID) {
+				UserDefaults.standard.set(cert.uuid, forKey: Storage.selectedCertificateKey)
 			}
 		}
 
@@ -366,6 +364,7 @@ final class BackupManager {
 				UserDefaults.standard.set(value, forKey: key)
 				added += 1
 			}
+			Storage.shared.migrateCertificateSelection()
 			summary.record(.settings, added: added, skipped: 0)
 		}
 

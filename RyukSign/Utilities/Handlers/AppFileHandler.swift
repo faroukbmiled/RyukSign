@@ -56,7 +56,7 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 
 			guard _fileManager.fileExists(atPath: _ipa.path) else {
 				Logger.misc.error("[\(self._uuid)] Source file does not exist: \(self._ipa.path)")
-				throw _error(.copy, reason: "The source file no longer exists. It may have been moved or removed before the import finished.")
+				throw _error(.copy, reason: .localized("The source file no longer exists. It may have been moved or removed before the import finished."))
 			}
 
 			// Preflight storage: fail clearly instead of mid-write on a huge IPA.
@@ -93,7 +93,7 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 		Logger.misc.error("[\(self._uuid)] Insufficient space: need ~\(needMB)MB, have \(freeMB)MB")
 		throw _error(
 			.diskSpace,
-			reason: "Not enough free storage to import this app. About \(needMB) MB is needed but only \(freeMB) MB is free. Free up space and try again."
+			reason: .localized("Not enough free storage to import this app. About %lld MB is needed but only %lld MB is free. Free up space and try again.", arguments: needMB, freeMB)
 		)
 	}
 
@@ -141,7 +141,7 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 				// 5-minute timeout for large files.
 				group.addTask {
 					try await Task.sleep(for: .seconds(300))
-					throw self._error(.extract, reason: "Extraction timed out after 5 minutes. The file may be very large, incomplete, or corrupted.")
+					throw self._error(.extract, reason: .localized("Extraction timed out after 5 minutes. The file may be very large, incomplete, or corrupted."))
 				}
 
 				try await group.next()!
@@ -152,19 +152,19 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 			throw error
 		} catch {
 			Logger.misc.error("[\(self._uuid)] Extract failed: \(error.localizedDescription)")
-			throw _error(.extract, reason: "The IPA could not be extracted. It may be corrupted, incomplete, or password-protected.\nUnderlying: \(error.localizedDescription)", underlying: error)
+			throw _error(.extract, reason: .localized("The IPA could not be extracted. It may be corrupted, incomplete, or password-protected.\nUnderlying: %@", arguments: error.localizedDescription), underlying: error)
 		}
 	}
 
 	func move() async throws {
 		guard let payloadURL = uniqueWorkDirPayload else {
 			Logger.misc.error("[\(self._uuid)] Payload URL is nil")
-			throw _error(.payload, reason: "The Payload folder was missing after extraction. The IPA may be malformed.")
+			throw _error(.payload, reason: .localized("The Payload folder was missing after extraction. The IPA may be malformed."))
 		}
 
 		guard _fileManager.fileExists(atPath: payloadURL.path) else {
 			Logger.misc.error("[\(self._uuid)] Payload does not exist at: \(payloadURL.path)")
-			throw _error(.payload, reason: "The Payload folder was not found on disk after extraction. The IPA may be malformed.")
+			throw _error(.payload, reason: .localized("The Payload folder was not found on disk after extraction. The IPA may be malformed."))
 		}
 
 		do {
@@ -192,12 +192,12 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 
 		guard let appUrl = _fileManager.getPath(in: app, for: "app") else {
 			Logger.misc.error("[\(self._uuid)] Could not find .app in Payload")
-			throw _error(.database, reason: "Could not find the .app bundle inside the Payload folder.")
+			throw _error(.database, reason: .localized("Could not find the .app bundle inside the Payload folder."))
 		}
 
 		guard let bundle = Bundle(url: appUrl) else {
 			Logger.misc.error("[\(self._uuid)] Could not create bundle from: \(appUrl.path)")
-			throw _error(.database, reason: "The app bundle could not be read. It may be corrupted or incomplete.")
+			throw _error(.database, reason: .localized("The app bundle could not be read. It may be corrupted or incomplete."))
 		}
 
 		try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
@@ -214,7 +214,7 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 
 			let timeoutTask = DispatchWorkItem {
 				Logger.misc.error("[\(self._uuid)] Database operation timed out")
-				finish(.failure(self._error(.database, reason: "Saving to the library timed out. The app database may be busy — please try again.")))
+				finish(.failure(self._error(.database, reason: .localized("Saving to the library timed out. The app database may be busy — please try again."))))
 			}
 
 			DispatchQueue.global().asyncAfter(deadline: .now() + 10, execute: timeoutTask)
@@ -244,7 +244,7 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 
 		// The library row has to be read on the context's own queue.
 		guard let imported = await MainActor.run(body: { Storage.shared.app(withUuid: _uuid) }) else {
-			throw _error(.database, reason: "The app was saved but could not be read back from the library.")
+			throw _error(.database, reason: .localized("The app was saved but could not be read back from the library."))
 		}
 
 		return imported
@@ -295,13 +295,13 @@ struct ImportError: LocalizedError {
 		var lines: [String] = [
 			reason,
 			"",
-			"File: \(fileName)",
-			"Step: \(step.rawValue)",
+			.localized("File: %@", arguments: fileName),
+			.localized("Step: %@", arguments: String.localized(step.rawValue)),
 		]
 		if let underlying = underlying {
-			lines.append("Detail: \(underlying.domain) (\(underlying.code))")
+			lines.append(.localized("Detail: %@ (%lld)", arguments: underlying.domain, underlying.code))
 		}
-		lines.append("Ref: \(id)")
+		lines.append(.localized("Ref: %@", arguments: id))
 		return lines.joined(separator: "\n")
 	}
 }

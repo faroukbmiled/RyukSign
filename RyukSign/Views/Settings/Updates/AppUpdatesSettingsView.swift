@@ -1,0 +1,56 @@
+//
+//  AppUpdatesSettingsView.swift
+//  RyukSign
+//
+//  Created by Ryuk
+//
+
+import SwiftUI
+import NimbleViews
+
+struct AppUpdatesSettingsView: View {
+	@AppStorage(AppUpdateChecker.newestKey) private var _updateToNewest = false
+	@AppStorage("RyukSign.libraryShowsUpdates") private var _libraryShowsUpdates = true
+	@AppStorage(AppUpdateChecker.singleSourceKey) private var _singleSourceDirectly = true
+	@AppStorage(AppUpdateChecker.groupKey) private var _groupsByApp = true
+	@AppStorage(AppUpdateChecker.updateAllKey) private var _showsUpdateAll = true
+	@AppStorage(AppUpdateChecker.launchCheckKey) private var _checksOnLaunch = true
+	@ObservedObject private var _skipped = SkippedUpdatesManager.shared
+
+	var body: some View {
+		NBList(.localized("App Updates")) {
+			Section {
+				Toggle(.localized("Check on Launch"), isOn: $_checksOnLaunch)
+					.settingsAnchor(.localized("Check on Launch"))
+				Toggle(.localized("Show in Library"), isOn: $_libraryShowsUpdates)
+					.settingsAnchor(.localized("Show in Library"))
+			} footer: {
+				Text(.localized("Check on Launch refreshes your sources at startup to find updates."))
+			}
+
+			NBSection(.localized("Options")) {
+				Picker(.localized("Update From"), selection: $_updateToNewest) {
+					Text(.localized("Ask Each Time")).tag(false)
+					Text(.localized("Newest Version")).tag(true)
+				}
+				.settingsAnchor(.localized("Update From"))
+				Toggle(.localized("Skip Choice for One Source"), isOn: $_singleSourceDirectly)
+					.settingsAnchor(.localized("Skip Choice for One Source"))
+				Toggle(.localized("Group by App"), isOn: $_groupsByApp)
+					.settingsAnchor(.localized("Group by App"))
+				Toggle(.localized("Show Update All"), isOn: $_showsUpdateAll)
+					.settingsAnchor(.localized("Show Update All"))
+			} footer: {
+				Text(.localized("Pinned sources and apps found in only one source update right away."))
+			}
+
+			Section {
+				NavigationLink(destination: IgnoredUpdatesView()) {
+					Text(.localized("Ignored Updates"))
+				}
+				.badge(_skipped.bundleIDs.count)
+				.settingsAnchor(.localized("Ignored Updates"))
+			}
+		}
+	}
+}

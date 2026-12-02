@@ -61,6 +61,7 @@ struct DownloadItemCardView: View {
                             }
                         } label: {
                             Image(systemName: model.isPaused ? "play.fill" : "pause.fill")
+                                .accessibilityLabel(String.localized(model.isPaused ? "Resume" : "Pause"))
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(model.isPaused ? .green : .orange)
                                 .frame(width: 28, height: 28)
@@ -75,6 +76,7 @@ struct DownloadItemCardView: View {
                             DownloadManager.shared.cancelDownload(download)
                         } label: {
                             Image(systemName: "xmark")
+                                .accessibilityLabel(String.localized("Cancel"))
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(.red)
                                 .frame(width: 28, height: 28)

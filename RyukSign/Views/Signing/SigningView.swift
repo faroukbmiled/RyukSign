@@ -14,7 +14,8 @@ import NimbleExtensions
 struct SigningView: View {
 	@Environment(\.dismiss) var dismiss
 	@State private var _temporaryOptions: Options = OptionsManager.shared.options
-	@State private var _temporaryCertificate: Int
+	@State private var _temporaryCertificate: String
+	@State private var _isAddingCertificate = false
 	@State private var _isSigning = false
 	@State private var _isLogPresenting = false
 	@State private var _postSignAction: (() -> Void)? = nil
@@ -29,8 +30,7 @@ struct SigningView: View {
 	) private var certificates: FetchedResults<CertificatePair>
 	
 	private func _selectedCert() -> CertificatePair? {
-		guard certificates.indices.contains(_temporaryCertificate) else { return nil }
-		return certificates[_temporaryCertificate]
+		certificates.selected(_temporaryCertificate)
 	}
 
 	private func _provisioningIdentifier() -> String? {
@@ -51,8 +51,7 @@ struct SigningView: View {
 	
 	init(app: AppInfoPresentable) {
 		self.app = app
-		let storedCert = UserDefaults.standard.integer(forKey: "feather.selectedCert")
-		__temporaryCertificate = State(initialValue: storedCert)
+		__temporaryCertificate = State(initialValue: UserDefaults.standard.string(forKey: Storage.selectedCertificateKey) ?? "")
 	}
 		
 	// MARK: Body
@@ -135,6 +134,12 @@ struct SigningView: View {
 					_temporaryOptions.resetPerApp(for: app)
 					appIcon = nil
 				}
+				ToolbarItem(placement: .topBarTrailing) {
+					SigningPresetsMenu(options: _temporaryOptions, icon: appIcon) { preset in
+						_temporaryOptions = preset.options
+						appIcon = preset.icon
+					}
+				}
 			}
 			.sheet(isPresented: $_isLogPresenting, onDismiss: {
 				_postSignAction?()
@@ -164,10 +169,18 @@ extension SigningView {
 					)
 				}
 			} else {
-				Text(.localized("No Certificate"))
-					.font(.footnote)
-					.foregroundColor(.disabled())
+				Button {
+					_isAddingCertificate = true
+				} label: {
+					Label(.localized("Add Certificate"), systemImage: "plus.circle")
+				}
 			}
+		}
+		.sheet(isPresented: $_isAddingCertificate, onDismiss: {
+			if let uuid = certificates.first?.uuid { _temporaryCertificate = uuid }
+		}) {
+			CertificatesAddView()
+				.presentationDetents([.medium])
 		}
 	}
 	
@@ -179,10 +192,12 @@ extension SigningView {
 		guard
 			_selectedCert() != nil || _temporaryOptions.signingOption != .default
 		else {
-			UIAlertController.showAlertWithOk(
+			UIAlertController.showAlertWithCancel(
 				title: .localized("No Certificate"),
-				message: .localized("Please go to settings and import a valid certificate"),
-				isCancel: true
+				message: .localized("Import a certificate to start signing."),
+				actions: [UIAlertAction(title: .localized("Add Certificate"), style: .default) { _ in
+					_isAddingCertificate = true
+				}]
 			)
 			return
 		}

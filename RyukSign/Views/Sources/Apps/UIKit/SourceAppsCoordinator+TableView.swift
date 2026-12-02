@@ -138,11 +138,11 @@ extension SourceAppsTableRepresentableView.Coordinator {
                             if case .failure(let error) = result {
                                 DispatchQueue.main.async {
                                     let alert = UIAlertController(
-                                        title: "App Store Error",
+                                        title: .localized("App Store Error"),
                                         message: error.localizedDescription,
                                         preferredStyle: .alert
                                     )
-                                    alert.addAction(UIAlertAction(title: "OK", style: .default))
+                                    alert.addAction(UIAlertAction(title: .localized("OK"), style: .default))
 
                                     if let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
                                        let viewController = windowScene.windows.first?.rootViewController {

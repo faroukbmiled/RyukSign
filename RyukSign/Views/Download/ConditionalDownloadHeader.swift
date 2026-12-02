@@ -102,6 +102,7 @@ struct MinimizedConditionalHeader: View {
                 ConditionalDownloadHeaderView.sessionState = .collapsed
             } label: {
                 Image(systemName: "chevron.down")
+                    .accessibilityLabel(String.localized("Hide Details"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -194,6 +195,7 @@ struct CollapsedConditionalHeader: View {
                     ConditionalDownloadHeaderView.sessionState = .minimized
                 } label: {
                     Image(systemName: "chevron.up.circle.fill")
+                        .accessibilityLabel(String.localized("Hide Details"))
                         .font(.title3)
                         .foregroundStyle(.secondary)
                 }
@@ -204,6 +206,7 @@ struct CollapsedConditionalHeader: View {
                     ConditionalDownloadHeaderView.sessionState = .expanded
                 } label: {
                     Image(systemName: "chevron.down.circle.fill")
+                        .accessibilityLabel(String.localized("Show Details"))
                         .font(.title3)
                         .foregroundStyle(.secondary)
                 }
@@ -269,6 +272,7 @@ struct ExpandedConditionalHeader: View {
                     }
                 } label: {
                     Image(systemName: isPaused ? "play.circle.fill" : "pause.circle.fill")
+                        .accessibilityLabel(String.localized(isPaused ? "Resume" : "Pause"))
                         .font(.title3)
                         .foregroundStyle(isPaused ? .green : .orange)
                 }
@@ -279,6 +283,7 @@ struct ExpandedConditionalHeader: View {
                     ConditionalDownloadHeaderView.sessionState = .collapsed
                 } label: {
                     Image(systemName: "chevron.up.circle.fill")
+                        .accessibilityLabel(String.localized("Hide Details"))
                         .font(.title3)
                         .foregroundStyle(.secondary)
                 }

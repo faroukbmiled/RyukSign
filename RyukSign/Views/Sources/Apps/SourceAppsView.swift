@@ -167,6 +167,7 @@ struct SourceAppsView: View {
                     _viewMenu
                 } label: {
                     Image(systemName: "line.3.horizontal.decrease")
+                        .accessibilityLabel(String.localized("Options"))
                 }
             }
         }

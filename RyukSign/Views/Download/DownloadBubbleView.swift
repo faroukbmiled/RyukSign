@@ -11,10 +11,10 @@ import Foundation
 struct DownloadBubbleOverlayContainer: View {
     @ObservedObject var downloadManager: DownloadManager
     @State private var showOverlay = false
-    private var hasActiveDownloads: Bool {
-        !downloadManager.downloads.filter { download in
+    private var isBubbleVisible: Bool {
+        downloadManager.downloads.contains { download in
             download.isActive || download.progress > 0 || download.unpackageProgress > 0
-        }.isEmpty
+        } || !downloadManager.failedDownloads.isEmpty
     }
 
     var body: some View {
@@ -34,7 +34,7 @@ struct DownloadBubbleOverlayContainer: View {
             }
         }
         // Animate only on active-count change, not every child update
-        .animation(.spring(response: 0.5, dampingFraction: 0.7), value: hasActiveDownloads)
+        .animation(.spring(response: 0.5, dampingFraction: 0.7), value: isBubbleVisible)
     }
 }
 
@@ -50,8 +50,16 @@ struct DownloadBubbleView: View {
         }
     }
 
+    private var failedCount: Int {
+        downloadManager.failedDownloads.count
+    }
+
+    private var badgeCount: Int {
+        activeDownloads.isEmpty ? failedCount : activeDownloads.count
+    }
+
     var body: some View {
-        if !activeDownloads.isEmpty {
+        if !activeDownloads.isEmpty || failedCount > 0 {
             GeometryReader { geometry in
                 VStack {
                     Spacer()
@@ -63,35 +71,45 @@ struct DownloadBubbleView: View {
                                     .fill(Color(uiColor: .systemBackground))
                                     .shadow(color: .black.opacity(0.15), radius: 8, x: 0, y: 4)
 
-                                DownloadPhaseRing(phase: model.summary.phase, progress: model.summary.progress, size: 44)
+                                if activeDownloads.isEmpty {
+                                    Circle()
+                                        .stroke(Color.red.opacity(0.35), lineWidth: 3)
+                                        .frame(width: 44, height: 44)
 
-                                ZStack {
-                                    if model.summary.phase == .paused {
-                                        Image(systemName: "pause.fill")
-                                            .font(.system(size: 14))
-                                            .foregroundColor(.orange)
-                                    } else {
-                                        VStack(spacing: 0) {
-                                            Text(verbatim: "\(Int(model.summary.progress * 100))")
-                                                .font(.system(size: 12, weight: .semibold))
-                                                .foregroundColor(.primary)
-                                                .id(Int(model.summary.progress * 100))
+                                    Image(systemName: "exclamationmark")
+                                        .font(.system(size: 18, weight: .bold))
+                                        .foregroundColor(.red)
+                                } else {
+                                    DownloadPhaseRing(phase: model.summary.phase, progress: model.summary.progress, size: 44)
 
-                                            Image(systemName: model.summary.phase.icon)
-                                                .font(.system(size: 8))
-                                                .foregroundColor(model.summary.phase.tint)
+                                    ZStack {
+                                        if model.summary.phase == .paused {
+                                            Image(systemName: "pause.fill")
+                                                .font(.system(size: 14))
+                                                .foregroundColor(.orange)
+                                        } else {
+                                            VStack(spacing: 0) {
+                                                Text(verbatim: "\(Int(model.summary.progress * 100))")
+                                                    .font(.system(size: 12, weight: .semibold))
+                                                    .foregroundColor(.primary)
+                                                    .id(Int(model.summary.progress * 100))
+
+                                                Image(systemName: model.summary.phase.icon)
+                                                    .font(.system(size: 8))
+                                                    .foregroundColor(model.summary.phase.tint)
+                                            }
                                         }
                                     }
+                                    .animation(nil, value: model.summary.progress)
                                 }
-                                .animation(nil, value: model.summary.progress)
 
-                                if activeDownloads.count > 1 {
-                                    Text("\(activeDownloads.count)")
+                                if badgeCount > 1 {
+                                    Text("\(badgeCount)")
                                         .font(.system(size: 10, weight: .bold))
                                         .foregroundColor(.white)
                                         .padding(.horizontal, 4)
                                         .padding(.vertical, 2)
-                                        .background(Color.accentColor)
+                                        .background(activeDownloads.isEmpty ? Color.red : Color.accentColor)
                                         .clipShape(Capsule())
                                         .offset(x: 16, y: -16)
                                 }

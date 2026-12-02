@@ -204,7 +204,7 @@ enum FR {
 		competion: @escaping (Result<String, Error>) -> Void
 	) {
 		guard let url = URL(string: urlString) else {
-			let error = NSError(domain: "Feather", code: 0, userInfo: [NSLocalizedDescriptionKey: "Invalid URL"])
+			let error = NSError(domain: "Feather", code: 0, userInfo: [NSLocalizedDescriptionKey: String.localized("Invalid URL")])
 			if showAlerts {
 				DispatchQueue.main.async {
 					Toast.error(.localized("Invalid URL"), duration: .sticky)
@@ -225,7 +225,7 @@ enum FR {
 						competion(.success(sourceName))
 					}
 				} else {
-					let error = NSError(domain: "Feather", code: 1, userInfo: [NSLocalizedDescriptionKey: "Repository already added."])
+					let error = NSError(domain: "Feather", code: 1, userInfo: [NSLocalizedDescriptionKey: String.localized("Repository already added.")])
 					if showAlerts {
 						DispatchQueue.main.async {
 							Toast.error(.localized("Repository already added."), duration: .sticky)

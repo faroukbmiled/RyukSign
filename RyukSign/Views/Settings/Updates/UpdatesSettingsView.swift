@@ -12,7 +12,7 @@ import UIKit
 struct UpdatesSettingsView: View {
 	@ObservedObject private var _manager = SelfUpdateManager.shared
 	@AppStorage("Feather.selfUpdateAutoCheck") private var _autoCheck: Bool = true
-	@AppStorage("Feather.selfUpdateCertIndex") private var _certIndex: Int = -1
+	@AppStorage(Storage.selfUpdateCertificateKey) private var _certUUID: String = ""
 	@AppStorage("Feather.selfUpdateMethod") private var _method: Int = 0
 
 	@State private var _selected: SelfUpdateRelease?
@@ -20,7 +20,7 @@ struct UpdatesSettingsView: View {
 	private let _certificates = Storage.shared.getAllCertificates()
 
 	var body: some View {
-		NBList(.localized("Updates")) {
+		NBList(.localized("RyukSign Updates")) {
 			_statusSection
 			_optionsSection
 			if !_manager.ignoredVersions.isEmpty { _ignoredSection }
@@ -28,6 +28,7 @@ struct UpdatesSettingsView: View {
 				NavigationLink(destination: AllVersionsView()) {
 					Label(.localized("All Versions"), systemImage: "square.stack.3d.up")
 				}
+				.settingsAnchor(.localized("All Versions"))
 			}
 		}
 		.sheet(item: $_selected) { release in
@@ -85,16 +86,19 @@ struct UpdatesSettingsView: View {
 		Group {
 			NBSection(.localized("Options")) {
 				Toggle(.localized("Automatic Update Checks"), isOn: $_autoCheck)
+					.settingsAnchor(.localized("Automatic Update Checks"))
 				Picker(.localized("Install Method"), selection: $_method) {
 					Text(.localized("Server")).tag(0)
 					Text(.localized("IDevice")).tag(1)
 				}
-				Picker(.localized("Signing Certificate"), selection: $_certIndex) {
-					Text(.localized("Selected Certificate")).tag(-1)
-					ForEach(Array(_certificates.enumerated()), id: \.offset) { index, cert in
-						Text(_certName(cert)).tag(index)
+				.settingsAnchor(.localized("Install Method"))
+				Picker(.localized("Signing Certificate"), selection: $_certUUID) {
+					Text(.localized("Selected Certificate")).tag("")
+					ForEach(_certificates, id: \.self) { cert in
+						Text(_certName(cert)).tag(cert.uuid ?? "")
 					}
 				}
+				.settingsAnchor(.localized("Signing Certificate"))
 			} footer: {
 				VStack(alignment: .leading, spacing: 6) {
 					Text(_method == 0

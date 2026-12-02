@@ -63,8 +63,8 @@ class ServerInstaller: Identifiable, ObservableObject {
 				if self.backgroundTaskManager == nil {
 					self.backgroundTaskManager = BackgroundTaskManager(
 						taskName: "ServerInstaller",
-						expirationTitle: "Installation continuing",
-						expirationBody: "Keep the app open to complete the installation"
+						expirationTitle: .localized("Installation continuing"),
+						expirationBody: .localized("Keep the app open to complete the installation")
 					)
 					self.backgroundTaskManager?.start()
 				}

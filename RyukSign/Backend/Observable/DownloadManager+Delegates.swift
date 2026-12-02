@@ -49,11 +49,7 @@ extension DownloadManager: URLSessionDownloadDelegate {
 
 			try handlePackageFile(url: destinationURL, dl: download)
 		} catch {
-			if isAppInBackground {
-				sendCompletionNotification(for: download, status: "❌ Download failed")
-			}
-			
-			download.isActive = false
+			fail(download, error: error, status: .localized("Download failed"))
 		}
 	}
 	
@@ -134,8 +130,8 @@ extension DownloadManager: URLSessionDownloadDelegate {
 			}
 
 			sendSystemNotification(
-				title: "Download paused",
-				body: "\(download.fileName) - will resume when you reopen the app",
+				title: .localized("Download paused"),
+				body: .localized("%@ will resume when you reopen the app", arguments: download.fileName),
 				identifier: "pause_\(download.id)"
 			)
 
@@ -154,75 +150,49 @@ extension DownloadManager: URLSessionDownloadDelegate {
 			return
 		}
 
-		// Non-resumable server/connection failures — cancel the download.
-		if nsError.code == NSURLErrorCannotFindHost ||
-		   nsError.code == NSURLErrorCannotConnectToHost ||
-		   nsError.code == NSURLErrorBadURL ||
-		   nsError.code == NSURLErrorUnsupportedURL ||
-		   nsError.code == NSURLErrorResourceUnavailable ||
-		   nsError.code == NSURLErrorFileDoesNotExist ||
-		   nsError.code == NSURLErrorNoPermissionsToReadFile {
-			if isAppInBackground {
-				sendCompletionNotification(for: download, status: "❌ Download failed - cannot connect to server")
-			} else {
-				showUIErrorMessage(for: download, error: nsError)
-			}
+		let cannotConnect = [
+			NSURLErrorCannotFindHost,
+			NSURLErrorCannotConnectToHost,
+			NSURLErrorBadURL,
+			NSURLErrorUnsupportedURL,
+			NSURLErrorResourceUnavailable,
+			NSURLErrorFileDoesNotExist,
+			NSURLErrorNoPermissionsToReadFile
+		].contains(nsError.code)
 
-			download.isActive = false
+		fail(download, error: nsError, status: cannotConnect ? .localized("Download failed, cannot connect to server") : .localized("Download failed"))
+	}
 
-			DispatchQueue.main.async {
-				self.allActivityDownloads.removeValue(forKey: download.id)
-				self.finishedDownloadingIDs.remove(download.id)
-
-				if let index = self.getDownloadIndex(by: download.id) {
-					self.downloads.remove(at: index)
-				}
-
-				let remainingActiveDownloads = self.downloads.filter {
-					($0.progress > 0 && $0.progress < 1.0 && !$0.isPaused) ||
-					($0.unpackageProgress > 0 && $0.unpackageProgress < 1.0)
-				}
-
-				if !remainingActiveDownloads.isEmpty && self.downloadActivity != nil {
-					self.forceNextProgressUpdate()
-					self.updateLiveActivity(activeDownloads: remainingActiveDownloads)
-				} else {
-					self.dismissLiveActivityImmediately()
-				}
-			}
-
-			return
-		}
-
-		// Any other non-recoverable error — drop the download.
+	private func fail(_ download: Download, error: Error, status: String) {
 		if isAppInBackground {
-			sendCompletionNotification(for: download, status: "❌ Download failed")
+			sendCompletionNotification(for: download, status: "❌ \(status)")
 		} else {
-			showUIErrorMessage(for: download, error: nsError)
+			Toast.error(status)
 		}
 
-			download.isActive = false
+		download.isActive = false
 
-			DispatchQueue.main.async {
-				self.allActivityDownloads.removeValue(forKey: download.id)
-				self.finishedDownloadingIDs.remove(download.id)
+		DispatchQueue.main.async {
+			self.allActivityDownloads.removeValue(forKey: download.id)
+			self.finishedDownloadingIDs.remove(download.id)
 
-				if let index = self.getDownloadIndex(by: download.id) {
-					self.downloads.remove(at: index)
-				}
-
-				let remainingActiveDownloads = self.downloads.filter {
-					($0.progress > 0 && $0.progress < 1.0 && !$0.isPaused) ||
-					($0.unpackageProgress > 0 && $0.unpackageProgress < 1.0)
-				}
-
-				if !remainingActiveDownloads.isEmpty && self.downloadActivity != nil {
-					self.forceNextProgressUpdate()
-					self.updateLiveActivity(activeDownloads: remainingActiveDownloads)
-				} else {
-					self.dismissLiveActivityImmediately()
-				}
+			if let index = self.getDownloadIndex(by: download.id) {
+				self.downloads.remove(at: index)
 			}
+			self.record(download, error: error)
+
+			let remainingActiveDownloads = self.downloads.filter {
+				($0.progress > 0 && $0.progress < 1.0 && !$0.isPaused) ||
+				($0.unpackageProgress > 0 && $0.unpackageProgress < 1.0)
+			}
+
+			if !remainingActiveDownloads.isEmpty && self.downloadActivity != nil {
+				self.forceNextProgressUpdate()
+				self.updateLiveActivity(activeDownloads: remainingActiveDownloads)
+			} else {
+				self.dismissLiveActivityImmediately()
+			}
+		}
 	}
 	
 	func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {

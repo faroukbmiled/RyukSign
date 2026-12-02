@@ -29,6 +29,7 @@ struct BackupView: View {
 				} label: {
 					Label(.localized("Create Backup"), systemImage: "square.and.arrow.up")
 				}
+				.settingsAnchor(.localized("Create Backup"))
 			} footer: {
 				Text(.localized("Saves what you pick to one file. Signed and imported apps aren't included."))
 			}
@@ -48,6 +49,7 @@ struct BackupView: View {
 				} label: {
 					Label(.localized("Restore from Backup"), systemImage: "square.and.arrow.down")
 				}
+				.settingsAnchor(.localized("Restore from Backup"))
 			} footer: {
 				Text(.localized("Open a backup file, then pick what comes back."))
 			}

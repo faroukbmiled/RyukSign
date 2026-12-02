@@ -57,7 +57,6 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 	private enum Keys {
 		static let autoCheck = "Feather.selfUpdateAutoCheck"
 		static let ignored = "Feather.selfUpdateIgnored"
-		static let certIndex = "Feather.selfUpdateCertIndex"
 		static let lastCheck = "Feather.selfUpdateLastCheck"
 		static let method = "Feather.selfUpdateMethod"
 	}
@@ -68,7 +67,7 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 
 	private override init() {
 		super.init()
-		UserDefaults.standard.register(defaults: [Keys.autoCheck: true, Keys.certIndex: -1])
+		UserDefaults.standard.register(defaults: [Keys.autoCheck: true])
 	}
 
 	// MARK: - Settings
@@ -78,18 +77,13 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		set { UserDefaults.standard.set(newValue, forKey: Keys.autoCheck) }
 	}
 
-	var certIndex: Int {
-		get { UserDefaults.standard.integer(forKey: Keys.certIndex) }
-		set { UserDefaults.standard.set(newValue, forKey: Keys.certIndex); objectWillChange.send() }
-	}
-
 	var ignoredVersions: Set<String> {
 		Set(UserDefaults.standard.stringArray(forKey: Keys.ignored) ?? [])
 	}
 
 	func resolvedCertificate() -> CertificatePair? {
-		let idx = certIndex >= 0 ? certIndex : UserDefaults.standard.integer(forKey: "feather.selectedCert")
-		return Storage.shared.getCertificate(for: idx)
+		Storage.shared.certificate(for: UserDefaults.standard.string(forKey: Storage.selfUpdateCertificateKey))
+			?? Storage.shared.selectedCertificate
 	}
 
 	var method: SelfUpdateMethod {

@@ -71,8 +71,10 @@ public struct NBToolbarButton: ToolbarContent {
 					_action()
 				}
 			} label: {
-				if _style == .icon {
+				if _style == .icon, _title.isEmpty {
 					Image(systemName: _icon)
+				} else if _style == .icon {
+					Label(_title, systemImage: _icon).labelStyle(.iconOnly)
 				} else {
 					Label(_title, systemImage: _icon).labelStyle(.titleOnly)
 				}

@@ -273,6 +273,7 @@ struct UpdatePickerView: View {
 					}
 				} label: {
 					Image(systemName: "line.3.horizontal.decrease")
+						.accessibilityLabel(String.localized("Options"))
 				}
 			}
 		}

@@ -102,7 +102,14 @@ struct LibraryCellView: View {
 				_toggleSelection()
 			}
 		}
-		.swipeActions {
+		.swipeActions(edge: .trailing) {
+			if !isEditing {
+				Button(.localized("Delete"), systemImage: "trash", role: .destructive) {
+					Storage.shared.trashApps([app])
+				}
+			}
+		}
+		.swipeActions(edge: .leading, allowsFullSwipe: false) {
 			if !isEditing {
 				_actions(for: app)
 			}
@@ -148,9 +155,22 @@ struct LibraryCellView: View {
 extension LibraryCellView {
 	@ViewBuilder
 	private func _actions(for app: AppInfoPresentable) -> some View {
-		Button(.localized("Delete"), systemImage: "trash", role: .destructive) {
-			Storage.shared.deleteApp(for: app)
+		if app.isSigned {
+			Button(.localized("Re-sign"), systemImage: "signature") {
+				selectedSigningAppPresenting = AnyApp(base: app)
+			}
+			.tint(.indigo)
+		} else {
+			Button(.localized("Install"), systemImage: "square.and.arrow.down") {
+				InstallQueue.shared.enqueue(app)
+			}
+			.tint(.blue)
 		}
+
+		Button(.localized("Get Info"), systemImage: "info.circle") {
+			selectedInfoAppPresenting = AnyApp(base: app)
+		}
+		.tint(.gray)
 	}
 	
 	@ViewBuilder

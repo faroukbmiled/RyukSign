@@ -25,23 +25,27 @@ struct FilesCompressionView: View {
 						Text(level.label).tag(level.rawValue)
 					}
 				}
+				.settingsAnchor(.localized("Compression Level"))
 				Picker(.localized("Compression Engine"), systemImage: "shippingbox", selection: $_backend) {
 					ForEach(ArchiveBackend.allCases, id: \.rawValue) { backend in
 						Text(backend.label).tag(backend.rawValue)
 					}
 				}
+				.settingsAnchor(.localized("Compression Engine"))
 			} footer: {
 				Text(.localized("The engine used to pack signed apps into IPAs. ZIPFoundation can be a more reliable fallback if Zip fails."))
 			}
 
 			Section {
 				Toggle(.localized("Show Sheet when Exporting"), systemImage: "square.and.arrow.up", isOn: $_useShareSheet)
+					.settingsAnchor(.localized("Show Sheet when Exporting"))
 			} footer: {
 				Text(.localized("Toggling show sheet will present a share sheet after exporting to your files."))
 			}
 
 			Section {
 				Toggle(.localized("Remember Last Export Location"), systemImage: "clock.arrow.circlepath", isOn: $_useLastExportLocation)
+					.settingsAnchor(.localized("Remember Last Export Location"))
 			} footer: {
 				Text(.localized("Reopen the Save to Files picker at the last folder you used instead of always starting at the RyukSign documents folder."))
 			}
@@ -50,6 +54,7 @@ struct FilesCompressionView: View {
 				NavigationLink(destination: ImportFoldersView()) {
 					Label(.localized("Import Folders"), systemImage: "folder")
 				}
+				.settingsAnchor(.localized("Import Folders"))
 			} footer: {
 				Text(.localized("Choose which folder each kind of import opens in."))
 			}

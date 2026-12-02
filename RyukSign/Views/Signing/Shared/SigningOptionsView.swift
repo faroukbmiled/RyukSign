@@ -275,6 +275,7 @@ struct SigningOptionsView: View {
 		} label: {
 			Label(title, systemImage: systemImage)
 		}
+		.settingsAnchor(title)
 	}
 	
 	@ViewBuilder
@@ -295,5 +296,6 @@ struct SigningOptionsView: View {
 				Image(systemName: systemImage)
 			}
 		}
+		.settingsAnchor(title)
 	}
 }

@@ -21,21 +21,14 @@ struct TweakFolderView: View {
 	@State private var _isEditing = false
 	@State private var _selection: Set<UUID> = []
 	@State private var _sheet: Sheet?
-	@State private var _alert: FolderAlert?
+	@State private var _isRenaming = false
 	@State private var _renameText = ""
 
 	private func _show(_ sheet: Sheet) { Presentation.afterDismiss { _sheet = sheet } }
-	private func _show(_ alert: FolderAlert) { Presentation.afterDismiss { _alert = alert } }
 
 	enum Sheet: Identifiable {
 		case move(Set<UUID>)
 		var id: String { "move" }
-	}
-
-	enum FolderAlert: Identifiable {
-		case rename
-		case confirmDelete(Set<UUID>)
-		var id: String { if case .confirmDelete = self { return "delete" } else { return "rename" } }
 	}
 
 	private var _sort: ItemSortOption { ItemSortOption(rawValue: _sortRaw) ?? .dateNewest }
@@ -85,46 +78,14 @@ struct TweakFolderView: View {
 		.toolbar { _toolbar }
 		.selectionActionBar(isActive: _isEditing, actions: _selectionActions)
 		.sheet(item: $_sheet) { sheet in _sheetView(sheet) }
-		.alert(
-			_alertTitle,
-			isPresented: Binding(get: { _alert != nil }, set: { if !$0 { _alert = nil } })
-		) {
-			_alertButtons
-		} message: {
-			_alertMessage
+		.alert(.localized("Rename Folder"), isPresented: $_isRenaming) {
+			TextField(.localized("Folder Name"), text: $_renameText)
+			Button(.localized("Cancel"), role: .cancel) {}
+			Button(.localized("Save")) { manager.renameFolder(folderId, to: _renameText) }
 		}
 		.animation(.smooth, value: manager.tweaks)
 		.animation(.smooth, value: _isEditing)
 		.animation(.smooth, value: _selection)
-	}
-
-	private var _alertTitle: String {
-		if case .confirmDelete = _alert { return .localized("Delete Tweaks?") }
-		return .localized("Rename Folder")
-	}
-
-	@ViewBuilder
-	private var _alertButtons: some View {
-		switch _alert {
-		case .rename, .none:
-			TextField(.localized("Folder Name"), text: $_renameText)
-			Button(.localized("Cancel"), role: .cancel) {}
-			Button(.localized("Save")) { manager.renameFolder(folderId, to: _renameText) }
-		case .confirmDelete(let ids):
-			Button(.localized("Cancel"), role: .cancel) {}
-			Button(String.localized("Delete %lld", arguments: ids.count), role: .destructive) {
-				_selection.removeAll()
-				_isEditing = false
-				manager.deleteTweaks(ids)
-			}
-		}
-	}
-
-	@ViewBuilder
-	private var _alertMessage: some View {
-		if case .confirmDelete(let ids) = _alert {
-			Text(verbatim: .localized("This permanently removes %lld tweaks and their files.", arguments: ids.count))
-		}
 	}
 
 	// MARK: Toolbar
@@ -157,7 +118,7 @@ struct TweakFolderView: View {
 					Button { _saveFolder() } label: { Label(.localized("Save Folder to Files"), systemImage: "arrow.down.doc") }
 					Button {
 						_renameText = _folderName
-						_show(.rename)
+						Presentation.afterDismiss { _isRenaming = true }
 					} label: { Label(.localized("Rename Folder"), systemImage: "pencil") }
 					Button(role: .destructive) {
 						manager.deleteFolder(folderId)
@@ -165,6 +126,7 @@ struct TweakFolderView: View {
 					} label: { Label(.localized("Delete Folder"), systemImage: "trash") }
 				} label: {
 					Image(systemName: "ellipsis.circle")
+						.accessibilityLabel(String.localized("More"))
 				}
 			}
 		}
@@ -191,7 +153,7 @@ struct TweakFolderView: View {
 				onShare: { _share(tweak) },
 				onExport: { _exportToFiles(tweak) },
 				onMove: { _show(.move([tweak.id])) },
-				onDelete: { manager.deleteTweak(tweak.id) }
+				onDelete: { manager.trashTweaks([tweak.id]) }
 			)
 		}
 	}
@@ -228,7 +190,10 @@ struct TweakFolderView: View {
 				else { DocumentPicker.export(urls) }
 			},
 			SelectionBarAction(title: .localized("Delete"), systemImage: "trash", role: .destructive, enabled: !_selection.isEmpty) {
-				_show(.confirmDelete(_selection))
+				let ids = _selection
+				_selection.removeAll()
+				_isEditing = false
+				manager.trashTweaks(ids)
 			}
 		]
 	}

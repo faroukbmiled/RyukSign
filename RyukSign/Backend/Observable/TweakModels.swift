@@ -44,11 +44,11 @@ enum TweakFileType: String, Codable, Equatable {
 	var displayName: String {
 		switch self {
 		case .dylib: 		return "Dylib"
-		case .deb: 			return "Debian Package"
+		case .deb: 			return .localized("Debian Package")
 		case .framework: 	return "Framework"
 		case .bundle: 		return "Bundle"
-		case .appex: 		return "App Extension"
-		case .other: 		return "File"
+		case .appex: 		return .localized("App Extension")
+		case .other: 		return .localized("File")
 		}
 	}
 

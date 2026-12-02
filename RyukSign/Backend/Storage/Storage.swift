@@ -13,6 +13,7 @@ import OSLog
 final class Storage: ObservableObject {
 	static let shared = Storage()
 	let container: NSPersistentContainer
+	private(set) var loadError: Error?
 
 	private let _name: String = "Feather"
 
@@ -27,7 +28,10 @@ final class Storage: ObservableObject {
 		_loadPersistentStoreAggressively()
 		container.viewContext.automaticallyMergesChangesFromParent = true
 		container.viewContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
-		_migrateSortIndexIfNeeded()
+		if loadError == nil {
+			_migrateSortIndexIfNeeded()
+			migrateCertificateSelection()
+		}
 	}
 	
 	var context: NSManagedObjectContext {
@@ -69,15 +73,32 @@ final class Storage: ObservableObject {
 
 	private func _loadPersistentStoreAggressively() {
 		container.loadPersistentStores { description, error in
-			if error != nil {
+			guard let error = error as NSError? else { return }
+			Logger.misc.error("CoreData load failed: \(error)")
+
+			// Only corruption may wipe the store, never IO errors like a full disk.
+			if Self._isCorrupt(error) {
 				self._destroyStore(at: description.url)
-				self.container.loadPersistentStores { _, error in
-					if let error {
-						fatalError("Core Data unrecoverable: \(error)")
-					}
+			} else {
+				self.loadError = error
+				description.url = URL(fileURLWithPath: "/dev/null")
+				self.container.persistentStoreDescriptions = [description]
+			}
+
+			self.container.loadPersistentStores { _, error in
+				if let error {
+					fatalError("Core Data unrecoverable: \(error)")
 				}
 			}
 		}
+	}
+
+	private static func _isCorrupt(_ error: NSError) -> Bool {
+		// SQLITE_CORRUPT, SQLITE_NOTADB
+		if let code = error.userInfo[NSSQLiteErrorDomain] as? Int, [11, 26].contains(code) { return true }
+		if error.domain == NSSQLiteErrorDomain, [11, 26].contains(error.code) { return true }
+
+		return (error.userInfo[NSUnderlyingErrorKey] as? NSError).map(_isCorrupt) ?? false
 	}
 
 	// Backfills sortIndex from the old date-desc order so manual reordering starts stable
@@ -120,6 +141,6 @@ final class Storage: ObservableObject {
 		try? FileManager.default.removeFileIfNeeded(at: FileManager.default.signed)
 		try? FileManager.default.removeFileIfNeeded(at: FileManager.default.unsigned)
 		try? FileManager.default.removeFileIfNeeded(at: FileManager.default.certificates)
-		UserDefaults.standard.set(0, forKey: "feather.selectedCert")
+		UserDefaults.standard.removeObject(forKey: Self.selectedCertificateKey)
 	}
 }

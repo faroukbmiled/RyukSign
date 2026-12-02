@@ -59,6 +59,7 @@ struct CertificatesInfoEntitlementView: View {
 					}
 				} label: {
 					Image(systemName: "square.and.arrow.up")
+						.accessibilityLabel(String.localized("Share"))
 				}
 				.disabled(entitlements.isEmpty)
 			}

@@ -37,7 +37,7 @@ enum TweakExtractorError: Error, LocalizedError {
 	var errorDescription: String? {
 		switch self {
 		case .payloadNotFound:
-			return "No .app was found inside the archive."
+			return .localized("No .app was found inside the archive.")
 		case .extractionFailed(let message):
 			return message
 		}

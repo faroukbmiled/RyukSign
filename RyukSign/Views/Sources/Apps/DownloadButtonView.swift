@@ -144,6 +144,7 @@ struct DownloadButtonView: View {
 						}
 					} label: {
 						Image(systemName: "ellipsis.circle")
+							.accessibilityLabel(String.localized("More"))
 							.font(.body.bold())
 							.foregroundStyle(Color.accentColor)
 							.frame(width: 31, height: 31)

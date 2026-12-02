@@ -41,6 +41,7 @@ struct ConfigurationDictView: View {
 		}
 		.toolbar {
 			NBToolbarButton(
+				.localized("Add"),
 				systemImage: "plus",
 				style: .icon,
 				placement: .topBarTrailing

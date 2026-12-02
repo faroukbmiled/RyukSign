@@ -116,6 +116,7 @@ struct TweakExtractionView: View {
 								}
 							} label: {
 								Image(systemName: "list.bullet.indent")
+									.accessibilityLabel(String.localized("Options"))
 							}
 						}
 					}

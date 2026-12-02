@@ -83,8 +83,8 @@ extension DownloadManager {
 		})
 
 		let currentFileName = activeDownloads.count > 1
-			? "Multiple Downloads"
-			: (activeDownloads.first?.fileName ?? "Download")
+			? .localized("Multiple Downloads")
+			: (activeDownloads.first?.fileName ?? .localized("Download"))
 
 		let appNames = Array(allActivityDownloads.values.map { truncateAppName($0.fileName) })
 
@@ -226,8 +226,8 @@ extension DownloadManager {
 		let finishedDownloadingCount = finishedDownloadingIDs.count
 
 		let currentFileName = totalCount > 1
-			? "Multiple Downloads"
-			: (allActivityDownloads.values.first?.fileName ?? activeDownloads.first?.fileName ?? "Download")
+			? .localized("Multiple Downloads")
+			: (allActivityDownloads.values.first?.fileName ?? activeDownloads.first?.fileName ?? .localized("Download"))
 
 		let summary = DownloadProgressSummary(downloads.filter { !$0.onlyArchiving })
 		let isDownloading = summary.phase == .downloading
@@ -334,7 +334,7 @@ extension DownloadManager {
 			currentDownload: totalCount,
 			totalDownloads: totalCount,
 			overallProgress: 1.0,
-			currentFileName: completedNames.count > 1 ? "Multiple Downloads" : (completedNames.first ?? "Download"),
+			currentFileName: completedNames.count > 1 ? .localized("Multiple Downloads") : (completedNames.first ?? .localized("Download")),
 			appNames: completedNames,
 			totalBytesDownloaded: activity.content.state.totalBytesExpected,
 			totalBytesExpected: activity.content.state.totalBytesExpected,

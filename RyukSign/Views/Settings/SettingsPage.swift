@@ -1,0 +1,119 @@
+//
+//  SettingsPage.swift
+//  RyukSign
+//
+//  Created by Ryuk
+//
+
+import SwiftUI
+
+enum SettingsPage: CaseIterable {
+	case appearance
+	case appIcon
+	case tabBar
+	case sources
+	case downloads
+	case selfUpdates
+	case appUpdates
+	case certificates
+	case signingOptions
+	case tweaks
+	case installation
+	case filesCompression
+	case webManager
+	case storage
+	case logs
+	case backup
+	case reset
+
+	var title: String {
+		switch self {
+		case .appearance: .localized("Appearance")
+		case .appIcon: .localized("App Icon")
+		case .tabBar: .localized("Tab Bar")
+		case .sources: .localized("Sources")
+		case .downloads: .localized("Downloads")
+		case .selfUpdates: .localized("RyukSign Updates")
+		case .appUpdates: .localized("App Updates")
+		case .certificates: .localized("Certificates")
+		case .signingOptions: .localized("Signing Options")
+		case .tweaks: .localized("Tweaks")
+		case .installation: .localized("Installation")
+		case .filesCompression: .localized("Files & Compression")
+		case .webManager: .localized("Web Manager")
+		case .storage: .localized("Storage")
+		case .logs: .localized("Activity Logs")
+		case .backup: .localized("Backup & Restore")
+		case .reset: .localized("Reset")
+		}
+	}
+
+	var systemImage: String {
+		switch self {
+		case .appearance: "paintbrush"
+		case .appIcon: "app.badge"
+		case .tabBar: "squares.below.rectangle"
+		case .sources: "globe.desk"
+		case .downloads: "arrow.down.circle"
+		case .selfUpdates: "arrow.triangle.2.circlepath"
+		case .appUpdates: "app.badge.checkmark"
+		case .certificates: "checkmark.seal"
+		case .signingOptions: "signature"
+		case .tweaks: "wrench.and.screwdriver"
+		case .installation: "arrow.down.app"
+		case .filesCompression: "archivebox"
+		case .webManager: "externaldrive.badge.wifi"
+		case .storage: "internaldrive"
+		case .logs: "text.alignleft"
+		case .backup: "clock.arrow.circlepath"
+		case .reset: "trash"
+		}
+	}
+
+	/// Each title needs a matching `settingsAnchor` in its page.
+	var settings: [String] {
+		let keys: [String] = switch self {
+		case .appearance: ["Dynamic Icons", "Tinted Icons", "Store Cell Appearance", "Show All Repos by Default", "Show Updates as Tab", "Update Count Badge", "Enable Liquid Glass"]
+		case .appIcon: []
+		case .tabBar: ["Open On Launch"]
+		case .sources: ["Show App Counts", "News in All Repositories", "Keep Sources Offline", "Refresh"]
+		case .downloads: ["Download Display Style", "Background Downloads Initial State", "Show in Sources Tab", "Overlay Theme", "Dynamic Overlay Size"]
+		case .selfUpdates: ["All Versions", "Automatic Update Checks", "Install Method", "Signing Certificate"]
+		case .appUpdates: ["Check on Launch", "Show in Library", "Update From", "Skip Choice for One Source", "Group by App", "Show Update All", "Ignored Updates"]
+		case .certificates: ["Expiry Reminders"]
+		case .signingOptions: ["Presets", "Display Names", "Identifiers", "Library Identifiers", "Show Logs While Signing", "PPQ Protection", "Keychain Isolation", "Block Sandbox Escape", "Remove App Groups", "Minimum Requirement", "Signing Type", "Injection Path", "Injection Folder", "Inject into Extensions", "File Sharing", "iTunes File Sharing", "Pro Motion", "Game Mode", "iPad Fullscreen", "Fix File Picker", "Remove URL Scheme", "Remove Provisioning", "Force Localize", "Auto Sign", "Install After Signing", "Delete After Signing", "Replace Substrate with ElleKit", "Disable Liquid Glass", "Enable iPhone Duo Support"]
+		case .tweaks: []
+		case .installation: ["Installation Type"]
+		case .filesCompression: ["Compression Level", "Compression Engine", "Show Sheet when Exporting", "Remember Last Export Location", "Import Folders"]
+		case .webManager: ["Enable Server", "Port", "Require Password", "Keep Alive"]
+		case .storage: ["Free Up Space", "Automatic Cleanup"]
+		case .logs: []
+		case .backup: ["Create Backup", "Restore from Backup"]
+		case .reset: ["Reset Work Cache", "Reset Network Cache", "Reset Sources", "Reset Signed Apps", "Reset Imported Apps", "Reset Tweaks", "Reset Certificates", "Reset Settings", "Reset All"]
+		}
+		return keys.map { .localized($0) }
+	}
+
+	@ViewBuilder
+	var destination: some View {
+		switch self {
+		case .appearance: AppearanceView()
+		case .appIcon: AppIconView()
+		case .tabBar: TabBarSettingsView()
+		case .sources: SourcesSettingsView()
+		case .downloads: DownloadsSettingsView()
+		case .selfUpdates: UpdatesSettingsView()
+		case .appUpdates: AppUpdatesSettingsView()
+		case .certificates: CertificatesView()
+		case .signingOptions: ConfigurationView()
+		case .tweaks: TweakLibraryList().navigationTitle(.localized("Tweaks"))
+		case .installation: InstallationView()
+		case .filesCompression: FilesCompressionView()
+		case .webManager: WebManagerView()
+		case .storage: StorageView()
+		case .logs: LogsHistoryView()
+		case .backup: BackupView()
+		case .reset: ResetView()
+		}
+	}
+}

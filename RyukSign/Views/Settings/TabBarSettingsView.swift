@@ -23,6 +23,7 @@ struct TabBarSettingsView: View {
 				} label: {
 					Label(.localized("Open On Launch"), systemImage: "house")
 				}
+				.settingsAnchor(.localized("Open On Launch"))
 				.pickerStyle(.menu)
 			} footer: {
 				Text(.localized("Which tab the app opens to."))

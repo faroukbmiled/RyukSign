@@ -22,7 +22,7 @@ extension SourcesAddView {
 			guard let httpResponse = response as? HTTPURLResponse,
 				httpResponse.statusCode == 200 else {
 				await MainActor.run {
-					ryukReposFetchError = "Failed to fetch repository list. Server returned an error."
+					ryukReposFetchError = .localized("Failed to fetch repository list. Server returned an error.")
 					Logger.misc.error("Failed to fetch Ryuk repos: Invalid response")
 				}
 				return
@@ -32,7 +32,7 @@ extension SourcesAddView {
 
 			guard let strings = raw as? [String] else {
 				await MainActor.run {
-					ryukReposFetchError = "Unexpected JSON format in repos.json"
+					ryukReposFetchError = .localized("Unexpected JSON format in repos.json")
 				}
 				return
 			}
@@ -51,9 +51,9 @@ extension SourcesAddView {
 				if (error as NSError).code == NSURLErrorNotConnectedToInternet ||
 					(error as NSError).code == NSURLErrorTimedOut ||
 					(error as NSError).code == NSURLErrorNetworkConnectionLost {
-					ryukReposFetchError = "No internet connection. Please check your network and try again."
+					ryukReposFetchError = .localized("No internet connection. Please check your network and try again.")
 				} else {
-					ryukReposFetchError = "Failed to load repositories: \(error.localizedDescription)"
+					ryukReposFetchError = .localized("Failed to load repositories: %@", arguments: error.localizedDescription)
 				}
 				ryukReposCount = 0
 				Logger.misc.error("Failed to fetch Ryuk repos: \(error.localizedDescription)")
@@ -65,7 +65,7 @@ extension SourcesAddView {
 	func _addRyukRepos() {
 		guard !ryukRepos.isEmpty else {
 			_isAddingRyukRepos = false
-			Toast.error("No Ryuk repositories available", duration: .sticky)
+			Toast.error(.localized("No Ryuk repositories available"), duration: .sticky)
 			return
 		}
 
@@ -76,10 +76,10 @@ extension SourcesAddView {
 			await MainActor.run {
 				if dict.isEmpty {
 					_isAddingRyukRepos = false
-					Toast.error("Failed to fetch repository data. Please check your connection and try again.", duration: .sticky)
+					Toast.error(.localized("Failed to fetch repository data. Please check your connection and try again."), duration: .sticky)
 				} else {
 					Storage.shared.addSources(repos: dict) { _ in
-						Toast.success("Successfully added \(dict.count) Ryuk repositories")
+						Toast.success(.localized("Successfully added %lld Ryuk repositories", arguments: dict.count))
 						_isAddingRyukRepos = false
 						_refreshFilteredRecommendedSourcesData()
 						dismiss()
@@ -136,7 +136,7 @@ extension SourcesAddView {
 		let apiKey = _premiumAPIKey.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
 
 		guard apiKey.hasPrefix("RYK-"), apiKey.count >= 16 else {
-			_premiumErrorMessage = RyukSignAPI.errorMessage("Invalid key format. Keys should be in format: RYK-XXXX-XXXX-XXXX")
+			_premiumErrorMessage = RyukSignAPI.errorMessage(.localized("Invalid key format. Keys should be in format: RYK-XXXX-XXXX-XXXX"))
 			_showPremiumError = true
 			return
 		}

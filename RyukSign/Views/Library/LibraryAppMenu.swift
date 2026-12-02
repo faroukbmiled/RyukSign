@@ -28,7 +28,7 @@ struct LibraryAppMenu: View {
 			}
 		}
 		Button(.localized("Delete"), systemImage: "trash", role: .destructive) {
-			Storage.shared.deleteApp(for: app)
+			Storage.shared.trashApps([app])
 		}
 	}
 

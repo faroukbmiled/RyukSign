@@ -54,8 +54,8 @@ final class ArchiveHandler: NSObject {
 			if self.backgroundTaskManager == nil {
 				self.backgroundTaskManager = BackgroundTaskManager(
 					taskName: "ArchiveHandler",
-					expirationTitle: "Archiving continuing",
-					expirationBody: "The archiving will continue when you reopen the app"
+					expirationTitle: .localized("Archiving continuing"),
+					expirationBody: .localized("The archiving will continue when you reopen the app")
 				)
 				self.backgroundTaskManager?.start()
 			}

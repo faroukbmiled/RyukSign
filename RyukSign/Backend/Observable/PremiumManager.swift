@@ -22,10 +22,10 @@ final class PremiumManager: ObservableObject {
 
 		var errorDescription: String? {
 			switch self {
-			case .noDeviceID: return "Unable to retrieve device identifier. Please try again."
+			case .noDeviceID: return .localized("Unable to retrieve device identifier. Please try again.")
 			case .notActivated: return .localized("No premium access is registered for this device ID.")
 			case .unavailable: return .localized("Device recovery isn't available on the server yet.")
-			case .empty: return "Failed to fetch repository data from the provided URLs."
+			case .empty: return .localized("Failed to fetch repository data from the provided URLs.")
 			case .message(let message): return message
 			}
 		}
@@ -48,13 +48,13 @@ final class PremiumManager: ObservableObject {
 
 	func redeem(key: String) async throws -> Int {
 		guard let endpoint = URL(string: RyukSignAPI.apiValidateEndpoint) else {
-			throw PremiumError.message("Internal error: Invalid API URL configuration.")
+			throw PremiumError.message(.localized("Internal error: Invalid API URL configuration."))
 		}
 
 		guard let deviceUUID = RyukSignAPI.deviceUUID else { throw PremiumError.noDeviceID }
 
 		guard let body = try? JSONSerialization.data(withJSONObject: ["device_uuid": deviceUUID]) else {
-			throw PremiumError.message("Internal error: Failed to prepare request.")
+			throw PremiumError.message(.localized("Internal error: Failed to prepare request."))
 		}
 
 		var request = URLRequest(url: endpoint)
@@ -66,7 +66,7 @@ final class PremiumManager: ObservableObject {
 		isWorking = true
 		defer { isWorking = false }
 
-		let urls = try await _requestURLs(request, missingAccess: "Invalid API key. The key does not exist or has already been used.")
+		let urls = try await _requestURLs(request, missingAccess: .localized("Invalid API key. The key does not exist or has already been used."))
 		return try await _activate(with: urls)
 	}
 
@@ -133,18 +133,18 @@ final class PremiumManager: ObservableObject {
 
 			switch error.code {
 			case .notConnectedToInternet:
-				throw PremiumError.message("No internet connection. Please check your network and try again.")
+				throw PremiumError.message(.localized("No internet connection. Please check your network and try again."))
 			case .timedOut:
-				throw PremiumError.message("Request timed out. Please check your connection and try again.")
+				throw PremiumError.message(.localized("Request timed out. Please check your connection and try again."))
 			case .cannotFindHost, .cannotConnectToHost:
-				throw PremiumError.message("Cannot connect to RyukSign server. Please try again later.")
+				throw PremiumError.message(.localized("Cannot connect to RyukSign server. Please try again later."))
 			default:
-				throw PremiumError.message("Network error: \(error.localizedDescription)")
+				throw PremiumError.message(.localized("Network error: %@", arguments: error.localizedDescription))
 			}
 		}
 
 		guard let http = response as? HTTPURLResponse else {
-			throw PremiumError.message("Unexpected response from server. Please try again.")
+			throw PremiumError.message(.localized("Unexpected response from server. Please try again."))
 		}
 
 		let detail = try? JSONDecoder().decode(RyukSignAPI.ErrorResponse.self, from: data).detail
@@ -155,20 +155,20 @@ final class PremiumManager: ObservableObject {
 		case 401:
 			throw PremiumError.message(detail ?? missingAccess)
 		case 403:
-			throw PremiumError.message(detail ?? "This API key has been disabled.")
+			throw PremiumError.message(detail ?? .localized("This API key has been disabled."))
 		case 404, 405, 501:
 			throw PremiumError.unavailable
 		case 422:
-			throw PremiumError.message(detail ?? "Request validation failed.")
+			throw PremiumError.message(detail ?? .localized("Request validation failed."))
 		case 500...599:
-			throw PremiumError.message("RyukSign server is currently unavailable (Error \(http.statusCode)). Please try again later.")
+			throw PremiumError.message(.localized("RyukSign server is currently unavailable (Error %lld). Please try again later.", arguments: http.statusCode))
 		default:
-			throw PremiumError.message("Unexpected error (HTTP \(http.statusCode)).")
+			throw PremiumError.message(.localized("Unexpected error (HTTP %lld).", arguments: http.statusCode))
 		}
 
 		let decoded = try? JSONDecoder().decode(RyukSignAPI.URLsResponse.self, from: data)
 		let urls = (decoded?.urls ?? []).compactMap { URL(string: $0.url) }
-		guard !urls.isEmpty else { throw PremiumError.message("Key validated but no repositories were returned.") }
+		guard !urls.isEmpty else { throw PremiumError.message(.localized("Key validated but no repositories were returned.")) }
 
 		return urls
 	}

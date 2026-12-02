@@ -23,6 +23,7 @@ class DownloadManager: NSObject, ObservableObject {
 	weak var errorDelegate: ErrorDelegate?
 	
 	@Published var downloads: [Download] = []
+	@Published var recent: [DownloadRecord] = []
 	@Published var currentDownloadSpeed: Int64 = 0
 
 	var manualDownloads: [Download] {
@@ -161,8 +162,8 @@ class DownloadManager: NSObject, ObservableObject {
 
 		let manager = BackgroundTaskManager(
 			taskName: "DownloadManager",
-			expirationTitle: "Downloads continuing",
-			expirationBody: "Downloads and imports continue in the background"
+			expirationTitle: .localized("Downloads continuing"),
+			expirationBody: .localized("Downloads and imports continue in the background")
 		)
 		manager.start()
 		backgroundTaskManager = manager
@@ -430,7 +431,7 @@ class DownloadManager: NSObject, ObservableObject {
 
 			content.title = download.fileName
 			content.body = "\(bytesFormatted) / \(totalFormatted)"
-			content.subtitle = "Progress: \(percent)%"
+			content.subtitle = .localized("Progress: %lld%%", arguments: percent)
 		} else {
 			let totalProgress = notifiableDownloads.reduce(0.0) { $0 + $1.progress }
 			let averageProgress = totalProgress / Double(notifiableDownloads.count)
@@ -442,8 +443,8 @@ class DownloadManager: NSObject, ObservableObject {
 			let bytesFormatted = formatBytes(totalBytesDownloaded)
 			let totalFormatted = formatBytes(totalBytesExpected)
 
-			content.title = "Downloading \(notifiableDownloads.count) files"
-			content.subtitle = "Overall Progress: \(percent)%"
+			content.title = .localized("Downloading %lld files", arguments: notifiableDownloads.count)
+			content.subtitle = .localized("Overall Progress: %lld%%", arguments: percent)
 			content.body = "\(bytesFormatted) / \(totalFormatted)"
 		}
 
@@ -490,18 +491,6 @@ class DownloadManager: NSObject, ObservableObject {
 		UNUserNotificationCenter.current().add(request)
 	}
 
-	func showUIErrorMessage(for download: Download, error: NSError) {
-		DispatchQueue.main.async {
-			let generator = UINotificationFeedbackGenerator()
-			generator.notificationOccurred(.error)
-
-			self.errorDelegate?.showUIErrorMessage(
-				title: "Failed to download ipa",
-				message: error.localizedDescription
-			)
-		}
-	}
-	
 	// MARK: - Helper Methods
 	
 	private func formatBytes(_ bytes: Int64) -> String {
@@ -586,12 +575,12 @@ class DownloadManager: NSObject, ObservableObject {
 						DispatchQueue.main.async { completion(error) }
 					} else if !self.isAppInBackground {
 						self.errorDelegate?.showUIErrorMessage(
-							title: "Import Failed",
+							title: .localized("Import Failed"),
 							message: error.localizedDescription
 						)
 					}
 
-					DispatchQueue.main.async { self.finishImport(of: download, succeeded: false) }
+					DispatchQueue.main.async { self.finishImport(of: download, error: error) }
 				case .success(let app):
 					DispatchQueue.main.async {
 						self.objectWillChange.send()
@@ -752,18 +741,14 @@ class DownloadManager: NSObject, ObservableObject {
 		FR.handlePackageFile(url, download: dl) { result in
 			switch result {
 			case .failure(let error):
-				UINotificationFeedbackGenerator().notificationOccurred(.error)
-
+				let message = String.localized("Import failed: %@", arguments: error.localizedDescription)
 				if self.isAppInBackground {
-					self.sendCompletionNotification(for: dl, status: "❌ Import failed: \(error.localizedDescription)")
+					self.sendCompletionNotification(for: dl, status: "❌ \(message)")
 				} else {
-					self.errorDelegate?.showUIErrorMessage(
-						title: "Import Failed",
-						message: error.localizedDescription
-					)
+					Toast.error(message)
 				}
 
-				DispatchQueue.main.async { self.finishImport(of: dl, succeeded: false) }
+				DispatchQueue.main.async { self.finishImport(of: dl, error: error) }
 			case .success(let app):
 				DispatchQueue.main.async {
 					self.objectWillChange.send()
@@ -777,8 +762,8 @@ class DownloadManager: NSObject, ObservableObject {
 	private func autoSignOrFinish(_ app: AppInfoPresentable, for download: Download) {
 		let action = download.action ?? .current
 		guard action != .keep else {
-			if isAppInBackground { sendCompletionNotification(for: download, status: "✅ Added to Library") }
-			finishImport(of: download, succeeded: true)
+			if isAppInBackground { sendCompletionNotification(for: download, status: "✅ \(String.localized("Added to Library"))") }
+			finishImport(of: download)
 			return
 		}
 
@@ -789,19 +774,19 @@ class DownloadManager: NSObject, ObservableObject {
 		Task { @MainActor in
 			switch await AutoSignManager.shared.sign(app, installs: action == .install) {
 			case .success:
-				self.report(for: download, status: "✅ Signed") {
+				self.report(for: download, status: "✅ \(String.localized("Signed"))") {
 					Toast.success(.localized("Signed successfully"), systemImage: "checkmark.seal.fill")
 				}
 			case .failure(let error):
 				// Keep the import so it can still be signed by hand.
-				self.report(for: download, status: "❌ Signing failed") {
+				self.report(for: download, status: "❌ \(String.localized("Signing failed"))") {
 					Toast.error(error.localizedDescription, duration: .sticky)
 				}
 			}
 
 			self.objectWillChange.send()
 			download.isSigning = false
-			self.finishImport(of: download, succeeded: true)
+			self.finishImport(of: download)
 		}
 	}
 
@@ -813,12 +798,13 @@ class DownloadManager: NSObject, ObservableObject {
 		}
 	}
 
-	private func finishImport(of download: Download, succeeded: Bool) {
+	private func finishImport(of download: Download, error: Error? = nil) {
 		download.isActive = false
 		endImport(for: download)
+		record(download, error: error)
 
 		// Drop from activity tracking only once archiving completes (not on download finish).
-		if succeeded {
+		if error == nil {
 			completedDownloadNames.append(download.fileName)
 			allActivityDownloads.removeValue(forKey: download.id)
 			finishedDownloadingIDs.remove(download.id)

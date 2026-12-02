@@ -55,14 +55,12 @@ struct TweakLibraryList: View {
 		case newFolder
 		case renameFolder(UUID)
 		case confirmImport([URL])
-		case confirmDelete(Set<UUID>)
 
 		var id: String {
 			switch self {
 			case .newFolder: 			return "newFolder"
 			case .renameFolder(let id): return "rename-\(id)"
 			case .confirmImport: 		return "confirmImport"
-			case .confirmDelete: 		return "confirmDelete"
 			}
 		}
 	}
@@ -142,7 +140,6 @@ struct TweakLibraryList: View {
 		switch _alert {
 		case .renameFolder: 	return .localized("Rename Folder")
 		case .confirmImport: 	return .localized("Import Tweaks?")
-		case .confirmDelete: 	return .localized("Delete Tweaks?")
 		case .newFolder, .none: return .localized("New Folder")
 		}
 	}
@@ -157,9 +154,6 @@ struct TweakLibraryList: View {
 		case .confirmImport(let urls):
 			Button(.localized("Cancel"), role: .cancel) {}
 			Button(String.localized("Import %lld", arguments: urls.count)) { _importFiles(urls) }
-		case .confirmDelete(let ids):
-			Button(.localized("Cancel"), role: .cancel) {}
-			Button(String.localized("Delete %lld", arguments: ids.count), role: .destructive) { _performDelete(ids) }
 		case .none:
 			EmptyView()
 		}
@@ -170,8 +164,6 @@ struct TweakLibraryList: View {
 		switch _alert {
 		case .confirmImport(let urls):
 			Text(verbatim: .localized("Add %lld files to your Tweak Manager?", arguments: urls.count))
-		case .confirmDelete(let ids):
-			Text(verbatim: .localized("This permanently removes %lld tweaks and their files.", arguments: ids.count))
 		default:
 			EmptyView()
 		}
@@ -262,7 +254,7 @@ struct TweakLibraryList: View {
 				_saveSelection()
 			},
 			SelectionBarAction(title: .localized("Delete"), systemImage: "trash", role: .destructive, enabled: !_selection.isEmpty) {
-				_show(.confirmDelete(_selection))
+				_performDelete(_selection)
 			}
 		]
 	}
@@ -334,6 +326,7 @@ extension TweakLibraryList {
 					}
 				} label: {
 					Image(systemName: "plus")
+						.accessibilityLabel(String.localized("Add"))
 				}
 			}
 			ToolbarItem(placement: .topBarTrailing) {
@@ -345,6 +338,7 @@ extension TweakLibraryList {
 					}
 				} label: {
 					Image(systemName: "line.3.horizontal.decrease")
+						.accessibilityLabel(String.localized("Options"))
 				}
 				.disabled(manager.tweaks.isEmpty)
 			}
@@ -355,7 +349,7 @@ extension TweakLibraryList {
 		// Leaving edit mode before the batch delete avoids a list diff crash.
 		_selection.removeAll()
 		_isEditing = false
-		manager.deleteTweaks(ids)
+		manager.trashTweaks(ids)
 	}
 
 	private func _exportable(_ tweak: ManagedTweak) -> URL? {
@@ -437,7 +431,7 @@ extension TweakLibraryList {
 				onShare: { _share(tweak) },
 				onExport: { _exportToFiles(tweak) },
 				onMove: { _show(.move([tweak.id])) },
-				onDelete: { manager.deleteTweak(tweak.id) }
+				onDelete: { manager.trashTweaks([tweak.id]) }
 			)
 		}
 	}

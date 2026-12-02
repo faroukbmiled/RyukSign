@@ -139,6 +139,7 @@ struct DownloadOverlaySheetContent: View {
                             }
                         } label: {
                             Image(systemName: "xmark")
+                                .accessibilityLabel(String.localized("Close"))
                                 .font(.title3.weight(.medium))
                                 .foregroundStyle(.secondary)
                                 .frame(width: 28, height: 28)
@@ -167,7 +168,7 @@ struct DownloadOverlaySheetContent: View {
             .padding(.top, 6)
             .padding(.bottom, 8)
 
-            if activeDownloads.isEmpty {
+            if activeDownloads.isEmpty && downloadManager.recent.isEmpty {
                 VStack(spacing: 16) {
                     Image(systemName: "arrow.down.circle")
                         .font(.system(size: 64))
@@ -196,10 +197,15 @@ struct DownloadOverlaySheetContent: View {
                             removal: .scale(scale: 0.3, anchor: .trailing).combined(with: .opacity).combined(with: .move(edge: .trailing))
                         ))
                     }
+
+                    if !downloadManager.recent.isEmpty {
+                        recentSection
+                    }
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
                 .animation(.spring(response: 0.3, dampingFraction: 0.7), value: activeDownloads.map { $0.id })
+                .animation(.spring(response: 0.3, dampingFraction: 0.8), value: downloadManager.recent.map(\.id))
             }
         }
         .background(overlayBackgroundColor)
@@ -212,13 +218,53 @@ struct DownloadOverlaySheetContent: View {
         .onChange(of: activeDownloads.map { $0.id }) { _ in
             model.bind(to: activeDownloads)
         }
-        .onChange(of: activeDownloads.count) { newCount in
-            // Auto-dismiss once the last download is gone; re-check after the delay to avoid a dismiss race
-            if newCount == 0 {
+        .onChange(of: isIdle) { idle in
+            // Re-check after the delay to avoid a dismiss race.
+            if idle {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                    if activeDownloads.isEmpty {
+                    if isIdle {
                         isPresented = false
                     }
+                }
+            }
+        }
+    }
+
+    private var isIdle: Bool {
+        activeDownloads.isEmpty && downloadManager.failedDownloads.isEmpty
+    }
+
+    @ViewBuilder
+    private var recentSection: some View {
+        HStack {
+            Text(.localized("Recent"))
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(.secondary)
+
+            Spacer()
+
+            Button(.localized("Clear")) {
+                downloadManager.clearRecent()
+            }
+            .font(.subheadline)
+            .buttonStyle(.borderless)
+        }
+        .listRowInsets(EdgeInsets(top: 12, leading: 20, bottom: 2, trailing: 20))
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+
+        ForEach(downloadManager.recent) { record in
+            DownloadRecordRow(record: record, background: cardBackgroundColor) {
+                isPresented = false
+            }
+            .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                Button(role: .destructive) {
+                    downloadManager.removeRecord(record)
+                } label: {
+                    Label(.localized("Remove"), systemImage: "trash")
                 }
             }
         }

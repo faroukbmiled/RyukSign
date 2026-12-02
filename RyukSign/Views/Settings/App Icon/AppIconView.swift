@@ -33,7 +33,7 @@ extension AppIconView {
 
 // MARK: - View
 struct AppIconView: View {
-	@Binding var currentIcon: String?
+	@State private var _currentIcon = UIApplication.shared.alternateIconName
 
 	// dont translate
 	var sections: [String: [AltIcon]] = [
@@ -63,9 +63,6 @@ struct AppIconView: View {
 				}
 			}
 		}
-		.onAppear {
-			currentIcon = UIApplication.shared.alternateIconName
-		}
 	}
 }
 
@@ -76,8 +73,11 @@ extension AppIconView {
 		icon: AppIconView.AltIcon
 	) -> some View {
 		Button {
-			UIApplication.shared.setAlternateIconName(icon.key) { _ in
-				currentIcon = UIApplication.shared.alternateIconName
+			UIApplication.shared.setAlternateIconName(icon.key) { error in
+				DispatchQueue.main.async {
+					if let error { Toast.error(error.localizedDescription) }
+					_currentIcon = UIApplication.shared.alternateIconName
+				}
 			}
 		} label: {
 			HStack(spacing: 18) {
@@ -90,7 +90,7 @@ extension AppIconView {
 					linelimit: 0
 				)
 
-				if currentIcon == icon.key {
+				if _currentIcon == icon.key {
 					Image(systemName: "checkmark").bold()
 				}
 			}

@@ -63,6 +63,7 @@ private struct InstallStatusView: View {
 			if !viewModel.isCompleted {
 				Button(action: onCancel) {
 					Image(systemName: "xmark.circle.fill")
+						.accessibilityLabel(String.localized("Cancel"))
 						.font(.title3)
 						.symbolRenderingMode(.hierarchical)
 						.foregroundStyle(.secondary)

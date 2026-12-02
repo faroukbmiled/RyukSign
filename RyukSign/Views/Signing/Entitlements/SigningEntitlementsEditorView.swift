@@ -137,6 +137,7 @@ extension SigningEntitlementsEditorView {
 		}
 		if _editMode.isEditing {
 			NBToolbarMenu(
+				.localized("More"),
 				systemImage: "ellipsis.circle",
 				style: .icon,
 				placement: .topBarTrailing
@@ -149,11 +150,13 @@ extension SigningEntitlementsEditorView {
 					_flaggedOnly.toggle()
 				} label: {
 					Image(systemName: "line.3.horizontal.decrease")
+						.accessibilityLabel(String.localized("Options"))
 						.foregroundStyle(_flaggedCount == 0 ? Color.secondary : (_flaggedOnly ? Color.accentColor : Color.primary))
 				}
 				.disabled(_flaggedCount == 0)
 			}
 			NBToolbarMenu(
+				.localized("Add"),
 				systemImage: "plus",
 				style: .icon,
 				placement: .topBarTrailing

@@ -117,7 +117,7 @@ struct ExtendedTabbarView: View {
                     }
                     .swipeActions {
                         Button(.localized("Delete"), systemImage: "trash", role: .destructive) {
-                            Storage.shared.deleteSource(for: source)
+                            Storage.shared.trashSources([source])
                         }
                     }
                     // The Duo's tab rail renders repo icons as blank tinted circles.

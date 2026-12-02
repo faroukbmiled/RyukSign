@@ -126,6 +126,7 @@ extension SigningInfoPlistView {
 		}
 		if _editMode.isEditing {
 			NBToolbarMenu(
+				.localized("More"),
 				systemImage: "ellipsis.circle",
 				style: .icon,
 				placement: .topBarTrailing
@@ -140,11 +141,13 @@ extension SigningInfoPlistView {
 					_changedOnly.toggle()
 				} label: {
 					Image(systemName: "line.3.horizontal.decrease")
+						.accessibilityLabel(String.localized("Options"))
 						.foregroundStyle(changedCount == 0 ? Color.secondary : (_changedOnly ? Color.accentColor : Color.primary))
 				}
 				.disabled(changedCount == 0)
 			}
 			NBToolbarMenu(
+				.localized("Add"),
 				systemImage: "plus",
 				style: .icon,
 				placement: .topBarTrailing

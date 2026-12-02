@@ -33,6 +33,7 @@ extension Storage {
 		new.sortIndex = _nextCertificateSortIndex()
 		Storage.shared.revokagedCertificate(for: new)
 		saveContext()
+		CertificateReminders.reschedule()
 		generator.impactOccurred()
 		completion(nil)
 	}
@@ -41,22 +42,40 @@ extension Storage {
 		if let url = getUuidDirectory(for: cert) {
 			try? FileManager.default.removeItem(at: url)
 		}
+		for key in [Self.selectedCertificateKey, Self.selfUpdateCertificateKey]
+		where UserDefaults.standard.string(forKey: key) == cert.uuid {
+			UserDefaults.standard.removeObject(forKey: key)
+		}
 		context.delete(cert)
 		saveContext()
+		CertificateReminders.reschedule()
 	}
-	
-	func getCertificate(for index: Int) -> CertificatePair? {
-		let fetchRequest: NSFetchRequest<CertificatePair> = CertificatePair.fetchRequest()
-		fetchRequest.sortDescriptors = CertificatePair.sortDescriptors
 
-		guard
-			let results = try? context.fetch(fetchRequest),
-			index >= 0 && index < results.count
-		else {
-			return nil
+	// MARK: Selection
+
+	static let selectedCertificateKey = "feather.selectedCertificate"
+	static let selfUpdateCertificateKey = "Feather.selfUpdateCertificate"
+
+	var selectedCertificate: CertificatePair? {
+		getAllCertificates().selected(UserDefaults.standard.string(forKey: Self.selectedCertificateKey))
+	}
+
+	func certificate(for uuid: String?) -> CertificatePair? {
+		guard let uuid, !uuid.isEmpty else { return nil }
+		return getAllCertificates().first { $0.uuid == uuid }
+	}
+
+	func migrateCertificateSelection() {
+		let defaults = UserDefaults.standard
+		let certs = getAllCertificates()
+
+		for (old, new) in [("feather.selectedCert", Self.selectedCertificateKey), ("Feather.selfUpdateCertIndex", Self.selfUpdateCertificateKey)] {
+			guard let index = defaults.object(forKey: old) as? Int else { continue }
+			if certs.indices.contains(index) {
+				defaults.set(certs[index].uuid, forKey: new)
+			}
+			defaults.removeObject(forKey: old)
 		}
-		
-		return results[index]
 	}
 	
 	func revokagedCertificate(for cert: CertificatePair) {
@@ -112,23 +131,13 @@ extension Storage {
 		return (try? context.fetch(fetchRequest)) ?? []
 	}
 
-	@discardableResult
-	func moveCertificates(fromOffsets source: IndexSet, toOffset destination: Int) -> [CertificatePair] {
-		let selectedKey = "feather.selectedCert"
+	func moveCertificates(fromOffsets source: IndexSet, toOffset destination: Int) {
 		var certs = getAllCertificates()
-		let selectedIndex = UserDefaults.standard.integer(forKey: selectedKey)
-		let selected = certs.indices.contains(selectedIndex) ? certs[selectedIndex] : nil
-
 		certs.move(fromOffsets: source, toOffset: destination)
 		for (index, cert) in certs.enumerated() {
 			cert.sortIndex = Int32(index)
 		}
 		saveContext()
-
-		if let selected, let index = certs.firstIndex(of: selected) {
-			UserDefaults.standard.set(index, forKey: selectedKey)
-		}
-		return certs
 	}
 
 	private func _nextCertificateSortIndex() -> Int32 {
@@ -144,4 +153,10 @@ extension CertificatePair {
 		NSSortDescriptor(keyPath: \CertificatePair.sortIndex, ascending: true),
 		NSSortDescriptor(keyPath: \CertificatePair.date, ascending: false)
 	]
+}
+
+extension Collection where Element == CertificatePair {
+	func selected(_ uuid: String?) -> CertificatePair? {
+		first { $0.uuid == uuid } ?? first
+	}
 }

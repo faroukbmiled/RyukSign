@@ -255,13 +255,25 @@ final class TweakManager: ObservableObject {
 
 	/// Single batched mutation — deleting one-by-one fired `tweaks` (+ `.animation`)
 	/// repeatedly mid-edit and crashed the list diff.
-	func deleteTweaks(_ ids: Set<UUID>) {
-		guard !ids.isEmpty else { return }
-		for id in ids {
-			try? _fm.removeFileIfNeeded(at: _fm.tweaksLibrary(id.uuidString))
-		}
+	func trashTweaks(_ ids: Set<UUID>) {
+		let removed = tweaks.enumerated().filter { ids.contains($0.element.id) }
+		guard !removed.isEmpty else { return }
+
 		tweaks.removeAll { ids.contains($0.id) }
 		_save()
+
+		let trash = Trash(removed.map { _fm.tweaksLibrary($0.element.id.uuidString) })
+		let message: String = removed.count == 1
+			? .localized("Deleted %@", arguments: removed[0].element.name)
+			: .localized("Deleted %lld tweaks", arguments: removed.count)
+
+		Toast.undo(message, restore: { [self] in
+			trash.restore()
+			for (index, tweak) in removed where !tweaks.contains(where: { $0.id == tweak.id }) {
+				tweaks.insert(tweak, at: min(index, tweaks.count))
+			}
+			_save()
+		}, commit: trash.empty)
 	}
 
 	/// Adds only tweaks/folders whose id isn't already present; existing ones are untouched.

@@ -80,7 +80,8 @@ struct SigningCustomizationView: View {
 				SigningPropertiesView(
 					title: .localized("Name"),
 					initialValue: options.appName ?? (app.name ?? ""),
-					bindingValue: $options.appName
+					bindingValue: $options.appName,
+					originalValue: app.name
 				)
 			}
 			_infoCell(.localized("Identifier"), desc: options.appIdentifier ?? app.identifier) {
@@ -88,6 +89,7 @@ struct SigningCustomizationView: View {
 					title: .localized("Identifier"),
 					initialValue: options.appIdentifier ?? (app.identifier ?? ""),
 					bindingValue: $options.appIdentifier,
+					originalValue: app.originalIdentifier ?? app.identifier,
 					suggestion: identifierSuggestion,
 					identitiesOf: app
 				)
@@ -96,7 +98,8 @@ struct SigningCustomizationView: View {
 				SigningPropertiesView(
 					title: .localized("Version"),
 					initialValue: options.appVersion ?? (app.version ?? ""),
-					bindingValue: $options.appVersion
+					bindingValue: $options.appVersion,
+					originalValue: app.version
 				)
 			}
 			NavigationLink {

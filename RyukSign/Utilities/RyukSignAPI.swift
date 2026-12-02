@@ -14,7 +14,7 @@ enum RyukSignAPI {
 
 	static let telegramUsername = "@axryuk"
 	static let telegramURL = URL(string: "https://t.me/axryuk")!
-	static let contactSuffix = "Contact \(telegramUsername) on Telegram"
+	static var contactSuffix: String { .localized("Contact %@ on Telegram", arguments: telegramUsername) }
 
 	// MARK: - API
 

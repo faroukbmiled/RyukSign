@@ -112,21 +112,21 @@ struct AppStoreHelper {
 		var errorDescription: String? {
 			switch self {
 			case .invalidBundleId:
-				return "Invalid bundle identifier"
+				return .localized("Invalid bundle identifier")
 			case .networkError(let message):
-				return "Network error: \(message)"
+				return .localized("Network error: %@", arguments: message)
 			case .noData:
-				return "No data received from App Store"
+				return .localized("No data received from App Store")
 			case .notFoundOnAppStore:
-				return "App not found on App Store"
+				return .localized("App not found on App Store")
 			case .unexpectedResponse:
-				return "Unexpected response from App Store"
+				return .localized("Unexpected response from App Store")
 			case .decodingError(let message):
-				return "Failed to decode response: \(message)"
+				return .localized("Failed to decode response: %@", arguments: message)
 			case .invalidURL:
-				return "Invalid App Store URL"
+				return .localized("Invalid App Store URL")
 			case .failedToOpen:
-				return "Failed to open App Store"
+				return .localized("Failed to open App Store")
 			}
 		}
 	}

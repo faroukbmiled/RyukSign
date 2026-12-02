@@ -11,7 +11,8 @@ import NimbleViews
 
 // MARK: - View
 struct CertificatesView: View {
-	@AppStorage("feather.selectedCert") private var _storedSelectedCert: Int = 0
+	@AppStorage(Storage.selectedCertificateKey) private var _storedSelectedCert: String = ""
+	@AppStorage(CertificateReminders.enabledKey) private var _remindersEnabled = true
 	
 	@State private var _isAddingPresenting = false
 	@State private var _isRenamingPresenting = false
@@ -29,12 +30,12 @@ struct CertificatesView: View {
 		animation: .snappy
 	) private var _certificates: FetchedResults<CertificatePair>
 
-	private var _bindingSelectedCert: Binding<Int>?
-	private var _selectedCertBinding: Binding<Int> {
+	private var _bindingSelectedCert: Binding<String>?
+	private var _selectedCertBinding: Binding<String> {
 		_bindingSelectedCert ?? $_storedSelectedCert
 	}
 	
-	init(selectedCert: Binding<Int>? = nil) {
+	init(selectedCert: Binding<String>? = nil) {
 		self._bindingSelectedCert = selectedCert
 	}
 
@@ -63,8 +64,12 @@ struct CertificatesView: View {
 				.environment(\.editMode, .constant(.active))
 			} else {
 				NBGrid {
+					let selected = _certificates.selected(_selectedCertBinding.wrappedValue)
 					ForEach(_filteredCertificates, id: \.uuid) { cert in
-						_cellButton(for: cert, at: _certificates.firstIndex(of: cert) ?? -1)
+						_cellButton(for: cert, isSelected: cert == selected)
+					}
+					if _bindingSelectedCert == nil, !_certificates.isEmpty, _searchText.isEmpty {
+						_remindersToggle()
 					}
 				}
 			}
@@ -95,6 +100,7 @@ struct CertificatesView: View {
 		.toolbar {
 			if _certificates.count > 1 {
 				NBToolbarButton(
+					.localized(_isReordering ? "Done" : "Edit"),
 					systemImage: _isReordering ? "checkmark" : "line.3.horizontal",
 					style: .icon,
 					placement: .topBarTrailing
@@ -105,6 +111,7 @@ struct CertificatesView: View {
 			}
 			if _bindingSelectedCert == nil && !_isReordering {
 				NBToolbarButton(
+					.localized("Add"),
 					systemImage: "plus",
 					style: .icon,
 					placement: .topBarTrailing
@@ -120,12 +127,16 @@ struct CertificatesView: View {
 			CertificatesAddView()
 				.presentationDetents([.medium])
 		}
+		.onChange(of: _remindersEnabled) { _ in
+			CertificateReminders.reschedule()
+		}
 		.alert(.localized("Change Nickname"), isPresented: $_isRenamingPresenting, presenting: _certToRename) { cert in
 			TextField(.localized("Nickname"), text: $_newNickname)
 			Button(.localized("Cancel"), role: .cancel) { }
 			Button(.localized("OK")) {
 				cert.nickname = _newNickname.isEmpty ? nil : _newNickname
 				Storage.shared.saveContext()
+				CertificateReminders.reschedule()
 			}
 		}
 	}
@@ -134,11 +145,11 @@ struct CertificatesView: View {
 // MARK: - View extension
 extension CertificatesView {
 	@ViewBuilder
-	private func _cellButton(for cert: CertificatePair, at index: Int) -> some View {
+	private func _cellButton(for cert: CertificatePair, isSelected: Bool) -> some View {
 		let cornerRadius = NBRadius.large
 
 		Button {
-			_selectedCertBinding.wrappedValue = index
+			_selectedCertBinding.wrappedValue = cert.uuid ?? ""
 		} label: {
 			CertificatesCellView(
 				cert: cert
@@ -151,7 +162,7 @@ extension CertificatesView {
 			.overlay(
 				RoundedRectangle(cornerRadius: cornerRadius)
 					.strokeBorder(
-						_selectedCertBinding.wrappedValue == index ? Color.accentColor : Color.clear,
+						isSelected ? Color.accentColor : Color.clear,
 						lineWidth: 2
 					)
 			)
@@ -168,12 +179,25 @@ extension CertificatesView {
 	}
 
 	private func _move(from source: IndexSet, to destination: Int) {
-		let binding = _selectedCertBinding
-		let selected = _certificates.indices.contains(binding.wrappedValue) ? _certificates[binding.wrappedValue] : nil
-		let ordered = Storage.shared.moveCertificates(fromOffsets: source, toOffset: destination)
-		if let selected, let index = ordered.firstIndex(of: selected) {
-			binding.wrappedValue = index
+		Storage.shared.moveCertificates(fromOffsets: source, toOffset: destination)
+	}
+
+	@ViewBuilder
+	private func _remindersToggle() -> some View {
+		VStack(alignment: .leading, spacing: 8) {
+			Toggle(.localized("Expiry Reminders"), isOn: $_remindersEnabled)
+				.settingsAnchor(.localized("Expiry Reminders"))
+				.padding()
+				.background(
+					RoundedRectangle(cornerRadius: NBRadius.large)
+						.fill(Color(uiColor: .quaternarySystemFill))
+				)
+			Text(.localized("Get notified 3 days before a certificate expires and when it does."))
+				.font(.footnote)
+				.foregroundStyle(.secondary)
+				.padding(.horizontal)
 		}
+		.padding(.bottom)
 	}
 
 	private func _loadSearchNames() async -> [String: String] {
@@ -202,7 +226,14 @@ extension CertificatesView {
 	@ViewBuilder
 	private func _actions(for cert: CertificatePair) -> some View {
 		Button(.localized("Delete"), systemImage: "trash", role: .destructive) {
-			Storage.shared.deleteCertificate(for: cert)
+			Presentation.afterDismiss {
+				DestructiveConfirm.present(
+					title: .localized("Delete Certificate"),
+					message: cert.nickname ?? Storage.shared.getProvisionFileDecoded(for: cert)?.Name ?? ""
+				) {
+					Storage.shared.deleteCertificate(for: cert)
+				}
+			}
 		}
 	}
 	

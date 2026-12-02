@@ -48,8 +48,15 @@ struct ToastItem: Identifiable, Equatable {
 	let haptic: ToastHaptic
 	/// Auto-dismiss delay; `nil` means sticky (dismiss only via swipe/tap).
 	let duration: TimeInterval?
+	var action: ToastAction? = nil
 
 	static func == (lhs: ToastItem, rhs: ToastItem) -> Bool { lhs.id == rhs.id }
+}
+
+struct ToastAction {
+	let title: String
+	/// `true` when the action was tapped.
+	let onFinish: (_ performed: Bool) -> Void
 }
 
 // MARK: - Manager
@@ -72,21 +79,27 @@ final class ToastManager: ObservableObject {
 		systemImage: String = "checkmark.circle.fill",
 		tint: Color = .accentColor,
 		haptic: ToastHaptic = .success,
-		duration: ToastDuration = .normal
+		duration: ToastDuration = .normal,
+		action: ToastAction? = nil
 	) {
-		let item = ToastItem(message: message, systemImage: systemImage, tint: tint, haptic: haptic, duration: duration.seconds)
+		let item = ToastItem(message: message, systemImage: systemImage, tint: tint, haptic: haptic, duration: duration.seconds, action: action)
 
 		DispatchQueue.main.async {
 			ToastWindowManager.shared.ensure()
-			// Dedup: extend if already showing, drop if already queued next.
-			if self.current?.message == message {
-				if let secs = item.duration { self._scheduleDismiss(after: secs) }
-				return
+			if action == nil {
+				// Dedup: extend if already showing, drop if already queued next.
+				if self.current?.message == message {
+					if let secs = item.duration { self._scheduleDismiss(after: secs) }
+					return
+				}
+				if self._queue.last?.message == message { return }
 			}
-			if self._queue.last?.message == message { return }
 
 			self._queue.append(item)
-			if self._queue.count > 4 { self._queue.removeFirst(self._queue.count - 4) }
+			if self._queue.count > 4 {
+				self._queue.prefix(self._queue.count - 4).forEach { $0.action?.onFinish(false) }
+				self._queue.removeFirst(self._queue.count - 4)
+			}
 
 			// Hop a runloop so the host renders empty first — makes the first toast animate in.
 			if self.current == nil {
@@ -98,6 +111,11 @@ final class ToastManager: ObservableObject {
 	func dismiss() {
 		_dismissWork?.cancel()
 		_advance()
+	}
+
+	func performAction() {
+		_dismissWork?.cancel()
+		_advance(performed: true)
 	}
 
 	// MARK: Internal
@@ -124,7 +142,9 @@ final class ToastManager: ObservableObject {
 		DispatchQueue.main.asyncAfter(deadline: .now() + duration, execute: work)
 	}
 
-	private func _advance() {
+	private func _advance(performed: Bool = false) {
+		guard let item = current else { return }
+		item.action?.onFinish(performed)
 		withAnimation(.spring(response: 0.32, dampingFraction: 0.9)) {
 			current = nil
 		}
@@ -147,6 +167,17 @@ enum Toast {
 	static func info(_ message: String, systemImage: String = "info.circle.fill", duration: ToastDuration = .normal) {
 		ToastManager.shared.show(message, systemImage: systemImage, tint: .accentColor, haptic: .light, duration: duration)
 	}
+	/// Exactly one of `restore` or `commit` runs.
+	static func undo(_ message: String, systemImage: String = "trash.fill", restore: @escaping () -> Void, commit: @escaping () -> Void) {
+		ToastManager.shared.show(
+			message,
+			systemImage: systemImage,
+			tint: .red,
+			haptic: .light,
+			duration: .long,
+			action: ToastAction(title: .localized("Undo")) { $0 ? restore() : commit() }
+		)
+	}
 }
 
 // MARK: - View
@@ -154,6 +185,7 @@ enum Toast {
 struct ToastBanner: View {
 	let item: ToastItem
 	var onDismiss: () -> Void
+	var onAction: () -> Void = {}
 
 	@State private var _offset: CGSize = .zero
 	@State private var _iconPop = false
@@ -184,9 +216,21 @@ struct ToastBanner: View {
 				.opacity(_textIn ? 1 : 0)
 				.offset(x: _textIn ? 0 : -8)
 
-			if item.duration == nil {
+			if let action = item.action {
+				Button(action: onAction) {
+					Text(action.title)
+						.font(.subheadline.weight(.bold))
+						.foregroundStyle(.tint)
+						.padding(.horizontal, 12)
+						.padding(.vertical, 6)
+						.background(.quaternary, in: Capsule())
+				}
+				.buttonStyle(.plain)
+				.opacity(_textIn ? 1 : 0)
+			} else if item.duration == nil {
 				Button(action: onDismiss) {
 					Image(systemName: "xmark")
+						.accessibilityLabel(String.localized("Close"))
 						.font(.system(size: 11, weight: .bold))
 						.foregroundStyle(.secondary)
 						.frame(width: 22, height: 22)
@@ -197,7 +241,7 @@ struct ToastBanner: View {
 			}
 		}
 		.padding(.leading, 10)
-		.padding(.trailing, item.duration == nil ? 10 : 18)
+		.padding(.trailing, item.duration == nil || item.action != nil ? 10 : 18)
 		.padding(.vertical, 9)
 		.background(
 			Capsule(style: .continuous)
@@ -247,7 +291,7 @@ private struct ToastHostView: View {
 	var body: some View {
 		VStack(spacing: 0) {
 			if let item = manager.current {
-				ToastBanner(item: item, onDismiss: { manager.dismiss() })
+				ToastBanner(item: item, onDismiss: { manager.dismiss() }, onAction: { manager.performAction() })
 					.padding(.top, 8)
 					.transition(.asymmetric(
 						insertion: .scale(scale: 0.82, anchor: .top)

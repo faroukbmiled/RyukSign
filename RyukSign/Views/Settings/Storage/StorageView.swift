@@ -147,12 +147,14 @@ private extension StorageView {
 						}
 					}
 				}
+				.settingsAnchor(.localized("Free Up Space"))
 				.disabled(report.reclaimable == 0)
 			}
 
 			NavigationLink(destination: AutoCleanupView()) {
 				Label(.localized("Automatic Cleanup"), systemImage: "sparkles")
 			}
+			.settingsAnchor(.localized("Automatic Cleanup"))
 		} footer: {
 			Text(.localized("Signing keeps the imported copy too, so an app you signed is stored twice. Delete the import if you won't sign it again."))
 		}

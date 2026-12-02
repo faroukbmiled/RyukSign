@@ -54,6 +54,7 @@ struct DownloadsSettingsView: View {
 						.tag(mode.value)
 					}
 				}
+				.settingsAnchor(.localized("Download Display Style"))
 				.labelsHidden()
 				.pickerStyle(.inline)
 			} footer: {
@@ -71,10 +72,12 @@ struct DownloadsSettingsView: View {
 							.tag(state.value)
 						}
 					}
+					.settingsAnchor(.localized("Background Downloads Initial State"))
 					.labelsHidden()
 					.pickerStyle(.inline)
 
 					Toggle(.localized("Show in Sources Tab"), isOn: $_showDownloadHeaderInSourcesTab)
+						.settingsAnchor(.localized("Show in Sources Tab"))
 				} footer: {
 					Text(.localized("These settings control how background downloads from sources appear. Manual downloads will always show with their own header."))
 				}
@@ -91,6 +94,7 @@ struct DownloadsSettingsView: View {
 							.tag(theme.value)
 						}
 					}
+					.settingsAnchor(.localized("Overlay Theme"))
 					.labelsHidden()
 					.pickerStyle(.inline)
 				} footer: {
@@ -99,6 +103,7 @@ struct DownloadsSettingsView: View {
 
 				NBSection(.localized("Overlay Behavior")) {
 					Toggle(.localized("Dynamic Overlay Size"), isOn: $_dynamicOverlaySize)
+						.settingsAnchor(.localized("Dynamic Overlay Size"))
 				} footer: {
 					Text(.localized("When enabled, the overlay automatically adjusts its height based on the number of active downloads. When disabled, the overlay uses a fixed size."))
 				}

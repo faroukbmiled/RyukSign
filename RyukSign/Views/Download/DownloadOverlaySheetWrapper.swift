@@ -22,7 +22,8 @@ struct DownloadOverlaySheetWrapper: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ uiViewController: SheetHostViewController, context: Context) {
-        let activeDownloads = downloadManager.downloads.filter { $0.isActive || $0.progress > 0 || $0.unpackageProgress > 0 }
+        let activeCount = downloadManager.downloads.filter { $0.isActive || $0.progress > 0 || $0.unpackageProgress > 0 }.count
+        let recentCount = downloadManager.recent.count
 
         DispatchQueue.main.async {
             if isPresented && uiViewController.presentedViewController == nil {
@@ -38,7 +39,7 @@ struct DownloadOverlaySheetWrapper: UIViewControllerRepresentable {
                     sheet.prefersEdgeAttachedInCompactHeight = true
                     sheet.widthFollowsPreferredContentSizeWhenEdgeAttached = true
 
-                    let detents = context.coordinator.createDetents(for: activeDownloads.count)
+                    let detents = context.coordinator.createDetents(for: activeCount, recentCount: recentCount)
                     sheet.detents = detents
                     sheet.selectedDetentIdentifier = detents.first?.identifier
                     sheet.largestUndimmedDetentIdentifier = nil
@@ -51,7 +52,7 @@ struct DownloadOverlaySheetWrapper: UIViewControllerRepresentable {
             } else if !isPresented && uiViewController.presentedViewController != nil {
                 uiViewController.dismiss(animated: true)
             } else if let sheetVC = uiViewController.presentedViewController as? DownloadOverlaySheetViewController {
-                context.coordinator.updateDetents(for: activeDownloads.count, sheetVC: sheetVC)
+                context.coordinator.updateDetents(for: activeCount, recentCount: recentCount, sheetVC: sheetVC)
             }
         }
     }
@@ -73,21 +74,20 @@ extension DownloadOverlaySheetWrapper {
         var isPresented: Binding<Bool>
         weak var sheetViewController: DownloadOverlaySheetViewController?
 
-        private var lastDownloadCount: Int = 0
+        private var lastCounts = (active: 0, recent: 0)
 
         init(downloadManager: DownloadManager, isPresented: Binding<Bool>) {
             self.downloadManager = downloadManager
             self.isPresented = isPresented
-            self.lastDownloadCount = 0
         }
 
         func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
             isPresented.wrappedValue = false
         }
 
-        func createDetents(for downloadCount: Int) -> [UISheetPresentationController.Detent] {
+        func createDetents(for downloadCount: Int, recentCount: Int) -> [UISheetPresentationController.Detent] {
             let dynamicOverlaySize = UserDefaults.standard.object(forKey: "Feather.dynamicOverlaySize") as? Bool ?? true
-            let height = calculateHeight(for: downloadCount, dynamicEnabled: dynamicOverlaySize)
+            let height = calculateHeight(for: downloadCount, recentCount: recentCount, dynamicEnabled: dynamicOverlaySize)
 
             let detent = UISheetPresentationController.Detent.custom { context in
                 return height
@@ -96,17 +96,17 @@ extension DownloadOverlaySheetWrapper {
             return [detent]
         }
 
-        func updateDetents(for downloadCount: Int, sheetVC: DownloadOverlaySheetViewController) {
+        func updateDetents(for downloadCount: Int, recentCount: Int, sheetVC: DownloadOverlaySheetViewController) {
             let dynamicOverlaySize = UserDefaults.standard.object(forKey: "Feather.dynamicOverlaySize") as? Bool ?? true
 
             if dynamicOverlaySize {
-                guard downloadCount != lastDownloadCount else { return }
+                guard (downloadCount, recentCount) != lastCounts else { return }
             }
-            lastDownloadCount = downloadCount
+            lastCounts = (downloadCount, recentCount)
 
             guard let sheet = sheetVC.sheetPresentationController else { return }
 
-            let height = calculateHeight(for: downloadCount, dynamicEnabled: dynamicOverlaySize)
+            let height = calculateHeight(for: downloadCount, recentCount: recentCount, dynamicEnabled: dynamicOverlaySize)
 
             let detent = UISheetPresentationController.Detent.custom { context in
                 return height
@@ -121,8 +121,10 @@ extension DownloadOverlaySheetWrapper {
             }
         }
 
-        private func calculateHeight(for downloadCount: Int, dynamicEnabled: Bool = true) -> CGFloat {
+        private func calculateHeight(for downloadCount: Int, recentCount: Int, dynamicEnabled: Bool = true) -> CGFloat {
             let itemHeight: CGFloat = 110
+            let recentItemHeight: CGFloat = 66
+            let recentHeaderHeight: CGFloat = 44
             let headerHeight: CGFloat = 115
             let bottomPadding: CGFloat = 10
             let maxOverlayHeight: CGFloat = 800
@@ -133,12 +135,12 @@ extension DownloadOverlaySheetWrapper {
                 return min(maxOverlayHeight, screenHeight - 150)
             }
 
-            if downloadCount == 0 {
+            if downloadCount == 0 && recentCount == 0 {
                 return 280
             }
 
-            let count = CGFloat(downloadCount)
-            let calculatedHeight = headerHeight + (itemHeight * count) + bottomPadding
+            let recentHeight = recentCount > 0 ? recentHeaderHeight + recentItemHeight * CGFloat(recentCount) : 0
+            let calculatedHeight = headerHeight + (itemHeight * CGFloat(downloadCount)) + recentHeight + bottomPadding
 
             return min(calculatedHeight, maxOverlayHeight)
         }

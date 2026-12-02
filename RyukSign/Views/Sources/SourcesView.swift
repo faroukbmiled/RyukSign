@@ -24,7 +24,6 @@ struct SourcesView: View {
 	@State private var _activeIndividualSource: AltSource? = nil
 	@State private var _isEditMode = false
 	@State private var _selectedSources: Set<AltSource> = []
-	@State private var _showDeleteConfirmation = false
 
 	@AppStorage("Feather.sourcesTabShowAllReposDirectly")
 	private var _sourcesTabShowAllReposDirectly: Bool = false
@@ -107,6 +106,7 @@ struct SourcesView: View {
 		)
 		.toolbar {
 			NBToolbarButton(
+				.localized("Add"),
 				systemImage: "plus",
 				style: .icon,
 				placement: .topBarTrailing,
@@ -143,22 +143,6 @@ struct SourcesView: View {
 			SourcesAddView()
 				.adaptiveSheetSizing()
 		}
-		.alert(
-			deleteDialogTitle,
-			isPresented: $_showDeleteConfirmation
-		) {
-			Button("Delete", role: .destructive) {
-				deleteSelectedSources()
-			}
-			Button("Cancel", role: .cancel) {}
-		} message: {
-			Text("This action cannot be undone.")
-		}
-	}
-
-	private var deleteDialogTitle: String {
-		let count = _selectedSources.count
-		return "Delete \(count) \(count == 1 ? "repository" : "repositories")?"
 	}
 
 	@ViewBuilder
@@ -231,7 +215,7 @@ struct SourcesView: View {
 		}
 
 		if !others.isEmpty {
-			let sectionTitle = _isEditMode ? "\(_selectedSources.count) selected" : "\(others.count)"
+			let sectionTitle = _isEditMode ? .localized("%lld selected", arguments: _selectedSources.count) : "\(others.count)"
 			NBSection(
 				.localized("Repositories"),
 				secondary: sectionTitle
@@ -347,11 +331,10 @@ struct SourcesView: View {
 		ToolbarItem(placement: .topBarTrailing) {
 			if _isEditMode {
 				Button(role: .destructive) {
-					if !_selectedSources.isEmpty {
-						_showDeleteConfirmation = true
-					}
+					deleteSelectedSources()
 				} label: {
 					Image(systemName: "trash")
+						.accessibilityLabel(String.localized("Delete"))
 				}
 				.disabled(_selectedSources.isEmpty)
 			} else {
@@ -361,6 +344,7 @@ struct SourcesView: View {
 						_isAddingPresenting = true
 					} label: {
 						Image(systemName: "plus")
+							.accessibilityLabel(String.localized("Add"))
 					}
 					.disabled(_addingSourceLoading)
 				}
@@ -385,6 +369,7 @@ struct SourcesView: View {
 			}
 		} label: {
 			Image(systemName: "line.3.horizontal.decrease")
+				.accessibilityLabel(String.localized("Options"))
 		}
 	}
 
@@ -420,14 +405,12 @@ struct SourcesView: View {
 	}
 
 	private func deleteSelectedSources() {
+		// Premium sources can only be removed via Reset Premium.
+		let sources = _selectedSources.filter { source in
+			source.sourceURL.map { !RyukSignAPI.isPremiumSource($0) } ?? true
+		}
 		withAnimation {
-			for source in _selectedSources {
-				// Skip premium sources — they can only be removed via Reset Premium
-				if let url = source.sourceURL, RyukSignAPI.isPremiumSource(url) {
-					continue
-				}
-				Storage.shared.deleteSource(for: source)
-			}
+			Storage.shared.trashSources(Array(sources))
 			_selectedSources.removeAll()
 			_isEditMode = false
 		}

@@ -51,6 +51,7 @@ extension ResetView {
 					Self.clearWorkCache()
 				}
 			}
+			.settingsAnchor(.localized("Reset Work Cache"))
 			
 			Button(.localized("Reset Network Cache"), systemImage: "xmark.rectangle.portrait") {
 				Self.resetAlert(
@@ -60,6 +61,7 @@ extension ResetView {
 					Self.clearNetworkCache()
 				}
 			}
+			.settingsAnchor(.localized("Reset Network Cache"))
 		}
 	}
 	
@@ -74,6 +76,7 @@ extension ResetView {
 					Self.resetSources()
 				}
 			}
+			.settingsAnchor(.localized("Reset Sources"))
 			
 			Button(.localized("Reset Signed Apps"), systemImage: "xmark.circle") {
 				Self.resetAlert(
@@ -83,6 +86,7 @@ extension ResetView {
 					Self.deleteSignedApps()
 				}
 			}
+			.settingsAnchor(.localized("Reset Signed Apps"))
 			
 			Button(.localized("Reset Imported Apps"), systemImage: "xmark.circle") {
 				Self.resetAlert(
@@ -92,6 +96,7 @@ extension ResetView {
 					Self.deleteImportedApps()
 				}
 			}
+			.settingsAnchor(.localized("Reset Imported Apps"))
 
 			Button(.localized("Reset Tweaks"), systemImage: "xmark.circle") {
 				Self.resetAlert(
@@ -101,6 +106,7 @@ extension ResetView {
 					Self.resetTweaks()
 				}
 			}
+			.settingsAnchor(.localized("Reset Tweaks"))
 
 			Button(.localized("Reset Certificates"), systemImage: "xmark.circle") {
 				Self.resetAlert(
@@ -110,6 +116,7 @@ extension ResetView {
 					Self.resetCertificates()
 				}
 			}
+			.settingsAnchor(.localized("Reset Certificates"))
 		}
 	}
 	
@@ -121,12 +128,14 @@ extension ResetView {
 					Self.resetUserDefaults()
 				}
 			}
+			.settingsAnchor(.localized("Reset Settings"))
 			
 			Button(.localized("Reset All"), systemImage: "xmark.octagon") {
 				Self.resetAlert(title: .localized("Reset All")) {
 					Self.resetAll()
 				}
 			}
+			.settingsAnchor(.localized("Reset All"))
 		}
 		.foregroundStyle(.red)
 	}
@@ -170,9 +179,10 @@ extension ResetView {
 	}
 	
 	static func resetCertificates(resetAll: Bool = false) {
-		if !resetAll { UserDefaults.standard.set(0, forKey: "feather.selectedCert") }
+		if !resetAll { UserDefaults.standard.removeObject(forKey: Storage.selectedCertificateKey) }
 		Storage.shared.clearContext(request: CertificatePair.fetchRequest())
 		try? FileManager.default.removeFileIfNeeded(at: FileManager.default.certificates)
+		CertificateReminders.reschedule()
 	}
 	
 	static func resetUserDefaults() {

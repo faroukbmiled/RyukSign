@@ -85,7 +85,7 @@ struct SourcesAddView: View {
 						}
 					}
 				} message: {
-					Text(ryukReposFetchError ?? "An unknown error occurred")
+					Text(ryukReposFetchError ?? .localized("An unknown error occurred"))
 				}
 				.alert("Premium Access", isPresented: $_showPremiumKeyPrompt) {
 					TextField("RYK-XXXX-XXXX-XXXX", text: $_premiumAPIKey)
@@ -175,9 +175,9 @@ struct SourcesAddView: View {
 				_fetchImportedRepositories(UIPasteboard.general.string) { success, count in
 					_isImporting = false
 					if success {
-						Toast.success("Successfully imported \(count) source\(count == 1 ? "" : "s")")
+						Toast.success(count == 1 ? .localized("Successfully imported 1 source") : .localized("Successfully imported %lld sources", arguments: count))
 					} else {
-						Toast.error("No valid sources found in clipboard", duration: .sticky)
+						Toast.error(.localized("No valid sources found in clipboard"), duration: .sticky)
 					}
 				}
 			}
@@ -185,12 +185,12 @@ struct SourcesAddView: View {
 			Button(.localized("Export"), systemImage: "doc.on.doc") {
 				let sources = Storage.shared.getSources()
 				if sources.isEmpty {
-					Toast.error("No sources to export", duration: .sticky)
+					Toast.error(.localized("No sources to export"), duration: .sticky)
 				} else {
 					UIPasteboard.general.string = sources.map {
 						$0.sourceURL!.absoluteString
 					}.joined(separator: "\n")
-					Toast.success("Successfully exported \(sources.count) source\(sources.count == 1 ? "" : "s") to clipboard")
+					Toast.success(sources.count == 1 ? .localized("Successfully exported 1 source to clipboard") : .localized("Successfully exported %lld sources to clipboard", arguments: sources.count))
 				}
 			}
 		} footer: {
@@ -390,8 +390,8 @@ struct SourcesAddView: View {
 								if let error = error {
 									Toast.error(error.localizedDescription, duration: .sticky)
 								} else {
-									let sourceName = source.name ?? "Repository"
-									Toast.success("Successfully added \(sourceName)")
+									let sourceName = source.name ?? .localized("Repository")
+									Toast.success(.localized("Successfully added %@", arguments: sourceName))
 								}
 							}
 						} label: {
@@ -425,7 +425,7 @@ struct SourcesAddView: View {
 					_isSavingSource = false
 					switch result {
 					case .success(let sourceName):
-						Toast.success("Successfully added \(sourceName)")
+						Toast.success(.localized("Successfully added %@", arguments: sourceName))
 						dismiss()
 					case .failure(let error):
 						Toast.error(error.localizedDescription, duration: .sticky)

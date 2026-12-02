@@ -46,6 +46,7 @@ struct DetailedMiniDownloadItemView: View {
                     DownloadManager.shared.cancelDownload(download)
                 } label: {
                     Image(systemName: "xmark.circle.fill")
+                        .accessibilityLabel(String.localized("Cancel"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -105,6 +106,7 @@ struct DownloadItemView: View {
                         DownloadManager.shared.cancelDownload(download)
                     } label: {
                         Image(systemName: "xmark.circle.fill")
+                            .accessibilityLabel(String.localized("Cancel"))
                             .font(.title3)
                             .foregroundStyle(.secondary)
                     }

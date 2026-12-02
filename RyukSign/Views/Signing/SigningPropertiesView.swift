@@ -22,6 +22,7 @@ struct SigningPropertiesView: View {
 	var title: String
 	var initialValue: String
 	@Binding var bindingValue: String?
+	var originalValue: String? = nil
 	var suggestion: String? = nil
 	var identitiesOf: AppInfoPresentable? = nil
 
@@ -57,6 +58,16 @@ struct SigningPropertiesView: View {
 		}
 		.dismissableKeyboard()
 		.toolbar {
+			if let originalValue, !originalValue.isEmpty {
+				NBToolbarButton(
+					.localized("Reset"),
+					systemImage: "arrow.uturn.backward",
+					placement: .topBarTrailing,
+					isDisabled: text == originalValue
+				) {
+					text = originalValue
+				}
+			}
 			NBToolbarButton(
 				.localized("Save"),
 				style: .text,

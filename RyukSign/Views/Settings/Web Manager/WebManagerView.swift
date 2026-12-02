@@ -41,6 +41,7 @@ extension WebManagerView {
 			)) {
 				Label(.localized("Enable Server"), systemImage: "externaldrive.badge.wifi")
 			}
+			.settingsAnchor(.localized("Enable Server"))
 
 			if let error = manager.lastError {
 				Label(error, systemImage: "exclamationmark.triangle")
@@ -119,6 +120,7 @@ extension WebManagerView {
 				.frame(width: 80)
 				.onSubmit { manager.restartIfRunning() }
 			}
+			.settingsAnchor(.localized("Port"))
 
 			Toggle(isOn: Binding(
 				get: { manager.requireAuth },
@@ -126,6 +128,7 @@ extension WebManagerView {
 			)) {
 				Label(.localized("Require Password"), systemImage: "lock")
 			}
+			.settingsAnchor(.localized("Require Password"))
 
 			if manager.requireAuth {
 				HStack {
@@ -168,6 +171,7 @@ extension WebManagerView {
 			)) {
 				Label(.localized("Keep Alive"), systemImage: "bolt.badge.clock")
 			}
+			.settingsAnchor(.localized("Keep Alive"))
 		} footer: {
 			Text(.localized("Keeps the server reachable while RyukSign is in the background by playing silent audio. This noticeably increases battery drain — turn it off when you're done transferring."))
 		}

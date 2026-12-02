@@ -49,6 +49,7 @@ struct RyukSignApp: App {
             "Feather.downloadOverlayTheme": "darkGrey",
             "Feather.dynamicOverlaySize": true
         ])
+        Trash.purge()
 
         // Enable liquid glass on iOS 19+
         if #available(iOS 19.0, *) {
@@ -77,6 +78,12 @@ struct RyukSignApp: App {
                                 .zIndex(1)
                         }
 
+                        if !downloadManager.failedDownloads.isEmpty {
+                            FailedDownloadsHeaderView(downloadManager: downloadManager)
+                                .transition(.move(edge: .top).combined(with: .opacity))
+                                .zIndex(1)
+                        }
+
                         VariedTabbarView()
                             .environment(\.managedObjectContext, storage.context)
                             .environmentObject(tabSelection)
@@ -84,6 +91,7 @@ struct RyukSignApp: App {
                             .zIndex(0)
                     }
                     .animation(.spring(response: 0.4, dampingFraction: 0.8), value: hasActiveDownloads)
+                    .animation(.spring(response: 0.4, dampingFraction: 0.8), value: downloadManager.failedDownloads.isEmpty)
                 } else {
                     ZStack {
                         VariedTabbarView()
@@ -115,6 +123,19 @@ struct RyukSignApp: App {
                 }
 
                 UIApplication.topViewController()?.view.window?.tintColor = UIColor(Color.userTint)
+
+                if storage.loadError == nil {
+                    CertificateReminders.reschedule()
+                }
+
+                if let error = storage.loadError {
+                    DispatchQueue.main.async {
+                        UIAlertController.showAlertWithOk(
+                            title: .localized("Library Unavailable"),
+                            message: .localized("Your apps and certificates are safe, but the library couldn't be opened. Free up storage and restart RyukSign.\n\n%@", arguments: error.localizedDescription)
+                        )
+                    }
+                }
             }
             .onChange(of: scenePhase) { newPhase in
                 if newPhase == .active, UserDefaults.standard.object(forKey: AppUpdateChecker.launchCheckKey) as? Bool ?? true {
@@ -270,7 +291,7 @@ struct RyukSignApp: App {
 				if let error = copyError {
 					UIAlertController.showErrorWithCopy(
 						title: .localized("Import Failed"),
-						message: "Could not copy the shared file into the app.\n\nFile: \(url.lastPathComponent)\nReason: \(error.localizedDescription)"
+						message: .localized("Could not copy the shared file into the app.\n\nFile: %@\nReason: %@", arguments: url.lastPathComponent, error.localizedDescription)
 					)
 					return
 				}
@@ -278,7 +299,7 @@ struct RyukSignApp: App {
 				if let error = coordinatorError {
 					UIAlertController.showErrorWithCopy(
 						title: .localized("Import Failed"),
-						message: "Could not read the shared file. The other app may have denied access.\n\nFile: \(url.lastPathComponent)\nReason: \(error.localizedDescription)"
+						message: .localized("Could not read the shared file. The other app may have denied access.\n\nFile: %@\nReason: %@", arguments: url.lastPathComponent, error.localizedDescription)
 					)
 					return
 				}
@@ -286,7 +307,7 @@ struct RyukSignApp: App {
 				guard FileManager.default.fileExists(atPath: destinationURL.path) else {
 					UIAlertController.showErrorWithCopy(
 						title: .localized("Import Failed"),
-						message: "The shared file could not be copied into the app. It may be inaccessible, or storage may be full.\n\nFile: \(url.lastPathComponent)"
+						message: .localized("The shared file could not be copied into the app. It may be inaccessible, or storage may be full.\n\nFile: %@", arguments: url.lastPathComponent)
 					)
 					return
 				}
@@ -558,8 +579,8 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
         let count = activeDownloads.count
         let request = BGContinuedProcessingTaskRequest(
             identifier: "ryuk.app.Feather.background.download.continued",
-            title: "Downloading Apps",
-            subtitle: "Processing \(count) item(s)"
+            title: .localized("Downloading Apps"),
+            subtitle: .localized("Processing %lld items", arguments: count)
         )
 
         // .queue lets the task continue if backgrounded.

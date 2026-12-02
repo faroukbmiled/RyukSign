@@ -14,12 +14,6 @@ struct SourcesSettingsView: View {
 
 	@AppStorage("RyukSign.sourcesShowAppCount") private var _showsAppCount = true
 	@AppStorage("RyukSign.sourcesCombinedNews") private var _combinedNews = true
-	@AppStorage(AppUpdateChecker.newestKey) private var _updateToNewest = false
-	@AppStorage("RyukSign.libraryShowsUpdates") private var _libraryShowsUpdates = true
-	@AppStorage(AppUpdateChecker.singleSourceKey) private var _singleSourceDirectly = true
-	@AppStorage(AppUpdateChecker.groupKey) private var _groupsByApp = true
-	@AppStorage(AppUpdateChecker.updateAllKey) private var _showsUpdateAll = true
-	@AppStorage(AppUpdateChecker.launchCheckKey) private var _checksOnLaunch = true
 
 	@State private var _cacheSize: Int64 = 0
 
@@ -27,28 +21,14 @@ struct SourcesSettingsView: View {
 		NBList(.localized("Sources")) {
 			NBSection(.localized("Display")) {
 				Toggle(.localized("Show App Counts"), isOn: $_showsAppCount)
+					.settingsAnchor(.localized("Show App Counts"))
 				Toggle(.localized("News in All Repositories"), isOn: $_combinedNews)
-			}
-
-			NBSection(.localized("Updates")) {
-				Picker(.localized("Update From"), selection: $_updateToNewest) {
-					Text(.localized("Ask Each Time")).tag(false)
-					Text(.localized("Newest Version")).tag(true)
-				}
-				Toggle(.localized("Skip Choice for One Source"), isOn: $_singleSourceDirectly)
-				Toggle(.localized("Group by App"), isOn: $_groupsByApp)
-				Toggle(.localized("Show Update All"), isOn: $_showsUpdateAll)
-				Toggle(.localized("Show in Library"), isOn: $_libraryShowsUpdates)
-				Toggle(.localized("Check on Launch"), isOn: $_checksOnLaunch)
-				NavigationLink(destination: IgnoredUpdatesView()) {
-					Text(.localized("Ignored Updates"))
-				}
-			} footer: {
-				Text(.localized("Pinned sources and apps found in only one source update right away. Check on Launch loads your sources at startup, following the cache setting."))
+					.settingsAnchor(.localized("News in All Repositories"))
 			}
 
 			NBSection(.localized("Cache")) {
 				Toggle(.localized("Keep Sources Offline"), isOn: $_cacheEnabled)
+					.settingsAnchor(.localized("Keep Sources Offline"))
 
 				if _cacheEnabled {
 					Picker(.localized("Refresh"), selection: $_refresh) {
@@ -56,6 +36,7 @@ struct SourcesSettingsView: View {
 							Text(option.title).tag(option.rawValue)
 						}
 					}
+					.settingsAnchor(.localized("Refresh"))
 				}
 
 				Button(role: .destructive) {

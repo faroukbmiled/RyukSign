@@ -77,8 +77,8 @@ final class SourcesViewModel: ObservableObject {
 		if backgroundTaskManager == nil {
 			backgroundTaskManager = BackgroundTaskManager(
 				taskName: "SourcesViewModel",
-				expirationTitle: "Loading repositories",
-				expirationBody: "Repository loading will continue when you reopen the app"
+				expirationTitle: .localized("Loading repositories"),
+				expirationBody: .localized("Repository loading will continue when you reopen the app")
 			)
 			backgroundTaskManager?.start()
 		}
