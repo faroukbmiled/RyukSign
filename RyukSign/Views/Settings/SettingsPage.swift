@@ -11,6 +11,7 @@ enum SettingsPage: CaseIterable {
 	case appearance
 	case appIcon
 	case tabBar
+	case notifications
 	case sources
 	case downloads
 	case selfUpdates
@@ -31,6 +32,7 @@ enum SettingsPage: CaseIterable {
 		case .appearance: .localized("Appearance")
 		case .appIcon: .localized("App Icon")
 		case .tabBar: .localized("Tab Bar")
+		case .notifications: .localized("Notifications")
 		case .sources: .localized("Sources")
 		case .downloads: .localized("Downloads")
 		case .selfUpdates: .localized("RyukSign Updates")
@@ -53,6 +55,7 @@ enum SettingsPage: CaseIterable {
 		case .appearance: "paintbrush"
 		case .appIcon: "app.badge"
 		case .tabBar: "squares.below.rectangle"
+		case .notifications: "bell.badge"
 		case .sources: "globe.desk"
 		case .downloads: "arrow.down.circle"
 		case .selfUpdates: "arrow.triangle.2.circlepath"
@@ -76,6 +79,7 @@ enum SettingsPage: CaseIterable {
 		case .appearance: ["Dynamic Icons", "Tinted Icons", "Store Cell Appearance", "Show All Repos by Default", "Show Updates as Tab", "Update Count Badge", "Enable Liquid Glass"]
 		case .appIcon: []
 		case .tabBar: ["Open On Launch"]
+		case .notifications: ["Success", "Info", "Errors", "Undo", "Style", "Position", "Timer Bar", "Duration", "When Busy", "Haptics", "History"]
 		case .sources: ["Show App Counts", "News in All Repositories", "Keep Sources Offline", "Refresh"]
 		case .downloads: ["Download Display Style", "Background Downloads Initial State", "Show in Sources Tab", "Overlay Theme", "Dynamic Overlay Size"]
 		case .selfUpdates: ["All Versions", "Automatic Update Checks", "Install Method", "Signing Certificate"]
@@ -100,6 +104,7 @@ enum SettingsPage: CaseIterable {
 		case .appearance: AppearanceView()
 		case .appIcon: AppIconView()
 		case .tabBar: TabBarSettingsView()
+		case .notifications: ToastSettingsView()
 		case .sources: SourcesSettingsView()
 		case .downloads: DownloadsSettingsView()
 		case .selfUpdates: UpdatesSettingsView()

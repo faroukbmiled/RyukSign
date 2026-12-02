@@ -123,6 +123,7 @@ struct RyukSignApp: App {
                 }
 
                 UIApplication.topViewController()?.view.window?.tintColor = UIColor(Color.userTint)
+                ToastWindowManager.shared.ensure()
 
                 if storage.loadError == nil {
                     CertificateReminders.reschedule()

@@ -83,6 +83,7 @@ extension SettingsView {
             _link(.appearance)
             _link(.appIcon)
             _link(.tabBar)
+            _link(.notifications)
         }
 
         NBSection(.localized("Certificates")) {
