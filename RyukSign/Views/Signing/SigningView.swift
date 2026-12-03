@@ -21,6 +21,7 @@ struct SigningView: View {
 	@State private var _postSignAction: (() -> Void)? = nil
 	@State var appIcon: UIImage?
 	@AppStorage("RyukSign.autoShowSigningLogs") private var _autoShowLogs: Bool = false
+	@Environment(\.horizontalSizeClass) private var _sizeClass
 
 	// MARK: Fetch
 	@FetchRequest(
@@ -58,63 +59,28 @@ struct SigningView: View {
     var body: some View {
 		NBNavigationView("", displayMode: .inline) {
 			ScrollViewReader { proxy in
-				Form {
-					SigningCustomizationView(
-						app: app,
-						options: $_temporaryOptions,
-						appIcon: $appIcon,
-						identifierSuggestion: _provisioningIdentifier()
-					)
-					_cert()
-					SigningAdvancedView(
-						app: app,
-						options: $_temporaryOptions,
-						certificate: _selectedCert(),
-						scrollProxy: proxy
-					)
-
-					// horrible
-					Rectangle()
-						.foregroundStyle(.clear)
-						.frame(height: 30)
-						.listRowBackground(EmptyView())
+				if _sizeClass == .regular {
+					HStack(spacing: 0) {
+						Form {
+							_identity()
+							_signBarSpace
+						}
+						.overlay { _signBar }
+						Form {
+							_advanced(proxy)
+						}
+					}
+				} else {
+					Form {
+						_identity()
+						_advanced(proxy)
+						_signBarSpace
+					}
+					.overlay { _signBar }
 				}
 			}
 			.disabled(_isSigning)
 			.animation(.smooth, value: _isSigning)
-			.overlay {
-				VStack(spacing: 0) {
-					Spacer()
-					NBVariableBlurView()
-						.frame(height: UIDevice.current.userInterfaceIdiom == .pad ? 60 : 80)
-						.rotationEffect(.degrees(180))
-						.overlay {
-							Button {
-								if _isSigning {
-									_isLogPresenting = true
-								} else {
-									_start()
-								}
-							} label: {
-								NBSheetButton(title: .localized(_isSigning ? "Show Logs" : "Start Signing"), style: .prominent)
-									.overlay(alignment: .trailing) {
-										if _isSigning {
-											ProgressView()
-												.progressViewStyle(.circular)
-												.tint(.white)
-												.padding(.trailing, 28)
-												.allowsHitTesting(false)
-										}
-									}
-									.padding()
-							}
-							.buttonStyle(.plain)
-							.offset(y: UIDevice.current.userInterfaceIdiom == .pad ? -20 : -40)
-						}
-				}
-				.ignoresSafeArea(edges: .bottom)
-			}
-
 			.toolbar {
 				NBToolbarButton(role: .dismiss)
 				ToolbarItem(placement: .principal) {
@@ -157,6 +123,66 @@ struct SigningView: View {
 
 // MARK: - Extension: View
 extension SigningView {
+	@ViewBuilder
+	private func _identity() -> some View {
+		SigningCustomizationView(
+			app: app,
+			options: $_temporaryOptions,
+			appIcon: $appIcon,
+			identifierSuggestion: _provisioningIdentifier()
+		)
+		_cert()
+	}
+
+	private func _advanced(_ proxy: ScrollViewProxy) -> some View {
+		SigningAdvancedView(
+			app: app,
+			options: $_temporaryOptions,
+			certificate: _selectedCert(),
+			scrollProxy: proxy
+		)
+	}
+
+	private var _signBarSpace: some View {
+		Rectangle()
+			.foregroundStyle(.clear)
+			.frame(height: 30)
+			.listRowBackground(EmptyView())
+	}
+
+	private var _signBar: some View {
+		VStack(spacing: 0) {
+			Spacer()
+			NBVariableBlurView()
+				.frame(height: UIDevice.current.userInterfaceIdiom == .pad ? 60 : 80)
+				.rotationEffect(.degrees(180))
+				.overlay {
+					Button {
+						if _isSigning {
+							_isLogPresenting = true
+						} else {
+							_start()
+						}
+					} label: {
+						NBSheetButton(title: .localized(_isSigning ? "Show Logs" : "Start Signing"), style: .prominent)
+							.overlay(alignment: .trailing) {
+								if _isSigning {
+									ProgressView()
+										.progressViewStyle(.circular)
+										.tint(.white)
+										.padding(.trailing, 28)
+										.allowsHitTesting(false)
+								}
+							}
+							.padding()
+					}
+					.buttonStyle(.plain)
+					.offset(y: UIDevice.current.userInterfaceIdiom == .pad ? -20 : -40)
+				}
+		}
+		.ignoresSafeArea(edges: .bottom)
+	}
+
 	@ViewBuilder
 	private func _cert() -> some View {
 		NBSection(.localized("Signing")) {

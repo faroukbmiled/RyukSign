@@ -16,6 +16,7 @@ import IDeviceSwift
 struct SettingsView: View {
     @AppStorage(Storage.selectedCertificateKey) private var _storedSelectedCert: String = ""
     @ObservedObject private var _selfUpdate = SelfUpdateManager.shared
+    @Environment(\.horizontalSizeClass) private var _sizeClass
 
     // MARK: Fetch
     @FetchRequest(
@@ -32,6 +33,7 @@ struct SettingsView: View {
     private let _githubUrl = "https://github.com/faroukbmiled/RyukSign"
 
     @State private var _search = ""
+    @State private var _route: SettingsRoute? = SettingsRoute(page: .about)
 
     private var _pageMatches: [SettingsPage] {
         SettingsPage.allCases.filter { $0.title.localizedCaseInsensitiveContains(_search) }
@@ -47,23 +49,43 @@ struct SettingsView: View {
     
     // MARK: Body
     var body: some View {
-        NBNavigationView(.localized("Settings")) {
-            Form {
-                if _search.isEmpty {
-                    _sections()
-                } else {
-                    _results()
+        if _sizeClass == .regular {
+            NavigationSplitView {
+                _list
+                    .navigationTitle(.localized("Settings"))
+                    .navigationSplitViewColumnWidth(min: 300, ideal: 360, max: 420)
+            } detail: {
+                NavigationStack {
+                    if let route = _route { _destination(route) }
                 }
+                .id(_route)
             }
-            .searchable(text: $_search)
-            .overlay {
-                if !_search.isEmpty && _pageMatches.isEmpty && _settingMatches.isEmpty {
-                    NBContentUnavailable(
-                        .localized("No Results"),
-                        systemImage: "magnifyingglass",
-                        description: .localized("No settings match your search.")
-                    )
-                }
+            .onChange(of: _route) { _ in UIApplication.shared.endEditing() }
+        } else {
+            NBNavigationView(.localized("Settings")) {
+                _list
+                    .navigationDestination(for: SettingsRoute.self, destination: _destination)
+            }
+        }
+    }
+
+    private var _list: some View {
+        List(selection: _sizeClass == .regular ? $_route : nil) {
+            if _search.isEmpty {
+                _sections()
+            } else {
+                _results()
+            }
+        }
+        .listStyle(.insetGrouped)
+        .searchable(text: $_search, placement: _sizeClass == .regular ? .navigationBarDrawer(displayMode: .always) : .automatic)
+        .overlay {
+            if !_search.isEmpty && _pageMatches.isEmpty && _settingMatches.isEmpty {
+                NBContentUnavailable(
+                    .localized("No Results"),
+                    systemImage: "magnifyingglass",
+                    description: .localized("No settings match your search.")
+                )
             }
         }
     }
@@ -132,7 +154,7 @@ extension SettingsView {
         if !_settingMatches.isEmpty {
             Section {
                 ForEach(Array(_settingMatches.enumerated()), id: \.offset) { _, match in
-                    NavigationLink(destination: SettingsFocusedPage(page: match.page, focus: match.title)) {
+                    NavigationLink(value: SettingsRoute(page: match.page, focus: match.title)) {
                         Label {
                             NBTitleWithSubtitleView(title: match.title, subtitle: match.page.title)
                         } icon: {
@@ -144,8 +166,17 @@ extension SettingsView {
         }
     }
 
+    @ViewBuilder
+    private func _destination(_ route: SettingsRoute) -> some View {
+        if let focus = route.focus {
+            SettingsFocusedPage(page: route.page, focus: focus)
+        } else {
+            route.page.destination
+        }
+    }
+
     private func _link(_ page: SettingsPage) -> some View {
-        NavigationLink(destination: page.destination) {
+        NavigationLink(value: SettingsRoute(page: page)) {
             HStack {
                 Label(page.title, systemImage: page.systemImage)
                 if page == .selfUpdates && _selfUpdate.available != nil {
@@ -159,7 +190,7 @@ extension SettingsView {
     @ViewBuilder
     private func _feedback() -> some View {
         Section {
-            NavigationLink(destination: AboutView()) {
+            NavigationLink(value: SettingsRoute(page: .about)) {
                 Label {
                     Text(verbatim: .localized("About %@", arguments: Bundle.main.name))
                 } icon: {

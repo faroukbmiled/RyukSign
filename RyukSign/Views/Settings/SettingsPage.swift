@@ -7,7 +7,13 @@
 
 import SwiftUI
 
+struct SettingsRoute: Hashable {
+	let page: SettingsPage
+	var focus: String?
+}
+
 enum SettingsPage: CaseIterable {
+	case about
 	case appearance
 	case appIcon
 	case tabBar
@@ -29,6 +35,7 @@ enum SettingsPage: CaseIterable {
 
 	var title: String {
 		switch self {
+		case .about: .localized("About %@", arguments: Bundle.main.name)
 		case .appearance: .localized("Appearance")
 		case .appIcon: .localized("App Icon")
 		case .tabBar: .localized("Tab Bar")
@@ -52,6 +59,7 @@ enum SettingsPage: CaseIterable {
 
 	var systemImage: String {
 		switch self {
+		case .about: "info.circle"
 		case .appearance: "paintbrush"
 		case .appIcon: "app.badge"
 		case .tabBar: "squares.below.rectangle"
@@ -76,6 +84,7 @@ enum SettingsPage: CaseIterable {
 	/// Each title needs a matching `settingsAnchor` in its page.
 	var settings: [String] {
 		let keys: [String] = switch self {
+		case .about: []
 		case .appearance: ["Dynamic Icons", "Tinted Icons", "Store Cell Appearance", "Show All Repos by Default", "Show Updates as Tab", "Update Count Badge", "Enable Liquid Glass"]
 		case .appIcon: []
 		case .tabBar: ["Open On Launch"]
@@ -101,6 +110,7 @@ enum SettingsPage: CaseIterable {
 	@ViewBuilder
 	var destination: some View {
 		switch self {
+		case .about: AboutView()
 		case .appearance: AppearanceView()
 		case .appIcon: AppIconView()
 		case .tabBar: TabBarSettingsView()
