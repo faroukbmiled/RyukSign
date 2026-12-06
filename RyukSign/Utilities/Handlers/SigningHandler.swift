@@ -137,6 +137,10 @@ final class SigningHandler: NSObject {
 		// iOS "26" (19) needs special treatment
 		try await _locateMachosAndFixupArm64eSlice(for: movedAppPath)
 
+		if _options.mergeEntitlements {
+			try _mergeEntitlements(for: movedAppPath)
+		}
+
 		if _options.removeAppGroups {
 			try _removeAppGroups()
 		}
@@ -230,6 +234,41 @@ final class SigningHandler: NSObject {
 }
 
 extension SigningHandler {
+	private func _mergeEntitlements(for app: URL) throws {
+		guard
+			_options.appEntitlementsFile == nil,
+			let bundleId = _options.appIdentifier ?? _app.identifier, !bundleId.isEmpty,
+			let entitlements = _baseEntitlements(),
+			let teamId = _teamIdentifier(from: entitlements)
+		else {
+			return
+		}
+
+		let merged = NSMutableDictionary()
+		for case let (key as String, value) in entitlements {
+			merged[key] = key == "com.apple.developer.associated-domains" ? value : _replacingWildcards(in: value, with: bundleId)
+		}
+
+		let appGroups = Bundle(url: app)?.executableURL.map(MachOEntitlements.keychainAccessGroups(forExecutableAt:)) ?? []
+		let rehomed = _uniqued(appGroups.compactMap { _rehomed($0, teamId: teamId, bundleId: bundleId) })
+		if !rehomed.isEmpty {
+			merged["keychain-access-groups"] = rehomed
+		}
+
+		try _useEntitlements(merged)
+
+		SigningLog.shared.info(.localized("Merged the app's entitlements"))
+	}
+
+	private func _replacingWildcards(in value: Any, with bundleId: String) -> Any {
+		switch value {
+		case let string as String: string.replacingOccurrences(of: "*", with: bundleId)
+		case let array as [Any]: array.map { _replacingWildcards(in: $0, with: bundleId) }
+		case let dictionary as [String: Any]: dictionary.mapValues { _replacingWildcards(in: $0, with: bundleId) }
+		default: value
+		}
+	}
+
 	private func _isolateKeychainGroups(for app: URL) async throws {
 		guard
 			let bundleId = _options.appIdentifier ?? _app.identifier, !bundleId.isEmpty,
@@ -299,29 +338,27 @@ extension SigningHandler {
 		return nil
 	}
 
-	// Re-prefix every group with our team so the profile's wildcard authorizes them, give the app a
-	// unique default group, and drop Apple-managed groups (e.g. com.apple.token) the cert can't claim.
+	// Give the app a unique default group ahead of the rest.
 	private func _isolatedGroups(_ groups: [String], teamId: String, bundleId: String) -> [String] {
-		var result: [String] = []
+		_uniqued(["\(teamId).\(bundleId)"] + groups.compactMap { _rehomed($0, teamId: teamId, bundleId: bundleId) })
+	}
+
+	// Re-prefix with our team so the profile's wildcard authorizes it; Apple-managed groups (e.g. com.apple.token) are dropped since the cert can't claim them.
+	private func _rehomed(_ group: String, teamId: String, bundleId: String) -> String? {
+		let expanded = group.replacingOccurrences(of: "*", with: bundleId)
+		guard
+			let dot = expanded.firstIndex(of: "."),
+			_isTeamIdentifier(String(expanded[..<dot]))
+		else {
+			return nil
+		}
+		let suffix = String(expanded[expanded.index(after: dot)...])
+		return suffix.isEmpty ? nil : "\(teamId).\(suffix)"
+	}
+
+	private func _uniqued(_ groups: [String]) -> [String] {
 		var seen = Set<String>()
-
-		func append(_ group: String) {
-			if seen.insert(group).inserted { result.append(group) }
-		}
-
-		append("\(teamId).\(bundleId)")
-
-		for group in groups {
-			let expanded = group.replacingOccurrences(of: "*", with: bundleId)
-			guard let dot = expanded.firstIndex(of: ".") else { continue }
-			guard _isTeamIdentifier(String(expanded[..<dot])) else { continue }
-
-			let suffix = String(expanded[expanded.index(after: dot)...])
-			guard !suffix.isEmpty else { continue }
-			append("\(teamId).\(suffix)")
-		}
-
-		return result
+		return groups.filter { seen.insert($0).inserted }
 	}
 
 	private func _isTeamIdentifier(_ value: String) -> Bool {

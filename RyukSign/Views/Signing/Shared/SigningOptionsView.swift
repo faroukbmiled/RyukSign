@@ -30,7 +30,15 @@ struct SigningOptionsView: View {
 			}
 		}
 
-		NBSection(.localized("Security")) {
+		NBSection(.localized("Entitlements")) {
+			_toggle(
+				.localized("Merge Entitlements"),
+				systemImage: "doc.badge.plus",
+				isOn: $options.mergeEntitlements,
+				temporaryValue: temporaryOptions?.mergeEntitlements
+			)
+			.disabled(options.appEntitlementsFile != nil)
+
 			_toggle(
 				.localized("Keychain Isolation"),
 				systemImage: "key",
@@ -38,7 +46,7 @@ struct SigningOptionsView: View {
 				temporaryValue: temporaryOptions?.keychainIsolation
 			)
 		} footer: {
-			Text(.localized("Replaces wildcard keychain groups with the app's bundle identifier, preventing sideloaded apps from accessing each other's keychain entries."))
+			Text(verbatim: _entitlementsFooter)
 		}
 
 		NBSection(.localized("Sandbox Escape")) {
@@ -279,6 +287,19 @@ struct SigningOptionsView: View {
 	}
 	
 	@ViewBuilder
+	private var _entitlementsFooter: String {
+		var lines = [
+			String.localized("Merge Entitlements keeps the app's own keychain groups and fills your profile's wildcards with its bundle identifier."),
+			.localized("Keychain Isolation gives each app its own keychain group so sideloaded apps can't read each other's entries.")
+		]
+		if options.appEntitlementsFile != nil {
+			lines.append(.localized("Merging is off while a custom entitlements file is selected."))
+		} else if options.mergeEntitlements && options.keychainIsolation {
+			lines.append(.localized("With both on, the app keeps its own groups and saves new items to a private one."))
+		}
+		return lines.joined(separator: " ")
+	}
+
 	private func _toggle(
 		_ title: String,
 		systemImage: String,

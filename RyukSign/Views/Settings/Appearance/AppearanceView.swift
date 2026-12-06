@@ -12,24 +12,8 @@ struct AppearanceView: View {
 	@AppStorage("Feather.userInterfaceStyle")
 	private var _userIntefacerStyle: Int = UIUserInterfaceStyle.unspecified.rawValue
 	
-	@AppStorage("Feather.storeCellAppearance")
-	private var _storeCellAppearance: Int = 0
-	private let _storeCellAppearanceMethods: [(name: String, desc: String)] = [
-		(.localized("Standard"), .localized("Default style for the app, only includes subtitle.")),
-		(.localized("Big Description"), .localized("Adds the localized description of the app."))
-	]
-	
 	@AppStorage("com.apple.SwiftUI.IgnoreSolariumLinkedOnCheck")
 	private var _ignoreSolariumLinkedOnCheck: Bool = false
-
-	@AppStorage("Feather.sourcesTabShowAllReposDirectly")
-	private var _sourcesTabShowAllReposDirectly: Bool = false
-
-	@AppStorage("Feather.sourcesShowUpdatesAsTab")
-	private var _sourcesShowUpdatesAsTab: Bool = false
-
-	@AppStorage("Feather.showSourcesUpdateBadge")
-	private var _showSourcesUpdateBadge: Bool = true
 
 	@AppStorage("Feather.shouldTintIcons")
 	private var _shouldTintIcons: Bool = false
@@ -84,31 +68,6 @@ struct AppearanceView: View {
 				}
 			}
 
-			NBSection(.localized("Sources")) {
-
-				Picker(.localized("Store Cell Appearance"), selection: $_storeCellAppearance) {
-					ForEach(0..<_storeCellAppearanceMethods.count, id: \.self) { index in
-						let method = _storeCellAppearanceMethods[index]
-						NBTitleWithSubtitleView(
-							title: method.name,
-							subtitle: method.desc
-						)
-						.tag(index)
-					}
-				}
-				.settingsAnchor(.localized("Store Cell Appearance"))
-				.labelsHidden()
-				.pickerStyle(.inline)
-				Toggle(.localized("Show All Repos by Default"), isOn: $_sourcesTabShowAllReposDirectly)
-					.settingsAnchor(.localized("Show All Repos by Default"))
-				Toggle(.localized("Show Updates as Tab"), isOn: $_sourcesShowUpdatesAsTab)
-					.settingsAnchor(.localized("Show Updates as Tab"))
-				Toggle(.localized("Update Count Badge"), isOn: $_showSourcesUpdateBadge)
-					.settingsAnchor(.localized("Update Count Badge"))
-			} footer: {
-				Text(.localized("When enabled, the Sources tab shows all apps directly. Toggle off to manage sources. The update count badge shows the number of available app updates on the Sources tab."))
-			}
-			
 			if #available(iOS 19.0, *) {
 				NBSection(.localized("Experiments")) {
 					Toggle(.localized("Enable Liquid Glass"), isOn: $_ignoreSolariumLinkedOnCheck)

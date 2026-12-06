@@ -107,8 +107,8 @@ final class AppUpdateChecker: ObservableObject {
 		Storage.shared.app(withUuid: update.libraryUUID)
 	}
 
-	func origin(for app: ASRepository.App, version: String? = nil) -> AppOrigin? {
-		_sourceIDs[app.currentUniqueId].map {
+	func origin(for app: ASRepository.App, source: String? = nil, version: String? = nil) -> AppOrigin? {
+		(source ?? _sourceIDs[app.currentUniqueId]).map {
 			AppOrigin(source: $0, appID: app.id, name: app.name, version: version ?? app.currentVersion)
 		}
 	}
@@ -126,7 +126,7 @@ final class AppUpdateChecker: ObservableObject {
 	@discardableResult
 	func autoUpdate(_ update: AppUpdate) -> Bool {
 		guard isAutomatic(update) else { return false }
-		DownloadManager.shared.startDownload(for: update.best.app)
+		DownloadManager.shared.startDownload(for: update.best.app, from: update.best.sourceID)
 		return true
 	}
 

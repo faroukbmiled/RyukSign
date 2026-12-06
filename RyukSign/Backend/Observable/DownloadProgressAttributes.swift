@@ -32,6 +32,7 @@ enum DownloadPhase: String, Codable, Hashable {
 	}
 }
 
+#if !targetEnvironment(macCatalyst)
 struct DownloadActivityAttributes: ActivityAttributes {
 	public struct ContentState: Codable, Hashable {
 		var currentDownload: Int
@@ -58,3 +59,4 @@ struct DownloadActivityAttributes: ActivityAttributes {
 
 	var startTime: Date
 }
+#endif

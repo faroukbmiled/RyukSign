@@ -34,6 +34,19 @@ final class SourcesViewModel: ObservableObject {
 	}
 
 	@MainActor
+	func sourceID(for repository: ASRepository) -> String? {
+		sources.first { $0.value == repository }?.key.identifier
+	}
+
+	@MainActor
+	func reload(_ changed: [AltSource]) async {
+		for url in changed.compactMap(\.sourceURL) {
+			SourceCache.remove(for: RyukSignAPI.catalogURL(for: url))
+		}
+		await refreshStale(Storage.shared.getSources())
+	}
+
+	@MainActor
 	func refreshStale(_ sources: [AltSource]) async {
 		if currentFetchTask == nil {
 			lastLoadedKey = nil
@@ -107,7 +120,7 @@ final class SourcesViewModel: ObservableObject {
 			return FetchItem(
 				source: source,
 				url: RyukSignAPI.catalogURL(for: url),
-				headers: RyukSignAPI.authHeaders(for: url),
+				headers: RyukSignAPI.authHeaders(for: url).merging(UserAgentSettings.headers(forSource: source.identifier)) { $1 },
 				isPremium: RyukSignAPI.isPremiumSource(url)
 			)
 		}

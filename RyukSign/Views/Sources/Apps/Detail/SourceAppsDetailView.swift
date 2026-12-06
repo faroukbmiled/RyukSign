@@ -60,7 +60,7 @@ struct SourceAppsDetailView: View {
 						Spacer()
 
 						HStack(spacing: 8) {
-							DownloadButtonView(app: app)
+							DownloadButtonView(app: app, source: source)
 								.layoutPriority(1)
 
 							if let bundleId = app.id {
@@ -130,7 +130,7 @@ struct SourceAppsDetailView: View {
 						)
                         if let versions = app.versions {
                             NavigationLink(
-                                destination: VersionHistoryView(app: app, versions: versions)
+                                destination: VersionHistoryView(app: app, source: source, versions: versions)
                                     .navigationTitle(.localized("Version History"))
                                     .navigationBarTitleDisplayMode(.large)
                             ) {

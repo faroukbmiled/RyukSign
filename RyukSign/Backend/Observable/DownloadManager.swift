@@ -57,11 +57,13 @@ class DownloadManager: NSObject, ObservableObject {
 	// `Any?` so the property carries no availability requirement (ActivityKit is 16.1+, app deploys to 16.0).
 	var downloadActivity: Any?
 
+	#if !targetEnvironment(macCatalyst)
 	@available(iOS 16.2, *)
 	var _downloadActivity: Activity<DownloadActivityAttributes>? {
 		get { downloadActivity as? Activity<DownloadActivityAttributes> }
 		set { downloadActivity = newValue }
 	}
+	#endif
 	var lastUpdateTime: Date = Date()
 	var updateThrottle: TimeInterval = 2.0
 
@@ -281,12 +283,14 @@ class DownloadManager: NSObject, ObservableObject {
 
 		endProgressTimer()
 
+		#if !targetEnvironment(macCatalyst)
 		if #available(iOS 16.2, *), let activity = _downloadActivity {
 			Task {
 				await activity.end(nil, dismissalPolicy: .immediate)
 			}
 			downloadActivity = nil
 		}
+		#endif
 
 		let saveGroup = DispatchGroup()
 		let deadline = DispatchTime.now() + .milliseconds(500)
@@ -406,6 +410,7 @@ class DownloadManager: NSObject, ObservableObject {
 		// Live Activities are the primary progress UI; only fall back to a local notification when
 		// they're genuinely unavailable. (Don't branch on `downloadActivity != nil` — it's
 		// momentarily false mid-creation, which would race a stray notification onscreen.)
+		#if !targetEnvironment(macCatalyst)
 		if #available(iOS 16.2, *), ActivityAuthorizationInfo().areActivitiesEnabled {
 			if downloadActivity == nil && !isCreatingLiveActivity {
 				startLiveActivityIfNeeded()
@@ -413,6 +418,7 @@ class DownloadManager: NSObject, ObservableObject {
 			UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["merged_download_progress"])
 			return
 		}
+		#endif
 
 		// Network downloads only — imports must not produce a stuck 0% notification.
 		let notifiableDownloads = activeDownloads.filter { !$0.onlyArchiving }
@@ -501,13 +507,14 @@ class DownloadManager: NSObject, ObservableObject {
 	
 	// MARK: - Public Methods
 	
-	func startDownload(from url: URL, id: String = UUID().uuidString, appName: String? = nil, appDescription: String? = nil) -> Download {
+	func startDownload(from url: URL, id: String = UUID().uuidString, appName: String? = nil, appDescription: String? = nil, origin: AppOrigin? = nil) -> Download {
         if let existingDownload = downloads.first(where: { $0.url == url }) {
             resumeDownload(existingDownload)
             return existingDownload
         }
 
         let download = Download(id: id, url: url, appName: appName, appDescription: appDescription)
+        download.origin = origin
         download.isActive = true
 
 		let session = isAppInBackground ? _backgroundSession! : _foregroundSession!
@@ -521,6 +528,7 @@ class DownloadManager: NSObject, ObservableObject {
 
 		// Auth headers for premium sources.
 		RyukSignAPI.applyAuthHeaders(to: &request)
+		request.setValue(UserAgentSettings.value(forSource: origin?.source), forHTTPHeaderField: "User-Agent")
 
 		let task = session.downloadTask(with: request)
 		download.task = task
@@ -612,6 +620,7 @@ class DownloadManager: NSObject, ObservableObject {
 			let url = download.task?.originalRequest?.url ?? download.url
 			var request = URLRequest(url: url)
 			RyukSignAPI.applyAuthHeaders(to: &request)
+			request.setValue(UserAgentSettings.value(forSource: download.origin?.source), forHTTPHeaderField: "User-Agent")
 			let task = session!.downloadTask(with: request)
 			download.task = task
 			task.resume()
@@ -837,13 +846,19 @@ extension DownloadManager {
 	@discardableResult
 	func startDownload(
 		for app: ASRepository.App,
+		from source: String?,
 		version: ASRepository.App.Version? = nil,
 		then action: AutoSignManager.Action? = nil
 	) -> Download? {
 		guard let url = version.map(\.downloadURL) ?? app.currentDownloadUrl else { return nil }
 
-		let download = startDownload(from: url, id: app.currentUniqueId, appName: app.currentName, appDescription: app.localizedDescription)
-		download.origin = AppUpdateChecker.shared.origin(for: app, version: version?.version)
+		let download = startDownload(
+			from: url,
+			id: app.currentUniqueId,
+			appName: app.currentName,
+			appDescription: app.localizedDescription,
+			origin: AppUpdateChecker.shared.origin(for: app, source: source, version: version?.version)
+		)
 		download.action = action
 		return download
 	}

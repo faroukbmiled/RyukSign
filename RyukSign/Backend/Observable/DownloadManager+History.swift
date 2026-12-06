@@ -52,8 +52,7 @@ extension DownloadManager {
 		if record.onlyArchiving {
 			startArchive(from: record.url, id: record.id, appName: record.fileName)
 		} else {
-			let download = startDownload(from: record.url, id: record.id, appName: record.fileName, appDescription: record.appDescription)
-			download.origin = record.origin
+			let download = startDownload(from: record.url, id: record.id, appName: record.fileName, appDescription: record.appDescription, origin: record.origin)
 			download.action = record.action
 		}
 	}

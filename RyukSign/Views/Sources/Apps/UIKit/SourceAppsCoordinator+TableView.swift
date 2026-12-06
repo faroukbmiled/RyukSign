@@ -123,7 +123,7 @@ extension SourceAppsTableRepresentableView.Coordinator {
                     title: .localized("Previous Versions"),
                     image: UIImage(systemName: "square.and.arrow.down.on.square"),
                     children: self.contextActions(for: entry.app, with: { version in
-                        DownloadManager.shared.startDownload(for: entry.app, version: version)
+                        DownloadManager.shared.startDownload(for: entry.app, from: SourcesViewModel.shared.sourceID(for: entry.source), version: version)
                     }, image: UIImage(systemName: "arrow.down"))
                 )
 

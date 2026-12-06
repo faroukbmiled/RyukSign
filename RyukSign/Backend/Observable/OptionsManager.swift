@@ -104,6 +104,8 @@ struct Options: Codable, Equatable {
 	var injectIntoExtensions: Bool
 	/// Gives each signed app a keychain group derived from its bundle id so apps can't read each other's entries
 	var keychainIsolation: Bool
+	/// Keeps the app's own keychain groups and fills the profile's wildcards with the bundle identifier
+	var mergeEntitlements: Bool
 	/// Injects the bundled fix that makes the document picker import files into the app's own container
 	var fixFilePicker: Bool
 	/// Injects the bundled guard against the bad_query and worse_query sandbox escapes, leaving App Groups usable
@@ -165,6 +167,7 @@ struct Options: Codable, Equatable {
 		changeLanguageFilesForCustomDisplayName: false,
 		injectIntoExtensions: false,
 		keychainIsolation: false,
+		mergeEntitlements: false,
 		fixFilePicker: false,
 		blockSandboxEscape: false,
 		removeAppGroups: false,
@@ -296,6 +299,7 @@ extension Options {
 		changeLanguageFilesForCustomDisplayName = try c.decodeIfPresent(Bool.self, forKey: .changeLanguageFilesForCustomDisplayName) ?? d.changeLanguageFilesForCustomDisplayName
 		injectIntoExtensions = try c.decodeIfPresent(Bool.self, forKey: .injectIntoExtensions) ?? d.injectIntoExtensions
 		keychainIsolation = try c.decodeIfPresent(Bool.self, forKey: .keychainIsolation) ?? d.keychainIsolation
+		mergeEntitlements = try c.decodeIfPresent(Bool.self, forKey: .mergeEntitlements) ?? d.mergeEntitlements
 		fixFilePicker = try c.decodeIfPresent(Bool.self, forKey: .fixFilePicker) ?? d.fixFilePicker
 		blockSandboxEscape = try c.decodeIfPresent(Bool.self, forKey: .blockSandboxEscape) ?? d.blockSandboxEscape
 		removeAppGroups = try c.decodeIfPresent(Bool.self, forKey: .removeAppGroups) ?? d.removeAppGroups

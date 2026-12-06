@@ -112,7 +112,7 @@ struct TextTranslator: ViewModifier {
 	@Binding var translated: String?
 
 	static func languages(for text: String) async -> Pair? {
-		guard #available(iOS 18.0, *) else { return nil }
+		guard #available(iOS 18.0, macCatalyst 26.0, *) else { return nil }
 
 		let app = Locale.Language(identifier: Bundle.main.preferredLocalizations.first ?? "en")
 		var foreign: [String: (lines: [Int], letters: Int)] = [:]
@@ -159,14 +159,14 @@ struct TextTranslator: ViewModifier {
 	}
 
 	func body(content: Content) -> some View {
-		if #available(iOS 18.0, *) {
+		if #available(iOS 18.0, macCatalyst 26.0, *) {
 			content.modifier(_Session(text: text, languages: languages, isTranslating: $isTranslating, translated: $translated))
 		} else {
 			content
 		}
 	}
 
-	@available(iOS 18.0, *)
+	@available(iOS 18.0, macCatalyst 26.0, *)
 	private struct _Session: ViewModifier {
 		let text: String
 		let languages: Pair?

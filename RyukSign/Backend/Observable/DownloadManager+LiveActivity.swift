@@ -10,6 +10,7 @@ import UserNotifications
 import BackgroundTasks
 import ActivityKit
 
+#if !targetEnvironment(macCatalyst)
 extension DownloadManager {
 	// MARK: - Live Activity Methods
 
@@ -393,3 +394,13 @@ extension DownloadManager {
 		}
 	}
 }
+#else
+// Mac has no Lock Screen or Dynamic Island to show Live Activities on.
+extension DownloadManager {
+	func startLiveActivityIfNeeded() {}
+	func updateLiveActivity(activeDownloads: [Download]) {}
+	func updateLiveActivityWithPausedState(activeDownloads: [Download]) {}
+	func endLiveActivity() {}
+	func dismissLiveActivityImmediately() {}
+}
+#endif

@@ -15,8 +15,11 @@ extension URL {
 		guard urlString.hasPrefix("file://") else {
 			return nil
 		}
-		
+		#if targetEnvironment(macCatalyst)
+		return self
+		#else
 		let newURLString = "shareddocuments://" + urlString.dropFirst("file://".count)
 		return URL(string: newURLString)
+		#endif
 	}
 }

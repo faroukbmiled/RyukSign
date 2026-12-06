@@ -69,6 +69,7 @@ struct SourcesAddView: View {
 	@State var _isAddingRyukRepos = false
 	@State private var _isSavingSource = false
 	@State private var _sourceURL = ""
+	@State private var _userAgent: String?
 	@State private var _showRyukErrorAlert = false
 
 	// MARK: Body
@@ -161,9 +162,16 @@ struct SourcesAddView: View {
 			TextField(.localized("Enter Source URL"), text: $_sourceURL)
 				.keyboardType(.URL)
 				.textInputAutocapitalization(.never)
+			NavigationLink {
+				Form {
+					UserAgentOverrideSections(value: $_userAgent)
+				}
+				.navigationTitle(.localized("User-Agent"))
+			} label: {
+				LabeledContent(String.localized("User-Agent"), value: _userAgent == nil ? String.localized("Default") : .localized("Custom"))
+			}
 		} footer: {
-			Text(.localized("The only supported repositories are AltStore repositories."))
-			Text(verbatim: "[\(String.localized("Learn more about how to setup a repository..."))](https://faq.altstore.io/developers/make-a-source)")
+			Text((try? AttributedString(markdown: .localized("The only supported repositories are AltStore repositories.") + " [\(String.localized("Learn more about how to setup a repository..."))](https://faq.altstore.io/developers/make-a-source)")) ?? AttributedString())
 		}
 	}
 
@@ -413,7 +421,8 @@ struct SourcesAddView: View {
 			NBToolbarButton(
 				.localized("Save"),
 				style: .text,
-				placement: .confirmationAction
+				placement: .confirmationAction,
+				isDisabled: _userAgent.map { UserAgentSettings.validated($0) == nil } ?? false
 			) {
 				if _sourceURL.isEmpty {
 					dismiss()
@@ -421,7 +430,7 @@ struct SourcesAddView: View {
 				}
 
 				_isSavingSource = true
-				FR.handleSource(_sourceURL, showAlerts: false) { result in
+				FR.handleSource(_sourceURL, showAlerts: false, userAgent: _userAgent) { result in
 					_isSavingSource = false
 					switch result {
 					case .success(let sourceName):

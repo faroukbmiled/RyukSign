@@ -36,7 +36,7 @@ struct SourceAppsCellView: View {
 						}
 					}
 				}
-				DownloadButtonView(app: app)
+				DownloadButtonView(app: app, source: source)
 			}
 			
 			if _storeCellAppearance != 0,

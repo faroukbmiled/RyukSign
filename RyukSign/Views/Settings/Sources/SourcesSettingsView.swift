@@ -12,6 +12,8 @@ struct SourcesSettingsView: View {
 	@AppStorage(SourceCache.enabledKey) private var _cacheEnabled = true
 	@AppStorage(SourceCache.refreshKey) private var _refresh = SourceCache.Refresh.halfHour.rawValue
 
+	@AppStorage("Feather.storeCellAppearance") private var _storeCellAppearance = 0
+	@AppStorage("Feather.sourcesTabShowAllReposDirectly") private var _showsAllReposDirectly = false
 	@AppStorage("RyukSign.sourcesShowAppCount") private var _showsAppCount = true
 	@AppStorage("RyukSign.sourcesCombinedNews") private var _combinedNews = true
 
@@ -19,11 +21,40 @@ struct SourcesSettingsView: View {
 
 	var body: some View {
 		NBList(.localized("Sources")) {
+			NBSection(.localized("Store Cell Appearance")) {
+				Picker(.localized("Store Cell Appearance"), selection: $_storeCellAppearance) {
+					NBTitleWithSubtitleView(
+						title: .localized("Standard"),
+						subtitle: .localized("Default style for the app, only includes subtitle.")
+					)
+					.tag(0)
+					NBTitleWithSubtitleView(
+						title: .localized("Big Description"),
+						subtitle: .localized("Adds the localized description of the app.")
+					)
+					.tag(1)
+				}
+				.settingsAnchor(.localized("Store Cell Appearance"))
+				.labelsHidden()
+				.pickerStyle(.inline)
+			}
+
 			NBSection(.localized("Display")) {
+				Toggle(.localized("Show All Repos by Default"), isOn: $_showsAllReposDirectly)
+					.settingsAnchor(.localized("Show All Repos by Default"))
 				Toggle(.localized("Show App Counts"), isOn: $_showsAppCount)
 					.settingsAnchor(.localized("Show App Counts"))
 				Toggle(.localized("News in All Repositories"), isOn: $_combinedNews)
 					.settingsAnchor(.localized("News in All Repositories"))
+			} footer: {
+				Text(.localized("When enabled, the Sources tab shows all apps directly. Toggle off to manage sources."))
+			}
+
+			NBSection(.localized("Network")) {
+				NavigationLink(.localized("User-Agent")) {
+					UserAgentView()
+				}
+				.settingsAnchor(.localized("User-Agent"))
 			}
 
 			NBSection(.localized("Cache")) {

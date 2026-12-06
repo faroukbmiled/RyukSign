@@ -15,6 +15,8 @@ struct AppUpdatesSettingsView: View {
 	@AppStorage(AppUpdateChecker.groupKey) private var _groupsByApp = true
 	@AppStorage(AppUpdateChecker.updateAllKey) private var _showsUpdateAll = true
 	@AppStorage(AppUpdateChecker.launchCheckKey) private var _checksOnLaunch = true
+	@AppStorage("Feather.sourcesShowUpdatesAsTab") private var _showsUpdatesAsTab = false
+	@AppStorage("Feather.showSourcesUpdateBadge") private var _showsUpdateBadge = true
 	@ObservedObject private var _skipped = SkippedUpdatesManager.shared
 
 	var body: some View {
@@ -24,6 +26,10 @@ struct AppUpdatesSettingsView: View {
 					.settingsAnchor(.localized("Check on Launch"))
 				Toggle(.localized("Show in Library"), isOn: $_libraryShowsUpdates)
 					.settingsAnchor(.localized("Show in Library"))
+				Toggle(.localized("Show Updates as Tab"), isOn: $_showsUpdatesAsTab)
+					.settingsAnchor(.localized("Show Updates as Tab"))
+				Toggle(.localized("Update Count Badge"), isOn: $_showsUpdateBadge)
+					.settingsAnchor(.localized("Update Count Badge"))
 			} footer: {
 				Text(.localized("Check on Launch refreshes your sources at startup to find updates."))
 			}

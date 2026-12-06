@@ -71,6 +71,10 @@ enum SourceCache {
 		FileManager.default.allocatedSize(at: directory)
 	}
 
+	static func remove(for url: URL) {
+		try? FileManager.default.removeItem(at: _file(for: url))
+	}
+
 	static func clear() {
 		try? FileManager.default.removeItem(at: directory)
 	}

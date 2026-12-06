@@ -13,6 +13,7 @@ struct VersionHistoryView: View {
 	@Environment(\.dismiss) var dismiss
 	
     let app: ASRepository.App
+    let source: ASRepository
     let versions: [ASRepository.App.Version]
     
     var body: some View {
@@ -29,7 +30,7 @@ struct VersionHistoryView: View {
                     .contextMenu {
                         if let downloadURL = version.downloadURL {
                             Button {
-                                DownloadManager.shared.startDownload(for: app, version: version)
+                                DownloadManager.shared.startDownload(for: app, from: SourcesViewModel.shared.sourceID(for: source), version: version)
 								dismiss()
                             } label: {
                                 Label(version.version, systemImage: "arrow.down")

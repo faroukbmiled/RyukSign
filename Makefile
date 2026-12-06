@@ -6,7 +6,7 @@ STAGE := $(TMP)/stage
 APP := $(TMP)/Build/Products/Release-$(PLATFORM)
 CERT_JSON_URL := https://ryuksign-install.ryuksign.workers.dev/pack.json
 
-.PHONY: all deps clean $(SCHEMES)
+.PHONY: all deps clean maccatalyst $(SCHEMES)
 
 all: $(SCHEMES)
 
@@ -55,3 +55,24 @@ $(SCHEMES): deps
 	
 	mkdir -p packages
 	zip -r9 "packages/$@.ipa" Payload
+
+maccatalyst: deps
+	xcodebuild \
+	    -project RyukSign.xcodeproj \
+	    -scheme $(NAME) \
+	    -configuration Release \
+	    -destination "generic/platform=macOS,variant=Mac Catalyst" \
+	    -derivedDataPath $(TMP)/maccatalyst \
+	    -skipPackagePluginValidation \
+	    CODE_SIGNING_ALLOWED=NO
+
+	rm -rf $(STAGE)/Catalyst
+	mkdir -p $(STAGE)/Catalyst
+	cp -R "$(TMP)/maccatalyst/Build/Products/Release-maccatalyst/$(NAME).app" "$(STAGE)/Catalyst/"
+	cp deps/* "$(STAGE)/Catalyst/$(NAME).app/Contents/Resources/" || true
+	codesign --force --deep --sign - --timestamp=none \
+	    --entitlements "RyukSign/Supporting Files/RyukSign-Catalyst.entitlements" \
+	    "$(STAGE)/Catalyst/$(NAME).app"
+
+	mkdir -p packages
+	ditto -c -k --sequesterRsrc --keepParent "$(STAGE)/Catalyst/$(NAME).app" "packages/$(NAME)_Catalyst.zip"
