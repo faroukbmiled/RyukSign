@@ -46,7 +46,7 @@ final class PremiumManager: ObservableObject {
 		}.count
 	}
 
-	func redeem(key: String) async throws -> Int {
+	func redeem(key: String, userAgent: SourceUserAgent.Selection? = nil) async throws -> Int {
 		guard let endpoint = URL(string: RyukSignAPI.apiValidateEndpoint) else {
 			throw PremiumError.message(.localized("Internal error: Invalid API URL configuration."))
 		}
@@ -67,25 +67,25 @@ final class PremiumManager: ObservableObject {
 		defer { isWorking = false }
 
 		let urls = try await _requestURLs(request, missingAccess: .localized("Invalid API key. The key does not exist or has already been used."))
-		return try await _activate(with: urls)
+		return try await _activate(with: urls, userAgent: userAgent)
 	}
 
-	func restore() async throws -> Int {
+	func restore(userAgent: SourceUserAgent.Selection? = nil) async throws -> Int {
 		isWorking = true
 		defer { isWorking = false }
 
 		guard let urls = RyukSignAPI.getSavedPremiumURLs() else {
-			return try await _recover()
+			return try await _recover(userAgent: userAgent)
 		}
 
-		return try await _activate(with: urls)
+		return try await _activate(with: urls, userAgent: userAgent)
 	}
 
-	func recoverFromServer() async throws -> Int {
+	func recoverFromServer(userAgent: SourceUserAgent.Selection? = nil) async throws -> Int {
 		isWorking = true
 		defer { isWorking = false }
 
-		return try await _recover()
+		return try await _recover(userAgent: userAgent)
 	}
 
 	func reset() {
@@ -108,7 +108,7 @@ final class PremiumManager: ObservableObject {
 		refresh()
 	}
 
-	private func _recover() async throws -> Int {
+	private func _recover(userAgent: SourceUserAgent.Selection? = nil) async throws -> Int {
 		guard let uuid = RyukSignAPI.deviceUUID else { throw PremiumError.noDeviceID }
 		guard let endpoint = URL(string: RyukSignAPI.apiURLsEndpoint) else { throw PremiumError.unavailable }
 
@@ -116,7 +116,7 @@ final class PremiumManager: ObservableObject {
 		request.setValue(uuid, forHTTPHeaderField: "ryukSignUUID")
 
 		let urls = try await _requestURLs(request, missingAccess: PremiumError.notActivated.localizedDescription)
-		return try await _activate(with: urls)
+		return try await _activate(with: urls, userAgent: userAgent)
 	}
 
 	private func _requestURLs(_ request: URLRequest, missingAccess: String) async throws -> [URL] {
@@ -173,10 +173,10 @@ final class PremiumManager: ObservableObject {
 		return urls
 	}
 
-	private func _activate(with urls: [URL]) async throws -> Int {
+	private func _activate(with urls: [URL], userAgent: SourceUserAgent.Selection? = nil) async throws -> Int {
 		RyukSignAPI.registerPremiumSources(urls)
 
-		let repositories = await FR.fetchRepositories(from: urls)
+		let repositories = await FR.fetchRepositories(from: urls, userAgent: userAgent)
 		guard !repositories.isEmpty else { throw PremiumError.empty }
 
 		RyukSignAPI.isPremium = true
@@ -185,7 +185,7 @@ final class PremiumManager: ObservableObject {
 		let repos = Dictionary(repositories.map { ($0.url, $0.data) }, uniquingKeysWith: { first, _ in first })
 
 		await withCheckedContinuation { continuation in
-			Storage.shared.addSources(repos: repos) { _ in
+			Storage.shared.addSources(repos: repos, userAgent: userAgent) { _ in
 				continuation.resume()
 			}
 		}

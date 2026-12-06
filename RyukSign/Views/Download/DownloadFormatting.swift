@@ -30,11 +30,11 @@ extension Date {
 
 struct DownloadNavigationHelper {
     static func handleAppNameTap(for download: Download) {
-        let appId = download.id
+        let appId = download.sourceAppID
         AppNavigationManager.shared.navigateToApp(
             appId: appId,
             appName: download.fileName,
-            sourceIdentifier: nil
+            sourceIdentifier: download.origin?.source
         )
     }
 }

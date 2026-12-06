@@ -43,8 +43,8 @@ enum SourceCache {
 
 	static let directory = URL.cachesDirectory.appendingPathComponent("Sources", isDirectory: true)
 
-	static func data(for url: URL) -> (data: Data, date: Date)? {
-		let file = _file(for: url)
+	static func data(for url: URL, userAgent: String? = nil) -> (data: Data, date: Date)? {
+		let file = _file(for: url, userAgent: userAgent)
 		guard
 			let data = try? Data(contentsOf: file),
 			let date = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
@@ -62,21 +62,26 @@ enum SourceCache {
 		}
 	}
 
-	static func store(_ data: Data, for url: URL) {
+	static func store(_ data: Data, for url: URL, userAgent: String? = nil) {
 		try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-		try? data.write(to: _file(for: url), options: .atomic)
+		try? data.write(to: _file(for: url, userAgent: userAgent), options: .atomic)
 	}
 
 	static func size() -> Int64 {
 		FileManager.default.allocatedSize(at: directory)
 	}
 
+	static func remove(for url: URL, userAgent: String? = nil) {
+		try? FileManager.default.removeItem(at: _file(for: url, userAgent: userAgent))
+	}
+
 	static func clear() {
 		try? FileManager.default.removeItem(at: directory)
 	}
 
-	private static func _file(for url: URL) -> URL {
-		let hash = SHA256.hash(data: Data(url.absoluteString.utf8)).map { String(format: "%02x", $0) }.joined()
+	private static func _file(for url: URL, userAgent: String?) -> URL {
+		let key = url.absoluteString + (userAgent.map { "\nUser-Agent: " + $0 } ?? "")
+		let hash = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
 		return directory.appendingPathComponent(hash + ".json")
 	}
 }

@@ -74,6 +74,7 @@ struct BackupManifest: Codable {
 		var name: String?
 		var url: URL
 		var iconURL: URL?
+		var userAgent: String? = nil
 	}
 
 	var storedContents: BackupComponents {
@@ -153,6 +154,7 @@ final class BackupManager {
 	private static let _settingPrefixes = ["Feather.", "feather.", "RyukSign.", "signing_options"]
 	private static let _settingDenylist: Set<String> = [
 		Storage.selectedCertificateKey,      // restored from the manifest only when that cert comes back
+		SourceUserAgent.settingsKey,         // restored with the corresponding sources
 		"feather.selectedCert",
 		"RyukSign.premiumSourceHosts",       // premium activation is install-bound
 		"RyukSign.defaultImportFolderName",
@@ -223,7 +225,7 @@ final class BackupManager {
 			sources = Storage.shared.getSources().compactMap { source in
 				guard let url = source.sourceURL, let identifier = source.identifier else { return nil }
 				guard !RyukSignAPI.isPremiumSource(url) else { return nil }
-				return .init(identifier: identifier, name: source.name, url: url, iconURL: source.iconURL)
+				return .init(identifier: identifier, name: source.name, url: url, iconURL: source.iconURL, userAgent: SourceUserAgent.value(for: url))
 			}
 			if !sources.isEmpty { written.insert(.sources) }
 		}
@@ -347,8 +349,10 @@ final class BackupManager {
 			var added = 0
 			var skipped = 0
 			for source in manifest.sources {
-				if Storage.shared.sourceExists(source.identifier) { skipped += 1; continue }
-				Storage.shared.addSource(source.url, name: source.name, identifier: source.identifier, iconURL: source.iconURL) { _ in }
+				if Storage.shared.sourceExists(source.identifier, url: source.url) { skipped += 1; continue }
+				Storage.shared.addSource(source.url, name: source.name, identifier: source.identifier, iconURL: source.iconURL) { error in
+					if error == nil { SourceUserAgent.set(source.userAgent, for: source.url) }
+				}
 				added += 1
 			}
 			summary.record(.sources, added: added, skipped: skipped)

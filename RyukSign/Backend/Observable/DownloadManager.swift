@@ -352,20 +352,21 @@ class DownloadManager: NSObject, ObservableObject {
 		}
 	}
 	
+	private func resumeDataURL(for download: Download) -> URL {
+		let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+		let key = SourceUserAgent.resumeDataKey(
+			for: download.id, userAgent: download.userAgent, url: download.url, sourceURL: download.sourceURL
+		)
+		return documentsPath.appendingPathComponent("ResumeData_\(key).data")
+	}
+
 	func saveResumeData(for download: Download) {
 		guard let resumeData = download.resumeData else { return }
-		
-		let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-		let resumeDataPath = documentsPath.appendingPathComponent("ResumeData_\(download.id).data")
-		
-		try? resumeData.write(to: resumeDataPath)
+		try? resumeData.write(to: resumeDataURL(for: download))
 	}
 	
 	private func loadResumeData(for download: Download) -> Data? {
-		let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-		let resumeDataPath = documentsPath.appendingPathComponent("ResumeData_\(download.id).data")
-		
-		return try? Data(contentsOf: resumeDataPath)
+		try? Data(contentsOf: resumeDataURL(for: download))
 	}
 	
 	// MARK: - Notification Methods
@@ -501,13 +502,37 @@ class DownloadManager: NSObject, ObservableObject {
 	
 	// MARK: - Public Methods
 	
-	func startDownload(from url: URL, id: String = UUID().uuidString, appName: String? = nil, appDescription: String? = nil) -> Download {
-        if let existingDownload = downloads.first(where: { $0.url == url }) {
-            resumeDownload(existingDownload)
+	@MainActor
+	func startDownload(
+		from url: URL,
+		id: String = UUID().uuidString,
+		appName: String? = nil,
+		appDescription: String? = nil,
+		userAgent: String? = nil,
+		sourceAppID: String? = nil,
+		sourceURL: URL? = nil,
+		requestedVersion: String? = nil,
+		origin: AppOrigin? = nil,
+		action: AutoSignManager.Action? = nil
+	) -> Download {
+        if let existingDownload = downloads.first(where: {
+			!$0.onlyArchiving && $0.url == url && $0.userAgent == userAgent &&
+			$0.hasSourceAppOwner == (sourceAppID != nil) && $0.sourceURL == sourceURL &&
+			(sourceAppID == nil || ($0.sourceAppID == sourceAppID &&
+				$0.requestedVersion == requestedVersion && $0.origin == origin))
+		}) {
+            if existingDownload.isPaused { resumeDownload(existingDownload) }
             return existingDownload
         }
 
-        let download = Download(id: id, url: url, appName: appName, appDescription: appDescription)
+		let idIsTaken = downloads.contains { $0.id == id } || recent.contains { $0.id == id }
+		let downloadID = idIsTaken ? id + "_" + UUID().uuidString : id
+		let download = Download(
+			id: downloadID, url: url, appName: appName, appDescription: appDescription,
+			userAgent: userAgent, sourceAppID: sourceAppID, sourceURL: sourceURL,
+			requestedVersion: requestedVersion,
+			origin: origin, action: action
+		)
         download.isActive = true
 
 		let session = isAppInBackground ? _backgroundSession! : _foregroundSession!
@@ -521,14 +546,15 @@ class DownloadManager: NSObject, ObservableObject {
 
 		// Auth headers for premium sources.
 		RyukSignAPI.applyAuthHeaders(to: &request)
+		request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
 
 		let task = session.downloadTask(with: request)
 		download.task = task
 		task.priority = 1.0
 
+		self.objectWillChange.send()
+		self.downloads.append(download)
 		DispatchQueue.main.async {
-			self.objectWillChange.send()
-			self.downloads.append(download)
 			// Delegate needs it registered before finishing.
 			task.resume()
 
@@ -612,6 +638,7 @@ class DownloadManager: NSObject, ObservableObject {
 			let url = download.task?.originalRequest?.url ?? download.url
 			var request = URLRequest(url: url)
 			RyukSignAPI.applyAuthHeaders(to: &request)
+			request.setValue(download.userAgent, forHTTPHeaderField: "User-Agent")
 			let task = session!.downloadTask(with: request)
 			download.task = task
 			task.resume()
@@ -646,9 +673,7 @@ class DownloadManager: NSObject, ObservableObject {
 		download.task?.cancel()
 		download.isActive = false
 
-		let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-		let resumeDataPath = documentsPath.appendingPathComponent("ResumeData_\(download.id).data")
-		try? FileManager.default.removeItem(at: resumeDataPath)
+		try? FileManager.default.removeItem(at: resumeDataURL(for: download))
 
 		DispatchQueue.main.async {
 			if let index = self.downloads.firstIndex(where: { $0.id == download.id }) {
@@ -710,9 +735,13 @@ class DownloadManager: NSObject, ObservableObject {
 	func getDownload(by id: String) -> Download? {
 		return downloads.first(where: { $0.id == id })
 	}
+
+	func getDownload(for app: ASRepository.App) -> Download? {
+		downloads.first { $0.sourceAppID == app.currentUniqueId && $0.sourceURL == app.sourceURL }
+	}
 	
 	func download(for update: AppUpdate) -> Download? {
-		update.candidates.lazy.compactMap { self.getDownload(by: $0.app.currentUniqueId) }.first
+		update.candidates.lazy.compactMap { self.getDownload(for: $0.app) }.first
 	}
 
 	func getDownloadIndex(by id: String) -> Int? {
@@ -842,9 +871,13 @@ extension DownloadManager {
 	) -> Download? {
 		guard let url = version.map(\.downloadURL) ?? app.currentDownloadUrl else { return nil }
 
-		let download = startDownload(from: url, id: app.currentUniqueId, appName: app.currentName, appDescription: app.localizedDescription)
-		download.origin = AppUpdateChecker.shared.origin(for: app, version: version?.version)
-		download.action = action
-		return download
+		let userAgent = app.sourceURL.flatMap { SourceUserAgent.value(for: $0) }
+		return startDownload(
+			from: url, id: app.currentUniqueId, appName: app.currentName,
+			appDescription: app.localizedDescription, userAgent: userAgent,
+			sourceAppID: app.currentUniqueId, sourceURL: app.sourceURL,
+			requestedVersion: version?.version ?? app.currentVersion,
+			origin: AppUpdateChecker.shared.origin(for: app, version: version?.version), action: action
+		)
 	}
 }

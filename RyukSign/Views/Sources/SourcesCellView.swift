@@ -20,6 +20,7 @@ struct SourcesCellView: View {
 	var isEditMode: Bool = false
 
 	@State private var _isExcluded: Bool = false
+	@State private var _isUserAgentPresented = false
 
 	private var _sourceIdentifier: String {
 		source.identifier ?? source.sourceURL?.absoluteString ?? ""
@@ -59,6 +60,10 @@ struct SourcesCellView: View {
 			: nil
 		)
 		.onAppear { _isExcluded = RyukSignAPI.isSourceExcluded(_sourceIdentifier) }
+		.sheet(isPresented: $_isUserAgentPresented) {
+			SourceUserAgentView(source: source)
+				.adaptiveSheetSizing()
+		}
 
 		if isEditMode {
 			cellContent
@@ -117,6 +122,9 @@ extension SourcesCellView {
 
 	@ViewBuilder
 	private func _contextActions(for source: AltSource) -> some View {
+		Button("User-Agent", systemImage: "network") {
+			_isUserAgentPresented = true
+		}
 		Button(.localized("Copy"), systemImage: "doc.on.clipboard") {
 			UIPasteboard.general.string = source.sourceURL?.absoluteString
 		}

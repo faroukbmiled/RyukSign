@@ -84,7 +84,7 @@ struct DownloadButtonView: View {
 
 	var body: some View {
 		ZStack {
-			if let currentDownload = downloadManager.getDownload(by: app.currentUniqueId) {
+			if let currentDownload = downloadManager.getDownload(for: app) {
 				DownloadProgressButton(download: currentDownload)
 					.transition(.scale.combined(with: .opacity))
 			} else if let installedApp = installedApp {
@@ -188,7 +188,7 @@ struct DownloadButtonView: View {
 		.onChange(of: importedApps.count) { _ in
 			checkIfInstalled()
 		}
-		.animation(hasAppeared ? .easeInOut(duration: 0.25) : nil, value: downloadManager.getDownload(by: app.currentUniqueId) != nil)
+		.animation(hasAppeared ? .easeInOut(duration: 0.25) : nil, value: downloadManager.getDownload(for: app) != nil)
 		.animation(hasAppeared ? .easeInOut(duration: 0.25) : nil, value: installedApp != nil)
 	}
 	

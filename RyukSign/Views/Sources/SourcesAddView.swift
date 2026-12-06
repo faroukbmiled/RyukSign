@@ -21,7 +21,7 @@ struct SourcesAddView: View {
 		let filtered = recommendedSourcesData
 			.filter { (url, data) in
 				let id = data.id ?? url.absoluteString
-				return !Storage.shared.sourceExists(id)
+				return !Storage.shared.sourceExists(id, url: url)
 			}
 			.sorted { lhs, rhs in
 				let lhsName = lhs.data.name ?? ""
@@ -67,8 +67,9 @@ struct SourcesAddView: View {
 
 	@State private var _isImporting = false
 	@State var _isAddingRyukRepos = false
-	@State private var _isSavingSource = false
+	@State var _isSavingSource = false
 	@State private var _sourceURL = ""
+	@State var _userAgent = SourceUserAgent.Selection()
 	@State private var _showRyukErrorAlert = false
 
 	// MARK: Body
@@ -96,7 +97,7 @@ struct SourcesAddView: View {
 					Button("Redeem Key") {
 						_validatePremiumAPIKey()
 					}
-					.disabled(_premiumAPIKey.isEmpty || _isValidatingAPIKey)
+					.disabled(_premiumAPIKey.isEmpty || _isValidatingAPIKey || !_userAgent.isValid)
 
 					Button("Cancel", role: .cancel) {
 						_premiumAPIKey = ""
@@ -124,6 +125,7 @@ struct SourcesAddView: View {
 					Button("Restore") {
 						_restorePremium()
 					}
+					.disabled(!_userAgent.isValid)
 					Button("No Thanks", role: .destructive) {
 						RyukSignAPI.clearPremiumIdentity()
 					}
@@ -133,8 +135,12 @@ struct SourcesAddView: View {
 				.task {
 					RyukSignAPI.migrateIfNeeded()
 					_premium.refresh()
-					await _fetchRecommendedRepositories()
 					await _fetchRyukReposList()
+				}
+				.task(id: _userAgent) {
+					try? await Task.sleep(nanoseconds: 300_000_000)
+					guard !Task.isCancelled else { return }
+					await _fetchRecommendedRepositories()
 				}
 		}
 	}
@@ -146,6 +152,7 @@ struct SourcesAddView: View {
 	var formContent: some View {
 		Form {
 			sourceURLSection
+			SourceUserAgentSection(selection: $_userAgent)
 			importExportSection
 			premiumRyukSignSection
 			ryukReposSection
@@ -181,6 +188,7 @@ struct SourcesAddView: View {
 					}
 				}
 			}
+				.disabled(_isImporting || !_userAgent.isValid)
 
 			Button(.localized("Export"), systemImage: "doc.on.doc") {
 				let sources = Storage.shared.getSources()
@@ -259,7 +267,7 @@ struct SourcesAddView: View {
 					.contentShape(Rectangle())
 				}
 				.buttonStyle(PlainButtonStyle())
-				.disabled(_isValidatingAPIKey)
+				.disabled(_isValidatingAPIKey || !_userAgent.isValid)
 			}
 
 			Button(action: {
@@ -348,7 +356,7 @@ struct SourcesAddView: View {
 				.contentShape(Rectangle())
 			}
 			.buttonStyle(PlainButtonStyle())
-			.disabled(_premium.isActive || _isAddingRyukRepos || (ryukReposCount == 0 && ryukReposFetchError == nil))
+				.disabled(_premium.isActive || _isAddingRyukRepos || !_userAgent.isValid || (ryukReposCount == 0 && ryukReposFetchError == nil))
 			.opacity(_premium.isActive ? 0.4 : 1.0)
 		} footer: {
 			if _premium.isActive {
@@ -385,18 +393,11 @@ struct SourcesAddView: View {
 							iconUrl: source.currentIconURL
 						)
 						Button {
-							Storage.shared.addSource(url, repository: source) { error in
-								_refreshFilteredRecommendedSourcesData()
-								if let error = error {
-									Toast.error(error.localizedDescription, duration: .sticky)
-								} else {
-									let sourceName = source.name ?? .localized("Repository")
-									Toast.success(.localized("Successfully added %@", arguments: sourceName))
-								}
-							}
+							_addFeaturedSource(url)
 						} label: {
 							NBButton(.localized("Add"), systemImage: "arrow.down", style: .text)
 						}
+						.disabled(_isSavingSource || !_userAgent.isValid)
 					}
 				}
 			} footer: {
@@ -413,7 +414,8 @@ struct SourcesAddView: View {
 			NBToolbarButton(
 				.localized("Save"),
 				style: .text,
-				placement: .confirmationAction
+				placement: .confirmationAction,
+				isDisabled: !_sourceURL.isEmpty && !_userAgent.isValid
 			) {
 				if _sourceURL.isEmpty {
 					dismiss()
@@ -421,7 +423,7 @@ struct SourcesAddView: View {
 				}
 
 				_isSavingSource = true
-				FR.handleSource(_sourceURL, showAlerts: false) { result in
+				FR.handleSource(_sourceURL, showAlerts: false, userAgent: _userAgent) { result in
 					_isSavingSource = false
 					switch result {
 					case .success(let sourceName):

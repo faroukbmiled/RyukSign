@@ -63,14 +63,19 @@ extension SourcesAddView {
 
 	// MARK: - Ryuk Repos Handler
 	func _addRyukRepos() {
+		guard _userAgent.isValid else {
+			_isAddingRyukRepos = false
+			return
+		}
 		guard !ryukRepos.isEmpty else {
 			_isAddingRyukRepos = false
 			Toast.error(.localized("No Ryuk repositories available"), duration: .sticky)
 			return
 		}
 
+		let userAgent = _userAgent
 		Task {
-			let fetched = await FR.fetchRepositories(from: ryukRepos)
+			let fetched = await FR.fetchRepositories(from: ryukRepos, userAgent: userAgent)
 			let dict = Dictionary(fetched, uniquingKeysWith: { first, _ in first })
 
 			await MainActor.run {
@@ -78,7 +83,12 @@ extension SourcesAddView {
 					_isAddingRyukRepos = false
 					Toast.error(.localized("Failed to fetch repository data. Please check your connection and try again."), duration: .sticky)
 				} else {
-					Storage.shared.addSources(repos: dict) { _ in
+					Storage.shared.addSources(repos: dict, userAgent: userAgent) { error in
+						if let error {
+							_isAddingRyukRepos = false
+							Toast.error(error.localizedDescription, duration: .sticky)
+							return
+						}
 						Toast.success(.localized("Successfully added %lld Ryuk repositories", arguments: dict.count))
 						_isAddingRyukRepos = false
 						_refreshFilteredRecommendedSourcesData()
@@ -89,9 +99,35 @@ extension SourcesAddView {
 		}
 	}
 
+	func _addFeaturedSource(_ url: URL) {
+		guard _userAgent.isValid, !_isSavingSource else { return }
+		_isSavingSource = true
+		let userAgent = _userAgent
+		Task {
+			let fetched = await FR.fetchRepositories(from: [url], userAgent: userAgent)
+			await MainActor.run {
+				_isSavingSource = false
+				guard let repository = fetched.first?.data else {
+					Toast.error(.localized("Failed to fetch repository data. Please check your connection and try again."), duration: .sticky)
+					return
+				}
+				Storage.shared.addSource(url, repository: repository, userAgent: userAgent) { error in
+					_refreshFilteredRecommendedSourcesData()
+					if let error {
+						Toast.error(error.localizedDescription, duration: .sticky)
+					} else {
+						Toast.success(.localized("Successfully added %@", arguments: repository.name ?? .localized("Repository")))
+					}
+				}
+			}
+		}
+	}
+
 	func _fetchRecommendedRepositories() async {
-		let fetched = await FR.fetchRepositories(from: recommendedSources)
+		let userAgent = _userAgent
+		let fetched = userAgent.isValid ? await FR.fetchRepositories(from: recommendedSources, userAgent: userAgent) : []
 		await MainActor.run {
+			guard !Task.isCancelled, userAgent == _userAgent else { return }
 			recommendedSourcesData = fetched
 			_refreshFilteredRecommendedSourcesData()
 		}
@@ -101,7 +137,7 @@ extension SourcesAddView {
 		_ code: String?,
 		competion: @escaping (Bool, Int) -> Void
 	) {
-		guard let code else {
+		guard let code, _userAgent.isValid else {
 			competion(false, 0)
 			return
 		}
@@ -113,8 +149,9 @@ extension SourcesAddView {
 			return
 		}
 
+		let userAgent = _userAgent
 		Task {
-			let fetched = await FR.fetchRepositories(from: repoUrls)
+			let fetched = await FR.fetchRepositories(from: repoUrls, userAgent: userAgent)
 
 			let dict = Dictionary(fetched, uniquingKeysWith: { first, _ in first })
 
@@ -122,8 +159,8 @@ extension SourcesAddView {
 				if dict.isEmpty {
 					competion(false, 0)
 				} else {
-					Storage.shared.addSources(repos: dict) { _ in
-						competion(true, dict.count)
+					Storage.shared.addSources(repos: dict, userAgent: userAgent) { error in
+						competion(error == nil, error == nil ? dict.count : 0)
 					}
 				}
 			}
@@ -133,6 +170,7 @@ extension SourcesAddView {
 	// MARK: - Premium RyukSign API
 
 	func _validatePremiumAPIKey() {
+		guard _userAgent.isValid else { return }
 		let apiKey = _premiumAPIKey.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
 
 		guard apiKey.hasPrefix("RYK-"), apiKey.count >= 16 else {
@@ -143,8 +181,9 @@ extension SourcesAddView {
 
 		_showPremiumKeyPrompt = false
 
+		let userAgent = _userAgent
 		_runPremiumTask {
-			try await PremiumManager.shared.redeem(key: apiKey)
+			try await PremiumManager.shared.redeem(key: apiKey, userAgent: userAgent)
 		} onSuccess: { count in
 			Toast.success(.localized("Added %lld premium repositories", arguments: count))
 			_refreshFilteredRecommendedSourcesData()
@@ -153,6 +192,7 @@ extension SourcesAddView {
 	}
 
 	func _restorePremium() {
+		guard _userAgent.isValid else { return }
 		guard RyukSignAPI.getSavedPremiumURLs() != nil || RyukSignAPI.isPremium else {
 			RyukSignAPI.clearPremiumIdentity()
 			_premiumAPIKey = ""
@@ -160,8 +200,9 @@ extension SourcesAddView {
 			return
 		}
 
+		let userAgent = _userAgent
 		_runPremiumTask {
-			try await PremiumManager.shared.restore()
+			try await PremiumManager.shared.restore(userAgent: userAgent)
 		} onSuccess: { count in
 			Toast.success(.localized("Restored %lld premium repositories", arguments: count))
 			_refreshFilteredRecommendedSourcesData()

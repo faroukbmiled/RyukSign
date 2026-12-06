@@ -36,6 +36,15 @@ public struct ASRepository: Sendable, Decodable, Hashable, Identifiable {
 	public var featuredApps: [App.ID]?
 	public var news: [News]?
 
+	/// Attaches request context without depending on optional source metadata in the JSON.
+	public func withSourceURL(_ url: URL) -> Self {
+		var repository = self
+		for index in repository.apps.indices {
+			repository.apps[index].sourceURL = url
+		}
+		return repository
+	}
+
 	public init(from decoder: any Decoder) throws {
 		let container = try decoder.container(keyedBy: CodingKeys.self)
 		self.id = try container.decodeIfPresent(String.self, forKey: .id)
@@ -162,6 +171,9 @@ extension ASRepository {
 		public var versionDescription: String?
 
 		public var downloadURL: URL?
+
+		/// The catalog this app was loaded from; supplied by the client, not decoded.
+		public var sourceURL: URL?
 
 		public var localizedDescription: String?
 

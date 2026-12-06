@@ -22,7 +22,7 @@ struct SourceAppsDetailView: View {
 	@State private var _selectedScreenshotIndex: Int = 0
 	
 	var currentDownload: Download? {
-		downloadManager.getDownload(by: app.currentUniqueId)
+		downloadManager.getDownload(for: app)
 	}
 	
 	var source: ASRepository

@@ -43,12 +43,20 @@ class Download: Identifiable, @unchecked Sendable {
 	var pendingFileURL: URL?
 	
 	let id: String
+	/// Stable owner for UI lookup and retry, even if a conflicting request changes `id`.
+	let sourceAppID: String
+	let hasSourceAppOwner: Bool
+	let sourceURL: URL?
 	let url: URL
 	let fileName: String
 	let onlyArchiving: Bool
 	let appDescription: String?
-	var origin: AppOrigin?
-	var action: AutoSignManager.Action?
+	let userAgent: String?
+	let requestedVersion: String?
+	let origin: AppOrigin?
+	let action: AutoSignManager.Action?
+	let stagingDirectory = FileManager.default.downloadStaging
+		.appendingPathComponent(UUID().uuidString, isDirectory: true)
 
 	var isManual: Bool {
 		id.contains("FeatherManualDownload")
@@ -59,13 +67,38 @@ class Download: Identifiable, @unchecked Sendable {
 		url: URL,
 		onlyArchiving: Bool = false,
 		appName: String? = nil,
-		appDescription: String? = nil
+		appDescription: String? = nil,
+		userAgent: String? = nil,
+		sourceAppID: String? = nil,
+		sourceURL: URL? = nil,
+		requestedVersion: String? = nil,
+		origin: AppOrigin? = nil,
+		action: AutoSignManager.Action? = nil
 	) {
 		self.id = id
+		self.sourceAppID = sourceAppID ?? id
+		self.hasSourceAppOwner = sourceAppID != nil
+		self.sourceURL = sourceURL
 		self.url = url
 		self.onlyArchiving = onlyArchiving
 		self.fileName = appName ?? url.lastPathComponent
 		self.appDescription = appDescription
+		self.userAgent = userAgent
+		self.requestedVersion = requestedVersion
+		self.origin = origin
+		self.action = action
+	}
+
+	func stageFile(at location: URL, suggestedFileName: String?) throws -> URL {
+		try FileManager.default.createDirectory(at: stagingDirectory, withIntermediateDirectories: true)
+		let name = ((suggestedFileName ?? fileName) as NSString).lastPathComponent
+		let destination = stagingDirectory.appendingPathComponent(name)
+		try FileManager.default.moveItem(at: location, to: destination)
+		return destination
+	}
+
+	func removeStagedFiles() {
+		try? FileManager.default.removeItem(at: stagingDirectory)
 	}
 
 	func beginImport() {
@@ -76,6 +109,8 @@ class Download: Identifiable, @unchecked Sendable {
 	func endImport() {
 		isImporting = false
 		pendingFileURL = nil
+		// Import's asynchronous reader has finished before this is called.
+		removeStagedFiles()
 	}
 
 	func pause() {

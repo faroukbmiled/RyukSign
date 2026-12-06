@@ -30,7 +30,20 @@ final class SourcesViewModel: ObservableObject {
 	private var backgroundTaskManager: BackgroundTaskManager?
 
 	private func key(for sources: [AltSource]) -> Set<String> {
-		Set(sources.compactMap { $0.sourceURL?.absoluteString })
+		Set(sources.compactMap { source in
+			guard let url = source.sourceURL else { return nil }
+			return url.absoluteString + "\n" + (SourceUserAgent.value(for: url) ?? "")
+		})
+	}
+
+	@MainActor
+	func reloadSource(_ source: AltSource) async {
+		while let running = currentFetchTask { await running.value }
+		guard !source.isDeleted, let url = source.sourceURL else { return }
+		SourceCache.remove(for: RyukSignAPI.catalogURL(for: url), userAgent: SourceUserAgent.value(for: url))
+		sources.removeValue(forKey: source)
+		lastLoadedKey = nil
+		await fetchSources(Storage.shared.getSources())
 	}
 
 	@MainActor
@@ -94,6 +107,7 @@ final class SourcesViewModel: ObservableObject {
 		struct FetchItem {
 			let source: AltSource
 			let url: URL
+			let sourceURL: URL
 			let headers: [String: String]
 			let isPremium: Bool
 			var cachedAt: Date?
@@ -107,7 +121,8 @@ final class SourcesViewModel: ObservableObject {
 			return FetchItem(
 				source: source,
 				url: RyukSignAPI.catalogURL(for: url),
-				headers: RyukSignAPI.authHeaders(for: url),
+				sourceURL: url,
+				headers: RyukSignAPI.authHeaders(for: url).merging(SourceUserAgent.headers(for: url)) { _, userAgent in userAgent },
 				isPremium: RyukSignAPI.isPremiumSource(url)
 			)
 		}
@@ -129,14 +144,16 @@ final class SourcesViewModel: ObservableObject {
 			await withTaskGroup(of: (index: Int, date: Date, repo: ASRepository)?.self) { group in
 				for (index, item) in items.enumerated() {
 					let url = item.url
+					let sourceURL = item.sourceURL
+					let userAgent = item.headers["User-Agent"]
 					group.addTask(priority: .userInitiated) {
 						guard
-							let hit = SourceCache.data(for: url),
+							let hit = SourceCache.data(for: url, userAgent: userAgent),
 							let repo = try? JSONDecoder().decode(ASRepository.self, from: hit.data)
 						else {
 							return nil
 						}
-						return (index, hit.date, repo)
+						return (index, hit.date, repo.withSourceURL(sourceURL))
 					}
 				}
 
@@ -169,17 +186,18 @@ final class SourcesViewModel: ObservableObject {
 					let globalIndex = startIndex + offset
 					let url = item.url
 					let headers = item.headers
+					let sourceURL = item.sourceURL
 					let isPremium = item.isPremium
 					let cacheURL = cacheEnabled ? url : nil
 
 					group.addTask {
 						let repo: ASRepository? = await withCheckedContinuation { continuation in
 							service.fetch(from: url, headers: headers, onData: { data in
-								if let cacheURL { SourceCache.store(data, for: cacheURL) }
+								if let cacheURL { SourceCache.store(data, for: cacheURL, userAgent: headers["User-Agent"]) }
 							}) { (result: RepositoryDataHandler) in
 								switch result {
 								case .success(let repo):
-									continuation.resume(returning: repo)
+									continuation.resume(returning: repo.withSourceURL(sourceURL))
 								case .failure(let error):
 									Logger.misc.error("Source fetch FAILED\(isPremium ? " [PREMIUM]" : "", privacy: .public) \(url.absoluteString, privacy: .public): \(error.localizedDescription, privacy: .public)")
 									continuation.resume(returning: nil)

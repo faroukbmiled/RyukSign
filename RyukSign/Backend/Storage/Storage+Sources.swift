@@ -24,9 +24,10 @@ extension Storage {
 		identifier: String,
 		iconURL: URL? = nil,
 		deferSave: Bool = false,
+		userAgent: SourceUserAgent.Selection? = nil,
 		completion: @escaping (Error?) -> Void
 	) {
-		if sourceExists(identifier) {
+		if sourceExists(identifier, url: url) {
 			completion(nil)
 			Logger.misc.debug("ignoring \(identifier)")
 			return
@@ -44,10 +45,12 @@ extension Storage {
 		do {
 			if !deferSave {
 				try context.save()
+				if let userAgent { SourceUserAgent.set(userAgent.value, for: url) }
 				generator.impactOccurred()
 			}
 			completion(nil)
 		} catch {
+			context.delete(new)
 			completion(error)
 		}
 	}
@@ -57,6 +60,7 @@ extension Storage {
 		repository: ASRepository,
 		id: String = "",
 		deferSave: Bool = false,
+		userAgent: SourceUserAgent.Selection? = nil,
 		completion: @escaping (Error?) -> Void
 	) {
 		addSource(
@@ -67,15 +71,18 @@ extension Storage {
 						: (repository.id ?? url.absoluteString),
 			iconURL: repository.currentIconURL,
 			deferSave: deferSave,
+			userAgent: userAgent,
 			completion: completion
 		)
 	}
 
 	func addSources(
 		repos: [URL: ASRepository],
+		userAgent: SourceUserAgent.Selection? = nil,
 		completion: @escaping (Error?) -> Void
 	) {
 		let generator = UIImpactFeedbackGenerator(style: .light)
+		let previouslyInserted = context.insertedObjects
 		
 		for (url, repo) in repos {
 			addSource(
@@ -90,9 +97,20 @@ extension Storage {
 			)
 		}
 		
-		saveContext()
-		generator.impactOccurred()
-		completion(nil)
+		let added = context.insertedObjects.subtracting(previouslyInserted).compactMap { $0 as? AltSource }
+		do {
+			try context.save()
+			if let userAgent {
+				for source in added {
+					if let url = source.sourceURL { SourceUserAgent.set(userAgent.value, for: url) }
+				}
+			}
+			generator.impactOccurred()
+			completion(nil)
+		} catch {
+			added.forEach(context.delete)
+			completion(error)
+		}
 	}
 
 	func deleteSource(for source: AltSource) {
@@ -106,9 +124,13 @@ extension Storage {
 		saveContext()
 	}
 
-	func sourceExists(_ identifier: String) -> Bool {
+	func sourceExists(_ identifier: String, url: URL? = nil) -> Bool {
 		let fetchRequest: NSFetchRequest<AltSource> = AltSource.fetchRequest()
-		fetchRequest.predicate = NSPredicate(format: "identifier == %@", identifier)
+		if let url {
+			fetchRequest.predicate = NSPredicate(format: "identifier == %@ OR sourceURL == %@", identifier, url as NSURL)
+		} else {
+			fetchRequest.predicate = NSPredicate(format: "identifier == %@", identifier)
+		}
 
 		do {
 			let count = try context.count(for: fetchRequest)

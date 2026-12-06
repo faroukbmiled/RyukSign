@@ -24,16 +24,10 @@ extension DownloadManager: URLSessionDownloadDelegate {
 			}
 		}
 		
-		let customTempDir = FileManager.default.downloadStaging
-		
 		do {
-			try FileManager.default.createDirectoryIfNeeded(at: customTempDir)
-
-			let suggestedFileName = downloadTask.response?.suggestedFilename ?? download.fileName
-			let destinationURL = customTempDir.appendingPathComponent(suggestedFileName)
-
-			try FileManager.default.removeFileIfNeeded(at: destinationURL)
-			try FileManager.default.moveItem(at: location, to: destinationURL)
+			let destinationURL = try download.stageFile(
+				at: location, suggestedFileName: downloadTask.response?.suggestedFilename
+			)
 
 			// ID-keyed so duplicates count correctly (drives the X/Y counter).
 			finishedDownloadingIDs.insert(download.id)
@@ -49,6 +43,7 @@ extension DownloadManager: URLSessionDownloadDelegate {
 
 			try handlePackageFile(url: destinationURL, dl: download)
 		} catch {
+			download.removeStagedFiles()
 			fail(download, error: error, status: .localized("Download failed"))
 		}
 	}
