@@ -248,6 +248,16 @@
 				<string>feather</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>com.ryuksign</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>ryuksign</string>
+			</array>
+		</dict>
 	</array>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>

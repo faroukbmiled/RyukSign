@@ -22,6 +22,7 @@ final class AppInstaller: ObservableObject {
 	let viewModel: InstallerStatusViewModel
 
 	@Published var fallbackPage: URL?
+	@Published private(set) var isAwaitingVPN = false
 
 	private let _isSharing: Bool
 	private let _installationMethod = UserDefaults.standard.integer(forKey: "Feather.installationMethod")
@@ -113,6 +114,7 @@ final class AppInstaller: ObservableObject {
 
 			switch _installationMethod {
 			case 1:
+				try await _awaitLoopbackVPN()
 				try await InstallationProxy(viewModel: viewModel)
 					.install(at: packageUrl, suspend: app.identifier == Bundle.main.bundleIdentifier!)
 			default:
@@ -121,6 +123,15 @@ final class AppInstaller: ObservableObject {
 		} catch {
 			_progressTask?.cancel()
 			_finish(.failure(error))
+		}
+	}
+
+	private func _awaitLoopbackVPN() async throws {
+		guard LoopbackVPN.shouldAutoConnect else { return }
+		isAwaitingVPN = true
+		defer { isAwaitingVPN = false }
+		guard await LoopbackVPN.ensureConnected() else {
+			throw Self.error(LoopbackVPN.notConnectedMessage)
 		}
 	}
 

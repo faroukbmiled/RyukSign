@@ -18,7 +18,17 @@ final class PremiumManager: ObservableObject {
 		case notActivated
 		case unavailable
 		case empty
+		case invalidKey
+		case access(String)
 		case message(String)
+
+		/// The key itself is the problem, so the dashboard or shop can fix it.
+		var isKeyIssue: Bool {
+			switch self {
+			case .notActivated, .invalidKey, .access: return true
+			default: return false
+			}
+		}
 
 		var errorDescription: String? {
 			switch self {
@@ -26,7 +36,8 @@ final class PremiumManager: ObservableObject {
 			case .notActivated: return .localized("No premium access is registered for this device ID.")
 			case .unavailable: return .localized("Device recovery isn't available on the server yet.")
 			case .empty: return .localized("Failed to fetch repository data from the provided URLs.")
-			case .message(let message): return message
+			case .invalidKey: return .localized("Invalid key format. Keys should be in format: RYK-XXXX-XXXX-XXXX")
+			case .access(let message), .message(let message): return message
 			}
 		}
 	}
@@ -34,6 +45,26 @@ final class PremiumManager: ObservableObject {
 	@Published private(set) var isWorking = false
 	@Published private(set) var isActive = false
 	@Published private(set) var sourceCount = 0
+	@Published private(set) var expiresAt: Int?
+
+	var endDate: Date? {
+		guard let expiresAt, expiresAt > 0 else { return nil }
+		return Date(timeIntervalSince1970: TimeInterval(expiresAt))
+	}
+
+	var daysLeft: Int? {
+		endDate.map { max(0, Calendar.current.dateComponents([.day], from: .now, to: $0).day ?? 0) }
+	}
+
+	var isEndingSoon: Bool {
+		isActive && (daysLeft ?? .max) <= 14
+	}
+
+	var termText: String? {
+		guard isActive else { return nil }
+		if expiresAt == 0 { return .localized("Premium · never ends") }
+		return endDate.map { .localized("Premium until %@", arguments: $0.formatted(date: .abbreviated, time: .omitted)) }
+	}
 
 	private init() {
 		refresh()
@@ -41,6 +72,7 @@ final class PremiumManager: ObservableObject {
 
 	func refresh() {
 		isActive = RyukSignAPI.isPremium && !RyukSignAPI.premiumSourceHosts.isEmpty
+		expiresAt = RyukSignAPI.premiumExpiresAt
 		sourceCount = Storage.shared.getSources().filter { source in
 			source.sourceURL.map { RyukSignAPI.isPremiumSource($0) } ?? false
 		}.count
@@ -66,8 +98,8 @@ final class PremiumManager: ObservableObject {
 		isWorking = true
 		defer { isWorking = false }
 
-		let urls = try await _requestURLs(request, missingAccess: .localized("Invalid API key. The key does not exist or has already been used."))
-		return try await _activate(with: urls)
+		let response = try await _requestURLs(request, missingAccess: .localized("Invalid API key. The key does not exist or has already been used."))
+		return try await _activate(with: response.urls, expiresAt: response.expiresAt)
 	}
 
 	func restore() async throws -> Int {
@@ -108,18 +140,30 @@ final class PremiumManager: ObservableObject {
 		refresh()
 	}
 
-	private func _recover() async throws -> Int {
-		guard let uuid = RyukSignAPI.deviceUUID else { throw PremiumError.noDeviceID }
-		guard let endpoint = URL(string: RyukSignAPI.apiURLsEndpoint) else { throw PremiumError.unavailable }
-
-		var request = URLRequest(url: endpoint)
-		request.setValue(uuid, forHTTPHeaderField: "ryukSignUUID")
-
-		let urls = try await _requestURLs(request, missingAccess: PremiumError.notActivated.localizedDescription)
-		return try await _activate(with: urls)
+	/// Picks up the end date for activations made before the server sent one, or after a renewal.
+	func refreshTerm() async {
+		guard isActive, !isWorking, let request = _urlsRequest() else { return }
+		guard let expiresAt = try? await _requestURLs(request, missingAccess: "").expiresAt else { return }
+		RyukSignAPI.premiumExpiresAt = expiresAt
+		refresh()
 	}
 
-	private func _requestURLs(_ request: URLRequest, missingAccess: String) async throws -> [URL] {
+	private func _urlsRequest() -> URLRequest? {
+		guard let uuid = RyukSignAPI.deviceUUID, let endpoint = URL(string: RyukSignAPI.apiURLsEndpoint) else { return nil }
+		var request = URLRequest(url: endpoint)
+		request.setValue(uuid, forHTTPHeaderField: "ryukSignUUID")
+		return request
+	}
+
+	private func _recover() async throws -> Int {
+		guard RyukSignAPI.deviceUUID != nil else { throw PremiumError.noDeviceID }
+		guard let request = _urlsRequest() else { throw PremiumError.unavailable }
+
+		let response = try await _requestURLs(request, missingAccess: PremiumError.notActivated.localizedDescription)
+		return try await _activate(with: response.urls, expiresAt: response.expiresAt)
+	}
+
+	private func _requestURLs(_ request: URLRequest, missingAccess: String) async throws -> (urls: [URL], expiresAt: Int?) {
 		var request = request
 		request.timeoutInterval = 30
 
@@ -153,9 +197,9 @@ final class PremiumManager: ObservableObject {
 		case 200:
 			break
 		case 401:
-			throw PremiumError.message(detail ?? missingAccess)
+			throw PremiumError.access(detail ?? missingAccess)
 		case 403:
-			throw PremiumError.message(detail ?? .localized("This API key has been disabled."))
+			throw PremiumError.access(detail ?? .localized("This API key has been disabled."))
 		case 404, 405, 501:
 			throw PremiumError.unavailable
 		case 422:
@@ -170,10 +214,10 @@ final class PremiumManager: ObservableObject {
 		let urls = (decoded?.urls ?? []).compactMap { URL(string: $0.url) }
 		guard !urls.isEmpty else { throw PremiumError.message(.localized("Key validated but no repositories were returned.")) }
 
-		return urls
+		return (urls, decoded?.expiresAt)
 	}
 
-	private func _activate(with urls: [URL]) async throws -> Int {
+	private func _activate(with urls: [URL], expiresAt: Int? = nil) async throws -> Int {
 		RyukSignAPI.registerPremiumSources(urls)
 
 		let repositories = await FR.fetchRepositories(from: urls)
@@ -181,6 +225,9 @@ final class PremiumManager: ObservableObject {
 
 		RyukSignAPI.isPremium = true
 		RyukSignAPI.savePremiumURLs(urls)
+		if let expiresAt {
+			RyukSignAPI.premiumExpiresAt = expiresAt
+		}
 
 		let repos = Dictionary(repositories.map { ($0.url, $0.data) }, uniquingKeysWith: { first, _ in first })
 

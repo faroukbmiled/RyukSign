@@ -16,7 +16,6 @@ struct PremiumSettingsView: View {
 	@State private var _isCustomLimit: Bool
 	@State private var _customLimit: String
 	@State private var _showResetConfirmation = false
-	@State private var _errorMessage: String?
 
 	init() {
 		let limit = PremiumFilterPreferences.shared.clampedLimit
@@ -28,10 +27,16 @@ struct PremiumSettingsView: View {
 	var body: some View {
 		NBList(.localized("Premium RyukSign"), displayMode: .inline) {
 			_statusSection
-			_filterSection
+			if _premium.isActive {
+				_filterSection
+			} else {
+				_redeemSection
+			}
 			_manageSection
 		}
+		.task { await _premium.refreshTerm() }
 		.animation(.default, value: _prefs.mode)
+		.animation(.default, value: _premium.isActive)
 		.dismissableKeyboard()
 		.alert(String.localized("Reset Premium?"), isPresented: $_showResetConfirmation) {
 			Button(String.localized("Reset"), role: .destructive) {
@@ -42,14 +47,6 @@ struct PremiumSettingsView: View {
 		} message: {
 			Text(String.localized("This will remove all RyukSign premium repositories and clear your activation. You will need a new key to reactivate."))
 		}
-		.alert(String.localized("Error"), isPresented: Binding(get: { _errorMessage != nil }, set: { if !$0 { _errorMessage = nil } })) {
-			Button(String.localized("Contact %@", arguments: RyukSignAPI.telegramUsername)) {
-				RyukSignAPI.openTelegram()
-			}
-			Button(String.localized("OK"), role: .cancel) { }
-		} message: {
-			Text(_errorMessage ?? "")
-		}
 	}
 
 	// MARK: Status
@@ -58,7 +55,7 @@ struct PremiumSettingsView: View {
 		Section {
 			HStack {
 				Label {
-					Text(String.localized(_premium.isActive ? "Premium activated" : "Premium is not active"))
+					Text(_premium.termText ?? .localized(_premium.isActive ? "Premium activated" : "Premium is not active"))
 				} icon: {
 					Image(systemName: "crown.fill")
 						.foregroundStyle(.yellow)
@@ -74,6 +71,45 @@ struct PremiumSettingsView: View {
 						.foregroundStyle(.secondary)
 				}
 			}
+
+			if _premium.isEndingSoon, let days = _premium.daysLeft {
+				HStack {
+					Label(String.localized("Ends in %lld days", arguments: days), systemImage: "clock.badge.exclamationmark")
+						.foregroundStyle(.orange)
+					Spacer()
+					Button(String.localized("Renew")) {
+						UIApplication.shared.open(RyukSignAPI.shopURL)
+					}
+					.buttonStyle(.borderedProminent)
+					.tint(.orange)
+					.controlSize(.small)
+				}
+			}
+		}
+	}
+
+	// MARK: Redeem
+	@ViewBuilder
+	private var _redeemSection: some View {
+		Section {
+			Button {
+				PremiumPrompt.redeem()
+			} label: {
+				Label(.localized("Redeem Key"), systemImage: "key.fill")
+			}
+			.disabled(_premium.isWorking)
+
+			Button {
+				UIApplication.shared.open(RyukSignAPI.shopURL)
+			} label: {
+				Label {
+					NBTitleWithSubtitleView(title: .localized("Get a Key"), subtitle: .localized("$7 a year · one key per device"))
+				} icon: {
+					Image(systemName: "cart")
+				}
+			}
+		} footer: {
+			Text(String.localized("One key per device. Changing phones? Reset your key on the dashboard."))
 		}
 	}
 
@@ -175,9 +211,9 @@ struct PremiumSettingsView: View {
 			.disabled(_premium.isWorking)
 
 			Button {
-				RyukSignAPI.openTelegram()
+				UIApplication.shared.open(RyukSignAPI.manageURL)
 			} label: {
-				Label(.localized("Get a Key"), systemImage: "paperplane.fill")
+				Label(.localized("Manage Key"), systemImage: "person.badge.key")
 			}
 
 			Button(role: .destructive) {
@@ -198,7 +234,7 @@ struct PremiumSettingsView: View {
 				let count = try await PremiumManager.shared.restore()
 				Toast.success(.localized("Restored %lld premium repositories", arguments: count))
 			} catch {
-				_errorMessage = error.localizedDescription
+				PremiumPrompt.showError(error)
 			}
 		}
 	}

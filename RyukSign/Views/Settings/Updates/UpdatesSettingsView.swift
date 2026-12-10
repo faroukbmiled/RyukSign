@@ -111,12 +111,12 @@ struct UpdatesSettingsView: View {
 			if _method == 1 {
 				Section {
 					Button {
-						UIApplication.open("localdevvpn://enable?scheme=feather")
+						LoopbackVPN.connect()
 					} label: {
 						Label(.localized("Connect to LocalDevVPN"), systemImage: "link")
 					}
 					Button {
-						UIApplication.open("https://apps.apple.com/us/app/localdevvpn/id6755608044")
+						UIApplication.open(LoopbackVPN.appStoreURL)
 					} label: {
 						Label(.localized("Download LocalDevVPN"), systemImage: "arrow.down.app")
 					}

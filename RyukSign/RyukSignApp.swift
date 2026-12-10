@@ -262,6 +262,20 @@ struct RyukSignApp: App {
 					]
 				)
 			}
+		} else if url.scheme == "ryuksign" {
+			/// ryuksign://premium?key=RYK-XXXX-XXXX-XXXX
+			guard
+				url.host == "premium",
+				let value = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "key" })?.value,
+				let key = RyukSignAPI.normalizedKey(value)
+			else {
+				return
+			}
+
+			TabSelectionObserver.shared.selectedTab = .sources
+			DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+				PremiumPrompt.redeem(prefill: key)
+			}
 		} else {
 			let ext = url.pathExtension.lowercased()
 			if ext == "ipa" || ext == "tipa" {

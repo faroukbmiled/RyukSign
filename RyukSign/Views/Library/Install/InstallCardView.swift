@@ -21,6 +21,7 @@ struct InstallCardView: View {
 			InstallStatusView(
 				app: installer.app,
 				viewModel: installer.viewModel,
+				isAwaitingVPN: installer.isAwaitingVPN,
 				upcoming: upcoming,
 				onCancel: onCancel
 			)
@@ -40,6 +41,7 @@ struct InstallCardView: View {
 private struct InstallStatusView: View {
 	var app: AppInfoPresentable
 	@ObservedObject var viewModel: InstallerStatusViewModel
+	var isAwaitingVPN: Bool
 	var upcoming: [AnyApp]
 	var onCancel: () -> Void
 
@@ -80,7 +82,10 @@ private struct InstallStatusView: View {
 
 	@ViewBuilder
 	private func _status() -> some View {
-		Label(viewModel.statusLabel, systemImage: viewModel.statusImage)
+		Label(
+			isAwaitingVPN ? .localized("Connecting to LocalDevVPN") : viewModel.statusLabel,
+			systemImage: isAwaitingVPN ? "network" : viewModel.statusImage
+		)
 			.foregroundStyle(viewModel.isFailed ? Color.red : .primary)
 			.padding()
 			.labelStyle(.titleAndIcon)

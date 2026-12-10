@@ -34,6 +34,7 @@ struct SourcesAddView: View {
 	@State var recommendedSourcesData: [(url: URL, data: ASRepository)] = []
 	let recommendedSources: [URL] = [
 		"https://raw.githubusercontent.com/faroukbmiled/RyukSign/refs/heads/main/app-repo.json",
+		"https://source.ryuksign.com/",
 		"https://raw.githubusercontent.com/claration/Feather/refs/heads/main/app-repo.json",
 		"https://raw.githubusercontent.com/Aidoku/Aidoku/altstore/apps.json",
 		"https://github.com/chachillie/Flycast-iOS/raw/main/flycast-ios.json",
@@ -56,11 +57,6 @@ struct SourcesAddView: View {
 	@State var ryukReposFetchError: String? = nil
 
 	// MARK: - Premium RyukSign API
-	@State var _showPremiumKeyPrompt = false
-	@State var _premiumAPIKey = ""
-	@State var _isValidatingAPIKey = false
-	@State var _showPremiumError = false
-	@State var _premiumErrorMessage = ""
 	@State private var _showResetConfirmation = false
 	@State private var _showRestorePrompt = false
 	@ObservedObject var _premium = PremiumManager.shared
@@ -88,31 +84,6 @@ struct SourcesAddView: View {
 				} message: {
 					Text(ryukReposFetchError ?? .localized("An unknown error occurred"))
 				}
-				.alert("Premium Access", isPresented: $_showPremiumKeyPrompt) {
-					TextField("RYK-XXXX-XXXX-XXXX", text: $_premiumAPIKey)
-						.textInputAutocapitalization(.characters)
-						.autocorrectionDisabled()
-						.font(.system(.body, design: .monospaced))
-
-					Button("Redeem Key") {
-						_validatePremiumAPIKey()
-					}
-					.disabled(_premiumAPIKey.isEmpty || _isValidatingAPIKey)
-
-					Button("Cancel", role: .cancel) {
-						_premiumAPIKey = ""
-					}
-				} message: {
-					Text("Enter your RyukSign API key to unlock premium repositories.")
-				}
-				.alert("Error", isPresented: $_showPremiumError) {
-					Button("Contact \(RyukSignAPI.telegramUsername)") {
-						RyukSignAPI.openTelegram()
-					}
-					Button("OK", role: .cancel) { }
-				} message: {
-					Text(_premiumErrorMessage)
-				}
 				.alert("Reset Premium?", isPresented: $_showResetConfirmation) {
 					Button("Reset", role: .destructive) {
 						_resetPremium()
@@ -134,6 +105,7 @@ struct SourcesAddView: View {
 				.task {
 					RyukSignAPI.migrateIfNeeded()
 					_premium.refresh()
+					Task { await _premium.refreshTerm() }
 					await _fetchRecommendedRepositories()
 					await _fetchRyukReposList()
 				}
@@ -220,13 +192,13 @@ struct SourcesAddView: View {
 							Text("Premium RyukSign")
 								.font(.headline)
 								.foregroundColor(.primary)
-							Text("Premium activated")
+							Text(_premium.termText ?? .localized("Premium activated"))
 								.font(.caption)
-								.foregroundColor(.green)
+								.foregroundColor(_premium.isEndingSoon ? .orange : .green)
 						}
 						Spacer()
-						Image(systemName: "checkmark.seal.fill")
-							.foregroundColor(.green)
+						Image(systemName: _premium.isEndingSoon ? "clock.badge.exclamationmark.fill" : "checkmark.seal.fill")
+							.foregroundColor(_premium.isEndingSoon ? .orange : .green)
 					}
 				}
 				.swipeActions(edge: .trailing) {
@@ -239,8 +211,7 @@ struct SourcesAddView: View {
 					if RyukSignAPI.hasStoredPremiumButNotLocal {
 						_showRestorePrompt = true
 					} else {
-						_premiumAPIKey = ""
-						_showPremiumKeyPrompt = true
+						_redeemPremium()
 					}
 				}) {
 					HStack {
@@ -255,7 +226,7 @@ struct SourcesAddView: View {
 								.foregroundColor(.secondary)
 						}
 						Spacer()
-						if _isValidatingAPIKey {
+						if _premium.isWorking {
 							ProgressView()
 								.scaleEffect(0.8)
 						} else {
@@ -267,36 +238,36 @@ struct SourcesAddView: View {
 					.contentShape(Rectangle())
 				}
 				.buttonStyle(PlainButtonStyle())
-				.disabled(_isValidatingAPIKey)
-			}
+				.disabled(_premium.isWorking)
 
-			Button(action: {
-				RyukSignAPI.openTelegram()
-			}) {
-				HStack {
-					Image(systemName: "paperplane.fill")
-						.foregroundColor(.blue)
-					VStack(alignment: .leading, spacing: 2) {
-						Text("Get a Key")
-							.font(.headline)
-							.foregroundColor(.primary)
-						Text("\(RyukSignAPI.contactSuffix)")
-							.font(.caption)
+				Button(action: {
+					UIApplication.shared.open(RyukSignAPI.shopURL)
+				}) {
+					HStack {
+						Image(systemName: "cart.fill")
+							.foregroundColor(.blue)
+						VStack(alignment: .leading, spacing: 2) {
+							Text("Get a Key")
+								.font(.headline)
+								.foregroundColor(.primary)
+							Text("$7 a year · one key per device")
+								.font(.caption)
+								.foregroundColor(.secondary)
+						}
+						Spacer()
+						Image(systemName: "arrow.up.right")
 							.foregroundColor(.secondary)
+							.font(.caption)
 					}
-					Spacer()
-					Image(systemName: "arrow.up.right")
-						.foregroundColor(.secondary)
-						.font(.caption)
+					.contentShape(Rectangle())
 				}
-				.contentShape(Rectangle())
+				.buttonStyle(PlainButtonStyle())
 			}
-			.buttonStyle(PlainButtonStyle())
 		} footer: {
 			if _premium.isActive {
 				Text("Tap to manage premium options, or swipe left to reset.")
 			} else {
-				Text("API keys are single-use.")
+				Text("One key per device. Changing phones? Reset your key on the dashboard.")
 			}
 		}
 	}

@@ -14,6 +14,7 @@ struct TunnelView: View {
 	
 	@State var doesHavePairingFile = false
 	@State private var isLocalDevVpnAvailable = false
+	@AppStorage(LoopbackVPN.autoConnectKey) private var _autoConnectVPN = true
 
 	// MARK: Body
     var body: some View {
@@ -63,17 +64,23 @@ struct TunnelView: View {
 				}
 			}
 			
+			Section {
+				Toggle(.localized("Auto-Connect LocalDevVPN"), systemImage: "network", isOn: $_autoConnectVPN)
+			} footer: {
+				Text(.localized("Opens LocalDevVPN when installing if it's off, and waits for it to connect."))
+			}
+
 			NBSection(.localized("Help")) {
 				Button(.localized("Pairing File Guide"), systemImage: "questionmark.circle") {
 					UIApplication.open("https://github.com/claration/Impactor#pairing-file")
 				}
 				if isLocalDevVpnAvailable {
 					Button(.localized("Connect to LocalDevVPN"), systemImage: "link") {
-						UIApplication.open("localdevvpn://enable?scheme=feather")
+						LoopbackVPN.connect()
 					}
 				} else {
 					Button(.localized("Download LocalDevVPN"), systemImage: "arrow.down.app") {
-						UIApplication.open("https://apps.apple.com/us/app/localdevvpn/id6755608044")
+						UIApplication.open(LoopbackVPN.appStoreURL)
 					}
 				}
 			}
@@ -83,11 +90,7 @@ struct TunnelView: View {
 			? true
 			: false
 
-			if let url = URL(string: "localdevvpn://") {
-				isLocalDevVpnAvailable = UIApplication.shared.canOpenURL(url)
-			} else {
-				isLocalDevVpnAvailable = false
-			}
+			isLocalDevVpnAvailable = LoopbackVPN.isAppInstalled
 		}
     }
 	

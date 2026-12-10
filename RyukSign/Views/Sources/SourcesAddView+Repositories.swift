@@ -132,21 +132,8 @@ extension SourcesAddView {
 
 	// MARK: - Premium RyukSign API
 
-	func _validatePremiumAPIKey() {
-		let apiKey = _premiumAPIKey.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-
-		guard apiKey.hasPrefix("RYK-"), apiKey.count >= 16 else {
-			_premiumErrorMessage = RyukSignAPI.errorMessage(.localized("Invalid key format. Keys should be in format: RYK-XXXX-XXXX-XXXX"))
-			_showPremiumError = true
-			return
-		}
-
-		_showPremiumKeyPrompt = false
-
-		_runPremiumTask {
-			try await PremiumManager.shared.redeem(key: apiKey)
-		} onSuccess: { count in
-			Toast.success(.localized("Added %lld premium repositories", arguments: count))
+	func _redeemPremium() {
+		PremiumPrompt.redeem { _ in
 			_refreshFilteredRecommendedSourcesData()
 			dismiss()
 		}
@@ -155,16 +142,18 @@ extension SourcesAddView {
 	func _restorePremium() {
 		guard RyukSignAPI.getSavedPremiumURLs() != nil || RyukSignAPI.isPremium else {
 			RyukSignAPI.clearPremiumIdentity()
-			_premiumAPIKey = ""
-			_showPremiumKeyPrompt = true
+			_redeemPremium()
 			return
 		}
 
-		_runPremiumTask {
-			try await PremiumManager.shared.restore()
-		} onSuccess: { count in
-			Toast.success(.localized("Restored %lld premium repositories", arguments: count))
-			_refreshFilteredRecommendedSourcesData()
+		Task {
+			do {
+				let count = try await PremiumManager.shared.restore()
+				Toast.success(.localized("Restored %lld premium repositories", arguments: count))
+				_refreshFilteredRecommendedSourcesData()
+			} catch {
+				PremiumPrompt.showError(error)
+			}
 		}
 	}
 
@@ -172,27 +161,5 @@ extension SourcesAddView {
 		PremiumManager.shared.reset()
 		Toast.success(.localized("Premium activation has been reset"))
 		_refreshFilteredRecommendedSourcesData()
-	}
-
-	private func _runPremiumTask(
-		_ work: @escaping () async throws -> Int,
-		onSuccess: @escaping (Int) -> Void
-	) {
-		_isValidatingAPIKey = true
-
-		Task { @MainActor in
-			defer {
-				_isValidatingAPIKey = false
-				_premiumAPIKey = ""
-			}
-
-			do {
-				onSuccess(try await work())
-			} catch {
-				_premiumErrorMessage = RyukSignAPI.errorMessage(error.localizedDescription)
-				_showPremiumError = true
-				UINotificationFeedbackGenerator().notificationOccurred(.error)
-			}
-		}
 	}
 }

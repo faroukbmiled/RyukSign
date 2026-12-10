@@ -6,15 +6,20 @@
 //
 
 import Foundation
-import UIKit
 import Security
 
 enum RyukSignAPI {
-	// MARK: - Contact
+	// MARK: - Links
 
-	static let telegramUsername = "@axryuk"
-	static let telegramURL = URL(string: "https://t.me/axryuk")!
-	static var contactSuffix: String { .localized("Contact %@ on Telegram", arguments: telegramUsername) }
+	static let shopURL = URL(string: "https://ryuksign.com")!
+	static let findKeyURL = URL(string: "https://dashboard.ryuksign.com/key")!
+	static let manageURL = URL(string: "https://dashboard.ryuksign.com/premium")!
+
+	/// Uppercased key when it matches `RYK-XXXX-XXXX-XXXX`.
+	static func normalizedKey(_ raw: String) -> String? {
+		let key = raw.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+		return key.range(of: #"^RYK-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$"#, options: .regularExpression) != nil ? key : nil
+	}
 
 	// MARK: - API
 
@@ -33,6 +38,13 @@ enum RyukSignAPI {
 		}
 
 		let urls: [Item]?
+		/// Unix seconds, 0 means it never ends.
+		let expiresAt: Int?
+
+		enum CodingKeys: String, CodingKey {
+			case urls
+			case expiresAt = "expires_at"
+		}
 	}
 
 	struct ErrorResponse: Decodable {
@@ -68,6 +80,17 @@ enum RyukSignAPI {
 		}
 	}
 
+	static var premiumExpiresAt: Int? {
+		get { IdentityVault.read(.premiumExpiresAt).flatMap(Int.init) }
+		set {
+			if let newValue {
+				IdentityVault.write(.premiumExpiresAt, String(newValue))
+			} else {
+				IdentityVault.delete(.premiumExpiresAt)
+			}
+		}
+	}
+
 	static func savePremiumURLs(_ urls: [URL]) {
 		let strings = urls.map { $0.absoluteString }
 		guard
@@ -96,6 +119,7 @@ enum RyukSignAPI {
 	static func clearPremiumIdentity() {
 		IdentityVault.delete(.premiumActive)
 		IdentityVault.delete(.premiumURLs)
+		IdentityVault.delete(.premiumExpiresAt)
 	}
 
 	/// Activation survived in the vault but this install has no premium sources.
@@ -237,18 +261,5 @@ enum RyukSignAPI {
 			ids.remove(identifier)
 		}
 		excludedSourceIdentifiers = ids
-	}
-
-	// MARK: - Helper Methods
-
-	static func openTelegram() {
-		UIApplication.shared.open(telegramURL)
-	}
-
-	static func errorMessage(_ message: String, includeContact: Bool = false) -> String {
-		if includeContact {
-			return "\(message)\n\n\(contactSuffix)"
-		}
-		return message
 	}
 }
