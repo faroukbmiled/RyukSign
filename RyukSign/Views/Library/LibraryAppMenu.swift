@@ -10,6 +10,7 @@ import SwiftUI
 struct LibraryAppMenu: View {
 	@ObservedObject private var skippedUpdates = SkippedUpdatesManager.shared
 	@ObservedObject private var _updateChecker = AppUpdateChecker.shared
+	@AppStorage(MenuAction.hiddenKey) private var _hiddenActions = ""
 
 	var app: AppInfoPresentable
 	@Binding var selectedInfoAppPresenting: AnyApp?
@@ -38,7 +39,7 @@ struct LibraryAppMenu: View {
 			Presentation.afterDismiss { selectedInfoAppPresenting = AnyApp(base: app) }
 		}
 
-		if let bundleId = app.originalIdentifier ?? app.identifier {
+		if _shows(.viewOnAppStore), let bundleId = app.originalIdentifier ?? app.identifier {
 			Button(.localized("View on App Store"), systemImage: "bag") {
 				AppStoreHelper.openAppStore(for: bundleId) { result in
 					switch result {
@@ -61,6 +62,12 @@ struct LibraryAppMenu: View {
 			}
 		}
 
+		if _shows(.scanApp) {
+			Button(MenuAction.scanApp.title, systemImage: MenuAction.scanApp.systemImage) {
+				Presentation.afterDismiss { EscapeScanPresenter.scan(app) }
+			}
+		}
+
 		if let update = _updateChecker.update(for: app), let onUpdate {
 			Button(String.localized("Update to %@", arguments: update.best.version), systemImage: "arrow.up.circle") {
 				Presentation.afterDismiss { onUpdate(update) }
@@ -73,7 +80,7 @@ struct LibraryAppMenu: View {
 			}
 		}
 
-		if let bundleId = app.originalIdentifier ?? app.identifier, !bundleId.isEmpty {
+		if _shows(.ignoreUpdates), let bundleId = app.originalIdentifier ?? app.identifier, !bundleId.isEmpty {
 			let isIgnored = skippedUpdates.isIgnored(bundleId)
 			Button(
 				.localized(isIgnored ? "Resume Updates" : "Ignore Updates"),
@@ -98,8 +105,10 @@ struct LibraryAppMenu: View {
 			Button(.localized("Re-sign"), systemImage: "signature") {
 				Presentation.afterDismiss { selectedSigningAppPresenting = AnyApp(base: app) }
 			}
-			Button(.localized("Export"), systemImage: "square.and.arrow.up") {
-				InstallQueue.shared.enqueue(app, exporting: true)
+			if _shows(.exportApp) {
+				Button(.localized("Export"), systemImage: "square.and.arrow.up") {
+					InstallQueue.shared.enqueue(app, exporting: true)
+				}
 			}
 		} else {
 			Button(.localized("Install"), systemImage: "square.and.arrow.down") {
@@ -109,5 +118,9 @@ struct LibraryAppMenu: View {
 				Presentation.afterDismiss { selectedSigningAppPresenting = AnyApp(base: app) }
 			}
 		}
+	}
+
+	private func _shows(_ action: MenuAction) -> Bool {
+		action.isShown(in: _hiddenActions)
 	}
 }

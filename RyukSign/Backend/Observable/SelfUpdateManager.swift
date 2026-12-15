@@ -367,6 +367,7 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		var options = OptionsManager.shared.options
 		options.appIdentifier = Bundle.main.bundleIdentifier
 		options.appVersion = release.version
+		options.escapeScan = false
 		let signed = try await withCheckedThrowingContinuation { (c: CheckedContinuation<Signed, Error>) in
 			FR.signPackageFile(imported, using: options, icon: nil, certificate: certificate) { result in
 				c.resume(with: result)

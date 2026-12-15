@@ -134,6 +134,10 @@ final class SigningHandler: NSObject {
 			}
 		}
 		
+		if _options.escapeScan {
+			try await EscapeScanGate.review(movedAppPath, appName: _options.appName ?? _app.name ?? movedAppPath.lastPathComponent)
+		}
+
 		// iOS "26" (19) needs special treatment
 		try await _locateMachosAndFixupArm64eSlice(for: movedAppPath)
 

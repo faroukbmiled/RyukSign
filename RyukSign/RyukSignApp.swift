@@ -47,7 +47,8 @@ struct RyukSignApp: App {
             "Feather.downloadDisplayMode": "floating", // Default to floating icon
 			"Feather.sourcesShowUpdatesAsTab": true,
             "Feather.downloadOverlayTheme": "darkGrey",
-            "Feather.dynamicOverlaySize": true
+            "Feather.dynamicOverlaySize": true,
+            DownloadManager.keepRecentKey: true
         ])
         Trash.purge()
 

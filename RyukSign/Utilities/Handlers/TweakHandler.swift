@@ -17,6 +17,16 @@ class TweakHandler {
 	private var _options: Options
 	/// Legacy injection files + ellekit when needed.
 	private var _urls: [URL]
+	/// Placed this sign, so same-named tweaks get numbered instead of replaced
+	private var _placedNames: Set<String> = []
+
+	private enum _Replace {
+		case keep, sameName
+		/// Also clears numbered copies, only safe for files we ship
+		case bundled
+	}
+
+	private var _tweakReplace: _Replace { _options.replaceExistingTweaks ? .sameName : .keep }
 
 	init(
 		app: URL,
@@ -46,7 +56,7 @@ class TweakHandler {
 		return url
 	}
 
-	/// Bundled guard against the bad_query and worse_query sandbox escapes
+	/// Guard against bad_query, worse_query and hotd0g
 	private var _sandboxEscapeBlockURL: URL? {
 		guard _options.blockSandboxEscape else { return nil }
 		guard let url = Bundle.main.url(forResource: "SandboxEscapeBlock", withExtension: "dylib") else {
@@ -140,7 +150,20 @@ class TweakHandler {
 		try _fileManager.createDirectoryIfNeeded(at: baseTmpDir)
 
 		if let filePickerFix {
-			_urls.append(try _stage(filePickerFix, in: baseTmpDir))
+			let names = try await _runJob(
+				urls: [try _stage(filePickerFix, in: baseTmpDir)],
+				baseTmpDir: baseTmpDir,
+				path: _options.injectPath,
+				folder: _options.injectFolder,
+				replace: .bundled
+			)
+			_injectIntoTargets(
+				dylibNames: names,
+				targeting: _options.injectIntoExtensions ? .all : .mainOnly,
+				path: _options.injectPath,
+				folder: _options.injectFolder
+			)
+			SigningLog.shared.info(.localized("Injected %@", arguments: filePickerFix.lastPathComponent), category: "inject")
 		}
 
 		// Legacy job: injectionFiles + ellekit, extensions only when injectIntoExtensions.
@@ -149,7 +172,8 @@ class TweakHandler {
 				urls: _urls,
 				baseTmpDir: baseTmpDir,
 				path: _options.injectPath,
-				folder: _options.injectFolder
+				folder: _options.injectFolder,
+				replace: _tweakReplace
 			)
 			_injectIntoTargets(
 				dylibNames: names,
@@ -168,7 +192,8 @@ class TweakHandler {
 				urls: [try _stage(sandboxEscapeBlock, in: baseTmpDir)],
 				baseTmpDir: baseTmpDir,
 				path: _options.injectPath,
-				folder: _options.injectFolder
+				folder: _options.injectFolder,
+				replace: .bundled
 			)
 			_injectIntoTargets(dylibNames: names, targeting: .all, path: _options.injectPath, folder: _options.injectFolder)
 			SigningLog.shared.info(.localized("Injected the sandbox escape guard"), category: "inject")
@@ -206,7 +231,7 @@ class TweakHandler {
 			return
 		}
 
-		let names = try await _runJob(urls: [stagedFile], baseTmpDir: baseTmpDir, path: path, folder: folder)
+		let names = try await _runJob(urls: [stagedFile], baseTmpDir: baseTmpDir, path: path, folder: folder, replace: _tweakReplace)
 		_injectIntoTargets(dylibNames: names, targeting: file.config.targeting, path: path, folder: folder)
 		SigningLog.shared.info(.localized("Injected %@", arguments: file.fileName), category: "inject")
 	}
@@ -260,7 +285,8 @@ class TweakHandler {
 		urls: [URL],
 		baseTmpDir: URL,
 		path: Options.InjectPath,
-		folder: Options.InjectFolder
+		folder: Options.InjectFolder,
+		replace: _Replace
 	) async throws -> [String] {
 		var collected: [String] = []
 		var directoriesToCheck: [URL] = []
@@ -268,7 +294,7 @@ class TweakHandler {
 		for url in urls {
 			switch url.pathExtension.lowercased() {
 			case "dylib":
-				if let name = try await _handleDylib(at: url, path: path, folder: folder) {
+				if let name = try await _handleDylib(at: url, path: path, folder: folder, replace: replace) {
 					collected.append(name)
 				}
 			case "deb":
@@ -293,7 +319,7 @@ class TweakHandler {
 		if !directoriesToCheck.isEmpty {
 			let toInject = try await _collectFromDirectories(directoriesToCheck)
 			if !toInject.isEmpty {
-				collected.append(contentsOf: try await _handleExtractedContents(at: toInject, path: path, folder: folder))
+				collected.append(contentsOf: try await _handleExtractedContents(at: toInject, path: path, folder: folder, replace: replace))
 			}
 		}
 
@@ -307,7 +333,8 @@ class TweakHandler {
 	private func _handleDylib(
 		at url: URL,
 		path: Options.InjectPath,
-		folder: Options.InjectFolder
+		folder: Options.InjectFolder,
+		replace: _Replace
 	) async throws -> String? {
 		var destinationURL = _app
 		var injectFolder = folder
@@ -324,7 +351,12 @@ class TweakHandler {
 			injectFolder = .root
 		}
 
-		destinationURL = _uniqueDylibDestination(destinationURL.appendingPathComponent(url.lastPathComponent))
+		let name = url.lastPathComponent
+		if replace != .keep, !_placedNames.contains(name), InjectedDylibs(app: _app).remove(named: name, numbered: replace == .bundled) {
+			SigningLog.shared.info(.localized("Replaced the existing %@", arguments: name), category: "inject")
+		}
+		destinationURL = _uniqueDylibDestination(destinationURL.appendingPathComponent(name))
+		_placedNames.insert(destinationURL.lastPathComponent)
 
 		try _place(url, at: destinationURL)
 
@@ -371,13 +403,14 @@ class TweakHandler {
 	private func _handleExtractedContents(
 		at urls: [URL],
 		path: Options.InjectPath,
-		folder: Options.InjectFolder
+		folder: Options.InjectFolder,
+		replace: _Replace
 	) async throws -> [String] {
 		var collected: [String] = []
 		for url in urls {
 			switch url.pathExtension.lowercased() {
 			case "dylib":
-				if let name = try await _handleDylib(at: url, path: path, folder: folder) {
+				if let name = try await _handleDylib(at: url, path: path, folder: folder, replace: replace) {
 					collected.append(name)
 				}
 			case "framework":
@@ -396,29 +429,8 @@ class TweakHandler {
 
 	// MARK: - deb extraction
 
-	// Extract imported deb file, returns the extracted data directories to scan.
 	private func _handleDeb(at url: URL, baseTmpDir: URL) async throws -> [URL] {
-		let uniqueSubDir = baseTmpDir.appendingPathComponent(UUID().uuidString)
-		try _fileManager.createDirectoryIfNeeded(at: uniqueSubDir)
-
-		var directories: [URL] = []
-
-		let handler = try AR(with: url)
-		let arFiles = try await handler.extract()
-
-		for arFile in arFiles {
-			let outputPath = uniqueSubDir.appendingPathComponent(arFile.name)
-			try arFile.content.write(to: outputPath)
-
-			if ["data.tar.lzma", "data.tar.gz", "data.tar.xz", "data.tar.bz2"].contains(arFile.name) {
-				var fileToProcess = outputPath
-				try extractFile(at: &fileToProcess)
-				try extractFile(at: &fileToProcess)
-				directories.append(fileToProcess)
-			}
-		}
-
-		return directories
+		try await DebArchive.extractData(from: url, into: baseTmpDir.appendingPathComponent(UUID().uuidString))
 	}
 
 	// Read extracted deb directories, locate all necessary contents to copy over to the .app

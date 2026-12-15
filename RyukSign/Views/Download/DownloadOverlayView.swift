@@ -66,18 +66,10 @@ struct DownloadOverlaySheetContent: View {
 
             VStack(spacing: 6) {
                 HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(alignment: .firstTextBaseline, spacing: 4) {
-                            Text(.localized("Downloads"))
-                                .font(.title2.weight(.semibold))
-
-                            if !activeDownloads.isEmpty {
-                                Text("• \(activeDownloads.count) active")
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                            }
-                        }
-                    }
+                    Text(.localized("Downloads"))
+                        .font(.title2.weight(.semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
 
                     Spacer()
 
@@ -151,7 +143,7 @@ struct DownloadOverlaySheetContent: View {
                 }
 
                 if !activeDownloads.isEmpty {
-                    Text(overlayStatusText)
+                    (Text(overlayStatusText) + Text(" ") + Text("• \(activeDownloads.count) active"))
                         .font(.caption)
                         .foregroundColor(.secondary)
                         .lineLimit(1)

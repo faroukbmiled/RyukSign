@@ -20,6 +20,7 @@ struct TweakDetailView: View {
 	@State private var _isPickingFromLibrary = false
 	@State private var _newBundleId = ""
 	@State private var _expandedComponents: Set<UUID> = []
+	@AppStorage(MenuAction.hiddenKey) private var _hiddenActions = ""
 
 
 	// MARK: Body
@@ -91,6 +92,11 @@ struct TweakDetailView: View {
 	private func _exportToFiles(_ version: TweakVersion) {
 		guard let url = _exportable(version) else { return }
 		DocumentPicker.export([url])
+	}
+
+	private func _scan(_ version: TweakVersion) {
+		guard let tweak = manager.tweak(tweakId) else { return }
+		Presentation.afterDismiss { EscapeScanPresenter.scan(tweak, version: version) }
 	}
 }
 
@@ -185,6 +191,13 @@ extension TweakDetailView {
 				_exportToFiles(version)
 			} label: {
 				Label(.localized("Save to Files"), systemImage: "folder")
+			}
+			if MenuAction.scanTweak.isShown(in: _hiddenActions) {
+				Button {
+					_scan(version)
+				} label: {
+					Label(MenuAction.scanTweak.title, systemImage: MenuAction.scanTweak.systemImage)
+				}
 			}
 		}
 	}

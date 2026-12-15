@@ -131,6 +131,7 @@ struct TweakConfigFields: View {
 // MARK: - Library tweak row (shared by the tab + folder views)
 
 struct TweakLibraryRow: View {
+	@AppStorage(MenuAction.hiddenKey) private var _hiddenActions = ""
 	let tweak: ManagedTweak
 	var onShare: () -> Void
 	var onExport: () -> Void
@@ -161,6 +162,13 @@ struct TweakLibraryRow: View {
 			}
 			Button(action: onMove) {
 				Label(.localized("Move to Folder"), systemImage: "folder")
+			}
+			if MenuAction.scanTweak.isShown(in: _hiddenActions) {
+				Button {
+					Presentation.afterDismiss { EscapeScanPresenter.scan(tweak) }
+				} label: {
+					Label(MenuAction.scanTweak.title, systemImage: MenuAction.scanTweak.systemImage)
+				}
 			}
 			Divider()
 			Button(role: .destructive, action: onDelete) {

@@ -24,6 +24,9 @@ struct DownloadsSettingsView: View {
 	@AppStorage("Feather.dynamicOverlaySize")
 	private var _dynamicOverlaySize: Bool = true
 
+	@AppStorage(DownloadManager.keepRecentKey)
+	private var _keepRecentDownloads: Bool = true
+
 	private let _downloadDisplayModes: [(value: String, name: String, desc: String)] = [
 		("floating", .localized("Floating Icon"), .localized("Shows a floating draggable download icon that opens up an overlay when clicked")),
 		("header", .localized("Download Header"), .localized("Shows a header at the top of the screen with download progress"))
@@ -106,6 +109,16 @@ struct DownloadsSettingsView: View {
 						.settingsAnchor(.localized("Dynamic Overlay Size"))
 				} footer: {
 					Text(.localized("When enabled, the overlay automatically adjusts its height based on the number of active downloads. When disabled, the overlay uses a fixed size."))
+				}
+
+				NBSection(.localized("Recent")) {
+					Toggle(.localized("Keep Recent Downloads"), isOn: $_keepRecentDownloads)
+						.settingsAnchor(.localized("Keep Recent Downloads"))
+						.onChange(of: _keepRecentDownloads) { keep in
+							if !keep { DownloadManager.shared.clearFinished() }
+						}
+				} footer: {
+					Text(.localized("Lists finished downloads in the overlay. Failed downloads always stay so you can retry them."))
 				}
 			}
 		}

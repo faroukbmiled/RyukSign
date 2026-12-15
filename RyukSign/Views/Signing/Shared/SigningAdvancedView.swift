@@ -107,6 +107,12 @@ struct SigningAdvancedView: View {
 				} label: {
 					Label(.localized("Properties"), systemImage: "slider.horizontal.3")
 				}
+
+				NavigationLink {
+					EscapeScanPresenter.view(for: app, options: options, isPushed: true)
+				} label: {
+					Label(.localized("Scan for Escapes"), systemImage: "checkmark.shield")
+				}
 			}
 		}
 	}

@@ -27,12 +27,15 @@ struct DownloadRecord: Identifiable {
 
 extension DownloadManager {
 	static let recentLimit = 10
+	static let keepRecentKey = "Feather.keepRecentDownloads"
 
 	var failedDownloads: [DownloadRecord] {
 		recent.filter(\.failed)
 	}
 
 	func record(_ download: Download, error: Error?) {
+		guard error != nil || UserDefaults.standard.bool(forKey: Self.keepRecentKey) else { return }
+
 		let record = DownloadRecord(
 			id: download.id,
 			url: download.url,
@@ -63,5 +66,9 @@ extension DownloadManager {
 
 	func clearRecent() {
 		recent.removeAll()
+	}
+
+	func clearFinished() {
+		recent.removeAll { !$0.failed }
 	}
 }

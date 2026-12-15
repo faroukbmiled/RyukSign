@@ -87,6 +87,7 @@ extension DownloadOverlaySheetWrapper {
 
         func createDetents(for downloadCount: Int, recentCount: Int) -> [UISheetPresentationController.Detent] {
             let dynamicOverlaySize = UserDefaults.standard.object(forKey: "Feather.dynamicOverlaySize") as? Bool ?? true
+            lastCounts = (downloadCount, recentCount)
             let height = calculateHeight(for: downloadCount, recentCount: recentCount, dynamicEnabled: dynamicOverlaySize)
 
             let detent = UISheetPresentationController.Detent.custom { context in
