@@ -37,7 +37,9 @@ extension Storage {
 		// Records first, so a kill can only leave stray files, never entries without files.
 		saveContext()
 		guard !context.hasChanges else { return }
-		directories.forEach { try? FileManager.default.removeItem(at: $0) }
+		DispatchQueue.global(qos: .utility).async {
+			directories.forEach { try? FileManager.default.removeItem(at: $0) }
+		}
 	}
 	
 	func getCertificate(from app: AppInfoPresentable) -> CertificatePair? {

@@ -283,6 +283,9 @@ final class AppInstaller: ObservableObject {
 		if case .failure(let error) = result, !viewModel.isFailed {
 			viewModel.status = .broken(error)
 		}
+		if case .success(.installed) = result {
+			InstallHistory.shared.record(app, .installed)
+		}
 
 		let completion = _completion
 		_completion = nil

@@ -17,6 +17,7 @@ struct LibraryView: View {
     @ObservedObject private var _updateChecker = AppUpdateChecker.shared
     @AppStorage("RyukSign.libraryShowsUpdates") private var _showsUpdates = true
     @State private var _updateRoute: UpdateRoute?
+    @State private var _isHistoryPresenting = false
     
     @State private var _selectedInfoAppPresenting: AnyApp?
     @State private var _selectedSigningAppPresenting: AnyApp?
@@ -60,7 +61,7 @@ struct LibraryView: View {
     }
 
     private var _canReorder: Bool {
-        _searchText.isEmpty && _sort == nil
+        _searchText.isEmpty && _sortRaw.isEmpty
     }
 
     private func _matches(_ app: AppInfoPresentable) -> Bool {
@@ -133,6 +134,7 @@ struct LibraryView: View {
                                 Section {
                                     Picker(.localized("Sort By"), selection: $_sortRaw) {
                                         Label(.localized("Manual"), systemImage: "hand.draw").tag("")
+                                        Label(.localized("Updates First"), systemImage: "arrow.down.circle").tag(Self._updatesFirst)
                                         ForEach(ItemSortOption.allCases) { option in
                                             Label(option.label, systemImage: option.systemImage).tag(option.rawValue)
                                         }
@@ -142,6 +144,11 @@ struct LibraryView: View {
                                 Section {
                                     Toggle(isOn: $_showsUpdates) {
                                         Label(.localized("Show Updates"), systemImage: "arrow.down.circle")
+                                    }
+                                }
+                                Section {
+                                    Button(.localized("History"), systemImage: "clock") {
+                                        _isHistoryPresenting = true
                                     }
                                 }
                             } label: {
@@ -163,6 +170,16 @@ struct LibraryView: View {
                             .toolbar {
                                 ToolbarItem(placement: .cancellationAction) {
                                     Button(.localized("Done")) { _updateRoute = nil }
+                                }
+                            }
+                    }
+                }
+                .sheet(isPresented: $_isHistoryPresenting) {
+                    NavigationStack {
+                        InstallHistoryView()
+                            .toolbar {
+                                ToolbarItem(placement: .cancellationAction) {
+                                    Button(.localized("Done")) { _isHistoryPresenting = false }
                                 }
                             }
                     }
@@ -531,11 +548,17 @@ extension LibraryView {
         var sortDate: Date { app.date ?? .distantPast }
     }
 
+    private static let _updatesFirst = "updatesFirst"
+
     private var _sort: ItemSortOption? {
         ItemSortOption(rawValue: _sortRaw)
     }
 
     private func _sorted<T: AppInfoPresentable>(_ apps: [T]) -> [T] {
+        if _sortRaw == Self._updatesFirst {
+            let updatable = apps.filter { _update(for: $0) != nil }
+            return updatable + apps.filter { _update(for: $0) == nil }
+        }
         guard let sort = _sort else { return apps }
         return apps
             .map { SortableApp(app: $0, sortSize: $0.uuid.flatMap { _sizes[$0] } ?? 0) }

@@ -234,7 +234,7 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 					finish(.failure(self._error(.database, reason: error.localizedDescription, underlying: error)))
 				} else {
 					Logger.misc.info("[\(self._uuid)] Added to database")
-					AppOrigins.shared.set(self._download?.origin, for: self._uuid)
+					AppOrigins.shared.set(self._download?.libraryOrigin, for: self._uuid)
 					finish(.success(()))
 				}
 			}

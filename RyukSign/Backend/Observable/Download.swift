@@ -54,6 +54,13 @@ class Download: Identifiable, @unchecked Sendable {
 		id.contains("FeatherManualDownload")
 	}
 
+	var libraryOrigin: AppOrigin? {
+		guard !onlyArchiving, !url.isFileURL else { return origin }
+		var resolved = origin ?? AppOrigin(source: nil, appID: nil, name: nil, version: nil)
+		resolved.downloadURL = url
+		return resolved
+	}
+
 	init(
 		id: String,
 		url: URL,

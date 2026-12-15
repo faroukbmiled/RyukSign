@@ -14,36 +14,36 @@ struct LogsHistoryView: View {
 
 	// MARK: Body
 	var body: some View {
-		NBNavigationView(.localized("Activity Logs"), displayMode: .inline) {
-			LogConsoleView(entries: _entries, showCategory: true, onRefresh: _load)
-				.background(Color(uiColor: LogConsoleView.consoleBackgroundColor))
-				.ignoresSafeArea(edges: .bottom)
-				.overlay {
-					if _entries.isEmpty {
-						Text(.localized("No logs yet"))
-							.font(.footnote)
-							.foregroundStyle(.white.opacity(0.35))
+		LogConsoleView(entries: _entries, showCategory: true, onRefresh: _load)
+			.background(Color(uiColor: LogConsoleView.consoleBackgroundColor))
+			.ignoresSafeArea(edges: .bottom)
+			.overlay {
+				if _entries.isEmpty {
+					Text(.localized("No logs yet"))
+						.font(.footnote)
+						.foregroundStyle(.white.opacity(0.35))
+				}
+			}
+			.toolbar {
+				NBToolbarMenu(systemImage: "ellipsis.circle", style: .icon, placement: .topBarTrailing) {
+					Button(.localized("Share"), systemImage: "square.and.arrow.up") {
+						UIActivityViewController.show(activityItems: [FileLogger.logFileURL])
+					}
+					.disabled(_entries.isEmpty)
+					Button(.localized("Refresh"), systemImage: "arrow.clockwise") { _load() }
+					Divider()
+					Button(.localized("Clear"), systemImage: "trash", role: .destructive) {
+						FileLogger.clear()
+						_entries = []
 					}
 				}
-				.toolbar {
-					NBToolbarMenu(systemImage: "ellipsis.circle", style: .icon, placement: .topBarTrailing) {
-						Button(.localized("Share"), systemImage: "square.and.arrow.up") {
-							UIActivityViewController.show(activityItems: [FileLogger.logFileURL])
-						}
-						.disabled(_entries.isEmpty)
-						Button(.localized("Refresh"), systemImage: "arrow.clockwise") { _load() }
-						Divider()
-						Button(.localized("Clear"), systemImage: "trash", role: .destructive) {
-							FileLogger.clear()
-							_entries = []
-						}
-					}
-				}
-				.onAppear(perform: _load)
-				.toolbarBackground(Color(uiColor: LogConsoleView.consoleBackgroundColor), for: .navigationBar)
-				.toolbarBackground(.visible, for: .navigationBar)
-				.toolbarColorScheme(.dark, for: .navigationBar)
-		}
+			}
+			.onAppear(perform: _load)
+			.toolbarBackground(Color(uiColor: LogConsoleView.consoleBackgroundColor), for: .navigationBar)
+			.toolbarBackground(.visible, for: .navigationBar)
+			.toolbarColorScheme(.dark, for: .navigationBar)
+			.navigationTitle(.localized("Activity Logs"))
+			.navigationBarTitleDisplayMode(.inline)
 	}
 
 	private func _load() {

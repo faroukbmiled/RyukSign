@@ -140,6 +140,7 @@ extension SettingsView {
 
         NBSection(.localized("Data")) {
             _link(.storage)
+            _link(.history)
             _link(.backup)
             _link(.logs)
             _link(.reset)

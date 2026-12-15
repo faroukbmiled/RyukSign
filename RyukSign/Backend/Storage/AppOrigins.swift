@@ -8,10 +8,11 @@
 import Foundation
 
 struct AppOrigin: Codable, Hashable, Sendable {
-	let source: String
+	let source: String?
 	let appID: String?
 	let name: String?
 	let version: String?
+	var downloadURL: URL? = nil
 }
 
 final class AppOrigins: @unchecked Sendable {

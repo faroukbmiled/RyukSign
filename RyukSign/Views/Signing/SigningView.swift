@@ -65,10 +65,12 @@ struct SigningView: View {
 							_identity()
 							_signBarSpace
 						}
+						.disabled(_isSigning)
 						.overlay { _signBar }
 						Form {
 							_advanced(proxy)
 						}
+						.disabled(_isSigning)
 					}
 				} else {
 					Form {
@@ -76,10 +78,10 @@ struct SigningView: View {
 						_advanced(proxy)
 						_signBarSpace
 					}
+					.disabled(_isSigning)
 					.overlay { _signBar }
 				}
 			}
-			.disabled(_isSigning)
 			.animation(.smooth, value: _isSigning)
 			.toolbar {
 				NBToolbarButton(role: .dismiss)

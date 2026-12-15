@@ -32,7 +32,7 @@ struct ToastSettingsView: View {
 		NBList(.localized("Notifications")) {
 			Section {
 				VStack(spacing: 14) {
-					ToastBanner(item: _sample, style: _style, showsTimerBar: _timerBar, isInteractive: false)
+					ToastBanner(item: _sample, style: _style, showsCountdown: _timerBar, isInteractive: false)
 						.id("\(_sampleKind)\(_style)\(_timerBar)")
 						.frame(maxWidth: .infinity, minHeight: 52)
 
@@ -73,8 +73,8 @@ struct ToastSettingsView: View {
 			NBSection(.localized("Look")) {
 				_picker(.localized("Style"), systemImage: "paintbrush", selection: $_style, values: ToastStyle.allCases, title: \.title)
 				_picker(.localized("Position"), systemImage: "arrow.up.and.down", selection: $_position, values: ToastPosition.allCases, title: \.title)
-				Toggle(.localized("Timer Bar"), systemImage: "timer", isOn: $_timerBar)
-					.settingsAnchor(.localized("Timer Bar"))
+				Toggle(.localized("Countdown"), systemImage: "timer", isOn: $_timerBar)
+					.settingsAnchor(.localized("Countdown"))
 			}
 
 			NBSection(.localized("Behavior")) {

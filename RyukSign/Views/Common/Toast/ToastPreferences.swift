@@ -112,7 +112,7 @@ enum ToastPreferences {
 	static var position: ToastPosition { _value(positionKey) ?? .top }
 	static var pace: ToastPace { _value(paceKey) ?? .normal }
 	static var stacking: ToastStacking { _value(stackingKey) ?? .queue }
-	static var showsTimerBar: Bool { _defaults.bool(forKey: timerBarKey) }
+	static var showsCountdown: Bool { _defaults.bool(forKey: timerBarKey) }
 	static var hapticsEnabled: Bool { _defaults.object(forKey: hapticsKey) as? Bool ?? true }
 
 	private static func _value<T: RawRepresentable>(_ key: String) -> T? where T.RawValue == String {

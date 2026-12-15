@@ -31,7 +31,7 @@ enum LoopbackVPN {
 
 	@MainActor
 	static func connect() {
-		UIApplication.open("localdevvpn://enable?scheme=feather")
+		UIApplication.open("localdevvpn://enable?scheme=ryuksign")
 	}
 
 	static var isConnected: Bool {
@@ -61,24 +61,68 @@ enum LoopbackVPN {
 	}
 
 	private static var _isTunnelUp: Bool {
-		let subnet = HeartbeatManager.shared.ipAddress.split(separator: ".").dropLast().joined(separator: ".") + "."
+		let target = HeartbeatManager.shared.ipAddress
+		let interfaces = _interfaces()
+		if let source = _routeSource(for: target), let name = interfaces[source], _isTunnel(name) {
+			return true
+		}
+		// Older LocalDevVPN builds put the whole /24 on the utun instead of routing the peer
+		let subnet = target.split(separator: ".").dropLast().joined(separator: ".") + "."
+		return interfaces.contains { _isTunnel($0.value) && $0.key.hasPrefix(subnet) }
+	}
+
+	private static func _isTunnel(_ name: String) -> Bool {
+		name.hasPrefix("utun") || name.hasPrefix("ipsec") || name.hasPrefix("ppp")
+	}
+
+	/// UDP connect sends nothing, it only makes the kernel pick the outgoing interface.
+	private static func _routeSource(for host: String) -> String? {
+		let fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
+		guard fd >= 0 else { return nil }
+		defer { close(fd) }
+
+		var remote = sockaddr_in()
+		remote.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+		remote.sin_family = sa_family_t(AF_INET)
+		remote.sin_port = in_port_t(9).bigEndian
+		guard inet_pton(AF_INET, host, &remote.sin_addr) == 1 else { return nil }
+
+		let connected = withUnsafePointer(to: &remote) {
+			$0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+		}
+		guard connected == 0 else { return nil }
+
+		var local = sockaddr_in()
+		var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+		let named = withUnsafeMutablePointer(to: &local) {
+			$0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &length) }
+		}
+		guard named == 0 else { return nil }
+
+		var buffer = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
+		guard inet_ntop(AF_INET, &local.sin_addr, &buffer, socklen_t(INET_ADDRSTRLEN)) != nil else { return nil }
+		let address = String(cString: buffer)
+		return address == "0.0.0.0" ? nil : address
+	}
+
+	private static func _interfaces() -> [String: String] {
 		var head: UnsafeMutablePointer<ifaddrs>?
-		guard getifaddrs(&head) == 0 else { return false }
+		guard getifaddrs(&head) == 0 else { return [:] }
 		defer { freeifaddrs(head) }
 
+		var result: [String: String] = [:]
 		var cursor = head
 		while let entry = cursor?.pointee {
 			defer { cursor = entry.ifa_next }
 			guard
 				let addr = entry.ifa_addr, addr.pointee.sa_family == sa_family_t(AF_INET),
-				entry.ifa_flags & UInt32(IFF_UP) != 0,
-				String(cString: entry.ifa_name).hasPrefix("utun")
+				entry.ifa_flags & UInt32(IFF_UP) != 0
 			else { continue }
 
 			var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
 			guard getnameinfo(addr, socklen_t(addr.pointee.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 else { continue }
-			if String(cString: host).hasPrefix(subnet) { return true }
+			result[String(cString: host)] = String(cString: entry.ifa_name)
 		}
-		return false
+		return result
 	}
 }

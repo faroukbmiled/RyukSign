@@ -75,6 +75,7 @@ enum FR {
 
 				log.success(.localized("Signed successfully"))
 				await MainActor.run {
+					InstallHistory.shared.record(signed, .signed)
 					completion(.success(signed))
 				}
 			} catch {
