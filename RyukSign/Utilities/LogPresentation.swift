@@ -88,6 +88,26 @@ enum LogParser {
 			return LogEntry(date: date, category: category, message: c.text, kind: c.kind)
 		}
 	}
+
+	static func filter(_ entries: [LogEntry], matching query: String) -> [LogEntry] {
+		let query = query.trimmingCharacters(in: .whitespaces)
+		guard !query.isEmpty else { return entries }
+
+		var result: [LogEntry] = []
+		var group: [LogEntry] = []
+		func flush() {
+			if group.contains(where: { $0.message.localizedCaseInsensitiveContains(query) || $0.category?.localizedCaseInsensitiveContains(query) == true }) {
+				result += group
+			}
+			group.removeAll(keepingCapacity: true)
+		}
+		for entry in entries {
+			if entry.kind != .detail { flush() }
+			group.append(entry)
+		}
+		flush()
+		return result
+	}
 }
 
 enum LogFormat {

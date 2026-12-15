@@ -11,19 +11,24 @@ import NimbleViews
 // MARK: - View
 struct LogsHistoryView: View {
 	@State private var _entries: [LogEntry] = []
+	@State private var _search = ""
+
+	private var _shown: [LogEntry] { LogParser.filter(_entries, matching: _search) }
 
 	// MARK: Body
 	var body: some View {
-		LogConsoleView(entries: _entries, showCategory: true, onRefresh: _load)
+		let shown = _shown
+		LogConsoleView(entries: shown, showCategory: true, onRefresh: _load)
 			.background(Color(uiColor: LogConsoleView.consoleBackgroundColor))
 			.ignoresSafeArea(edges: .bottom)
 			.overlay {
-				if _entries.isEmpty {
-					Text(.localized("No logs yet"))
+				if shown.isEmpty {
+					Text(_entries.isEmpty ? .localized("No logs yet") : .localized("No Results"))
 						.font(.footnote)
 						.foregroundStyle(.white.opacity(0.35))
 				}
 			}
+			.searchable(text: $_search, placement: .navigationBarDrawer(displayMode: .always))
 			.toolbar {
 				NBToolbarMenu(systemImage: "ellipsis.circle", style: .icon, placement: .topBarTrailing) {
 					Button(.localized("Share"), systemImage: "square.and.arrow.up") {

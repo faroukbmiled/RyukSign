@@ -62,8 +62,7 @@ extension LogConsoleView {
 			textView.refreshControl?.endRefreshing()
 
 			guard
-				entries.count != _shown.count
-					|| entries.first?.id != _shown.first?.id
+				!entries.elementsEqual(_shown, by: { $0.id == $1.id })
 					|| showCategory != _showCategory
 					|| style != _style
 			else { return }
