@@ -40,7 +40,7 @@ struct EscapeScanSettingsView: View {
 					values: EscapeScanSettings.Action.allCases
 				)
 			} footer: {
-				Text(.localized("Turn on Scan Before Signing in Signing Options. Apps and tweaks can always be scanned from their menus."))
+				Text(.localized("Batches and auto sign hold flagged apps for review instead of asking. Turn on Scan Before Signing in Signing Options."))
 			}
 
 			NBSection(.localized("Allowed"), secondary: "\(_allowList.entries.count)") {

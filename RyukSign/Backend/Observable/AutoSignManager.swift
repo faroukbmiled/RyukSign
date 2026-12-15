@@ -48,7 +48,7 @@ final class AutoSignManager {
 		}
 
 		let result = await withCheckedContinuation { continuation in
-			FR.signPackageFile(app, using: options, icon: nil, certificate: certificate) {
+			FR.signPackageFile(app, using: options, icon: nil, certificate: certificate, escapeReview: .hold) {
 				continuation.resume(returning: $0)
 			}
 		}

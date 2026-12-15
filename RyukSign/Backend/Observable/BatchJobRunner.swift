@@ -18,12 +18,14 @@ struct BatchItem: Identifiable {
 		case installed
 		case failed(String)
 		case skipped
+		case held
 	}
 
 	let id: String
 	let app: AppInfoPresentable
 	var state: State = .queued
 	var signed: Signed?
+	var escapeReport: EscapeReport?
 
 	init(app: AppInfoPresentable) {
 		self.id = app.uuid ?? UUID().uuidString
@@ -68,6 +70,7 @@ final class BatchJobRunner: ObservableObject {
 	private var _skipRequested = false
 	private var _started = false
 	private var _installContinuation: CheckedContinuation<Result<Void, Error>, Never>?
+	private var _reviews: Task<Void, Never>?
 
 	init(
 		apps: [AppInfoPresentable],
@@ -105,6 +108,10 @@ final class BatchJobRunner: ObservableObject {
 			if case .failed = $0.state { return true }
 			return false
 		}.count
+	}
+
+	var held: Int {
+		items.filter { $0.state == .held }.count
 	}
 
 	func run() async {
@@ -165,28 +172,54 @@ final class BatchJobRunner: ObservableObject {
 				continue
 			}
 
-			items[index].state = .working
+			await _sign(at: index, options: _overrides[items[index].id] ?? _options.resolved(for: app))
+		}
+	}
 
-			let options = _overrides[items[index].id] ?? _options.resolved(for: app)
-			let icon = _icons[items[index].id]
+	private func _sign(at index: Int, options: Options) async {
+		let app = items[index].app
+		items[index].state = .working
 
-			let result = await withCheckedContinuation { (continuation: CheckedContinuation<Result<Signed, Error>, Never>) in
-				FR.signPackageFile(app, using: options, icon: icon, certificate: _certificate) { result in
-					continuation.resume(returning: result)
-				}
+		let result = await withCheckedContinuation { (continuation: CheckedContinuation<Result<Signed, Error>, Never>) in
+			FR.signPackageFile(app, using: options, icon: _icons[items[index].id], certificate: _certificate, escapeReview: .hold) { result in
+				continuation.resume(returning: result)
 			}
+		}
 
-			switch result {
-			case .success(let signed):
-				items[index].signed = signed
-				items[index].state = .signed
+		switch result {
+		case .success(let signed):
+			items[index].signed = signed
+			items[index].state = .signed
 
-				if options.post_deleteAppAfterSigned, !app.isSigned {
-					Storage.shared.deleteApp(for: app)
-				}
-			case .failure(let error):
-				items[index].state = .failed(error.localizedDescription)
+			if options.post_deleteAppAfterSigned, !app.isSigned {
+				Storage.shared.deleteApp(for: app)
 			}
+		case .failure(let held as EscapeScanGate.Held):
+			items[index].escapeReport = held.report
+			items[index].state = .held
+		case .failure(let error):
+			items[index].state = .failed(error.localizedDescription)
+		}
+	}
+
+	/// Signs a reviewed held app, then installs it if the batch installs
+	func signAnyway(_ id: BatchItem.ID) {
+		let previous = _reviews
+		_reviews = Task {
+			await previous?.value
+			guard let index = items.firstIndex(where: { $0.id == id }), items[index].state == .held else { return }
+
+			var options = _overrides[id] ?? _options.resolved(for: items[index].app)
+			options.escapeScan = false
+
+			phase = .signing
+			currentIndex = index
+			await _sign(at: index, options: options)
+			if mode.installs, items[index].state == .signed {
+				phase = .installing
+				await _install(at: index)
+			}
+			phase = .finished
 		}
 	}
 
@@ -201,38 +234,42 @@ final class BatchJobRunner: ObservableObject {
 			default: continue
 			}
 
-			currentIndex = index
-			items[index].state = .working
+			await _install(at: index)
+		}
+	}
 
-			let installer = AppInstaller(app: items[index].installable)
-			currentInstaller = installer
+	private func _install(at index: Int) async {
+		currentIndex = index
+		items[index].state = .working
 
-			let result = await withCheckedContinuation { (continuation: CheckedContinuation<Result<Void, Error>, Never>) in
-				_installContinuation = continuation
-				installer.start { [weak self] outcome in
-					if case .success(.cancelled) = outcome { self?._skipRequested = true }
-					self?._resumeInstall(outcome.map { _ in () })
-				}
+		let installer = AppInstaller(app: items[index].installable)
+		currentInstaller = installer
+
+		let result = await withCheckedContinuation { (continuation: CheckedContinuation<Result<Void, Error>, Never>) in
+			_installContinuation = continuation
+			installer.start { [weak self] outcome in
+				if case .success(.cancelled) = outcome { self?._skipRequested = true }
+				self?._resumeInstall(outcome.map { _ in () })
 			}
+		}
 
-			installer.stop()
-			currentInstaller = nil
+		installer.stop()
+		currentInstaller = nil
 
-			guard !_cancelled else { return }
+		guard !_cancelled else { return }
 
-			if _skipRequested {
-				_skipRequested = false
-				items[index].state = .skipped
-				continue
-			}
+		if _skipRequested {
+			_skipRequested = false
+			items[index].state = .skipped
+			return
+		}
 
-			switch result {
-			case .success:
-				items[index].state = .installed
-				InstallCleanup.stage(items[index].installable)
-			case .failure(let error):
-				items[index].state = .failed(error.localizedDescription)
-			}
+		switch result {
+		case .success:
+			items[index].state = .installed
+			InstallCleanup.stage(items[index].installable)
+		case .failure(let error):
+			items[index].state = .failed(error.localizedDescription)
 		}
 	}
 

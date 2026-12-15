@@ -789,7 +789,7 @@ class DownloadManager: NSObject, ObservableObject {
 			case .failure(let error):
 				// Keep the import so it can still be signed by hand.
 				self.report(for: download, status: "❌ \(String.localized("Signing failed"))") {
-					Toast.error(error.localizedDescription, duration: .sticky)
+					Toast.error(error.localizedDescription, duration: error is EscapeScanGate.Held ? .long : .sticky)
 				}
 			}
 

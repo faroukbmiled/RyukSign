@@ -10886,95 +10886,6 @@
         }
       }
     },
-    "%lld succeeded, %lld failed" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "نجح %1$lld، وفشل %2$lld"
-          }
-        },
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld úspěšně, %2$lld selhalo"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld erfolgreich, %2$lld fehlgeschlagen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld succeeded, %2$lld failed"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld correctos, %2$lld fallidos"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld réussis, %2$lld échoués"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld berhasil, %2$lld gagal"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld riusciti, %2$lld non riusciti"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld件成功、%lld件失敗"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld udanych, %2$lld nieudanych"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Успешно: %1$lld, с ошибкой: %2$lld"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld başarılı, %2$lld başarısız"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld thành công, %2$lld thất bại"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld 个成功，%2$lld 个失败"
-          }
-        }
-      }
-    },
     "%lld tweaks" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -112147,95 +112058,6 @@
         }
       }
     },
-    "Turn on Scan Before Signing in Signing Options. Apps and tweaks can always be scanned from their menus." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "فعّل الفحص قبل التوقيع في خيارات التوقيع. يمكن دائمًا فحص التطبيقات والتعديلات من قوائمها."
-          }
-        },
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zapněte Kontrolovat před podpisem v Možnostech podpisu. Aplikace a tweaky lze vždy zkontrolovat z jejich nabídky."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aktiviere „Vor dem Signieren prüfen“ in den Signieroptionen. Apps und Tweaks lassen sich jederzeit über ihr Menü prüfen."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turn on Scan Before Signing in Signing Options. Apps and tweaks can always be scanned from their menus."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Activa Analizar antes de firmar en Opciones de firma. Las apps y los tweaks siempre se pueden analizar desde su menú."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Activez Analyser avant la signature dans les options de signature. Les apps et tweaks peuvent toujours être analysés depuis leur menu."
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aktifkan Pindai Sebelum Menandatangani di Opsi Penandatanganan. Aplikasi dan tweak selalu bisa dipindai dari menunya."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Attiva Scansiona prima della firma nelle Opzioni di firma. App e tweak si possono sempre scansionare dal loro menu."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "署名オプションで「署名前にスキャン」をオンにしてください。アプリと調整はいつでもメニューからスキャンできます。"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Włącz Skanuj przed podpisaniem w Opcjach podpisywania. Aplikacje i tweaki zawsze można przeskanować z ich menu."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Включите «Проверять перед подписью» в параметрах подписи. Приложения и твики всегда можно проверить из их меню."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "İmzalama Seçenekleri'nde İmzalamadan Önce Tara'yı açın. Uygulamalar ve tweak'ler menülerinden her zaman taranabilir."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bật Quét trước khi ký trong Tùy chọn ký. Ứng dụng và tweak luôn có thể được quét từ menu của chúng."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "请在签名选项中开启签名前扫描。应用和插件随时都可以从菜单中扫描。"
-          }
-        }
-      }
-    },
     "Sign Anyway" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -116239,6 +116061,718 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已跳过 %lld 个已允许的二进制文件"
+          }
+        }
+      }
+    },
+    "Needs review" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يحتاج مراجعة"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vyžaduje kontrolu"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prüfung nötig"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Needs review"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Requiere revisión"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "À vérifier"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Perlu ditinjau"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Da verificare"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "確認が必要"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wymaga sprawdzenia"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Требует проверки"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İnceleme gerekli"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cần xem lại"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要检查"
+          }
+        }
+      }
+    },
+    "%lld succeeded" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "نجح: %lld"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Úspěšné: %lld"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld erfolgreich"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld succeeded"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld correctas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld réussi(s)"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld berhasil"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld riuscite"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 件成功"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Udane: %lld"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Успешно: %lld"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld başarılı"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld thành công"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 个成功"
+          }
+        }
+      }
+    },
+    "%lld failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "فشل: %lld"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neúspěšné: %lld"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld fehlgeschlagen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld failed"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld fallidas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld échoué(s)"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld gagal"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld non riuscite"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 件失敗"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nieudane: %lld"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ошибок: %lld"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld başarısız"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld thất bại"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 个失败"
+          }
+        }
+      }
+    },
+    "%lld held for review" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "قيد المراجعة: %lld"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "K kontrole: %lld"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld zur Prüfung zurückgehalten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld held for review"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld retenidas para revisión"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld retenu(s) pour vérification"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld ditahan untuk ditinjau"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld trattenute per verifica"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 件を確認待ちで保留"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wstrzymane do sprawdzenia: %lld"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На проверке: %lld"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld inceleme için bekletildi"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld bị giữ lại để xem"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 个待检查"
+          }
+        }
+      }
+    },
+    "Held for review, it contains code that can be used for sandbox escapes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أُوقف للمراجعة، يحتوي على شيفرة يمكن استخدامها للهروب من الحماية"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zadrženo ke kontrole, obsahuje kód, který lze použít k úniku ze sandboxu"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zur Prüfung zurückgehalten, enthält Code für mögliche Sandbox-Ausbrüche"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Held for review, it contains code that can be used for sandbox escapes"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retenida para revisión, contiene código que puede usarse para escapar del sandbox"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retenue pour vérification, contient du code pouvant servir à s’évader du sandbox"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ditahan untuk ditinjau, berisi kode yang bisa dipakai untuk keluar dari sandbox"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trattenuta per verifica, contiene codice utilizzabile per evadere dal sandbox"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "確認のため保留しました。サンドボックス脱出に使えるコードが含まれています"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wstrzymano do sprawdzenia, zawiera kod, którego można użyć do ucieczki z sandboxa"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отложено для проверки, содержит код для возможного выхода из песочницы"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İnceleme için bekletildi, sandbox kaçışı için kullanılabilecek kod içeriyor"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đã giữ lại để xem, chứa mã có thể dùng để thoát sandbox"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已保留待检查，其中包含可用于沙盒逃逸的代码"
+          }
+        }
+      }
+    },
+    "Held apps contain code that can be used for sandbox escapes. Tap one to review it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "التطبيقات الموقوفة تحتوي على شيفرة يمكن استخدامها للهروب من الحماية. اضغط على أحدها لمراجعته."
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zadržené aplikace obsahují kód, který lze použít k úniku ze sandboxu. Klepnutím je zkontrolujete."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zurückgehaltene Apps enthalten Code für mögliche Sandbox-Ausbrüche. Tippe eine an, um sie zu prüfen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Held apps contain code that can be used for sandbox escapes. Tap one to review it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las apps retenidas contienen código que puede usarse para escapar del sandbox. Toca una para revisarla."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les apps retenues contiennent du code pouvant servir à s’évader du sandbox. Touchez-en une pour la vérifier."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aplikasi yang ditahan berisi kode yang bisa dipakai untuk keluar dari sandbox. Ketuk untuk meninjaunya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le app trattenute contengono codice utilizzabile per evadere dal sandbox. Toccane una per verificarla."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保留中のアプリにはサンドボックス脱出に使えるコードが含まれています。タップして確認します。"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wstrzymane aplikacje zawierają kod do możliwej ucieczki z sandboxa. Stuknij, aby sprawdzić."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отложенные приложения содержат код для возможного выхода из песочницы. Нажмите, чтобы проверить."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bekletilen uygulamalar sandbox kaçışı için kullanılabilecek kod içeriyor. İncelemek için birine dokunun."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Các ứng dụng bị giữ lại chứa mã có thể dùng để thoát sandbox. Chạm để xem."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "被保留的应用包含可用于沙盒逃逸的代码。轻点即可检查。"
+          }
+        }
+      }
+    },
+    "Held apps contain code that can be used for sandbox escapes. Review them when the batch is done." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "التطبيقات الموقوفة تحتوي على شيفرة يمكن استخدامها للهروب من الحماية. راجعها عند انتهاء الدفعة."
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zadržené aplikace obsahují kód, který lze použít k úniku ze sandboxu. Zkontrolujte je po dokončení dávky."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zurückgehaltene Apps enthalten Code für mögliche Sandbox-Ausbrüche. Prüfe sie, wenn der Stapel fertig ist."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Held apps contain code that can be used for sandbox escapes. Review them when the batch is done."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las apps retenidas contienen código que puede usarse para escapar del sandbox. Revísalas cuando termine el lote."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les apps retenues contiennent du code pouvant servir à s’évader du sandbox. Vérifiez-les à la fin du lot."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aplikasi yang ditahan berisi kode yang bisa dipakai untuk keluar dari sandbox. Tinjau setelah batch selesai."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le app trattenute contengono codice utilizzabile per evadere dal sandbox. Verificale al termine del gruppo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保留中のアプリにはサンドボックス脱出に使えるコードが含まれています。一括処理の完了後に確認してください。"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wstrzymane aplikacje zawierają kod do możliwej ucieczki z sandboxa. Sprawdź je po zakończeniu partii."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отложенные приложения содержат код для возможного выхода из песочницы. Проверьте их после завершения."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bekletilen uygulamalar sandbox kaçışı için kullanılabilecek kod içeriyor. Toplu işlem bitince inceleyin."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Các ứng dụng bị giữ lại chứa mã có thể dùng để thoát sandbox. Hãy xem sau khi xong lô."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "被保留的应用包含可用于沙盒逃逸的代码。批量处理完成后再检查。"
+          }
+        }
+      }
+    },
+    "Batches and auto sign hold flagged apps for review instead of asking. Turn on Scan Before Signing in Signing Options." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الدفعات والتوقيع التلقائي توقف التطبيقات المشبوهة للمراجعة بدل السؤال. فعّل الفحص قبل التوقيع في خيارات التوقيع."
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dávky a automatický podpis označené aplikace místo dotazu zadrží ke kontrole. Zapněte Kontrolovat před podpisem v Možnostech podpisu."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stapel und automatisches Signieren halten markierte Apps zur Prüfung zurück, statt zu fragen. Aktiviere „Vor dem Signieren prüfen“ in den Signieroptionen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Batches and auto sign hold flagged apps for review instead of asking. Turn on Scan Before Signing in Signing Options."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los lotes y la firma automática retienen las apps marcadas para revisión en vez de preguntar. Activa Analizar antes de firmar en Opciones de firma."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les lots et la signature auto retiennent les apps signalées au lieu de demander. Activez Analyser avant la signature dans les options de signature."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Batch dan tanda tangan otomatis menahan aplikasi yang ditandai untuk ditinjau alih-alih bertanya. Aktifkan Pindai Sebelum Menandatangani di Opsi Penandatanganan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I gruppi e la firma automatica trattengono le app segnalate per la verifica invece di chiedere. Attiva Scansiona prima della firma nelle Opzioni di firma."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一括処理と自動署名では、確認する代わりに検出されたアプリを保留します。署名オプションで「署名前にスキャン」をオンにしてください。"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partie i automatyczne podpisywanie wstrzymują oznaczone aplikacje do sprawdzenia zamiast pytać. Włącz Skanuj przed podpisaniem w Opcjach podpisywania."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пакеты и автоподпись откладывают помеченные приложения для проверки вместо вопроса. Включите «Проверять перед подписью» в параметрах подписи."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toplu işlemler ve otomatik imzalama, sormak yerine işaretlenen uygulamaları incelemeye bekletir. İmzalama Seçenekleri'nde İmzalamadan Önce Tara'yı açın."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ký hàng loạt và tự động ký sẽ giữ ứng dụng bị gắn cờ để xem thay vì hỏi. Bật Quét trước khi ký trong Tùy chọn ký."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "批量和自动签名会保留被标记的应用待检查，而不是询问。请在签名选项中开启签名前扫描。"
           }
         }
       }

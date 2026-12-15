@@ -37,11 +37,22 @@ enum EscapeScanSettings {
 }
 
 enum EscapeScanGate {
+	enum Review {
+		case ask
+		/// For queues, holds the app back instead of asking
+		case hold
+	}
+
 	struct Cancelled: LocalizedError {
 		var errorDescription: String? { .localized("Signing cancelled after the escape scan") }
 	}
 
-	static func review(_ appURL: URL, appName: String) async throws {
+	struct Held: LocalizedError {
+		let report: EscapeReport
+		var errorDescription: String? { .localized("Held for review, it contains code that can be used for sandbox escapes") }
+	}
+
+	static func review(_ appURL: URL, appName: String, review: Review) async throws {
 		let log = SigningLog.shared
 		log.info(.localized("Scanning for sandbox escape code"), category: "scan")
 
@@ -69,6 +80,11 @@ enum EscapeScanGate {
 			return
 		}
 		guard EscapeScanSettings.action == .ask else { return }
-		guard await EscapeScanPresenter.confirm(report, title: appName) else { throw Cancelled() }
+		switch review {
+		case .ask:
+			guard await EscapeScanPresenter.confirm(report, title: appName) else { throw Cancelled() }
+		case .hold:
+			throw Held(report: report)
+		}
 	}
 }

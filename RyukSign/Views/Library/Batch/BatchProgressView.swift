@@ -14,6 +14,7 @@ struct BatchProgressView: View {
 	@Environment(\.dismiss) var dismiss
 	@ObservedObject var runner: BatchJobRunner
 	@State private var _expanded: Set<BatchItem.ID> = []
+	@State private var _reviewing: BatchItem?
 
 	// MARK: Body
 	var body: some View {
@@ -28,6 +29,12 @@ struct BatchProgressView: View {
 				Section {
 					ForEach(runner.items) { item in
 						_row(for: item)
+					}
+				} footer: {
+					if runner.held > 0 {
+						Text(verbatim: runner.isFinished
+							? .localized("Held apps contain code that can be used for sandbox escapes. Tap one to review it.")
+							: .localized("Held apps contain code that can be used for sandbox escapes. Review them when the batch is done."))
 					}
 				}
 			}
@@ -44,6 +51,15 @@ struct BatchProgressView: View {
 			}
 		}
 		.task { await runner.run() }
+		.sheet(item: $_reviewing) { item in
+			if let report = item.escapeReport {
+				NavigationStack {
+					EscapeScanView(model: EscapeScanModel(report: report), title: item.app.name ?? "") { sign in
+						if sign { runner.signAnyway(item.id) }
+					}
+				}
+			}
+		}
 	}
 
 	private var _title: String {
@@ -109,14 +125,14 @@ struct BatchProgressView: View {
 
 	private var _accent: Color {
 		guard runner.isFinished else { return .accentColor }
-		return runner.failed > 0 ? .orange : .green
+		return runner.failed > 0 || runner.held > 0 ? .orange : .green
 	}
 
 	private var _summaryIcon: String {
 		switch runner.phase {
 		case .signing: "signature"
 		case .installing: "square.and.arrow.down"
-		case .finished: runner.failed > 0 ? "exclamationmark.triangle.fill" : "checkmark"
+		case .finished: runner.failed > 0 || runner.held > 0 ? "exclamationmark.triangle.fill" : "checkmark"
 		}
 	}
 
@@ -133,9 +149,13 @@ struct BatchProgressView: View {
 				: ""
 		}
 
-		return runner.failed > 0
-			? .localized("%lld succeeded, %lld failed", arguments: runner.succeeded, runner.failed)
-			: .localized("%lld of %lld", arguments: runner.succeeded, runner.items.count)
+		guard runner.failed > 0 || runner.held > 0 else {
+			return .localized("%lld of %lld", arguments: runner.succeeded, runner.items.count)
+		}
+		var parts = [String.localized("%lld succeeded", arguments: runner.succeeded)]
+		if runner.failed > 0 { parts.append(.localized("%lld failed", arguments: runner.failed)) }
+		if runner.held > 0 { parts.append(.localized("%lld held for review", arguments: runner.held)) }
+		return parts.joined(separator: ", ")
 	}
 
 	// MARK: Rows
@@ -159,7 +179,7 @@ struct BatchProgressView: View {
 				} else {
 					Text(_subtitle(for: item))
 						.font(.subheadline)
-						.foregroundStyle(_isFailed(item) ? Color.red : .secondary)
+						.foregroundStyle(_isFailed(item) ? Color.red : item.state == .held ? .orange : .secondary)
 						.lineLimit(_expanded.contains(item.id) ? nil : 2)
 				}
 			}
@@ -177,6 +197,10 @@ struct BatchProgressView: View {
 		.padding(.vertical, 4)
 		.contentShape(Rectangle())
 		.onTapGesture {
+			if item.state == .held, runner.isFinished {
+				_reviewing = item
+				return
+			}
 			guard _isFailed(item) else { return }
 			withAnimation(.smooth) {
 				if _expanded.remove(item.id) == nil { _expanded.insert(item.id) }
@@ -198,6 +222,7 @@ struct BatchProgressView: View {
 		case .installed: .localized("Installed")
 		case .failed(let message): message
 		case .skipped: .localized("Skipped")
+		case .held: .localized("Needs review")
 		}
 	}
 
@@ -224,6 +249,9 @@ struct BatchProgressView: View {
 		case .skipped:
 			Image(systemName: "minus.circle")
 				.foregroundStyle(.secondary)
+		case .held:
+			Image(systemName: "exclamationmark.shield.fill")
+				.foregroundStyle(.orange)
 		}
 	}
 }

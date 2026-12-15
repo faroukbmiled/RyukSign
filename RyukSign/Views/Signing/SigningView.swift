@@ -244,7 +244,11 @@ extension SigningView {
 			case .failure(let error):
 				// Keep the sheet open so the user can fix and retry.
 				_isSigning = false
-				Toast.error(error.localizedDescription, duration: .sticky)
+				if error is EscapeScanGate.Cancelled {
+					Toast.info(error.localizedDescription, systemImage: "checkmark.shield")
+				} else {
+					Toast.error(error.localizedDescription, duration: .sticky)
+				}
 			case .success(let signed):
 				_isSigning = false
 				Toast.success(.localized("Signed successfully"), systemImage: "checkmark.seal.fill")

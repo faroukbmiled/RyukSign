@@ -34,9 +34,12 @@ final class SigningHandler: NSObject {
 	private var _didAddToDatabase = false
 	private(set) var signedApp: Signed?
 	
-	init(app: AppInfoPresentable, options: Options = OptionsManager.shared.options) {
+	private let _escapeReview: EscapeScanGate.Review
+
+	init(app: AppInfoPresentable, options: Options = OptionsManager.shared.options, escapeReview: EscapeScanGate.Review = .ask) {
 		self._app = app
 		self._options = options
+		self._escapeReview = escapeReview
 		self._appDescription = app.appDescription
 		self._uniqueWorkDir = _fileManager.temporaryDirectory
 			.appendingPathComponent("FeatherSigning_\(_uuid)", isDirectory: true)
@@ -135,7 +138,7 @@ final class SigningHandler: NSObject {
 		}
 		
 		if _options.escapeScan {
-			try await EscapeScanGate.review(movedAppPath, appName: _options.appName ?? _app.name ?? movedAppPath.lastPathComponent)
+			try await EscapeScanGate.review(movedAppPath, appName: _options.appName ?? _app.name ?? movedAppPath.lastPathComponent, review: _escapeReview)
 		}
 
 		// iOS "26" (19) needs special treatment
