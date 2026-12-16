@@ -63,9 +63,15 @@ struct SettingsView: View {
             }
             .onChange(of: _route) { _ in UIApplication.shared.endEditing() }
         } else {
-            NBNavigationView(.localized("Settings")) {
+            NBNavigationView(.localized("Settings"), displayMode: .inline) {
                 _list
                     .navigationDestination(for: SettingsRoute.self, destination: _destination)
+                    .toolbar {
+                        ToolbarItem(placement: .principal) {
+                            Text(.localized("Settings"))
+                                .font(.title2.bold())
+                        }
+                    }
             }
         }
     }
@@ -204,7 +210,7 @@ extension SettingsView {
                 }
             }
             
-            Button(.localized("Submit Feedback"), systemImage: "safari") {
+            Button(.localized("Submit Feedback"), systemImage: "exclamationmark.bubble") {
 				let bugAction: UIAlertAction = .init(title: .localized("Bug Report"), style: .default) { _ in
 					UIApplication.open(_makeGitHubIssueURL(url: _githubUrl))
 				}
@@ -219,8 +225,17 @@ extension SettingsView {
 					actions: [bugAction, chooseAction]
 				)
             }
-            Button(.localized("GitHub Repository"), systemImage: "safari") {
+            Button {
                 UIApplication.open(_githubUrl)
+            } label: {
+                Label {
+                    Text(.localized("GitHub Repository"))
+                } icon: {
+                    Image("GitHubMark")
+                        .renderingMode(.template)
+                        .resizable()
+                        .scaledToFit()
+                }
             }
         }
     }
