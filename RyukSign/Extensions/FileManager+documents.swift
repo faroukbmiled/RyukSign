@@ -42,6 +42,11 @@ extension FileManager {
 		certificates.appendingPathComponent(uuid)
 	}
 
+	/// Gives the install server's TLS pair directory (server.crt / server.pem / commonName.txt)
+	var serverCertificates: URL {
+		certificates.appendingPathComponent("Server")
+	}
+
 	/// Gives the Tweak Manager library directory
 	var tweaksLibrary: URL {
 		URL.documentsDirectory.appendingPathComponent("Tweaks")
