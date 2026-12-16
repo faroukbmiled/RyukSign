@@ -118,22 +118,6 @@ struct LibraryView: View {
                     ToolbarItem(placement: .topBarTrailing) {
                         if !_editMode.isEditing {
                             Menu {
-                                importMenuActions
-                            } label: {
-                                Image(systemName: "plus")
-                                    .accessibilityLabel(String.localized("Add"))
-                            }
-                        }
-                    }
-
-                    ToolbarItem(placement: .topBarTrailing) {
-                        if !_editMode.isEditing {
-                            Menu {
-                                Picker(.localized("Show"), selection: $_selectedScope) {
-                                    ForEach(Scope.allCases, id: \.displayName) { scope in
-                                        Label(scope.displayName, systemImage: scope.systemImage).tag(scope)
-                                    }
-                                }
                                 Section {
                                     Picker(.localized("Sort By"), selection: $_sortRaw) {
                                         Label(.localized("Manual"), systemImage: "hand.draw").tag("")
@@ -157,6 +141,17 @@ struct LibraryView: View {
                             } label: {
                                 Image(systemName: "line.3.horizontal.decrease")
                                     .accessibilityLabel(String.localized("Options"))
+                            }
+                        }
+                    }
+
+                    ToolbarItem(placement: .topBarTrailing) {
+                        if !_editMode.isEditing {
+                            Menu {
+                                importMenuActions
+                            } label: {
+                                Image(systemName: "plus")
+                                    .accessibilityLabel(String.localized("Add"))
                             }
                         }
                     }

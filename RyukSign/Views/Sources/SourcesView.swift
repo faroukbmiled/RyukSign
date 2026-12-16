@@ -333,16 +333,19 @@ struct SourcesView: View {
 				}
 				.disabled(_selectedSources.isEmpty)
 			} else {
-				HStack {
-					_sortMenu
-					Button {
-						_isAddingPresenting = true
-					} label: {
-						Image(systemName: "plus")
-							.accessibilityLabel(String.localized("Add"))
-					}
-					.disabled(_addingSourceLoading)
+				_sortMenu
+			}
+		}
+
+		if !_isEditMode {
+			ToolbarItem(placement: .topBarTrailing) {
+				Button {
+					_isAddingPresenting = true
+				} label: {
+					Image(systemName: "plus")
+						.accessibilityLabel(String.localized("Add"))
 				}
+				.disabled(_addingSourceLoading)
 			}
 		}
 	}

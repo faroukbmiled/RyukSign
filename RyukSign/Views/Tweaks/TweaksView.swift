@@ -302,6 +302,19 @@ extension TweakLibraryList {
 			}
 			ToolbarItem(placement: .topBarTrailing) {
 				Menu {
+					Picker(.localized("Sort By"), selection: $_sortRaw) {
+						ForEach(ItemSortOption.allCases) { option in
+							Label(option.label, systemImage: option.systemImage).tag(option.rawValue)
+						}
+					}
+				} label: {
+					Image(systemName: "line.3.horizontal.decrease")
+						.accessibilityLabel(String.localized("Options"))
+				}
+				.disabled(manager.tweaks.isEmpty)
+			}
+			ToolbarItem(placement: .topBarTrailing) {
+				Menu {
 					Button {
 						_pickImport()
 					} label: {
@@ -328,19 +341,6 @@ extension TweakLibraryList {
 					Image(systemName: "plus")
 						.accessibilityLabel(String.localized("Add"))
 				}
-			}
-			ToolbarItem(placement: .topBarTrailing) {
-				Menu {
-					Picker(.localized("Sort By"), selection: $_sortRaw) {
-						ForEach(ItemSortOption.allCases) { option in
-							Label(option.label, systemImage: option.systemImage).tag(option.rawValue)
-						}
-					}
-				} label: {
-					Image(systemName: "line.3.horizontal.decrease")
-						.accessibilityLabel(String.localized("Options"))
-				}
-				.disabled(manager.tweaks.isEmpty)
 			}
 		}
 	}
