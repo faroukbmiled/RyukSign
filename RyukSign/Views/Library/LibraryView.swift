@@ -30,7 +30,7 @@ struct LibraryView: View {
     @State private var _batchRequest: BatchRequest?
 
     @State private var _searchText = ""
-    @State private var _selectedScope: Scope = .all
+    @State private var _selectedScope: Scope = .imported
     @AppStorage("RyukSign.librarySort") private var _sortRaw = ""
     @State private var _sizes: [String: Int64] = [:]
 
@@ -81,13 +81,16 @@ struct LibraryView: View {
         _selectedScope != .signed
     }
     
+    // Per tab, so an empty Signed tab still explains itself while Imported has apps.
     private var hasNoContent: Bool {
-        filteredSignedApps.isEmpty && filteredImportedApps.isEmpty
+        let signed = shouldShowSignedSection ? filteredSignedApps : []
+        let imported = shouldShowImportedSection ? filteredImportedApps : []
+        return signed.isEmpty && imported.isEmpty
     }
 
     // MARK: Body
     var body: some View {
-        NBNavigationView(.localized("Library")) {
+        NBNavigationView(.localized("Library"), displayMode: .large) {
             mainContent
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
@@ -208,27 +211,58 @@ struct LibraryView: View {
         }
     }
     
+    // MARK: Scope Tabs
+    private var _scopeTabs: [Scope] {
+        _showsUpdates ? Scope.tabs + [.updates] : Scope.tabs
+    }
+
+    private func _clampScope() {
+        if !_scopeTabs.contains(_selectedScope) { _selectedScope = .imported }
+    }
+
+    @ViewBuilder
+    private var _scopeBar: some View {
+        Picker("", selection: $_selectedScope) {
+            ForEach(_scopeTabs, id: \.self) { scope in
+                Text(scope.displayName).tag(scope)
+            }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .padding(.vertical, 8)
+    }
+
     // MARK: Main Content View
     @ViewBuilder
     private var mainContent: some View {
         ScrollViewReader { proxy in
             NBListAdaptable {
+                _scopeBar
+                    .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 4, trailing: 16))
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
                 if !hasNoContent {
                     appsListContent
                 }
             }
-            .searchable(text: $_searchText, placement: .platform())
-            .compatSearchScopes($_selectedScope) {
-                ForEach(Scope.allCases, id: \.displayName) { scope in
-                    Text(scope.displayName).tag(scope)
-                }
+            .animation(.easeInOut(duration: 0.22), value: _selectedScope)
+            .bottomSearch(text: $_searchText, isActive: !_editMode.isEditing)
+            .onChange(of: _selectedScope) { _ in
+                _selectedAppUUIDs.removeAll()
             }
+            .onChange(of: _showsUpdates) { _ in _clampScope() }
+            .onAppear { _clampScope() }
             .scrollDismissesKeyboard(.interactively)
             .onAppear {
                 scrollProxy = proxy
             }
             .onChange(of: tabSelection.highlightedAppUUID) { newUUID in
                 if let uuid = newUUID {
+                    if _signedApps.contains(where: { $0.uuid == uuid }) {
+                        _selectedScope = .signed
+                    } else if _importedApps.contains(where: { $0.uuid == uuid }) {
+                        _selectedScope = .imported
+                    }
                     withAnimation(.easeInOut(duration: 0.5)) {
                         proxy.scrollTo(uuid, anchor: .center)
                     }
@@ -339,9 +373,11 @@ struct LibraryView: View {
 
     private var _noAppsView: some View {
         NBContentUnavailable(
-            .localized("No Apps"),
+            _selectedScope == .signed ? .localized("No Signed Apps") : .localized("No Apps"),
             systemImage: "questionmark.app.fill",
-            description: .localized("Get started by importing your first IPA file.")
+            description: _selectedScope == .signed
+                ? .localized("Sign an imported app and it shows up here.")
+                : .localized("Get started by importing your first IPA file.")
         ) {
             Menu {
                 importMenuActions
@@ -582,11 +618,14 @@ extension LibraryView {
         _sizes.merge(sizes) { $1 }
     }
 
-    enum Scope: CaseIterable {
+    enum Scope: String, CaseIterable {
         case all
         case signed
         case imported
         case updates
+
+        /// The pinned segmented control; `.all` stays in the enum for the search scope bar only.
+        static let tabs: [Scope] = [.imported, .signed]
         
         var displayName: String {
             switch self {

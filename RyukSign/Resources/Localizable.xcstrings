@@ -116776,6 +116776,28 @@
           }
         }
       }
+    },
+    "No Signed Apps" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Signed Apps"
+          }
+        }
+      }
+    },
+    "Sign an imported app and it shows up here." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign an imported app and it shows up here."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
