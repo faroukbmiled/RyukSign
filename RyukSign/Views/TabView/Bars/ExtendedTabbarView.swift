@@ -8,6 +8,7 @@
 import SwiftUI
 import CoreData
 import NukeUI
+import NimbleViews
 
 @available(iOS 18, *)
 struct ExtendedTabbarView: View {
@@ -135,8 +136,11 @@ struct ExtendedTabbarView: View {
         .tabViewStyle(.sidebarAdaptable)
         .tabViewCustomization($customization)
         .sheet(isPresented: $_isAddingPresenting) {
-            SourcesAddView()
-                .adaptiveSheetSizing(phone: [.medium])
+            NavigationStack {
+                SourcesAddView()
+                    .toolbar { NBToolbarButton(role: .cancel) }
+            }
+            .adaptiveSheetSizing(phone: [.medium])
         }
         .onAppear {
             selectedTab = _selection(for: tabSelection.selectedTab)

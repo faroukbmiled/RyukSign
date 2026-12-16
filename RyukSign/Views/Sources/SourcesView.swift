@@ -56,6 +56,9 @@ struct SourcesView: View {
 	var body: some View {
 		NBNavigationView(.localized("Sources")) {
 			mainContent
+				.navigationDestination(isPresented: $_isAddingPresenting) {
+					SourcesAddView()
+				}
 		}
 		.task(id: Array(_sources)) {
 			await viewModel.fetchSources(_sources)
@@ -115,10 +118,6 @@ struct SourcesView: View {
 				_isAddingPresenting = true
 			}
 		}
-		.sheet(isPresented: $_isAddingPresenting) {
-			SourcesAddView()
-				.adaptiveSheetSizing()
-		}
 	}
 
 	@ViewBuilder
@@ -138,10 +137,6 @@ struct SourcesView: View {
 		}
 		.refreshable {
 			await viewModel.fetchSources(_sources, refresh: true)
-		}
-		.sheet(isPresented: $_isAddingPresenting) {
-			SourcesAddView()
-				.adaptiveSheetSizing()
 		}
 	}
 

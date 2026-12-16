@@ -70,46 +70,46 @@ struct SourcesAddView: View {
 
 	// MARK: Body
 	var body: some View {
-		NBNavigationView(.localized("Add Source"), displayMode: .inline) {
-			formContent
-				.toolbar { toolbarContent }
-				.animation(.default, value: _filteredRecommendedSourcesData.map { $0.data.id ?? "" })
-				.alert("Failed to Load Ryuk Repos", isPresented: $_showRyukErrorAlert) {
-					Button("OK", role: .cancel) { }
-					Button("Retry") {
-						Task {
-							await _fetchRyukReposList()
-						}
+		formContent
+			.navigationTitle(.localized("Add Source"))
+			.navigationBarTitleDisplayMode(.inline)
+			.toolbar { toolbarContent }
+			.animation(.default, value: _filteredRecommendedSourcesData.map { $0.data.id ?? "" })
+			.alert("Failed to Load Ryuk Repos", isPresented: $_showRyukErrorAlert) {
+				Button("OK", role: .cancel) { }
+				Button("Retry") {
+					Task {
+						await _fetchRyukReposList()
 					}
-				} message: {
-					Text(ryukReposFetchError ?? .localized("An unknown error occurred"))
 				}
-				.alert("Reset Premium?", isPresented: $_showResetConfirmation) {
-					Button("Reset", role: .destructive) {
-						_resetPremium()
-					}
-					Button("Cancel", role: .cancel) { }
-				} message: {
-					Text("This will remove all RyukSign premium repositories and clear your activation. You will need a new key to reactivate.")
+			} message: {
+				Text(ryukReposFetchError ?? .localized("An unknown error occurred"))
+			}
+			.alert("Reset Premium?", isPresented: $_showResetConfirmation) {
+				Button("Reset", role: .destructive) {
+					_resetPremium()
 				}
-				.alert("Premium Found", isPresented: $_showRestorePrompt) {
-					Button("Restore") {
-						_restorePremium()
-					}
-					Button("No Thanks", role: .destructive) {
-						RyukSignAPI.clearPremiumIdentity()
-					}
-				} message: {
-					Text("A previous RyukSign premium activation was found on this device. Would you like to restore your premium repositories?")
+				Button("Cancel", role: .cancel) { }
+			} message: {
+				Text("This will remove all RyukSign premium repositories and clear your activation. You will need a new key to reactivate.")
+			}
+			.alert("Premium Found", isPresented: $_showRestorePrompt) {
+				Button("Restore") {
+					_restorePremium()
 				}
-				.task {
-					RyukSignAPI.migrateIfNeeded()
-					_premium.refresh()
-					Task { await _premium.refreshTerm() }
-					await _fetchRecommendedRepositories()
-					await _fetchRyukReposList()
+				Button("No Thanks", role: .destructive) {
+					RyukSignAPI.clearPremiumIdentity()
 				}
-		}
+			} message: {
+				Text("A previous RyukSign premium activation was found on this device. Would you like to restore your premium repositories?")
+			}
+			.task {
+				RyukSignAPI.migrateIfNeeded()
+				_premium.refresh()
+				Task { await _premium.refreshTerm() }
+				await _fetchRecommendedRepositories()
+				await _fetchRyukReposList()
+			}
 	}
 
 	@AppStorage("Feather.sourcesTabShowAllReposDirectly")
@@ -386,8 +386,6 @@ struct SourcesAddView: View {
 
 	@ToolbarContentBuilder
 	var toolbarContent: some ToolbarContent {
-		NBToolbarButton(role: .cancel)
-
 		if !_isImporting && !_isAddingRyukRepos && !_isSavingSource {
 			NBToolbarButton(
 				.localized("Save"),
