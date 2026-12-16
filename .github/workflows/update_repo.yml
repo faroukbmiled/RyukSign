@@ -19,6 +19,9 @@ jobs:
       - name: Update app-repo.json
         run: |
           ./scripts/update-repo.sh
+        env:
+          # A fork must read its own releases, not the upstream repository's.
+          RELEASE_REPO: ${{ github.repository }}
 
       - name: Commit changes
         uses: EndBug/add-and-commit@v9

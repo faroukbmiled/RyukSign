@@ -73,12 +73,15 @@ if [ "$(echo "$ipa_files" | jq 'length')" -gt 0 ]; then
                 .apps[$index | tonumber].versionDate = $date |
                 .apps[$index | tonumber].size = ($size | tonumber) |
                 .apps[$index | tonumber].downloadURL = $url |
-                .apps[$index | tonumber].versions = [{
-                    version: $version,
-                    date: $date,
-                    size: ($size | tonumber),
-                    downloadURL: $url
-                }]' "$JSON_FILE" > "${JSON_FILE}.tmp"
+                .apps[$index | tonumber].versions = (
+                    [{
+                        version: $version,
+                        date: $date,
+                        size: ($size | tonumber),
+                        downloadURL: $url
+                    }]
+                    + ((.apps[$index | tonumber].versions // []) | map(select(.version != $version)))
+                )' "$JSON_FILE" > "${JSON_FILE}.tmp"
 
             if jq '.' "${JSON_FILE}.tmp" >/dev/null 2>&1; then
                 echo "JSON file is valid after update. Proceeding to replace."
