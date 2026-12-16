@@ -65,3 +65,12 @@ enum TabEnum: String, CaseIterable, Hashable, Codable {
 		]
 	}
 }
+
+extension View {
+	/// TabView swaps pages with no transition of its own; every tab stays mounted,
+	/// so fading on the selection is what actually animates the change.
+	func tabCrossFade(isActive: Bool) -> some View {
+		opacity(isActive ? 1 : 0)
+			.animation(.easeInOut(duration: 0.3), value: isActive)
+	}
+}
