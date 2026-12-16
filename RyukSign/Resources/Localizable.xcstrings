@@ -116996,6 +116996,28 @@
           }
         }
       }
+    },
+    "Search Bar" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search Bar"
+          }
+        }
+      }
+    },
+    "Where the search field sits on the Sources, Library, Tweaks, Files and Settings tabs." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Where the search field sits on the Sources, Library, Tweaks, Files and Settings tabs."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

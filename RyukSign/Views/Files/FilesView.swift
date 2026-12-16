@@ -95,7 +95,7 @@ private extension FilesView {
 				}
 			}
 		}
-		.bottomSearch(text: $_query, isActive: !_isEditing)
+		.searchField(text: $_query, isActive: !_isEditing)
 		.overlay { _empty }
 		.overlay { _busyOverlay }
 		.toolbar { _toolbar }

@@ -128,7 +128,7 @@ struct SourcesView: View {
 				repositoriesSection
 			}
 		}
-		.bottomSearch(text: $_searchText)
+		.searchField(text: $_searchText)
 		.overlay {
 			emptyStateView
 		}

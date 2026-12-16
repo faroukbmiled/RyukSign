@@ -24,6 +24,9 @@ struct AppearanceView: View {
 	@AppStorage("Feather.userTintColor")
 	private var _selectedColorHex: String = "#848ef9"
 
+	@AppStorage(SearchBarPosition.storageKey)
+	private var _searchBarPosition: SearchBarPosition = .top
+
 	private var _tintColorBinding: Binding<Color> {
 		Binding(
 			get: { Color(hex: _selectedColorHex) },
@@ -66,6 +69,18 @@ struct AppearanceView: View {
 							.settingsAnchor(.localized("Tinted Icons"))
 					}
 				}
+			}
+
+			NBSection(.localized("Search")) {
+				Picker(.localized("Search Bar"), selection: $_searchBarPosition) {
+					ForEach(SearchBarPosition.allCases) { position in
+						Text(position.title).tag(position)
+					}
+				}
+				.settingsAnchor(.localized("Search Bar"))
+				.pickerStyle(.segmented)
+			} footer: {
+				Text(.localized("Where the search field sits on the Sources, Library, Tweaks, Files and Settings tabs."))
 			}
 
 			Section {

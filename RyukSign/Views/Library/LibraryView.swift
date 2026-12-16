@@ -241,7 +241,7 @@ struct LibraryView: View {
                 }
             }
             .animation(.easeInOut(duration: 0.22), value: _selectedScope)
-            .bottomSearch(text: $_searchText, isActive: !_editMode.isEditing)
+            .searchField(text: $_searchText, isActive: !_editMode.isEditing)
             .onChange(of: _selectedScope) { _ in
                 _selectedAppUUIDs.removeAll()
             }

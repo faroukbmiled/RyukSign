@@ -47,21 +47,55 @@ struct BottomSearchBar: View {
 	}
 }
 
+/// Where the search field sits. The navigation bar is the default; bottom puts
+/// it within thumb reach, the way iOS 26 places search.
+enum SearchBarPosition: String, CaseIterable, Identifiable {
+	case top
+	case bottom
+
+	static let storageKey = "RyukSign.searchBarPosition"
+
+	var id: String { rawValue }
+
+	var title: String {
+		switch self {
+		case .top: .localized("Top")
+		case .bottom: .localized("Bottom")
+		}
+	}
+}
+
+private struct _SearchField: ViewModifier {
+	@AppStorage(SearchBarPosition.storageKey) private var _position: SearchBarPosition = .top
+
+	@Binding var text: String
+	let prompt: String
+	let isActive: Bool
+
+	func body(content: Content) -> some View {
+		switch _position {
+		case .top:
+			content.searchable(text: $text, placement: .platform(), prompt: Text(prompt))
+		case .bottom:
+			content.safeAreaInset(edge: .bottom) {
+				if isActive {
+					BottomSearchBar(text: $text, prompt: prompt)
+						.transition(.move(edge: .bottom).combined(with: .opacity))
+				}
+			}
+		}
+	}
+}
+
 extension View {
-	/// Search field above the tab bar. Pass `isActive: false` while another
-	/// bottom bar (selection actions) owns that space.
-	@ViewBuilder
-	func bottomSearch(
+	/// The tab's search field, placed per the user's setting. Pass `isActive: false`
+	/// while another bottom bar (selection actions) owns that space.
+	func searchField(
 		text: Binding<String>,
 		prompt: String = .localized("Search"),
 		isActive: Bool = true
 	) -> some View {
-		safeAreaInset(edge: .bottom) {
-			if isActive {
-				BottomSearchBar(text: text, prompt: prompt)
-					.transition(.move(edge: .bottom).combined(with: .opacity))
-			}
-		}
+		modifier(_SearchField(text: text, prompt: prompt, isActive: isActive))
 	}
 }
 

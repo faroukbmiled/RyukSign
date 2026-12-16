@@ -85,7 +85,7 @@ struct SettingsView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .bottomSearch(text: $_search)
+        .searchField(text: $_search)
         .overlay {
             if !_search.isEmpty && _pageMatches.isEmpty && _settingMatches.isEmpty {
                 NBContentUnavailable(
