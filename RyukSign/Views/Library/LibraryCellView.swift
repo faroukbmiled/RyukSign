@@ -30,6 +30,8 @@ struct LibraryCellView: View {
 	var update: AppUpdate?
 	var onUpdate: ((AppUpdate) -> Void)?
 	var onSelectMore: (() -> Void)?
+
+	@State private var _isMenuPresenting = false
 	
 	// MARK: Selections
 	private var _isSelected: Bool {
@@ -100,7 +102,17 @@ struct LibraryCellView: View {
 		.onTapGesture {
 			if isEditing {
 				_toggleSelection()
+			} else {
+				NBHaptic.tap()
+				_isMenuPresenting = true
 			}
+		}
+		.confirmationDialog(
+			app.name ?? .localized("Unknown"),
+			isPresented: $_isMenuPresenting,
+			titleVisibility: .visible
+		) {
+			_menu
 		}
 		.swipeActions(edge: .trailing) {
 			if !isEditing {
@@ -116,15 +128,19 @@ struct LibraryCellView: View {
 		}
 		.contextMenu {
 			if !isEditing {
-				LibraryAppMenu(
-					app: app,
-					selectedInfoAppPresenting: $selectedInfoAppPresenting,
-					selectedSigningAppPresenting: $selectedSigningAppPresenting,
-					onUpdate: onUpdate,
-					onSelectMore: onSelectMore
-				)
+				_menu
 			}
 		}
+	}
+
+	private var _menu: some View {
+		LibraryAppMenu(
+			app: app,
+			selectedInfoAppPresenting: $selectedInfoAppPresenting,
+			selectedSigningAppPresenting: $selectedSigningAppPresenting,
+			onUpdate: onUpdate,
+			onSelectMore: onSelectMore
+		)
 	}
 
 	// Single row background so highlight and card share one shape/radius.
@@ -193,7 +209,7 @@ extension LibraryCellView {
 					selectedSigningAppPresenting = AnyApp(base: app)
 				} label: {
 					FRExpirationPillView(
-						title: .localized("Sign"),
+						title: .localized("Sign & Install"),
 						revoked: false,
 						expiration: nil
 					)
