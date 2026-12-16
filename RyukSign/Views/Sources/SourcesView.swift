@@ -129,7 +129,7 @@ struct SourcesView: View {
 				repositoriesSection
 			}
 		}
-		.searchable(text: $_searchText, placement: .platform())
+		.bottomSearch(text: $_searchText)
 		.overlay {
 			emptyStateView
 		}

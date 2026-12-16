@@ -79,7 +79,7 @@ struct SettingsView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .searchable(text: $_search, placement: _sizeClass == .regular ? .navigationBarDrawer(displayMode: .always) : .automatic)
+        .bottomSearch(text: $_search)
         .overlay {
             if !_search.isEmpty && _pageMatches.isEmpty && _settingMatches.isEmpty {
                 NBContentUnavailable(

@@ -114,7 +114,7 @@ struct TweakLibraryList: View {
 				NBList(_navTitle) {
 					_listContent
 				}
-				.searchable(text: $_query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: Text(.localized("Search tweaks")))
+				.bottomSearch(text: $_query, prompt: .localized("Search tweaks"), isActive: !_isEditing)
 			}
 		}
 		.toolbar { _toolbar }
