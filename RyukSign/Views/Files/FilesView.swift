@@ -101,13 +101,6 @@ private extension FilesView {
 		.toolbar { _toolbar }
 		.selectionActionBar(isActive: _isEditing && !_selection.isEmpty, actions: _selectionActions)
 		.animation(.snappy, value: _isEditing)
-		.confirmationDialog(
-			_actionTarget?.name ?? "",
-			isPresented: Binding(get: { _actionTarget != nil }, set: { if !$0 { _actionTarget = nil } }),
-			titleVisibility: .visible
-		) {
-			if let entry = _actionTarget { _actions(entry) }
-		}
 		.alert(.localized("Rename"), isPresented: Binding(get: { _renameTarget != nil }, set: { if !$0 { _renameTarget = nil } })) {
 			TextField(.localized("Name"), text: $_renameText)
 			Button(.localized("Cancel"), role: .cancel) { _renameTarget = nil }
@@ -193,6 +186,14 @@ private extension FilesView {
 				_label(entry)
 			}
 			.buttonStyle(.plain)
+			// Attached to the row, not the list, so the popover points at the file you tapped.
+			.confirmationDialog(
+				entry.name,
+				isPresented: Binding(get: { _actionTarget?.id == entry.id }, set: { if !$0 { _actionTarget = nil } }),
+				titleVisibility: .visible
+			) {
+				_actions(entry)
+			}
 			.contextMenu { _actions(entry) }
 			.swipeActions(edge: .trailing) { _deleteAction(entry) }
 		}
