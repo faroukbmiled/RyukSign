@@ -125,6 +125,7 @@ private extension FilesView {
 			FileTextEditorView(url: route.url)
 		}
 		.task { await _reload() }
+		.refreshable { await _reload() }
 	}
 
 	var _total: Int64 { _all.reduce(0) { $0 + $1.size } }
