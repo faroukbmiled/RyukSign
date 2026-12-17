@@ -114,7 +114,8 @@ struct TweakLibraryList: View {
 				NBList(_navTitle) {
 					_listContent
 				}
-				.searchable(text: $_query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: Text(.localized("Search tweaks")))
+				.searchField(text: $_query, prompt: .localized("Search tweaks"), isActive: !_isEditing)
+				.nbRefreshable { await MainActor.run { manager.reload() } }
 			}
 		}
 		.toolbar { _toolbar }
@@ -302,6 +303,19 @@ extension TweakLibraryList {
 			}
 			ToolbarItem(placement: .topBarTrailing) {
 				Menu {
+					Picker(.localized("Sort By"), selection: $_sortRaw) {
+						ForEach(ItemSortOption.allCases) { option in
+							Label(option.label, systemImage: option.systemImage).tag(option.rawValue)
+						}
+					}
+				} label: {
+					Image(systemName: "line.3.horizontal.decrease")
+						.accessibilityLabel(String.localized("Options"))
+				}
+				.disabled(manager.tweaks.isEmpty)
+			}
+			ToolbarItem(placement: .topBarTrailing) {
+				Menu {
 					Button {
 						_pickImport()
 					} label: {
@@ -328,19 +342,6 @@ extension TweakLibraryList {
 					Image(systemName: "plus")
 						.accessibilityLabel(String.localized("Add"))
 				}
-			}
-			ToolbarItem(placement: .topBarTrailing) {
-				Menu {
-					Picker(.localized("Sort By"), selection: $_sortRaw) {
-						ForEach(ItemSortOption.allCases) { option in
-							Label(option.label, systemImage: option.systemImage).tag(option.rawValue)
-						}
-					}
-				} label: {
-					Image(systemName: "line.3.horizontal.decrease")
-						.accessibilityLabel(String.localized("Options"))
-				}
-				.disabled(manager.tweaks.isEmpty)
 			}
 		}
 	}

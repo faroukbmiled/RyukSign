@@ -189,9 +189,14 @@ enum FR {
 			}
 
 			do {
-				try FileManager.forceWrite(content: pack.key, to: "server.pem")
-				try FileManager.forceWrite(content: [pack.cert, pack.ca].joined(separator: "\n"), to: "server.crt")
-				try FileManager.forceWrite(content: pack.info.domains.commonName, to: "commonName.txt")
+				let directory = FileManager.default.serverCertificates
+				try FileManager.default.createDirectoryIfNeeded(at: directory)
+				try pack.key
+					.write(to: directory.appendingPathComponent("server.pem"), atomically: true, encoding: .utf8)
+				try [pack.cert, pack.ca].joined(separator: "\n")
+					.write(to: directory.appendingPathComponent("server.crt"), atomically: true, encoding: .utf8)
+				try pack.info.domains.commonName
+					.write(to: directory.appendingPathComponent("commonName.txt"), atomically: true, encoding: .utf8)
 				UserDefaults.standard.set(Date(), forKey: _sslCheckedKey)
 				completion(true)
 			} catch {

@@ -27,6 +27,11 @@ final class TweakManager: ObservableObject {
 	private init() {
 		self.tweaks = []
 		self.folders = []
+		reload()
+	}
+
+	/// Re-reads both manifests from disk, for pull-to-refresh.
+	func reload() {
 		_load()
 		_loadFolders()
 	}

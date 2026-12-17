@@ -93,6 +93,10 @@ final class AppUpdateChecker: ObservableObject {
 		.store(in: &_cancellables)
 	}
 
+	func refresh() {
+		_trigger.send()
+	}
+
 	// MARK: Queries
 
 	func update(for app: AppInfoPresentable) -> AppUpdate? {

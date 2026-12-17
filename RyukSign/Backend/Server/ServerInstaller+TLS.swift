@@ -80,7 +80,7 @@ extension ServerInstaller {
 			crt = pair.crt
 			pem = pair.pem
 
-			let source = crt.path.contains("/Documents/") ? "Documents" : "bundle"
+			let source = crt.path.contains("/Certificates/Server/") ? "Documents" : "bundle"
 			FileLogger.log("cert=\(source) expires=\(Self.certificateExpiry(crt))", category: "install")
 		}
 		
@@ -116,15 +116,15 @@ extension ServerInstaller {
 extension ServerInstaller {
 	// Newest expiry wins so a bundled cert can replace a stale download.
 	static func certificatePair() -> (crt: URL, pem: URL)? {
-		let documents = (
-			crt: URL.documentsDirectory.appendingPathComponent("server.crt"),
-			pem: URL.documentsDirectory.appendingPathComponent("server.pem")
+		let stored = (
+			crt: FileManager.default.serverCertificates.appendingPathComponent("server.crt"),
+			pem: FileManager.default.serverCertificates.appendingPathComponent("server.pem")
 		)
 		let bundled = Bundle.main.url(forResource: "server", withExtension: "crt").flatMap { crt in
 			Bundle.main.url(forResource: "server", withExtension: "pem").map { (crt: crt, pem: $0) }
 		}
 
-		return [documents, bundled]
+		return [stored, bundled]
 			.compactMap { $0 }
 			.filter { FileManager.default.fileExists(atPath: $0.crt.path) && FileManager.default.fileExists(atPath: $0.pem.path) }
 			.max { certificateExpiry($0.crt) < certificateExpiry($1.crt) }
@@ -147,11 +147,11 @@ extension ServerInstaller {
 	static func getUrl(_ name: String, ext: String) -> URL? {
 		let fileManager = FileManager.default
 
-		let documentsURL = URL.documentsDirectory.appendingPathComponent("\(name).\(ext)")
+		let storedURL = FileManager.default.serverCertificates.appendingPathComponent("\(name).\(ext)")
 		let bundlesURL = Bundle.main.url(forResource: name, withExtension: ext)
 
-		if fileManager.fileExists(atPath: documentsURL.path) {
-			return documentsURL
+		if fileManager.fileExists(atPath: storedURL.path) {
+			return storedURL
 		}
 
 		if let bundlesURL, fileManager.fileExists(atPath: bundlesURL.path) {

@@ -151,12 +151,12 @@ struct SourceAppsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .legacyOpaqueNavigationBar()
         // Attach the search bar only once a real list exists, else it floats above skeleton/empty.
-        .if(_hasLoadedContent) { $0.searchable(text: $_searchText, placement: .platform()) }
-        .refreshable {
+        .if(_hasLoadedContent) { $0.searchField(text: $_searchText) }
+        .nbRefreshable {
             if let refreshCallback = onRefresh {
                 await refreshCallback()
             }
-            _load()
+            await MainActor.run { _load() }
         }
         .toolbarTitleMenu {
             toolbarMenuContent

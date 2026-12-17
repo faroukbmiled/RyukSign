@@ -124,6 +124,8 @@ struct RyukSignApp: App {
                 }
 
                 UIApplication.topViewController()?.view.window?.tintColor = UIColor(Color.userTint)
+                // The pull-to-refresh spinner keeps UIKit's grey unless told here; grey all but disappears on a dark list.
+                UIRefreshControl.appearance().tintColor = UIColor(Color.userTint)
                 ToastWindowManager.shared.ensure()
 
                 if storage.loadError == nil {
@@ -652,12 +654,22 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
 		let directories: [URL] = [
 			fileManager.archives,
 			fileManager.certificates,
+			fileManager.serverCertificates,
 			fileManager.signed,
 			fileManager.unsigned
 		]
 		
 		for url in directories {
 			try? fileManager.createDirectoryIfNeeded(at: url)
+		}
+
+		// Older builds left the TLS pair loose in the Documents root, in the user's way.
+		for name in ["server.crt", "server.pem", "commonName.txt"] {
+			let old = URL.documentsDirectory.appendingPathComponent(name)
+			guard fileManager.fileExists(atPath: old.path) else { continue }
+			let new = fileManager.serverCertificates.appendingPathComponent(name)
+			try? fileManager.removeItem(at: new)
+			try? fileManager.moveItem(at: old, to: new)
 		}
 	}
 }

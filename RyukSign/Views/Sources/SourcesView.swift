@@ -56,6 +56,9 @@ struct SourcesView: View {
 	var body: some View {
 		NBNavigationView(.localized("Sources")) {
 			mainContent
+				.navigationDestination(isPresented: $_isAddingPresenting) {
+					SourcesAddView()
+				}
 		}
 		.task(id: Array(_sources)) {
 			await viewModel.fetchSources(_sources)
@@ -115,10 +118,6 @@ struct SourcesView: View {
 				_isAddingPresenting = true
 			}
 		}
-		.sheet(isPresented: $_isAddingPresenting) {
-			SourcesAddView()
-				.adaptiveSheetSizing()
-		}
 	}
 
 	@ViewBuilder
@@ -129,19 +128,15 @@ struct SourcesView: View {
 				repositoriesSection
 			}
 		}
-		.searchable(text: $_searchText, placement: .platform())
+		.searchField(text: $_searchText)
 		.overlay {
 			emptyStateView
 		}
 		.toolbar {
 			toolbarContent
 		}
-		.refreshable {
+		.nbRefreshable {
 			await viewModel.fetchSources(_sources, refresh: true)
-		}
-		.sheet(isPresented: $_isAddingPresenting) {
-			SourcesAddView()
-				.adaptiveSheetSizing()
 		}
 	}
 
@@ -338,16 +333,19 @@ struct SourcesView: View {
 				}
 				.disabled(_selectedSources.isEmpty)
 			} else {
-				HStack {
-					_sortMenu
-					Button {
-						_isAddingPresenting = true
-					} label: {
-						Image(systemName: "plus")
-							.accessibilityLabel(String.localized("Add"))
-					}
-					.disabled(_addingSourceLoading)
+				_sortMenu
+			}
+		}
+
+		if !_isEditMode {
+			ToolbarItem(placement: .topBarTrailing) {
+				Button {
+					_isAddingPresenting = true
+				} label: {
+					Image(systemName: "plus")
+						.accessibilityLabel(String.localized("Add"))
 				}
+				.disabled(_addingSourceLoading)
 			}
 		}
 	}

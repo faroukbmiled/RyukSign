@@ -8,6 +8,7 @@
 import SwiftUI
 import CoreData
 import NukeUI
+import NimbleViews
 
 @available(iOS 18, *)
 struct ExtendedTabbarView: View {
@@ -81,6 +82,7 @@ struct ExtendedTabbarView: View {
             ForEach(_visibleDefaultTabs.placed, id: \.self) { placed in
                 Tab(placed.tab.title, systemImage: placed.tab.icon, value: TabSelection.main(placed.tab)) {
                     TabEnum.view(for: placed.tab)
+                        .tabCrossFade(isActive: selectedTab == .main(placed.tab))
                 }
                 .badge(_badgeCount(for: placed.tab))
             }
@@ -88,6 +90,7 @@ struct ExtendedTabbarView: View {
             ForEach(TabEnum.customizableTabs, id: \.self) { tab in
                 Tab(tab.title, systemImage: tab.icon, value: TabSelection.customizable(tab)) {
                     TabEnum.view(for: tab)
+                        .tabCrossFade(isActive: selectedTab == .customizable(tab))
                 }
                 .customizationID("tab.\(tab.rawValue)")
                 .defaultVisibility(.hidden, for: .tabBar)
@@ -105,6 +108,7 @@ struct ExtendedTabbarView: View {
                             _sourceApps(Array(_sources))
                         }
                     }
+                    .tabCrossFade(isActive: selectedTab == .allRepositories)
                 }
                 
                 ForEach(_sources, id: \.identifier) { source in
@@ -112,6 +116,7 @@ struct ExtendedTabbarView: View {
                         NavigationStack {
                             _sourceApps([source])
                         }
+                        .tabCrossFade(isActive: selectedTab == .source(source.identifier ?? ""))
                     } label: {
                         _icon(source.name ?? .localized("Unknown"), iconUrl: source.iconURL)
                     }
@@ -135,8 +140,11 @@ struct ExtendedTabbarView: View {
         .tabViewStyle(.sidebarAdaptable)
         .tabViewCustomization($customization)
         .sheet(isPresented: $_isAddingPresenting) {
-            SourcesAddView()
-                .adaptiveSheetSizing(phone: [.medium])
+            NavigationStack {
+                SourcesAddView()
+                    .toolbar { NBToolbarButton(role: .cancel) }
+            }
+            .adaptiveSheetSizing(phone: [.medium])
         }
         .onAppear {
             selectedTab = _selection(for: tabSelection.selectedTab)

@@ -54,7 +54,9 @@ $(SCHEMES): deps
 	ln -sf "$(STAGE)/Payload" Payload
 	
 	mkdir -p packages
-	zip -r9 "packages/$@.ipa" Payload
+	@VERSION=$$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$(STAGE)/Payload/$@.app/Info.plist"); \
+	    echo "packaging packages/$@-v$$VERSION.ipa"; \
+	    zip -r9 "packages/$@-v$$VERSION.ipa" Payload
 
 maccatalyst: deps
 	xcodebuild \

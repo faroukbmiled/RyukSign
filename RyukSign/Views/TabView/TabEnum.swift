@@ -11,6 +11,7 @@ enum TabEnum: String, CaseIterable, Hashable, Codable {
 	case sources
 	case library
 	case tweaks
+	case files
 	case settings
 	case certificates
 
@@ -19,6 +20,7 @@ enum TabEnum: String, CaseIterable, Hashable, Codable {
 		case .sources:     	return .localized("Sources")
 		case .library: 		return .localized("Library")
 		case .tweaks: 		return .localized("Tweaks")
+		case .files: 		return .localized("Files")
 		case .settings: 	return .localized("Settings")
 		case .certificates:	return .localized("Certificates")
 		}
@@ -29,6 +31,7 @@ enum TabEnum: String, CaseIterable, Hashable, Codable {
 		case .sources: 		return "globe.desk"
 		case .library: 		return "square.grid.2x2"
 		case .tweaks: 		return "wrench.and.screwdriver"
+		case .files: 		return "folder"
 		case .settings: 	return "gearshape.2"
 		case .certificates: return "person.text.rectangle"
 		}
@@ -40,6 +43,7 @@ enum TabEnum: String, CaseIterable, Hashable, Codable {
 		case .sources: SourcesView()
 		case .library: LibraryView()
 		case .tweaks: TweaksView()
+		case .files: FilesView()
 		case .settings: SettingsView()
 		case .certificates: NBNavigationView(.localized("Certificates")) { CertificatesView() }
 		}
@@ -50,6 +54,7 @@ enum TabEnum: String, CaseIterable, Hashable, Codable {
 			.sources,
 			.library,
 			.tweaks,
+			.files,
 			.settings
 		]
 	}
@@ -58,5 +63,14 @@ enum TabEnum: String, CaseIterable, Hashable, Codable {
 		return [
 			.certificates
 		]
+	}
+}
+
+extension View {
+	/// TabView swaps pages with no transition of its own; every tab stays mounted,
+	/// so fading on the selection is what actually animates the change.
+	func tabCrossFade(isActive: Bool) -> some View {
+		opacity(isActive ? 1 : 0)
+			.animation(.easeInOut(duration: 0.3), value: isActive)
 	}
 }

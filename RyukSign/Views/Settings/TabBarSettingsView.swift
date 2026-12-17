@@ -39,6 +39,7 @@ struct TabBarSettingsView: View {
 			} footer: {
 				Text(.localized("Hold a tab and drag to reorder. Settings can't be hidden."))
 			}
+			.environment(\.editMode, .constant(.active))
 		}
 	}
 
@@ -59,9 +60,6 @@ struct TabBarSettingsView: View {
 					.foregroundStyle(.secondary)
 			}
 
-			Image(systemName: "line.3.horizontal")
-				.foregroundStyle(.tertiary)
-				.accessibilityHidden(true)
 		}
 	}
 }
