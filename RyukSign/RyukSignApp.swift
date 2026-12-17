@@ -124,6 +124,8 @@ struct RyukSignApp: App {
                 }
 
                 UIApplication.topViewController()?.view.window?.tintColor = UIColor(Color.userTint)
+                // The pull-to-refresh spinner keeps UIKit's grey unless told here; grey all but disappears on a dark list.
+                UIRefreshControl.appearance().tintColor = UIColor(Color.userTint)
                 ToastWindowManager.shared.ensure()
 
                 if storage.loadError == nil {

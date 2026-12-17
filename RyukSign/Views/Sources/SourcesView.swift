@@ -135,7 +135,7 @@ struct SourcesView: View {
 		.toolbar {
 			toolbarContent
 		}
-		.refreshable {
+		.nbRefreshable {
 			await viewModel.fetchSources(_sources, refresh: true)
 		}
 	}

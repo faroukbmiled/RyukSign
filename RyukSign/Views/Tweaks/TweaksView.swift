@@ -115,7 +115,7 @@ struct TweakLibraryList: View {
 					_listContent
 				}
 				.searchField(text: $_query, prompt: .localized("Search tweaks"), isActive: !_isEditing)
-				.refreshable { manager.reload() }
+				.nbRefreshable { await MainActor.run { manager.reload() } }
 			}
 		}
 		.toolbar { _toolbar }

@@ -242,7 +242,7 @@ struct LibraryView: View {
             }
             .animation(.easeInOut(duration: 0.22), value: _selectedScope)
             .searchField(text: $_searchText, isActive: !_editMode.isEditing)
-            .refreshable {
+            .nbRefreshable {
                 await AppUpdateChecker.shared.refresh()
                 await _loadSizes()
             }
