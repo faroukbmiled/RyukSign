@@ -49,7 +49,7 @@ struct EscapeRule: Identifiable, Hashable {
 			needles: [
 				_join("container", "query", "operation", "set", "part", "domain"),
 				_join("container", "copy", "sandbox", "token"),
-				_join("libsystem", "containermanager")
+				_path("", "usr", "lib", "system", _join("libsystem", "containermanager"))
 			]
 		),
 		EscapeRule(
