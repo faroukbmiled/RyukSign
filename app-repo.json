@@ -17,13 +17,19 @@
       "iconURL": "https://raw.githubusercontent.com/faroukbmiled/RyukSign/refs/heads/main/repo-icon.png",
       "tintColor": "C96FAD",
       "category": "utilities",
-      "version": "4.5.0",
-      "versionDate": "2026-12-15T21:48:57Z",
+      "version": "4.8.0",
+      "versionDate": "2026-12-24T22:45:37Z",
       "versionDescription": "See the GitHub release notes.",
-      "downloadURL": "https://github.com/faroukbmiled/RyukSign/releases/download/v4.5.0/RyukSign.ipa",
-      "size": 22798634,
+      "downloadURL": "https://github.com/faroukbmiled/RyukSign/releases/download/v4.8.0/RyukSign.ipa",
+      "size": 55602180,
       "screenshotURLs": [],
       "versions": [
+        {
+          "version": "4.8.0",
+          "date": "2026-12-24T22:45:37Z",
+          "size": 55602180,
+          "downloadURL": "https://github.com/faroukbmiled/RyukSign/releases/download/v4.8.0/RyukSign.ipa"
+        },
         {
           "version": "4.5.0",
           "date": "2026-12-15T21:48:57Z",
