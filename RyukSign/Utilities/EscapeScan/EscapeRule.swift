@@ -12,17 +12,41 @@ struct EscapeRule: Identifiable, Hashable {
 	let title: String
 	let exploits: String
 	let needles: [String]
+	/// Common in normal apps, so it only adds detail to a binary something else flagged
+	var isWeak = false
 
 	// Joined at runtime so RyukSign never matches its own rules
 	private static func _join(_ parts: String...) -> String { parts.joined(separator: "_") }
 	private static func _path(_ parts: String...) -> String { parts.joined(separator: "/") }
 
-	static let rawSyscalls = EscapeRule(
-		id: "syscall",
-		title: .localized("Raw Syscalls"),
+	static let sandboxSyscalls = EscapeRule(
+		id: "sandboxsyscall",
+		title: .localized("Reaches the Sandbox by Raw Syscall"),
 		exploits: .localized("Can bypass the injected guard"),
 		needles: []
 	)
+
+	static let hiddenSyscalls = EscapeRule(
+		id: "hiddensyscall",
+		title: .localized("Raw Syscalls With Hidden Numbers"),
+		exploits: .localized("Anti-tamper code, or hiding something"),
+		needles: []
+	)
+
+	static let rawSyscalls = EscapeRule(
+		id: "syscall",
+		title: .localized("Raw Syscalls"),
+		exploits: .localized("Common in anti-debugging"),
+		needles: [],
+		isWeak: true
+	)
+
+	/// __mac_syscall, fsgetpath, openbyid_np
+	static let sandboxSyscallNumbers: [Int: String] = [
+		381: _join("", "", "mac", "syscall"),
+		427: ["fs", "getpath"].joined(),
+		479: _join("openbyid", "np")
+	]
 
 	static let all: [EscapeRule] = [
 		EscapeRule(
@@ -49,7 +73,7 @@ struct EscapeRule: Identifiable, Hashable {
 			needles: [
 				_join("container", "query", "operation", "set", "part", "domain"),
 				_join("container", "copy", "sandbox", "token"),
-				_join("libsystem", "containermanager")
+				_path("", "usr", "lib", "system", _join("libsystem", "containermanager"))
 			]
 		),
 		EscapeRule(
@@ -59,9 +83,11 @@ struct EscapeRule: Identifiable, Hashable {
 			needles: [
 				["com.apple.siri", "VoiceShortcuts.xpc"].joined(separator: "."),
 				["VCVoiceShortcut", "ManagerXPCInterface"].joined(),
+				["siri", "actionsd"].joined(),
 				["resolveBookmarkData", "completion", ""].joined(separator: ":"),
 				["FPSandboxing", "URLWrapper"].joined(),
-				["Photos", "FileProvider"].joined()
+				["Photos", "FileProvider"].joined(),
+				_path("..", "..", "Data", "Application")
 			]
 		),
 		EscapeRule(
@@ -72,13 +98,14 @@ struct EscapeRule: Identifiable, Hashable {
 		),
 		EscapeRule(
 			id: "paths",
-			title: .localized("Targets Other Apps' Data"),
-			exploits: .localized("Hardcoded paths"),
+			title: .localized("Mentions App Data Paths"),
+			exploits: .localized("Common in crash reporters"),
 			needles: [
 				_path("", "var", "mobile", "Containers", "Data", "Application"),
 				_path("", "var", "mobile", "Containers", "Shared", "AppGroup"),
 				_path("", "var", "mobile", "Library", "SMS")
-			]
+			],
+			isWeak: true
 		)
 	]
 }
@@ -92,6 +119,8 @@ struct EscapeFinding: Hashable {
 struct EscapeFingerprint: Hashable, Codable {
 	let size: Int
 	let digest: String
+	/// Imports and exports, nil for entries allowed before these were tracked
+	var links: String?
 }
 
 struct EscapeBinaryReport: Identifiable {
@@ -108,6 +137,7 @@ struct EscapeBinaryReport: Identifiable {
 	let fingerprints: [EscapeFingerprint]
 
 	var name: String { (path as NSString).lastPathComponent }
+	var isFlagged: Bool { findings.contains { !$0.rule.isWeak } }
 	var looksLikeGuard: Bool { name.hasPrefix("SandboxEscapeBlock") && name.hasSuffix(".dylib") }
 }
 
@@ -122,7 +152,8 @@ struct EscapeReport {
 		self.binaries = binaries
 	}
 
-	var flagged: [EscapeBinaryReport] { binaries.filter { !$0.findings.isEmpty } }
+	var flagged: [EscapeBinaryReport] { binaries.filter(\.isFlagged) }
+	var weak: [EscapeBinaryReport] { binaries.filter { !$0.findings.isEmpty && !$0.isFlagged } }
 	var encrypted: [EscapeBinaryReport] { binaries.filter(\.encrypted) }
 	var isClean: Bool { flagged.isEmpty }
 

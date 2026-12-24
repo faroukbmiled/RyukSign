@@ -47,6 +47,7 @@ final class SigningHandler: NSObject {
 	}
 	
 	func copy() async throws {
+		try AppOffload.requireFiles(of: _app)
 		guard let appUrl = Storage.shared.getAppDirectory(for: _app) else {
 			throw SigningFileHandlerError.appNotFound
 		}
@@ -114,6 +115,12 @@ final class SigningHandler: NSObject {
 
 		try await _removePresetFiles(for: movedAppPath)
 		try await _removeWatchIfNeeded(for: movedAppPath)
+
+		// RyukSign needs its own extensions, the VPN is one
+		if _options.removeExtensions, !BuiltInTunnel.isBundled(in: movedAppPath) {
+			SigningLog.shared.info(.localized("Removing app extensions"))
+			try await _removeFiles(for: movedAppPath, from: ["PlugIns", "Extensions", "Watch"])
+		}
 
 		if _options.experiment_supportLiquidGlass {
 			SigningLog.shared.info(.localized("Patching for Liquid Glass"))
@@ -385,7 +392,9 @@ extension SigningHandler {
 	private func _modifyDict(using infoDictionary: NSMutableDictionary, for image: UIImage, to app: URL) async throws {
 		let imageSizes = [
 			(width: 120, height: 120, name: "FRIcon60x60@2x.png"),
-			(width: 152, height: 152, name: "FRIcon76x76@2x~ipad.png")
+			(width: 180, height: 180, name: "FRIcon60x60@3x.png"),
+			(width: 152, height: 152, name: "FRIcon76x76@2x~ipad.png"),
+			(width: 167, height: 167, name: "FRIcon83.5x83.5@2x~ipad.png")
 		]
 		
 		for imageSize in imageSizes {
@@ -405,7 +414,7 @@ extension SigningHandler {
 		
 		let cfBundleIconsIpad: [String: Any] = [
 			"CFBundlePrimaryIcon": [
-				"CFBundleIconFiles": ["FRIcon60x60", "FRIcon76x76"],
+				"CFBundleIconFiles": ["FRIcon60x60", "FRIcon76x76", "FRIcon83.5x83.5"],
 				"CFBundleIconName": "FRIcon"
 			]
 		]

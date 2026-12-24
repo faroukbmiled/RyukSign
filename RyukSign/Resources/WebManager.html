@@ -1,393 +1,847 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{lang}}" dir="{{dir}}">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RyukSign · Web Manager</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>RyukSign Web Manager</title>
+<link rel="icon" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
 <style>
   :root {
-    --accent: #848ef9;
-    --bg1: #1b1c2e; --bg2: #0d0d15;
-    --text: #f2f2f7; --muted: #a9a9c0; --head: #c9c9da;
-    --card: rgba(255,255,255,0.06); --cardbr: rgba(255,255,255,0.10);
-    --item: rgba(255,255,255,0.05); --field: rgba(255,255,255,0.06); --fieldbr: rgba(255,255,255,0.12);
-    --pop: #14141f;
+    --accent: {{accent}}; --on-accent: #fff; --accent-ink: var(--accent);
+    --bg: #f3f5f5; --surface: #fff; --raised: #fff; --ink: #14191b; --muted: #5a6669;
+    --line: rgba(20, 40, 45, .11); --fill: rgba(20, 40, 45, .06); --press: rgba(20, 40, 45, .1);
+    --danger: #c62f2f; --good: #1d7a4a; --warn: #9a5b00;
+    --shadow: 0 12px 40px rgba(10, 25, 30, .18);
+    --radius: 14px; --nav: 0px;
+    color-scheme: light;
   }
-  html[data-theme="light"] {
-    --bg1: #eef0f8; --bg2: #dfe3f0;
-    --text: #1a1a22; --muted: #5b5b6e; --head: #44485a;
-    --card: rgba(255,255,255,0.75); --cardbr: rgba(0,0,0,0.08);
-    --item: rgba(0,0,0,0.04); --field: rgba(0,0,0,0.04); --fieldbr: rgba(0,0,0,0.12);
-    --pop: #ffffff;
+  :root[data-theme="dark"] {
+    --bg: #0e1112; --surface: #171b1d; --raised: #212729; --ink: #edf1f1; --muted: #9aa6a9;
+    --line: rgba(220, 240, 245, .11); --fill: rgba(220, 240, 245, .08); --press: rgba(220, 240, 245, .14);
+    --danger: #ff7b74; --good: #5fcf94; --warn: #f0b054;
+    --shadow: 0 16px 50px rgba(0, 0, 0, .55);
+    color-scheme: dark;
   }
   * { box-sizing: border-box; }
-  body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    margin: 0; min-height: 100vh; display: flex; align-items: flex-start; justify-content: center;
-    background: linear-gradient(160deg, var(--bg1), var(--bg2)); color: var(--text); padding: 24px;
+  [hidden] { display: none !important; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 400 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 0; background: none; padding: 0; }
+  :focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+  svg.i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+  .app { display: grid; grid-template-columns: 236px minmax(0, 1fr); min-height: 100dvh; }
+  .side { position: sticky; top: 0; height: 100dvh; padding: 20px 12px; display: flex; flex-direction: column; border-inline-end: 1px solid var(--line); }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 4px 10px 22px; font-weight: 650; }
+  .brand img { width: 32px; height: 32px; border-radius: 8px; }
+  .side nav { display: grid; gap: 2px; }
+  .side a { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 10px; color: var(--muted); text-decoration: none; font-weight: 500; }
+  .side a:hover { background: var(--fill); }
+  .side a[aria-current] { background: var(--fill); color: var(--ink); }
+  .side a[aria-current] svg { color: var(--accent-ink); }
+  .side a b { margin-inline-start: auto; font-weight: 500; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .foot { margin-top: auto; padding: 10px; display: flex; align-items: center; justify-content: space-between; font-size: 14px; color: var(--muted); }
+
+  main { min-width: 0; padding: 26px 32px calc(120px + env(safe-area-inset-bottom)); max-width: 1080px; width: 100%; }
+  header { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+  h1 { margin: 0; margin-inline-end: auto; font-size: 28px; line-height: 1.2; font-weight: 680; letter-spacing: -.01em; min-width: 0; overflow-wrap: anywhere; }
+  h1.tally { font-size: 22px; }
+  .tools { display: flex; gap: 8px; margin: 16px 0 14px; align-items: center; }
+  .search { position: relative; flex: 1; min-width: 0; }
+  .search svg { position: absolute; inset-inline-start: 12px; top: 12px; color: var(--muted); pointer-events: none; }
+  .search input { width: 100%; height: 44px; padding-inline: 40px 12px; border: 0; border-radius: 12px; background: var(--fill); }
+  input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
+  select { height: 44px; max-width: 46%; padding-inline: 12px 30px; border: 0; border-radius: 12px; appearance: none; background: var(--fill) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23889296' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1 1.5 5 5 5-5'/%3E%3C/svg%3E") no-repeat right 12px center; }
+  [dir="rtl"] select { background-position: left 12px center; }
+  select option { background: var(--raised); }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 12px; background: var(--fill); font-weight: 560; white-space: nowrap; }
+  .btn:hover { background: var(--press); }
+  .btn.main { background: var(--accent); color: var(--on-accent); }
+  .btn.main:hover { filter: brightness(1.07); }
+  .btn.danger { background: var(--danger); color: var(--surface); }
+  .btn.small { min-height: 36px; padding: 0 14px; border-radius: 10px; font-size: 15px; }
+  .btn:disabled { opacity: .45; cursor: default; filter: none; }
+  .ico { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; color: var(--muted); flex: none; }
+  .ico:hover { background: var(--fill); color: var(--ink); }
+
+  .crumbs { display: flex; align-items: center; gap: 2px; margin: 0 0 12px; overflow-x: auto; scrollbar-width: none; font-size: 15px; }
+  .crumbs button { padding: 8px 6px; color: var(--accent-ink); white-space: nowrap; }
+  .crumbs button:last-of-type { color: var(--muted); }
+  .crumbs svg { width: 14px; height: 14px; color: var(--muted); }
+  [dir="rtl"] .crumbs svg { transform: scaleX(-1); }
+
+  .list { margin: 0; padding: 0; list-style: none; background: var(--surface); border-radius: var(--radius); }
+  .row { position: relative; display: flex; align-items: center; gap: 14px; min-height: 68px; padding: 10px 14px; }
+  .row + .row::before { content: ""; position: absolute; top: 0; inset-inline: 72px 14px; height: 1px; background: var(--line); }
+  .row:hover, .row.picked { background: var(--fill); }
+  .row:first-child { border-start-start-radius: var(--radius); border-start-end-radius: var(--radius); }
+  .row:last-child { border-end-start-radius: var(--radius); border-end-end-radius: var(--radius); }
+  .pic { position: relative; width: 44px; height: 44px; flex: none; display: grid; place-items: center; border-radius: 11px; background: var(--fill); color: var(--muted); overflow: hidden; }
+  .pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .pic::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--line); }
+  .what { flex: 1; min-width: 0; text-align: start; }
+  .name { display: flex; align-items: center; gap: 6px; font-weight: 560; }
+  .name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .name svg { width: 15px; height: 15px; color: var(--accent-ink); }
+  .meta { color: var(--muted); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .meta .bad { color: var(--danger); } .meta .warn { color: var(--warn); }
+  button.what::after, .pick::after { content: ""; position: absolute; inset: 0; }
+  .row > .btn, .row > .ico { position: relative; }
+  .tick { width: 24px; height: 24px; flex: none; border-radius: 50%; border: 2px solid var(--muted); display: grid; place-items: center; color: transparent; }
+  .tick svg { width: 14px; height: 14px; stroke-width: 3; }
+  .picked .tick { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .blank { padding: 56px 24px; text-align: center; color: var(--muted); }
+  .blank svg { width: 34px; height: 34px; stroke-width: 1.5; }
+  .blank p { margin: 12px auto 18px; max-width: 34ch; }
+  .ghost .pic, .ghost .what::before, .ghost .what::after { background: var(--fill); animation: wait 1.2s ease-in-out infinite alternate; }
+  .ghost .what::before, .ghost .what::after { content: ""; position: static; display: block; height: 12px; width: 38%; border-radius: 6px; margin: 6px 0; }
+  .ghost .what::after { width: 60%; }
+  @keyframes wait { to { opacity: .45; } }
+
+  .bar { position: fixed; z-index: 5; inset-inline: 236px 0; bottom: 0; padding: 12px 32px calc(20px + env(safe-area-inset-bottom)); pointer-events: none; }
+  .bar > div { pointer-events: auto; max-width: 1016px; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 8px; border-radius: 16px; width: fit-content; margin-inline: auto; background: var(--raised); box-shadow: var(--shadow); border: 1px solid var(--line); }
+  .bar .act { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border-radius: 10px; font-size: 15px; font-weight: 500; }
+  .bar .act:hover { background: var(--fill); }
+  .bar .act:disabled { opacity: .35; }
+  .red { color: var(--danger); }
+
+  .tray { position: fixed; z-index: 6; inset-inline-end: 24px; bottom: calc(24px + env(safe-area-inset-bottom)); width: min(380px, calc(100vw - 32px)); display: grid; gap: 8px; }
+  .picking .tray { bottom: calc(100px + env(safe-area-inset-bottom)); }
+  .job { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: center; padding: 12px 8px 12px 16px; border-radius: 14px; background: var(--raised); border: 1px solid var(--line); box-shadow: var(--shadow); }
+  .job b { font-weight: 560; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .job small { grid-column: 1; font-size: 14px; color: var(--muted); }
+  .job .ico { grid-area: 1 / 2 / 3; width: 36px; height: 36px; }
+  .job progress { grid-column: 1; width: 100%; height: 4px; margin-top: 6px; appearance: none; border: 0; border-radius: 2px; background: var(--fill); overflow: hidden; }
+  .job progress::-webkit-progress-bar { background: transparent; }
+  .job progress::-webkit-progress-value { background: var(--accent); }
+  .job progress::-moz-progress-bar { background: var(--accent); }
+  .job.failed small, .job.failed b:only-of-type:has(+ small:empty) { color: var(--danger); white-space: pre-line; }
+  .job small:empty { display: none; }
+
+  .lost { display: flex; gap: 12px; align-items: center; padding: 12px 16px; margin-bottom: 16px; border-radius: var(--radius); background: var(--surface); color: var(--warn); font-size: 15px; }
+  .drop { position: fixed; inset: 12px; z-index: 20; display: grid; place-items: center; border-radius: 20px; border: 2px dashed var(--accent-ink); background: color-mix(in srgb, var(--bg) 88%, transparent); font-size: 20px; font-weight: 600; pointer-events: none; }
+
+  dialog { border: 0; padding: 0; color: inherit; background: var(--raised); border-radius: 18px; box-shadow: var(--shadow); width: min(460px, calc(100vw - 32px)); max-height: min(720px, calc(100dvh - 48px)); overflow: auto; }
+  dialog::backdrop { background: rgba(5, 12, 14, .42); }
+  dialog form { padding: 22px; display: grid; gap: 16px; }
+  dialog h2 { margin: 0; font-size: 20px; line-height: 1.25; font-weight: 650; overflow-wrap: anywhere; }
+  dialog p { margin: -8px 0 0; color: var(--muted); font-size: 15px; }
+  dialog label { display: grid; gap: 6px; font-size: 15px; font-weight: 500; }
+  dialog input:not([type="file"]), dialog textarea { width: 100%; min-height: 46px; padding: 11px 13px; border-radius: 11px; border: 1px solid var(--line); background: var(--bg); font-size: 16px; font-weight: 400; }
+  dialog textarea { min-height: 132px; resize: vertical; line-height: 1.45; }
+  dialog .end { display: flex; justify-content: flex-end; gap: 8px; }
+  dialog .error { margin: 0; color: var(--danger); }
+  .file { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 10px 14px; border-radius: 11px; border: 1px dashed var(--muted); cursor: pointer; font-weight: 400; }
+  .file span { overflow-wrap: anywhere; }
+  .file:focus-within { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+  .file input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  progress.wide { width: 100%; height: 6px; appearance: none; border: 0; border-radius: 3px; background: var(--fill); overflow: hidden; }
+  progress.wide::-webkit-progress-bar { background: transparent; }
+  progress.wide::-webkit-progress-value { background: var(--accent); transition: width .4s; }
+  progress.wide::-moz-progress-bar { background: var(--accent); }
+  form.call p { color: var(--ink); font-weight: 560; }
+  .results { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; max-height: 46dvh; overflow: auto; font-size: 15px; }
+  .results li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 0 10px; }
+  .results small { grid-column: 2; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+  .results .ok svg { color: var(--good); } .results .no svg { color: var(--danger); } .results .run svg { animation: turn 1s linear infinite; }
+  @keyframes turn { to { transform: rotate(1turn); } }
+  .pickfolder { display: grid; max-height: 40dvh; overflow: auto; border-radius: 11px; background: var(--bg); }
+  .pickfolder button { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 14px; text-align: start; }
+  .pickfolder button:hover { background: var(--fill); }
+
+  dialog.menu { width: 248px; border-radius: 14px; padding: 6px; border: 1px solid var(--line); margin: 0; }
+  dialog.menu::backdrop { background: transparent; }
+  .menu button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 0 12px; border-radius: 9px; text-align: start; }
+  .menu button:hover, .menu button:focus-visible { background: var(--fill); outline: 0; }
+  .menu .title { margin: 0; padding: 8px 12px 10px; font-size: 14px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .menu hr { border: 0; height: 1px; background: var(--line); margin: 6px 12px; }
+
+  .tabs { display: none; }
+
+  @media (max-width: 860px) {
+    :root { --nav: calc(58px + env(safe-area-inset-bottom)); }
+    .app { display: block; }
+    .side { display: none; }
+    main { padding: calc(14px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) calc(var(--nav) + 96px) max(16px, env(safe-area-inset-left)); }
+    h1 { font-size: 26px; }
+    header .btn.main:not(.text) span, header .btn.all span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    header .btn.main:not(.text), header .btn.all { width: 44px; padding: 0; gap: 0; }
+    .row { gap: 12px; padding: 10px 6px 10px 12px; }
+    .row + .row::before { inset-inline: 68px 12px; }
+    .tabs { position: fixed; z-index: 4; inset: auto 0 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; height: var(--nav); padding-bottom: env(safe-area-inset-bottom); background: var(--raised); border-top: 1px solid var(--line); }
+    .tabs a { display: grid; place-content: center; justify-items: center; gap: 3px; color: var(--muted); text-decoration: none; font-size: 11px; font-weight: 500; min-width: 0; }
+    .tabs a span { max-width: 19vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tabs a[aria-current] { color: var(--accent-ink); }
+    .bar { inset-inline: 0; padding: 0; }
+    .bar > div { width: auto; max-width: none; border-radius: 0; border-width: 1px 0 0; box-shadow: none; padding: 5px 8px calc(5px + env(safe-area-inset-bottom)); height: var(--nav); gap: 0; }
+    .bar .act { flex: 1; flex-direction: column; justify-content: center; gap: 3px; font-size: 11px; padding: 0 2px; min-width: 0; min-height: 48px; }
+    .bar .act span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tools.two { flex-wrap: wrap; }
+    .tools.two .search { flex-basis: 100%; }
+    .tools.two select { flex: 1; max-width: none; }
+    .tray, .picking .tray { inset-inline: 16px; width: auto; bottom: calc(var(--nav) + 12px); }
+    dialog, dialog.menu { width: 100%; max-width: none; margin: auto 0 0; border: 0; border-radius: 20px 20px 0 0; max-height: 88dvh; padding-bottom: env(safe-area-inset-bottom); }
+    dialog.menu { padding: 10px 10px calc(10px + env(safe-area-inset-bottom)); }
+    dialog.menu::backdrop { background: rgba(5, 12, 14, .42); }
+    .menu button { min-height: 52px; font-size: 17px; }
+    dialog .end .btn { flex: 1; }
   }
-  .card {
-    width: 100%; max-width: 620px; background: var(--card);
-    border: 1px solid var(--cardbr); border-radius: 22px; padding: 24px;
-    backdrop-filter: blur(20px); box-shadow: 0 20px 60px rgba(0,0,0,0.25); margin-top: 4vh;
+  @media (max-width: 860px) and (prefers-reduced-motion: no-preference) {
+    dialog[open] { animation: rise .22s cubic-bezier(.2, .8, .3, 1); }
+    @keyframes rise { from { transform: translateY(40px); opacity: 0; } }
   }
-  .top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
-  h1 { font-size: 21px; margin: 0; }
-  h1 small { font-weight: 400; color: var(--muted); font-size: 13px; }
-  .theme { border: 1px solid var(--fieldbr); background: var(--field); color: var(--muted); border-radius: 20px; padding: 6px 12px; font-size: 12px; cursor: pointer; }
-
-  .tabs { display: flex; gap: 5px; background: rgba(0,0,0,0.18); border-radius: 14px; padding: 4px; margin-bottom: 20px; }
-  .tab { flex: 1; border: none; background: transparent; color: var(--muted); font-size: 13px; font-weight: 600; padding: 9px 6px; border-radius: 10px; cursor: pointer; transition: 0.15s; display: flex; align-items: center; justify-content: center; gap: 5px; }
-  .tab.active { background: rgba(132,142,249,0.22); color: var(--text); }
-  .count { font-size: 11px; font-weight: 700; background: rgba(132,142,249,0.25); border-radius: 20px; padding: 1px 6px; min-width: 18px; }
-
-  .panel { display: none; } .panel.active { display: block; }
-
-  p.sub { margin: 0 0 16px; color: var(--muted); font-size: 13px; }
-  #drop { border: 2px dashed rgba(132,142,249,0.55); border-radius: 16px; padding: 38px 20px; text-align: center; cursor: pointer; transition: 0.2s; background: rgba(132,142,249,0.06); }
-  #drop.hover { background: rgba(132,142,249,0.18); border-color: var(--accent); }
-  #drop .big { font-size: 16px; font-weight: 600; }
-  #drop .small { font-size: 13px; color: var(--muted); margin-top: 6px; }
-  input[type=file] { display: none; }
-
-  h2 { font-size: 12px; margin: 22px 0 10px; color: var(--head); text-transform: uppercase; letter-spacing: 0.5px; }
-  .list { display: flex; flex-direction: column; gap: 9px; }
-  .item { background: var(--item); border-radius: 12px; padding: 11px 13px; font-size: 13px; }
-  .item .row { display: flex; align-items: center; gap: 11px; }
-  .item .grow { flex: 1; min-width: 0; }
-  .item .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .item .meta { color: var(--muted); font-size: 11px; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .avatar { width: 38px; height: 38px; border-radius: 9px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 16px; background: rgba(132,142,249,0.20); color: var(--accent); }
-  .actions { display: flex; gap: 6px; flex-shrink: 0; }
-  .bar { height: 6px; border-radius: 3px; background: rgba(132,142,249,0.18); margin-top: 8px; overflow: hidden; }
-  .bar > span { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.15s; }
-  .bar.indet > span { width: 40%; animation: slide 1s infinite ease-in-out; }
-  @keyframes slide { 0% { margin-left: -40%; } 100% { margin-left: 100%; } }
-  .ok { color: #5fd08a; } .err { color: #ff6b6b; }
-  .tag { font-size: 10px; font-weight: 600; color: var(--accent); background: rgba(132,142,249,0.16); border-radius: 5px; padding: 1px 6px; }
-  .tag.warn { color: #d98a00; background: rgba(255,180,84,0.16); }
-  .tag.green { color: #2e9e63; background: rgba(95,208,138,0.16); }
-  a.btn, button.btn { border: none; background: rgba(132,142,249,0.18); color: var(--accent); border-radius: 8px; padding: 6px 11px; font-size: 12px; cursor: pointer; text-decoration: none; white-space: nowrap; }
-  button.del { background: rgba(255,107,107,0.16); color: #e05656; }
-  button.btn:disabled { opacity: 0.5; cursor: default; }
-  .empty { color: var(--muted); font-size: 13px; padding: 8px 2px; }
-
-  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
-  .toolbar input.search { flex: 1; min-width: 140px; background: var(--field); border: 1px solid var(--fieldbr); color: var(--text); border-radius: 10px; padding: 8px 12px; font-size: 14px; }
-  select.sel { background: var(--field); border: 1px solid var(--fieldbr); color: var(--text); border-radius: 10px; padding: 8px 10px; font-size: 13px; }
-  select.sel option { background: var(--pop); color: var(--text); }
-  .chips { display: flex; gap: 5px; margin-bottom: 12px; }
-  .chip { border: none; background: var(--field); color: var(--muted); border-radius: 20px; padding: 6px 12px; font-size: 12px; cursor: pointer; }
-  .chip.active { background: rgba(132,142,249,0.22); color: var(--text); }
-  .optline { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); margin-bottom: 14px; }
-
-  form.add { display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; }
-  form.add .field { display: flex; flex-direction: column; gap: 4px; }
-  form.add .lab { font-size: 12px; color: var(--muted); }
-  form.add .lab .req { color: #e05656; }
-  form.add input[type=text], form.add input[type=password] { background: var(--field); border: 1px solid var(--fieldbr); color: var(--text); border-radius: 10px; padding: 9px 12px; font-size: 14px; }
-  form.add .pick { background: rgba(132,142,249,0.10); border: 1px dashed rgba(132,142,249,0.45); border-radius: 10px; padding: 11px 12px; font-size: 13px; cursor: pointer; color: var(--accent); }
-  form.add .pick.set { border-style: solid; border-color: rgba(95,208,138,0.5); color: #2e9e63; }
-  button.submit { border: none; background: var(--accent); color: #0d0d15; font-weight: 600; border-radius: 10px; padding: 11px; font-size: 14px; cursor: pointer; }
-  button.submit:disabled { opacity: 0.45; cursor: default; }
-  .note { font-size: 12px; min-height: 16px; }
-  .hint { font-size: 12px; color: var(--muted); margin: -2px 0 4px; }
-
-  #dl { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); width: min(420px, calc(100vw - 40px)); background: var(--pop); border: 1px solid var(--cardbr); border-radius: 14px; padding: 12px 14px; box-shadow: 0 12px 40px rgba(0,0,0,0.4); transition: opacity 0.2s, transform 0.2s; }
-  #dl.hidden { opacity: 0; transform: translateX(-50%) translateY(10px); pointer-events: none; }
-  #dl .dlrow { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
-  #dl .dlname { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #dl .dlpct { color: var(--muted); flex-shrink: 0; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
 </style>
 </head>
 <body>
-  <div class="card">
-    <div class="top">
-      <h1>Web Manager <small>· RyukSign</small></h1>
-      <button class="theme" id="themeBtn">Theme: Auto</button>
-    </div>
-    <div class="tabs">
-      <button class="tab active" data-tab="transfer">Transfer</button>
-      <button class="tab" data-tab="apps">Apps <span class="count" id="appsCount">0</span></button>
-      <button class="tab" data-tab="tweaks">Tweaks <span class="count" id="tweaksCount">0</span></button>
-      <button class="tab" data-tab="certs">Certificates <span class="count" id="certsCount">0</span></button>
-    </div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-badge-check" viewBox="0 0 24 24"><path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76"/><path d="m16 9-5.5 5.5L8 12"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-circle-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+  <symbol id="i-crown" viewBox="0 0 24 24"><path d="M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z"/><path d="M5 21h14"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></symbol>
+  <symbol id="i-ellipsis" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/></symbol>
+  <symbol id="i-file-archive" viewBox="0 0 24 24"><path d="M13.659 22H18a2 2 0 0 0 2-2V8a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 2v11.5"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M8 12v-1"/><path d="M8 18v-2"/><path d="M8 7V6"/><circle cx="8" cy="20" r="2"/></symbol>
+  <symbol id="i-file-text" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+  <symbol id="i-folder-input" viewBox="0 0 24 24"><path d="M2 13h8"/><path d="M2 9V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-1"/><path d="m7 16 3-3-3-3"/></symbol>
+  <symbol id="i-folder-plus" viewBox="0 0 24 24"><path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></symbol>
+  <symbol id="i-key-round" viewBox="0 0 24 24"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></symbol>
+  <symbol id="i-layout-grid" viewBox="0 0 24 24"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></symbol>
+  <symbol id="i-list-checks" viewBox="0 0 24 24"><path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/></symbol>
+  <symbol id="i-package" viewBox="0 0 24 24"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><polyline points="3.29 7 12 12 20.71 7"/><path d="m7.5 4.27 9 5.15"/></symbol>
+  <symbol id="i-package-plus" viewBox="0 0 24 24"><path d="M12 22V12"/><path d="M16 17h6"/><path d="M19 14v6"/><path d="M21 10.535V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.729l7 4a2 2 0 0 0 2 .001l1.675-.955"/><path d="M3.29 7 12 12l8.71-5"/><path d="m7.5 4.27 8.997 5.148"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+  <symbol id="i-puzzle" viewBox="0 0 24 24"><path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"/></symbol>
+  <symbol id="i-refresh-cw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></symbol>
+  <symbol id="i-shield-alert" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="M12 8v4"/><path d="M12 16h.01"/></symbol>
+  <symbol id="i-signature" viewBox="0 0 24 24"><path d="m21 17-2.156-1.868A.5.5 0 0 0 18 15.5v.5a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1c0-2.545-3.991-3.97-8.5-4a1 1 0 0 0 0 5c4.153 0 4.745-11.295 5.708-13.5a2.5 2.5 0 1 1 3.31 3.284"/><path d="M3 21h18"/></symbol>
+  <symbol id="i-smartphone" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2" ry="2"/><path d="M12 18h.01"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z"/></symbol>
+  <symbol id="i-sun-moon" viewBox="0 0 24 24"><path d="M12 2v2"/><path d="M14.837 16.385a6 6 0 1 1-7.223-7.222c.624-.147.97.66.715 1.248a4 4 0 0 0 5.26 5.259c.589-.255 1.396.09 1.248.715"/><path d="M16 12a4 4 0 0 0-4-4"/><path d="m19 5-1.256 1.256"/><path d="M20 12h2"/></symbol>
+  <symbol id="i-trash-2" viewBox="0 0 24 24"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></symbol>
+  <symbol id="i-wifi-off" viewBox="0 0 24 24"><path d="M12 20h.01"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/><path d="M5 12.859a10 10 0 0 1 5.17-2.69"/><path d="M19 12.859a10 10 0 0 0-2.007-1.523"/><path d="M2 8.82a15 15 0 0 1 4.177-2.643"/><path d="M22 8.82a15 15 0 0 0-11.288-3.764"/><path d="m2 2 20 20"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+</svg>
 
-    <section class="panel active" id="panel-transfer">
-      <p class="sub">Drop IPAs to add them to your Library, or tweaks (.dylib / .deb) to add them to the Tweak Manager. To send a framework, zip it and drop the .zip.</p>
-      <div id="drop"><div class="big">Tap or drop files here</div><div class="small">.ipa · .tipa · .dylib · .deb · .zip</div></div>
-      <input id="file" type="file" multiple>
-      <div class="list" id="progress"></div>
-      <h2>Inbox</h2>
-      <div class="list" id="files"><div class="empty">Loading…</div></div>
-    </section>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><img src="/icon.png" alt="">RyukSign</div>
+    <nav id="sideNav"></nav>
+    <div class="foot"><span id="free"></span><button class="ico" data-theme-toggle><svg class="i"><use href="#i-sun-moon"/></svg></button></div>
+  </aside>
+  <main>
+    <div class="lost" id="lost" role="alert" hidden><svg class="i"><use href="#i-wifi-off"/></svg><span id="lostText"></span></div>
+    <header id="header"></header>
+    <div id="tools"></div>
+    <div id="view"></div>
+  </main>
+</div>
+<nav class="tabs" id="tabs"></nav>
+<div id="bar"></div>
+<div class="tray" id="tray" aria-live="polite"></div>
+<div class="drop" id="drop" hidden></div>
+<input type="file" id="picker" multiple hidden>
 
-    <section class="panel" id="panel-apps">
-      <div class="toolbar">
-        <input class="search" id="appSearch" type="text" placeholder="Search apps…">
-        <select class="sel" id="appSort">
-          <option value="newest">Newest first</option><option value="oldest">Oldest first</option>
-          <option value="name">Name (A–Z)</option><option value="name_desc">Name (Z–A)</option>
-          <option value="size">Largest first</option>
-        </select>
-      </div>
-      <div class="chips" id="appFilters">
-        <button class="chip active" data-filter="all">All</button>
-        <button class="chip" data-filter="signed">Signed</button>
-        <button class="chip" data-filter="imported">Imported</button>
-      </div>
-      <div class="optline"><span>Download compression</span><select class="sel" id="compress" title="Compression used when downloading an app"></select></div>
-      <div class="list" id="apps"><div class="empty">Loading…</div></div>
-    </section>
-
-    <section class="panel" id="panel-tweaks">
-      <div class="toolbar">
-        <input class="search" id="tweakSearch" type="text" placeholder="Search tweaks…">
-        <select class="sel" id="tweakSort">
-          <option value="newest">Newest first</option><option value="oldest">Oldest first</option>
-          <option value="name">Name (A–Z)</option><option value="name_desc">Name (Z–A)</option>
-          <option value="size">Largest first</option>
-        </select>
-      </div>
-      <p class="hint">Add tweaks from the Transfer tab (drop a .dylib / .deb / .zip).</p>
-      <div class="list" id="tweaks"><div class="empty">Loading…</div></div>
-    </section>
-
-    <section class="panel" id="panel-certs">
-      <p class="sub">A certificate needs all three: a <b>.p12</b>, its <b>.mobileprovision</b>, and the password.</p>
-      <form class="add" id="certForm">
-        <div class="field"><span class="lab">.p12 file <span class="req">*</span></span><label class="pick" id="p12Pick">Choose .p12<input id="p12File" type="file" accept=".p12"></label></div>
-        <div class="field"><span class="lab">.mobileprovision file <span class="req">*</span></span><label class="pick" id="provPick">Choose .mobileprovision<input id="provFile" type="file" accept=".mobileprovision"></label></div>
-        <div class="field"><span class="lab">Password <span class="req">*</span></span><input id="certPass" type="password" autocomplete="off" placeholder="p12 password"></div>
-        <div class="field"><span class="lab">Nickname (optional)</span><input id="certNick" type="text" autocomplete="off" placeholder="My certificate"></div>
-        <button class="submit" id="certSubmit" type="submit" disabled>Add certificate</button>
-        <div class="note" id="certNote"></div>
-      </form>
-      <div class="list" id="certs"><div class="empty">Loading…</div></div>
-    </section>
-  </div>
-
-  <div id="dl" class="hidden">
-    <div class="dlrow"><span class="dlname" id="dlName"></span><span class="dlpct" id="dlPct"></span></div>
-    <div class="bar" id="dlBarWrap"><span id="dlBar"></span></div>
-  </div>
+<script id="strings" type="application/json">[
+  "Library", "Files", "Sources", "Tweaks", "Certificates", "Upload", "Search", "Select", "Done", "Cancel", "Delete", "Remove", "Download", "Rename", "Move",
+  "New Folder", "Name", "Create", "Add", "Import", "Install", "Sign", "Sign & Install", "Re-sign", "Offloaded", "All", "Signed", "Imported", "Newest", "Largest",
+  "Select All", "Deselect All", "Options", "Password", "Nickname", "Copied", "Copy Link", "Copy All Links", "Save as File", "Refresh", "Favorite", "Unfavorite",
+  "Add Repositories", "Add Certificate", "Use for Signing", "Move Here", "Empty Folder", "No Results", "Expired", "Revoked", "Close", "Appearance", "Failed", "Uploaded", "%lld Sources",
+  "%lld Selected", "%lld items", "%lld Apps", "%lld files", "%lld days left", "%@ free", "Expires %@", "Delete %lld", "Delete %@?", "Remove %@?", "This can't be undone.",
+  "Signing %@", "Signed successfully", "Continue on your device.", "Preparing download…", "Uploading to %@", "Drop to upload to %@", "Add a certificate first.",
+  "Can't reach RyukSign. Keep it open on your device, or turn on Keep Alive.", "Paste links, or a KravaSign, MapleSign or ESign code.", "Load from File", "No repository links found.", "Added %lld of %lld",
+  "Choose the .p12 and .mobileprovision files", "Both files are needed.", "Held for review", "Contains code that can be used for sandbox escapes", "Sign Anyway", "Hide", "No apps yet. Upload an IPA to get started.", "No tweaks yet. Upload a dylib, deb or zip.", "No certificates yet.", "No repositories yet."
+]</script>
 <script>
-  const $ = id => document.getElementById(id);
-  const esc = s => (s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-  const initial = s => (s || '?').trim().charAt(0).toUpperCase();
-  function human(b) {
-    if (!b) return '—';
-    if (b < 1024) return b + ' B';
-    const u = ['KB','MB','GB']; let i = -1;
-    do { b /= 1024; i++; } while (b >= 1024 && i < u.length - 1);
-    return b.toFixed(1) + ' ' + u[i];
-  }
-  function sortList(list, mode) {
-    const by = { name: (a,b)=>a.name.localeCompare(b.name), name_desc: (a,b)=>b.name.localeCompare(a.name), newest:(a,b)=>b.ts-a.ts, oldest:(a,b)=>a.ts-b.ts, size:(a,b)=>(b.size||0)-(a.size||0) }[mode] || ((a,b)=>b.ts-a.ts);
-    return [...list].sort(by);
-  }
+const words = "{{translations}}";
+const $ = id => document.getElementById(id);
+const plurals = new Intl.PluralRules(document.documentElement.lang), samples = [0, 1, 2, 3, 6, 11, 100];
+const t = (key, ...values) => {
+  const forms = words[key] || [key];
+  let text = forms.length === 1 ? forms[0] : forms[samples.findIndex(count => plurals.select(count) === plurals.select(values[0]))];
+  values = values.map(value => typeof value === 'number' ? value.toLocaleString(document.documentElement.lang) : value);
+  text = text.replace(/%(\d)\$(?:lld|@)/g, (_, n) => values[n - 1]);
+  return text.replace(/%(?:lld|@)/g, () => values.shift());
+};
 
-  // Theme
-  const themeBtn = $('themeBtn'), modes = ['auto','light','dark'], labels = {auto:'Auto',light:'Light',dark:'Dark'};
-  function applyTheme(m) {
-    if (m === 'auto') document.documentElement.removeAttribute('data-theme');
-    else document.documentElement.setAttribute('data-theme', m);
-    themeBtn.textContent = 'Theme: ' + labels[m];
+function h(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (value == null || value === false) continue;
+    if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+    else if (key in node && key !== 'list') node[key] = value;
+    else node.setAttribute(key, value === true ? '' : value);
   }
-  let theme = localStorage.getItem('wm-theme') || 'auto';
-  applyTheme(theme);
-  themeBtn.onclick = () => { theme = modes[(modes.indexOf(theme)+1)%modes.length]; localStorage.setItem('wm-theme', theme); applyTheme(theme); };
+  node.append(...children.flat().filter(child => child != null && child !== false));
+  return node;
+}
+const icon = name => {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'i'); svg.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS(svg.namespaceURI, 'use');
+  use.setAttribute('href', '#i-' + name); svg.append(use);
+  return svg;
+};
+const button = (label, name, onclick, cls = 'btn') => h('button', { type: 'button', className: cls, onclick }, name && icon(name), h('span', {}, label));
+const iconButton = (label, name, onclick) => h('button', { type: 'button', className: 'ico', title: label, 'aria-label': label, onclick }, icon(name));
+const human = bytes => {
+  const units = ['B', 'KB', 'MB', 'GB'];
+  let i = 0;
+  while (bytes >= 1000 && i < 3) { bytes /= 1000; i++; }
+  return bytes.toLocaleString(document.documentElement.lang, { maximumFractionDigits: i > 1 ? 1 : 0 }) + ' ' + units[i];
+};
+const store = {
+  get: (key, fallback) => { try { return localStorage.getItem('rs.' + key) ?? fallback; } catch { return fallback; } },
+  set: (key, value) => { try { localStorage.setItem('rs.' + key, value); } catch {} }
+};
 
-  // Tabs
-  document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
-    document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
-    document.querySelectorAll('.panel').forEach(x => x.classList.remove('active'));
-    t.classList.add('active'); $('panel-' + t.dataset.tab).classList.add('active');
-  });
+// Theme
+const dark = matchMedia('(prefers-color-scheme: dark)');
+function rgb(value) {
+  const probe = h('i', { style: 'display:none' }); probe.style.color = value; document.body.append(probe);
+  const parts = getComputedStyle(probe).color.match(/[\d.]+/g).slice(0, 3).map(Number); probe.remove();
+  return parts;
+}
+const luminance = color => color.map(v => (v /= 255) <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
+const contrast = (a, b) => { const [x, y] = [luminance(a), luminance(b)].sort((m, n) => n - m); return (x + .05) / (y + .05); };
+function applyTheme() {
+  const mode = store.get('theme', 'auto');
+  const root = document.documentElement;
+  root.dataset.theme = mode === 'auto' ? (dark.matches ? 'dark' : 'light') : mode;
+  const accent = rgb('var(--accent)'), surface = rgb('var(--surface)');
+  const target = luminance(surface) > .4 ? 0 : 255;
+  let ink = accent;
+  for (let i = 0; i < 20 && contrast(ink, surface) < 4.5; i++) ink = ink.map(v => v + (target - v) * .1);
+  root.style.setProperty('--accent-ink', `rgb(${ink.map(Math.round)})`);
+  root.style.setProperty('--on-accent', contrast(accent, [255, 255, 255]) >= 3 ? '#fff' : '#101416');
+}
+dark.addEventListener('change', applyTheme);
+function toggleTheme() {
+  store.set('theme', document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+  applyTheme();
+}
 
-  // Download with progress (apps / certs / tweaks / inbox)
-  let dlTimer = null;
-  function showDL(name, status) {
-    clearTimeout(dlTimer);
-    $('dlName').textContent = name; $('dlPct').textContent = status; $('dlPct').className = 'dlpct';
-    $('dlBarWrap').classList.add('indet'); $('dlBar').style.width = '';
-    $('dl').classList.remove('hidden');
-  }
-  function progressDL(received, total) {
-    if (total > 0) {
-      $('dlBarWrap').classList.remove('indet');
-      $('dlBar').style.width = Math.round(received/total*100) + '%';
-      $('dlPct').textContent = human(received) + ' / ' + human(total);
-    } else { $('dlPct').textContent = human(received); }
-  }
-  function endDL(msg, isErr) {
-    $('dlBarWrap').classList.remove('indet');
-    $('dlPct').textContent = msg; $('dlPct').className = 'dlpct ' + (isErr ? 'err' : 'ok');
-    dlTimer = setTimeout(() => { $('dl').classList.add('hidden'); }, isErr ? 3500 : 1200);
-  }
-  async function download(url, name) {
-    showDL(name, 'Preparing…');
-    try {
-      const res = await fetch(url);
-      if (!res.ok) { endDL('Failed', true); return; }
-      const total = +res.headers.get('Content-Length') || 0;
-      const reader = res.body.getReader();
-      const chunks = []; let received = 0;
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        chunks.push(value); received += value.length; progressDL(received, total);
+// Requests
+async function call(path, body) {
+  let response;
+  const form = body instanceof FormData;
+  try {
+    response = await fetch(path, body === undefined ? {} : { method: 'POST', headers: form ? {} : { 'Content-Type': 'application/json' }, body: form ? body : JSON.stringify(body) });
+  } catch { reachable(false); throw new Error(t("Can't reach RyukSign. Keep it open on your device, or turn on Keep Alive.")); }
+  reachable(true);
+  const text = await response.text();
+  if (response.status === 409) throw Object.assign(new Error(t('Held for review')), { held: JSON.parse(text).binaries });
+  if (!response.ok) throw new Error(text || t('Failed'));
+  try { return JSON.parse(text); } catch { return text; }
+}
+function reachable(yes) { $('lost').hidden = yes; }
+const download = (path, ids) => {
+  note(t('Preparing download…'));
+  h('a', { href: `${path}?ids=${encodeURIComponent(JSON.stringify(ids))}`, download: '' }).click();
+};
+function copy(text) {
+  const area = h('textarea', { value: text, style: 'position:fixed;opacity:0' });
+  document.body.append(area); area.select(); document.execCommand('copy'); area.remove();
+  note(t('Copied'));
+}
+function save(name, text) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+  h('a', { href: url, download: name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// Tray
+function job(title, detail) {
+  const status = h('small', {}, detail || '');
+  const progress = h('progress', { max: 1, hidden: true });
+  const node = h('div', { className: 'job' }, h('b', {}, title), status, progress);
+  const close = iconButton(t('Close'), 'x', () => { api.cancel?.(); node.remove(); });
+  node.append(close); $('tray').append(node);
+  const api = {
+    progress(value) { progress.hidden = false; progress.value = value; },
+    say(text) { status.textContent = text; },
+    done(text) { progress.hidden = true; status.textContent = text; api.cancel = null; setTimeout(() => node.remove(), 4000); },
+    fail(text) { progress.hidden = true; status.textContent = text; api.cancel = null; node.classList.add('failed'); }
+  };
+  return api;
+}
+const note = text => job(text).done('');
+const problem = error => job(error.message).fail('');
+
+// Dialogs
+function present(node, cls = '') {
+  const dialog = h('dialog', { className: cls }, node);
+  document.body.append(dialog);
+  dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
+  dialog.addEventListener('close', () => dialog.remove());
+  dialog.showModal();
+  return dialog;
+}
+function ask({ title, text, content = [], confirm, danger, submit }) {
+  return new Promise(resolve => {
+    let result = null;
+    const error = h('p', { className: 'error', role: 'alert', hidden: true });
+    const ok = h('button', { className: 'btn ' + (danger ? 'danger' : 'main') }, confirm);
+    const form = h('form', {
+      method: 'dialog',
+      onsubmit: async event => {
+        event.preventDefault();
+        ok.disabled = true; error.hidden = true;
+        try { result = await (submit ? submit(form) : true); if (result !== undefined) dialog.close(); }
+        catch (failure) { error.textContent = failure.message; error.hidden = false; }
+        ok.disabled = false;
       }
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob(chunks)); a.download = name; document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-      endDL('Saved');
-    } catch { endDL('Failed', true); }
-  }
-
-  // Transfer
-  const drop = $('drop'), input = $('file'), progress = $('progress');
-  drop.addEventListener('click', () => input.click());
-  ['dragover','dragenter'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.add('hover'); }));
-  ['dragleave','drop'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.remove('hover'); }));
-  drop.addEventListener('drop', ev => { if (ev.dataTransfer.files.length) upload(ev.dataTransfer.files); });
-  input.addEventListener('change', () => { if (input.files.length) upload(input.files); });
-  function tagFor(name) {
-    const n = name.toLowerCase();
-    if (n.endsWith('.ipa') || n.endsWith('.tipa')) return 'Library';
-    if (n.endsWith('.dylib') || n.endsWith('.deb') || n.endsWith('.zip') || n.endsWith('.framework') || n.endsWith('.bundle')) return 'Tweak';
-    return 'Inbox';
-  }
-  // Uploads import asynchronously server-side, so refresh a few times to catch big IPAs.
-  function refreshAfterImport() { [600, 2000, 5000].forEach(d => setTimeout(() => { refreshFiles(); refreshApps(); refreshTweaks(); }, d)); }
-  function upload(files) {
-    [...files].forEach(file => {
-      const row = document.createElement('div');
-      row.className = 'item';
-      row.innerHTML = `<div class="row"><div class="grow"><div class="name">${esc(file.name)} <span class="tag">${tagFor(file.name)}</span></div></div><span class="pct">0%</span></div><div class="bar"><span></span></div>`;
-      progress.prepend(row);
-      const bar = row.querySelector('.bar > span'), pct = row.querySelector('.pct');
-      const xhr = new XMLHttpRequest();
-      xhr.open('POST', '/upload/' + encodeURIComponent(file.name));
-      xhr.upload.onprogress = e => { if (e.lengthComputable) { const p = Math.round(e.loaded/e.total*100); bar.style.width = p+'%'; pct.textContent = p+'%'; } };
-      xhr.onload = () => { if (xhr.status === 200) { pct.textContent = 'Done'; pct.className = 'pct ok'; bar.style.width = '100%'; refreshAfterImport(); } else { pct.textContent = 'Failed'; pct.className = 'pct err'; } };
-      xhr.onerror = () => { pct.textContent = 'Failed'; pct.className = 'pct err'; };
-      xhr.send(file);
-    });
-  }
-  function refreshFiles() {
-    fetch('/api/files').then(r => r.json()).then(list => {
-      const el = $('files');
-      if (!list.length) { el.innerHTML = '<div class="empty">No files in the inbox.</div>'; return; }
-      el.innerHTML = '';
-      list.forEach(f => {
-        const row = document.createElement('div');
-        row.className = 'item';
-        row.innerHTML = `<div class="row"><div class="grow"><div class="name">${esc(f.name)}</div><div class="meta">${human(f.size)} · ${tagFor(f.name)}</div></div><div class="actions"><button class="btn dl">Download</button><button class="btn del">Delete</button></div></div>`;
-        row.querySelector('.dl').onclick = () => download('/download/' + encodeURIComponent(f.name), f.name);
-        row.querySelector('.del').onclick = () => fetch('/api/files/' + encodeURIComponent(f.name), { method: 'DELETE' }).then(refreshFiles);
-        el.appendChild(row);
-      });
-    }).catch(() => { $('files').innerHTML = '<div class="empty">Could not load files.</div>'; });
-  }
-
-  // Apps
-  let allApps = [], appFilter = 'all';
-  fetch('/api/compression').then(r => r.json()).then(opts => { $('compress').innerHTML = opts.map(o => `<option value="${o.value}">${esc(o.label)}</option>`).join(''); }).catch(() => {});
-  $('appSearch').addEventListener('input', renderApps);
-  $('appSort').addEventListener('change', renderApps);
-  $('appFilters').querySelectorAll('.chip').forEach(c => c.onclick = () => {
-    $('appFilters').querySelectorAll('.chip').forEach(x => x.classList.remove('active'));
-    c.classList.add('active'); appFilter = c.dataset.filter; renderApps();
+    }, h('h2', {}, title), text && h('p', {}, text), content, error,
+      h('div', { className: 'end' }, h('button', { type: 'button', className: 'btn', onclick: () => dialog.close() }, t('Cancel')), ok));
+    const dialog = present(form);
+    dialog.addEventListener('close', () => resolve(result));
+    const field = form.querySelector('input:not([type="file"]), textarea');
+    if (field) { field.focus(); field.select?.(); } else ok.focus();
   });
-  function refreshApps() {
-    fetch('/api/apps').then(r => r.json()).then(list => { allApps = list; $('appsCount').textContent = list.length; renderApps(); }).catch(() => { $('apps').innerHTML = '<div class="empty">Could not load apps.</div>'; });
-  }
-  function renderApps() {
-    const q = $('appSearch').value.toLowerCase();
-    let list = allApps.filter(a => (appFilter === 'all' || (appFilter === 'signed') === a.signed) && (!q || (a.name + ' ' + a.identifier).toLowerCase().includes(q)));
-    list = sortList(list, $('appSort').value);
-    const el = $('apps');
-    if (!list.length) { el.innerHTML = '<div class="empty">No apps match.</div>'; return; }
-    el.innerHTML = '';
-    list.forEach(a => {
-      const tag = a.signed ? '<span class="tag green">Signed</span>' : '<span class="tag">Imported</span>';
-      const row = document.createElement('div');
-      row.className = 'item';
-      row.innerHTML = `<div class="row"><div class="avatar">${esc(initial(a.name))}</div><div class="grow"><div class="name">${esc(a.name)} ${tag}</div><div class="meta">${esc(a.version)} · ${esc(a.identifier)}</div><div class="meta">${human(a.size)} · Added ${esc(a.added)}</div></div><div class="actions"><button class="btn dl">Download</button><button class="btn del">Delete</button></div></div>`;
-      row.querySelector('.dl').onclick = () => download('/api/apps/' + encodeURIComponent(a.uuid) + '/download?compression=' + encodeURIComponent($('compress').value || '2'), a.name + '.ipa');
-      row.querySelector('.del').onclick = () => { if (confirm('Delete “' + a.name + '”?')) fetch('/api/apps/' + encodeURIComponent(a.uuid), { method: 'DELETE' }).then(refreshApps); };
-      el.appendChild(row);
-    });
-  }
-
-  // Tweaks
-  let allTweaks = [];
-  $('tweakSearch').addEventListener('input', renderTweaks);
-  $('tweakSort').addEventListener('change', renderTweaks);
-  function refreshTweaks() {
-    fetch('/api/tweaks').then(r => r.json()).then(list => { allTweaks = list; $('tweaksCount').textContent = list.length; renderTweaks(); }).catch(() => { $('tweaks').innerHTML = '<div class="empty">Could not load tweaks.</div>'; });
-  }
-  function renderTweaks() {
-    const q = $('tweakSearch').value.toLowerCase();
-    let list = allTweaks.filter(t => !q || t.name.toLowerCase().includes(q));
-    list = sortList(list, $('tweakSort').value);
-    const el = $('tweaks');
-    if (!list.length) { el.innerHTML = '<div class="empty">No tweaks.</div>'; return; }
-    el.innerHTML = '';
-    list.forEach(t => {
-      const files = t.files === 1 ? '1 file' : t.files + ' files';
-      const row = document.createElement('div');
-      row.className = 'item';
-      row.innerHTML = `<div class="row"><div class="avatar">${esc(initial(t.name))}</div><div class="grow"><div class="name">${esc(t.name)}</div><div class="meta">${files} · ${human(t.size)} · Added ${esc(t.added)}</div></div><div class="actions"><button class="btn dl">Download</button><button class="btn del">Delete</button></div></div>`;
-      row.querySelector('.dl').onclick = () => download('/api/tweaks/' + encodeURIComponent(t.id) + '/download', t.name + '.zip');
-      row.querySelector('.del').onclick = () => { if (confirm('Delete tweak “' + t.name + '”?')) fetch('/api/tweaks/' + encodeURIComponent(t.id), { method: 'DELETE' }).then(refreshTweaks); };
-      el.appendChild(row);
-    });
-  }
-
-  // Certificates
-  function refreshCerts() {
-    fetch('/api/certs').then(r => r.json()).then(list => {
-      $('certsCount').textContent = list.length;
-      const el = $('certs');
-      if (!list.length) { el.innerHTML = '<div class="empty">No certificates imported.</div>'; return; }
-      el.innerHTML = '';
-      sortList(list, 'newest').forEach(c => {
-        const badges = [c.isDefault ? '<span class="tag">Default</span>' : '', c.revoked ? '<span class="tag warn">Revoked</span>' : ''].join(' ');
-        const row = document.createElement('div');
-        row.className = 'item';
-        row.innerHTML = `<div class="row"><div class="avatar">${esc(initial(c.name))}</div><div class="grow"><div class="name">${esc(c.name)} ${badges}</div><div class="meta">Expires ${esc(c.expiration)} · Added ${esc(c.added)}</div></div><div class="actions"><button class="btn dl">Download</button><button class="btn del">Delete</button></div></div>`;
-        row.querySelector('.dl').onclick = () => download('/api/certs/' + encodeURIComponent(c.uuid) + '/download', c.name + '.zip');
-        row.querySelector('.del').onclick = () => { if (confirm('Delete certificate “' + c.name + '”?')) fetch('/api/certs/' + encodeURIComponent(c.uuid), { method: 'DELETE' }).then(refreshCerts); };
-        el.appendChild(row);
-      });
-    }).catch(() => { $('certs').innerHTML = '<div class="empty">Could not load certificates.</div>'; });
-  }
-
-  const p12File = $('p12File'), provFile = $('provFile'), certPass = $('certPass'), certNote = $('certNote');
-  function pickLabel(input, pick, base) { const f = input.files[0]; pick.firstChild.textContent = f ? f.name : base; pick.classList.toggle('set', !!f); validateCert(); }
-  p12File.addEventListener('change', () => pickLabel(p12File, $('p12Pick'), 'Choose .p12'));
-  provFile.addEventListener('change', () => pickLabel(provFile, $('provPick'), 'Choose .mobileprovision'));
-  certPass.addEventListener('input', validateCert);
-  function validateCert() { $('certSubmit').disabled = !(p12File.files[0] && provFile.files[0] && certPass.value); }
-  $('certForm').addEventListener('submit', ev => {
-    ev.preventDefault();
-    const fd = new FormData();
-    fd.append('p12', p12File.files[0]); fd.append('provision', provFile.files[0]);
-    fd.append('password', certPass.value); fd.append('nickname', $('certNick').value);
-    const btn = $('certSubmit'); btn.disabled = true; certNote.className = 'note'; certNote.textContent = 'Importing…';
-    fetch('/api/certs', { method: 'POST', body: fd }).then(async r => {
-      if (r.ok) {
-        certNote.textContent = 'Certificate added.'; certNote.className = 'note ok'; ev.target.reset();
-        $('p12Pick').firstChild.textContent = 'Choose .p12'; $('p12Pick').classList.remove('set');
-        $('provPick').firstChild.textContent = 'Choose .mobileprovision'; $('provPick').classList.remove('set');
-        refreshCerts();
-      } else { certNote.textContent = (await r.text()) || 'Import failed.'; certNote.className = 'note err'; }
-    }).catch(() => { certNote.textContent = 'Import failed.'; certNote.className = 'note err'; }).finally(validateCert);
+}
+const askName = (title, value, confirm, submit) => {
+  const input = h('input', { value, autocapitalize: 'off', autocomplete: 'off', required: true });
+  return ask({ title, content: [h('label', {}, t('Name'), input)], confirm, submit: async () => { await submit(input.value.trim()); return true; } });
+};
+function menu(anchor, items, title) {
+  const list = h('div', { role: 'menu', 'aria-label': title }, title && h('p', { className: 'title' }, title), items.filter(Boolean).map(item => item === '-' ? h('hr') :
+    h('button', { type: 'button', role: 'menuitem', className: item.red ? 'red' : '', onclick: () => { dialog.close(); item.run(); } }, icon(item.icon), h('span', {}, item.label))));
+  const dialog = present(list, 'menu');
+  list.addEventListener('keydown', event => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const all = [...list.querySelectorAll('button')];
+    all[(all.indexOf(document.activeElement) + step + all.length) % all.length].focus();
   });
+  if (innerWidth <= 860) return;
+  const box = anchor.getBoundingClientRect(), size = dialog.getBoundingClientRect();
+  dialog.style.left = Math.max(12, Math.min(box.right - size.width, innerWidth - size.width - 12)) + 'px';
+  dialog.style.top = (box.bottom + size.height + 12 > innerHeight ? Math.max(12, box.top - size.height - 4) : box.bottom + 4) + 'px';
+}
 
-  refreshFiles(); refreshApps(); refreshTweaks(); refreshCerts();
+// Views
+const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true });
+const sorts = { Newest: (a, b) => b.ts - a.ts, Name: byName, Largest: (a, b) => (b.size || 0) - (a.size || 0) };
+const facts = (...parts) => parts.filter(Boolean).flatMap((part, i) => [i ? ' · ' : '', h('bdi', {}, part)]);
+const remove = (path, items, verb = 'Delete') => ask({
+  title: items.length === 1 ? t(verb + ' %@?', items[0].name) : t('Delete %lld', items.length),
+  text: verb === 'Delete' ? t("This can't be undone.") : null,
+  confirm: t(verb), danger: true,
+  submit: async () => { await call(path, { ids: items.map(item => item.id) }); return true; }
+}).then(done => { if (done) { stopPicking(); reload(); } });
+
+async function signApps(items, install, force = false) {
+  if (!state.canSign) return problem(new Error(t('Add a certificate first.')));
+  stopPicking();
+  const task = job(t('Signing %@', items.length === 1 ? items[0].name : t('%lld Apps', items.length)));
+  const failed = [], held = [];
+  for (const [index, item] of items.entries()) {
+    if (items.length > 1) { task.say(item.name); task.progress(index / items.length); }
+    try { await call('/api/apps/sign', { id: item.id, install, force }); } catch (error) { error.held ? held.push({ item, binaries: error.held }) : failed.push(`${item.name}: ${error.message}`); }
+  }
+  if (failed.length) task.fail(failed.join('\n'));
+  else task.done(held.length ? t('Held for review') : t('Signed successfully'));
+  reload();
+  if (install && items.length > failed.length + held.length) watchInstall();
+  if (held.length) reviewHeld(held, install);
+}
+function reviewHeld(held, install) {
+  ask({
+    title: t('Held for review'), text: t('Contains code that can be used for sandbox escapes'), confirm: t('Sign Anyway'),
+    content: [h('ul', { className: 'results' }, held.flatMap(({ item, binaries }) => binaries.map(binary =>
+      h('li', { className: 'no' }, icon('shield-alert'), h('span', {}, `${item.name} · ${binary.name}`), h('small', {}, binary.findings.join(', '))))))]
+  }).then(yes => { if (yes) signApps(held.map(({ item }) => item), install, true); });
+}
+let installing = null;
+function watchInstall() {
+  if (installing) return;
+  const title = h('h2', {}), status = h('p', { role: 'status' }), progress = h('progress', { max: 1, className: 'wide' });
+  const close = h('button', { className: 'btn' }, t('Hide'));
+  const form = h('form', { method: 'dialog' }, title, status, progress, h('div', { className: 'end' }, close));
+  const dialog = present(form);
+  let seen = false, hidden = false, misses = 0;
+  installing = setInterval(async () => {
+    const { install } = await call('/api/state').catch(() => ({}));
+    if (install) {
+      seen = true;
+      title.textContent = install.name; status.textContent = install.status;
+      progress.hidden = install.needsDevice || install.failed; progress.value = install.progress;
+      status.classList.toggle('error', install.failed); if (install.failed) close.textContent = t('Close'); form.classList.toggle('call', install.needsDevice);
+      if (install.waiting || !install.failed && !install.done) return;
+    } else if (!seen && ++misses < 8) return;
+    clearInterval(installing); installing = null;
+    if (hidden) note(install?.failed ? `${install.name}: ${install.status}` : t('Done'));
+    else if (!install?.failed) dialog.close();
+  }, 700);
+  title.textContent = t('Install'); status.textContent = t('Continue on your device.');
+  dialog.addEventListener('close', () => { hidden = true; });
+}
+async function installApps(items) {
+  stopPicking();
+  try { await call('/api/apps/install', { ids: items.map(item => item.id) }); watchInstall(); } catch (error) { problem(error); }
+}
+
+const views = {
+  library: {
+    title: 'Library', icon: 'layout-grid', count: 'apps', path: '/api/apps', sorts: ['Newest', 'Name', 'Largest'],
+    filters: { All: () => true, Signed: item => item.signed, Imported: item => !item.signed },
+    empty: ['No apps yet. Upload an IPA to get started.', 'Upload', 'upload', () => pickFiles()],
+    match: item => item.name + ' ' + item.identifier,
+    pic: item => h('span', { className: 'pic' }, icon('package'), h('img', { src: `/api/apps/${item.id}/icon`, alt: '', loading: 'lazy', onerror: event => event.target.remove() })),
+    meta: item => facts(item.version, item.offloaded ? t('Offloaded') : human(item.size), item.identifier),
+    main: item => item.offloaded ? null : item.signed ? button(t('Install'), null, () => installApps([item]), 'btn small') : button(t('Sign'), null, () => signApps([item], false), 'btn small'),
+    actions: items => {
+      const signed = items.every(item => item.signed);
+      if (items.some(item => item.offloaded)) return [{ label: t('Delete'), icon: 'trash-2', red: true, run: () => remove('/api/apps/delete', items) }];
+      return [
+        signed && { label: t('Install'), icon: 'smartphone', run: () => installApps(items) },
+        { label: t(signed ? 'Re-sign' : 'Sign'), icon: 'signature', run: () => signApps(items, false) },
+        !signed && { label: t('Sign & Install'), icon: 'smartphone', run: () => signApps(items, true) },
+        { label: t('Download'), icon: 'download', run: () => download('/api/apps/download', items.map(item => item.id)) },
+        '-',
+        { label: t('Delete'), icon: 'trash-2', red: true, run: () => remove('/api/apps/delete', items) }
+      ];
+    }
+  },
+  files: {
+    title: 'Files', icon: 'folder', path: () => '/api/documents?path=' + encodeURIComponent(folder), sorts: ['Name', 'Newest', 'Largest'],
+    foldersFirst: true, empty: ['Empty Folder', 'Upload', 'upload', () => pickFiles()],
+    pic: item => h('span', { className: 'pic' }, icon(item.items != null ? 'folder' : fileIcon(item.id))),
+    meta: item => item.items != null ? t('%lld items', item.items) : human(item.size),
+    open: item => { if (item.items != null) go('files', item.id); },
+    extra: () => [iconButton(t('New Folder'), 'folder-plus', () => askName(t('New Folder'), '', t('Create'), name => call('/api/documents/folder', { path: folder, name })).then(done => done && reload()))],
+    actions: items => {
+      const editable = items.every(item => !item.isProtected);
+      return [
+        items.every(item => item.isImportable) && { label: t('Import'), icon: 'package-plus', run: () => act('/api/documents/import', items, true) },
+        { label: t('Download'), icon: 'download', run: () => download('/api/documents/download', items.map(item => item.id)) },
+        editable && items.length === 1 && { label: t('Rename'), icon: 'pencil', run: () => { const old = items[0].id.split('/').pop(); askName(t('Rename'), old, t('Rename'), name => call('/api/documents/rename', { path: items[0].id, name })).then(done => done && reload()); } },
+        editable && { label: t('Move'), icon: 'folder-input', run: () => moveFiles(items) },
+        editable && '-',
+        editable && { label: t('Delete'), icon: 'trash-2', red: true, run: () => remove('/api/documents/delete', items) }
+      ];
+    }
+  },
+  sources: {
+    title: 'Sources', icon: 'globe', count: 'sources', path: '/api/sources', sorts: ['Name', 'Largest'],
+    prepare: item => ({ ...item, size: item.apps }), empty: ['No repositories yet.', 'Add Repositories', 'plus', () => addSources()],
+    match: item => item.name + ' ' + item.url, mark: item => item.favorite && 'star',
+    pic: item => h('span', { className: 'pic' }, icon(item.premium ? 'crown' : 'globe'), item.icon && h('img', { src: item.icon, alt: '', loading: 'lazy', onerror: event => event.target.remove() })),
+    meta: item => facts(item.apps != null && t('%lld Apps', item.apps), item.url.replace(/^https?:\/\//, '')),
+    add: ['Add Repositories', 'plus', () => addSources()],
+    more: () => [
+      { label: t('Refresh'), icon: 'refresh-cw', run: async () => { const task = job(t('Refresh')); try { await call('/api/sources/refresh', {}); task.done(t('Done')); } catch (error) { task.fail(error.message); } reload(); } },
+      { label: t('Copy All Links'), icon: 'copy', run: () => copy(items.map(item => item.url).join('\n')) },
+      { label: t('Save as File'), icon: 'download', run: () => save('RyukSign Sources.txt', items.map(item => item.url).join('\n')) }
+    ],
+    actions: items => [
+      { label: t(items.every(item => item.favorite) ? 'Unfavorite' : 'Favorite'), icon: 'star', run: () => act('/api/sources/favorite', items) },
+      { label: t(items.length === 1 ? 'Copy Link' : 'Copy All Links'), icon: 'copy', run: () => copy(items.map(item => item.url).join('\n')) },
+      items.some(item => !item.premium) && '-',
+      items.some(item => !item.premium) && { label: t('Remove'), icon: 'trash-2', red: true, run: () => remove('/api/sources/delete', items.filter(item => !item.premium), 'Remove') }
+    ]
+  },
+  tweaks: {
+    title: 'Tweaks', icon: 'puzzle', count: 'tweaks', path: '/api/tweaks', sorts: ['Newest', 'Name', 'Largest'],
+    empty: ['No tweaks yet. Upload a dylib, deb or zip.', 'Upload', 'upload', () => pickFiles()],
+    pic: () => h('span', { className: 'pic' }, icon('puzzle')),
+    meta: item => facts(t('%lld files', item.files), human(item.size), item.added),
+    actions: items => [
+      { label: t('Download'), icon: 'download', run: () => download('/api/tweaks/download', items.map(item => item.id)) },
+      '-',
+      { label: t('Delete'), icon: 'trash-2', red: true, run: () => remove('/api/tweaks/delete', items) }
+    ]
+  },
+  certs: {
+    title: 'Certificates', icon: 'badge-check', count: 'certs', path: '/api/certs', sorts: ['Newest', 'Name'],
+    empty: ['No certificates yet.', 'Add Certificate', 'plus', () => addCertificate()],
+    mark: item => item.selected && 'circle-check',
+    pic: () => h('span', { className: 'pic' }, icon('key-round')),
+    meta: item => item.revoked ? h('span', { className: 'bad' }, t('Revoked')) : item.days < 0 ? h('span', { className: 'bad' }, t('Expired')) :
+      h('span', { className: item.days < 30 ? 'warn' : '' }, facts(item.expiration && t('Expires %@', item.expiration), item.days != null && t('%lld days left', item.days))),
+    add: ['Add Certificate', 'plus', () => addCertificate()],
+    actions: items => [
+      items.length === 1 && !items[0].selected && { label: t('Use for Signing'), icon: 'circle-check', run: () => act('/api/certs/select', items) },
+      { label: t('Download'), icon: 'download', run: () => download('/api/certs/download', items.map(item => item.id)) },
+      '-',
+      { label: t('Delete'), icon: 'trash-2', red: true, run: () => remove('/api/certs/delete', items) }
+    ]
+  }
+};
+const fileIcon = name => {
+  const type = name.split('.').pop().toLowerCase();
+  if (['ipa', 'tipa'].includes(type)) return 'package';
+  if (['dylib', 'deb', 'framework'].includes(type)) return 'puzzle';
+  if (['zip', 'gz', 'xz', 'tar'].includes(type)) return 'file-archive';
+  if (['png', 'jpg', 'jpeg', 'gif', 'heic', 'webp'].includes(type)) return 'image';
+  if (['p12', 'mobileprovision'].includes(type)) return 'key-round';
+  if (['txt', 'log', 'json', 'plist', 'xml', 'md'].includes(type)) return 'file-text';
+  return 'file';
+};
+async function act(path, items, notes) {
+  stopPicking();
+  try { await call(path, { ids: items.map(item => item.id) }); if (notes) note(t('Import')); reload(); } catch (error) { problem(error); }
+}
+
+let current = 'library', folder = '', items = null, query = '', filter = 'All', state = { counts: {}, canSign: true }, loading = 0;
+let picking = false, picked = new Set(), lastPicked = null;
+
+function go(name, path = '') { location.hash = name + (path ? '/' + path.split('/').map(encodeURIComponent).join('/') : ''); }
+function route() {
+  const [name, ...rest] = location.hash.slice(1).split('/').map(decodeURIComponent);
+  current = views[name] ? name : 'library';
+  folder = current === 'files' ? rest.join('/') : '';
+  items = null; query = ''; filter = 'All'; picking = false; picked.clear();
+  document.title = t(views[current].title) + ' · RyukSign';
+  drawNav(); drawHeader(); drawTools(); draw(); reload(); scrollTo(0, 0);
+}
+async function reload() {
+  const ticket = ++loading, view = views[current];
+  try {
+    const fresh = await call(typeof view.path === 'function' ? view.path() : view.path);
+    if (ticket !== loading) return;
+    items = view.prepare ? fresh.map(view.prepare) : fresh;
+    const known = new Set(items.map(item => item.id));
+    picked.forEach(id => known.has(id) || picked.delete(id));
+  } catch (error) {
+    if (ticket !== loading) return;
+    if (items === null && current === 'files' && folder) return go('files');
+    items ??= [];
+  }
+  if (!picking) drawHeader();
+  draw();
+}
+async function poll() {
+  if (document.hidden) return;
+  try {
+    const fresh = await call('/api/state');
+    const changed = state.revision && state.revision !== fresh.revision;
+    state = fresh;
+    $('free').textContent = t('%@ free', human(fresh.free));
+    drawNav();
+    if (changed) reload();
+  } catch {}
+}
+
+function drawNav() {
+  for (const [id, counts] of [['sideNav', true], ['tabs', false]]) {
+    $(id).replaceChildren(...Object.entries(views).map(([name, view]) => h('a', { href: '#' + name, 'aria-current': name === current && 'page' },
+      icon(view.icon), h('span', {}, t(view.title)), counts && view.count && h('b', {}, String(state.counts[view.count] ?? '')))));
+  }
+}
+function drawHeader() {
+  if (picking && items) {
+    const shown = visible(), all = shown.length > 0 && shown.every(item => picked.has(item.id));
+    return $('header').replaceChildren(h('h1', { className: 'tally', 'aria-live': 'polite' }, t('%lld Selected', picked.size)),
+      button(t(all ? 'Deselect All' : 'Select All'), 'list-checks', () => { all ? picked.clear() : shown.forEach(item => picked.add(item.id)); draw(); }, 'btn all'),
+      h('button', { type: 'button', className: 'btn main text', onclick: stopPicking }, t('Done')));
+  }
+  const view = views[current], [label, name, run] = view.add || ['Upload', 'upload', () => pickFiles()];
+  const theme = iconButton(t('Appearance'), 'sun-moon', toggleTheme);
+  if (innerWidth > 860) theme.hidden = true;
+  $('header').replaceChildren(
+    h('h1', {}, folder && items ? folderName() : t(view.title)), theme,
+    ...(view.extra?.() || []),
+    ...(items?.length ? [iconButton(t('Select'), 'list-checks', () => { picking = !picking; picked.clear(); draw(); })] : []),
+    ...(view.more && items?.length ? [iconButton(t('Options'), 'ellipsis', event => menu(event.currentTarget, view.more()))] : []),
+    h('button', { type: 'button', className: 'btn main', 'aria-label': t(label), onclick: run }, icon(name), h('span', {}, t(label)))
+  );
+}
+const names = {};
+const folderName = (path = folder) => names[path] || path.split('/').pop();
+function drawTools() {
+  const view = views[current], key = 'sort.' + current;
+  const options = (list, value) => list.map(name => h('option', { value: name, selected: name === value }, t(name)));
+  const nodes = [h('div', { className: 'tools' + (view.filters ? ' two' : '') },
+    h('label', { className: 'search' }, icon('search'), h('input', { id: 'search', type: 'search', placeholder: t('Search'), 'aria-label': t('Search'), autocomplete: 'off', oninput: event => { query = event.target.value; draw(); } })),
+    view.filters && h('select', { 'aria-label': t('Options'), onchange: event => { filter = event.target.value; draw(); } }, options(Object.keys(view.filters), filter)),
+    h('select', { 'aria-label': t('Options'), onchange: event => { store.set(key, event.target.value); draw(); } }, options(view.sorts, store.get(key, view.sorts[0]))))];
+  if (folder) {
+    const parts = folder.split('/');
+    nodes.push(h('nav', { className: 'crumbs' }, h('button', { type: 'button', onclick: () => go('files') }, t('Files')),
+      parts.flatMap((_, i) => { const path = parts.slice(0, i + 1).join('/'); return [icon('chevron-right'), h('button', { type: 'button', onclick: () => go('files', path) }, folderName(path))]; })));
+  }
+  $('tools').replaceChildren(...nodes);
+}
+function visible() {
+  const view = views[current], text = query.trim().toLowerCase();
+  const sort = sorts[store.get('sort.' + current, view.sorts[0])] || byName;
+  return items.filter(item => (!view.filters || view.filters[filter](item)) && (!text || (view.match?.(item) || item.name).toLowerCase().includes(text)))
+    .sort((a, b) => (view.foldersFirst ? (b.items != null) - (a.items != null) : 0) || sort(a, b));
+}
+function pick(item, event) {
+  const shown = visible();
+  if (event.shiftKey && lastPicked) {
+    const [from, to] = [lastPicked, item.id].map(id => shown.findIndex(other => other.id === id)).sort((a, b) => a - b);
+    if (from >= 0) shown.slice(from, to + 1).forEach(other => picked.add(other.id));
+  } else picked.has(item.id) ? picked.delete(item.id) : picked.add(item.id);
+  lastPicked = item.id; draw();
+}
+function stopPicking() { if (picking) { picking = false; picked.clear(); drawHeader(); draw(); } }
+
+function draw() {
+  const view = views[current], root = $('view');
+  document.body.classList.toggle('picking', picking);
+  if (!items) {
+    root.replaceChildren(h('ul', { className: 'list', 'aria-busy': 'true' }, Array.from({ length: 6 }, () => h('li', { className: 'row ghost' }, h('span', { className: 'pic' }), h('span', { className: 'what' })))));
+    return drawBar();
+  }
+  const shown = visible();
+  shown.forEach(item => { if (current === 'files') names[item.id] = item.name; });
+  if (!shown.length) {
+    const [text, label, name, run] = items.length ? ['No Results'] : view.empty;
+    root.replaceChildren(h('div', { className: 'list blank' }, icon(items.length ? 'search' : view.icon), h('p', {}, t(text)), label && button(t(label), name, run)));
+    return drawBar();
+  }
+  const focused = document.activeElement?.closest?.('.row')?.dataset.id;
+  root.replaceChildren(h('ul', { className: 'list' }, shown.map(item => {
+    const body = [h('span', { className: 'name' }, h('span', {}, item.name), view.mark?.(item) && icon(view.mark(item))), h('span', { className: 'meta', style: 'display:block' }, view.meta(item))];
+    if (picking) return h('li', { className: 'row' + (picked.has(item.id) ? ' picked' : ''), 'data-id': item.id },
+      h('button', { type: 'button', className: 'tick pick', role: 'checkbox', 'aria-checked': String(picked.has(item.id)), 'aria-label': item.name, onclick: event => pick(item, event) }, icon('check')), view.pic(item), h('span', { className: 'what' }, body));
+    const more = iconButton(t('Options'), 'ellipsis', event => menu(event.currentTarget, view.actions([item]), item.name));
+    const open = view.open && item.items != null ? () => view.open(item) : () => menu(more, view.actions([item]), item.name);
+    return h('li', { className: 'row', 'data-id': item.id }, view.pic(item), h('button', { type: 'button', className: 'what', onclick: open }, body), view.main?.(item), more);
+  })));
+  if (focused) root.querySelector(`[data-id="${CSS.escape(focused)}"] button`)?.focus({ preventScroll: true });
+  drawBar();
+}
+function drawBar() {
+  if (!picking || !items) return $('bar').replaceChildren();
+  drawHeader();
+  const chosen = items.filter(item => picked.has(item.id));
+  if (!chosen.length) return $('bar').replaceChildren();
+  $('bar').replaceChildren(h('div', { className: 'bar' }, h('div', { role: 'toolbar' }, views[current].actions(chosen).filter(item => item && item !== '-').map(item =>
+    h('button', { type: 'button', className: 'act' + (item.red ? ' red' : ''), onclick: item.run }, icon(item.icon), h('span', {}, item.label))))));
+}
+
+// Uploads
+const extension = name => name.split('.').pop().toLowerCase();
+function pickFiles() { $('picker').click(); }
+$('picker').addEventListener('change', event => { send([...event.target.files]); event.target.value = ''; });
+function destination(name) {
+  if (['ipa', 'tipa'].includes(extension(name))) return t('Library');
+  if (['dylib', 'deb', 'zip', 'framework', 'bundle'].includes(extension(name))) return t('Tweaks');
+  return t('Files');
+}
+async function send(files) {
+  if (current !== 'files') {
+    const certificate = files.filter(file => ['p12', 'mobileprovision'].includes(extension(file.name)));
+    if (certificate.length) { addCertificate(certificate); files = files.filter(file => !certificate.includes(file)); }
+  }
+  const target = current === 'files' ? folder : null;
+  await Promise.all(Array.from({ length: 2 }, async () => { while (files.length) await sendOne(files.shift(), target); }));
+  if (current === 'files') reload(); else poll();
+}
+function sendOne(file, target) {
+  return new Promise(resolve => {
+    const place = target === null ? destination(file.name) : (target ? folderName(target) : t('Files'));
+    const task = job(file.name, t('Uploading to %@', place)), request = new XMLHttpRequest();
+    request.open('POST', target === null ? '/upload/' + encodeURIComponent(file.name) : `/api/documents/upload?path=${encodeURIComponent(target)}&name=${encodeURIComponent(file.name)}`);
+    request.upload.onprogress = event => { if (event.lengthComputable) task.progress(event.loaded / event.total); };
+    request.onload = () => { request.status < 300 ? task.done(t('Uploaded')) : task.fail(request.responseText || t('Failed')); resolve(); };
+    request.onerror = () => { task.fail(t('Failed')); resolve(); };
+    request.onabort = resolve;
+    task.cancel = () => request.abort();
+    request.send(file);
+  });
+}
+let depth = 0;
+const carriesFiles = event => event.dataTransfer?.types.includes('Files') && !document.querySelector('dialog[open]');
+addEventListener('dragenter', event => { if (!carriesFiles(event)) return; depth++; $('drop').textContent = t('Drop to upload to %@', current === 'files' ? (folder ? folderName() : t('Files')) : 'RyukSign'); $('drop').hidden = false; });
+addEventListener('dragleave', () => { depth = Math.max(0, depth - 1); if (!depth) $('drop').hidden = true; });
+addEventListener('dragover', event => event.preventDefault());
+addEventListener('drop', event => { event.preventDefault(); depth = 0; $('drop').hidden = true; if (carriesFiles(event)) send([...event.dataTransfer.files]); });
+
+// Tasks
+async function addSources() {
+  const area = h('textarea', { placeholder: 'https://example.com/repo.json', autocapitalize: 'off', spellcheck: false, 'aria-label': t('Add Repositories') });
+  const load = h('input', { type: 'file', accept: '.txt,.json,text/plain,application/json', onchange: async event => { area.value += (area.value && '\n') + await event.target.files[0].text(); } });
+  const links = await ask({
+    title: t('Add Repositories'), text: t('Paste links, or a KravaSign, MapleSign or ESign code.'), confirm: t('Add'),
+    content: [area, h('label', { className: 'file' }, icon('file-text'), h('span', {}, t('Load from File')), load)],
+    submit: async () => { const found = await call('/api/sources/parse', { text: area.value }); if (!found.length) throw new Error(t('No repository links found.')); return found; }
+  });
+  if (!links) return;
+  const rows = links.map(link => ({ link, node: h('li', { className: 'run' }, icon('refresh-cw'), h('span', {}, link.replace(/^https?:\/\//, ''))) }));
+  const title = h('h2', {}, t('%lld Sources', links.length));
+  const done = h('button', { className: 'btn main' }, t('Done'));
+  present(h('form', { method: 'dialog' }, title, h('ul', { className: 'results' }, rows.map(row => row.node)), h('div', { className: 'end' }, done)));
+  let added = 0;
+  const queue = [...rows];
+  await Promise.all(Array.from({ length: 3 }, async () => {
+    for (let row; (row = queue.shift());) {
+      try { const name = await call('/api/sources', { text: row.link }); added++; row.node.replaceChildren(icon('check'), h('span', {}, String(name)), h('small', {}, row.link)); row.node.className = 'ok'; }
+      catch (error) { row.node.replaceChildren(icon('x'), h('span', {}, row.link.replace(/^https?:\/\//, '')), h('small', {}, error.message)); row.node.className = 'no'; }
+    }
+  }));
+  title.textContent = t('Added %lld of %lld', added, links.length);
+  reload(); poll();
+}
+function addCertificate(files = []) {
+  const chosen = {};
+  const label = h('span', {}, t('Choose the .p12 and .mobileprovision files'));
+  const take = list => {
+    for (const file of list) if (['p12', 'mobileprovision'].includes(extension(file.name))) chosen[extension(file.name)] = file;
+    const got = Object.values(chosen).map(file => file.name);
+    if (got.length) label.textContent = got.join(', ');
+  };
+  take(files);
+  const password = h('input', { type: 'password', autocomplete: 'off' }), nickname = h('input', { autocomplete: 'off' });
+  ask({
+    title: t('Add Certificate'), confirm: t('Add'),
+    content: [h('label', { className: 'file' }, icon('key-round'), label, h('input', { type: 'file', multiple: true, onchange: event => take(event.target.files) })), h('label', {}, t('Password'), password), h('label', {}, t('Nickname'), nickname)],
+    submit: async () => {
+      if (!chosen.p12 || !chosen.mobileprovision) throw new Error(t('Both files are needed.'));
+      const body = new FormData();
+      body.append('p12', chosen.p12); body.append('provision', chosen.mobileprovision); body.append('password', password.value); body.append('nickname', nickname.value);
+      await call('/api/certs', body);
+      return true;
+    }
+  }).then(done => { if (done) { poll(); if (current === 'certs') reload(); else go('certs'); } });
+}
+function moveFiles(items) {
+  let path = '';
+  const list = h('div', { className: 'pickfolder' }), title = h('p', {});
+  const show = async next => {
+    const listed = await call('/api/documents?path=' + encodeURIComponent(next));
+    path = next; title.textContent = [t('Files'), ...path.split('/').filter(Boolean).map((_, i, parts) => folderName(parts.slice(0, i + 1).join('/')))].join(' › ');
+    const folders = listed.filter(item => item.items != null && !items.some(moved => moved.id === item.id)).sort(byName);
+    folders.forEach(item => { names[item.id] = item.name; });
+    list.replaceChildren(...(path ? [h('button', { type: 'button', onclick: () => show(path.split('/').slice(0, -1).join('/')) }, icon('folder'), '..')] : []),
+      ...folders.map(item => h('button', { type: 'button', onclick: () => show(item.id) }, icon('folder'), item.name)));
+  };
+  ask({ title: t('Move'), content: [title, list], confirm: t('Move Here'), submit: async () => { await call('/api/documents/move', { ids: items.map(item => item.id), to: path }); return true; } })
+    .then(done => { if (done) { stopPicking(); reload(); } });
+  show('').catch(problem);
+}
+
+addEventListener('hashchange', route);
+addEventListener('keydown', event => {
+  if (document.querySelector('dialog[open]')) return;
+  if (event.key === 'Escape') stopPicking();
+  if (event.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { event.preventDefault(); $('search')?.focus(); }
+});
+document.addEventListener('visibilitychange', poll);
+matchMedia('(max-width: 860px)').addEventListener('change', drawHeader);
+document.querySelector('[data-theme-toggle]').addEventListener('click', toggleTheme);
+document.querySelector('[data-theme-toggle]').setAttribute('aria-label', t('Appearance'));
+$('lostText').textContent = t("Can't reach RyukSign. Keep it open on your device, or turn on Keep Alive.");
+applyTheme(); route(); poll(); setInterval(poll, 4000);
 </script>
 </body>
 </html>

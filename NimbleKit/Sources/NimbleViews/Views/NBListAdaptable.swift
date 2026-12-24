@@ -18,10 +18,9 @@ public struct NBListAdaptable<Content>: View where Content: View {
 	
 	public var body: some View {
 		if horizontalSizeClass == .compact {
-			List {
+			NBFlatList {
 				_content
 			}
-			.listStyle(.plain)
 		} else {
 			NBGrid {
 				_content

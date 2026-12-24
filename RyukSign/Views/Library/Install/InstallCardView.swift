@@ -83,7 +83,7 @@ private struct InstallStatusView: View {
 	@ViewBuilder
 	private func _status() -> some View {
 		Label(
-			isAwaitingVPN ? .localized("Connecting to LocalDevVPN") : viewModel.statusLabel,
+			isAwaitingVPN ? LoopbackVPN.connectingTitle : viewModel.statusLabel,
 			systemImage: isAwaitingVPN ? "network" : viewModel.statusImage
 		)
 			.foregroundStyle(viewModel.isFailed ? Color.red : .primary)

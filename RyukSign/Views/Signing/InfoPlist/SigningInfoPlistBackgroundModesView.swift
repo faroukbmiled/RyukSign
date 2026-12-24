@@ -36,7 +36,7 @@ struct SigningInfoPlistBackgroundModesView: View {
 		MergedInfoPlist(original: original, options: options).backgroundModes
 	}
 
-	/// Modes the app already declares that aren't in the known list stay visible, so they can't be dropped by accident.
+	/// Unknown modes stay visible, so they can't be dropped by accident
 	private var _modes: [(id: String, title: String)] {
 		let known = _knownModes
 		let extras = Set(_selected + _originalModes).subtracting(known.map(\.id)).sorted()

@@ -7,8 +7,7 @@ import Foundation
 import UIKit
 
 enum TelegramLinkParser {
-	/// Opens telegram URL in Telegram app if installed, otherwise Safari.
-	/// Converts https://t.me/<path> → tg://resolve?domain=<path> when possible.
+	/// https://t.me/<path> becomes tg://resolve?domain=<path> when Telegram is installed
 	static func open(_ url: URL) {
 		guard let tgURL = telegramAppURL(from: url) else {
 			UIApplication.shared.open(url)
@@ -21,7 +20,6 @@ enum TelegramLinkParser {
 		}
 	}
 
-	/// Build tg:// scheme URL from a t.me https URL.
 	private static func telegramAppURL(from url: URL) -> URL? {
 		guard let host = url.host?.lowercased(),
 			  ["t.me", "telegram.me"].contains(host) else { return nil }

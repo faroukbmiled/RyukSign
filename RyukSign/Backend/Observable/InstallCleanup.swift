@@ -22,6 +22,24 @@ enum InstallCleanup {
 		}
 	}
 
+	enum SignedApp: String, CaseIterable {
+		case keep, offload, delete
+
+		var title: String {
+			switch self {
+			case .keep: .localized("Keep")
+			case .offload: .localized("Offload")
+			case .delete: .localized("Delete")
+			}
+		}
+
+		/// It was a switch between keeping and deleting before
+		static var stored: SignedApp {
+			let defaults = UserDefaults.standard
+			return defaults.string(forKey: signedAppKey).flatMap(SignedApp.init) ?? (defaults.bool(forKey: "Feather.deleteAppAfterInstall") ? .delete : .keep)
+		}
+	}
+
 	enum OtherVersionsScope: String, CaseIterable {
 		case all, signed, imported
 
@@ -87,7 +105,7 @@ enum InstallCleanup {
 		}
 	}
 
-	static let deleteKey = "Feather.deleteAppAfterInstall"
+	static let signedAppKey = "RyukSign.signedAppAfterInstall"
 	static let clearCacheKey = "Feather.clearCacheAfterInstall"
 	static let otherVersionsKey = "RyukSign.olderVersionsAfterInstall"
 	static let otherVersionsScopeKey = "RyukSign.olderVersionsScope"
@@ -111,8 +129,11 @@ enum InstallCleanup {
 		let others = _otherVersions(of: uuids, in: apps).filter { !shown.contains($0.uuid ?? "") }
 
 		var doomed: [AppInfoPresentable] = []
-		if defaults.bool(forKey: deleteKey) {
-			doomed += apps.filter { uuids.contains($0.uuid ?? "") }
+		let installed = apps.filter { uuids.contains($0.uuid ?? "") }
+		switch SignedApp.stored {
+		case .delete: doomed += installed
+		case .offload: AppOffload.shared.offload(installed)
+		case .keep: break
 		}
 
 		switch _otherVersionsMode {
@@ -139,7 +160,7 @@ enum InstallCleanup {
 		OtherVersions(rawValue: UserDefaults.standard.string(forKey: otherVersionsKey) ?? "") ?? .keep
 	}
 
-	// Bundle id only: a name match could delete an unrelated app.
+	// Bundle id only, a name match could delete an unrelated app
 	private static func _otherVersions(of uuids: Set<String>, in apps: [AppInfoPresentable]) -> [AppInfoPresentable] {
 		guard _otherVersionsMode != .keep else { return [] }
 

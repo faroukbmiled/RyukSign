@@ -39,7 +39,7 @@ enum ImportFolder: String, CaseIterable, Identifiable {
 		switch self {
 		case .certificates: "checkmark.seal"
 		case .apps: "app.badge"
-		case .tweaks: "wrench.and.screwdriver"
+		case .tweaks: TabEnum.tweaks.icon
 		case .entitlements: "list.bullet.rectangle"
 		case .pairing: "cable.connector"
 		case .backups: "externaldrive"

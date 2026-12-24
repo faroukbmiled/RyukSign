@@ -32,6 +32,7 @@ final class ArchiveHandler: NSObject {
 	}
 	
 	func move() async throws {
+		try AppOffload.requireFiles(of: _app)
 		guard let appUrl = Storage.shared.getAppDirectory(for: _app) else {
 			throw SigningFileHandlerError.appNotFound
 		}

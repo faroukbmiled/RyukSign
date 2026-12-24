@@ -10,8 +10,7 @@ import SwiftUI
 import NimbleExtensions
 import IDeviceSwift
 
-/// Every install and export runs through here. One sheet at a time keeps the OTA server from
-/// starting twice and lets a job survive a dismissed sheet.
+/// One sheet at a time, or the OTA server starts twice
 @MainActor
 final class InstallQueue: ObservableObject {
 	static let shared = InstallQueue()
@@ -45,6 +44,7 @@ final class InstallQueue: ObservableObject {
 	}
 
 	func enqueue(_ app: AppInfoPresentable, exporting: Bool = false) {
+		guard !AppOffload.shared.contains(app) else { return Toast.error(OffloadedError().localizedDescription) }
 		let entry = AnyApp(base: app, archive: exporting)
 		guard !apps.contains(where: { $0.id == entry.id }) else { return }
 

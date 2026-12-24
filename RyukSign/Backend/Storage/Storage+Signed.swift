@@ -24,27 +24,30 @@ extension Storage {
 
         completion: @escaping (Signed) -> Void
     ) {
-        let generator = UIImpactFeedbackGenerator(style: .light)
+        // Imports and signing finish on background threads
+        context.performAndWait {
+            let generator = UIImpactFeedbackGenerator(style: .light)
 
-        let new = Signed(context: context)
+            let new = Signed(context: context)
 
-        new.uuid = uuid
-        new.source = source
-        new.date = Date()
-        new.certificate = certificate
-        new.sortIndex = nextSignedSortIndex()
+            new.uuid = uuid
+            new.source = source
+            new.date = Date()
+            new.certificate = certificate
+            new.sortIndex = nextSignedSortIndex()
 
-        // Identifier before PPQ protection / modifications
-        new.originalIdentifier = originalAppIdentifier ?? appIdentifier
-        new.identifier = appIdentifier
-        new.name = appName
-        new.icon = appIcon
-        new.version = appVersion
-        new.appDescription = appDescription
+            // Identifier before PPQ protection / modifications
+            new.originalIdentifier = originalAppIdentifier ?? appIdentifier
+            new.identifier = appIdentifier
+            new.name = appName
+            new.icon = appIcon
+            new.version = appVersion
+            new.appDescription = appDescription
 
-        saveContext()
-        generator.impactOccurred()
-        completion(new)
+            saveContext()
+            generator.impactOccurred()
+            completion(new)
+        }
     }
 
     // Below the current lowest so new apps land at the top

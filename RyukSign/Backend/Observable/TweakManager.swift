@@ -2,18 +2,13 @@
 //  TweakManager.swift
 //  RyukSign
 //
-//  Library of reusable tweaks (.dylib/.deb/.framework/.bundle) with versions and
-//  auto-inject rules. Persisted as a JSON manifest, not CoreData, to stay clear of
-//  the CoreData store's destroy-and-recreate corruption fallback.
-//
 
 import Foundation
 import NimbleExtensions
 import Zip
 import OSLog
 
-// MARK: - Models
-
+/// Saved as JSON, CoreData starts over when its store is corrupt
 final class TweakManager: ObservableObject {
 	static let shared = TweakManager()
 
@@ -71,7 +66,6 @@ final class TweakManager: ObservableObject {
 
 	// MARK: Folders
 
-	/// Tweaks in the given folder (`nil` = uncategorized).
 	func tweaks(inFolder folderId: UUID?) -> [ManagedTweak] {
 		tweaks.filter { $0.folderId == folderId }
 	}
@@ -101,7 +95,6 @@ final class TweakManager: ObservableObject {
 		_saveFolders()
 	}
 
-	/// Unique folder name among siblings, appending " 2", " 3"… on collision.
 	private func _uniqueFolderName(_ desired: String, excluding id: UUID? = nil) -> String {
 		var base = desired.trimmingCharacters(in: .whitespacesAndNewlines)
 		if base.isEmpty { base = .localized("New Folder") }
@@ -112,7 +105,7 @@ final class TweakManager: ObservableObject {
 		return "\(base) \(n)"
 	}
 
-	/// Deletes a folder; its tweaks fall back to uncategorized (never deleted).
+	/// Its tweaks stay, without a folder
 	func deleteFolder(_ id: UUID) {
 		var touched = false
 		for index in tweaks.indices where tweaks[index].folderId == id {
@@ -124,7 +117,6 @@ final class TweakManager: ObservableObject {
 		_saveFolders()
 	}
 
-	/// Moves tweaks into a folder (`nil` = uncategorized).
 	func moveTweaks(_ ids: Set<UUID>, toFolder folderId: UUID?) {
 		var touched = false
 		for index in tweaks.indices where ids.contains(tweaks[index].id) {
@@ -186,7 +178,6 @@ final class TweakManager: ObservableObject {
 		addVersion(to: tweakId, fromFiles: [fileURL], label: label)
 	}
 
-	/// Adds another version (one or more files) to an existing tweak.
 	@discardableResult
 	func addVersion(to tweakId: UUID, fromFiles fileURLs: [URL], label: String) -> TweakVersion? {
 		guard let index = tweaks.firstIndex(where: { $0.id == tweakId }) else { return nil }
@@ -217,7 +208,7 @@ final class TweakManager: ObservableObject {
 		return stored
 	}
 
-	/// Removes a component (and its file); removing the last one deletes the version.
+	/// Removing the last one deletes the version
 	func deleteComponent(_ componentId: UUID, versionId: UUID, from tweakId: UUID) {
 		guard
 			let tIndex = tweaks.firstIndex(where: { $0.id == tweakId }),
@@ -246,15 +237,7 @@ final class TweakManager: ObservableObject {
 		_save()
 	}
 
-	func deleteTweak(_ id: UUID) {
-		guard let index = tweaks.firstIndex(where: { $0.id == id }) else { return }
-		try? _fm.removeFileIfNeeded(at: _fm.tweaksLibrary(id.uuidString))
-		tweaks.remove(at: index)
-		_save()
-	}
-
-	/// Single batched mutation — deleting one-by-one fired `tweaks` (+ `.animation`)
-	/// repeatedly mid-edit and crashed the list diff.
+	/// One mutation, deleting one by one crashed the list diff
 	func trashTweaks(_ ids: Set<UUID>) {
 		let removed = tweaks.enumerated().filter { ids.contains($0.element.id) }
 		guard !removed.isEmpty else { return }
@@ -276,7 +259,7 @@ final class TweakManager: ObservableObject {
 		}, commit: trash.empty)
 	}
 
-	/// Adds only tweaks/folders whose id isn't already present; existing ones are untouched.
+	/// Leaves tweaks and folders that already exist alone
 	@discardableResult
 	func mergeFromBackup(tweaksDir: URL) -> Int {
 		var added = 0
@@ -309,7 +292,6 @@ final class TweakManager: ObservableObject {
 		return added
 	}
 
-	/// Wipes the entire tweak library — all tweaks, folders, and files on disk.
 	func resetLibrary() {
 		tweaks = []
 		folders = []
@@ -336,7 +318,7 @@ final class TweakManager: ObservableObject {
 		_save()
 	}
 
-	/// Replaces a tweak's metadata; versions are managed separately.
+	/// Versions are managed separately
 	func update(_ tweak: ManagedTweak) {
 		guard let index = tweaks.firstIndex(where: { $0.id == tweak.id }) else { return }
 		tweaks[index] = tweak
@@ -359,7 +341,6 @@ final class TweakManager: ObservableObject {
 		tweaks.filter { $0.isEnabled && $0.activeVersion != nil }
 	}
 
-	/// Tweaks that should auto-inject when signing the given bundle id.
 	func resolveAutoInject(forBundleId bundleId: String?) -> [ManagedTweak] {
 		injectableTweaks.filter { $0.autoInjects(into: bundleId) }
 	}
@@ -369,9 +350,7 @@ final class TweakManager: ObservableObject {
 		injectableTweaks.filter { $0.injectByDefault }.count
 	}
 
-	/// Sign-time spec from a tweak's active version: one file per component with its
-	/// effective config (component override else tweak default); "selected" targeting
-	/// is constrained to the app's real extensions.
+	/// One file per component, "selected" targeting is limited to the app's real extensions
 	func injectionSpec(for tweak: ManagedTweak, availableAppex: [String]) -> TweakInjectionSpec? {
 		guard tweak.isEnabled, let version = tweak.activeVersion else { return nil }
 		let files: [TweakInjectionFile] = version.components.map { component in
@@ -393,8 +372,7 @@ final class TweakManager: ObservableObject {
 
 	// MARK: Internal
 
-	/// Copies source files into a version directory, returning components. File names
-	/// are kept (importers derive the name from them); collisions are de-duped (`Name 2.dylib`).
+	/// Keeps file names since importers derive the tweak's name from them, duplicates get a number
 	private func _storeComponents(
 		_ sources: [URL],
 		forTweak tweakId: UUID,
@@ -428,7 +406,6 @@ final class TweakManager: ObservableObject {
 			result.append(TweakComponent(
 				fileName: fileName,
 				fileType: TweakFileType(fileExtension: source.pathExtension),
-				// Handles files and directory bundles (.framework/.bundle/.appex).
 				fileSize: TweakExtractor.directorySize(at: dest)
 			))
 		}
@@ -455,8 +432,7 @@ final class TweakManager: ObservableObject {
 
 	// MARK: - Export
 
-	/// Shareable URL. A single plain file is shared via temp copy; a directory bundle
-	/// or multi-file version is zipped (can't share a folder). Nil if no files.
+	/// Folders and multi file versions are zipped, nil without files
 	func exportableURL(for tweak: ManagedTweak, version: TweakVersion) -> URL? {
 		let sources = fileURLs(forTweak: tweak.id, version: version)
 			.filter { _fm.fileExists(atPath: $0.path) }
@@ -477,7 +453,6 @@ final class TweakManager: ObservableObject {
 				}
 			}
 
-			// Directory bundle or multiple files → one zip named after the tweak.
 			let safeName = tweak.name.replacingOccurrences(of: "/", with: "_")
 			let zipURL = exportDir.appendingPathComponent("\(safeName.isEmpty ? "Tweak" : safeName).zip")
 			try Zip.zipFiles(paths: sources, zipFilePath: zipURL, password: nil, progress: nil)
@@ -488,7 +463,6 @@ final class TweakManager: ObservableObject {
 		}
 	}
 
-	/// Shareable URLs for a set of tweaks (each active version).
 	func exportableURLs(forTweakIds ids: Set<UUID>) -> [URL] {
 		tweaks
 			.filter { ids.contains($0.id) }
@@ -498,7 +472,6 @@ final class TweakManager: ObservableObject {
 			}
 	}
 
-	/// Zips a folder's active-version files into one archive.
 	func exportFolder(_ folderId: UUID) -> URL? {
 		let items = tweaks(inFolder: folderId).flatMap { tweak -> [URL] in
 			guard let version = tweak.activeVersion else { return [] }

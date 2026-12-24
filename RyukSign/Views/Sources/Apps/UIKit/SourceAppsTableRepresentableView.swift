@@ -13,6 +13,7 @@ import CoreData
 struct SourceAppsTableRepresentableView: UIViewRepresentable {
     let sources: [ASRepository]
     let sourcesVersion: Int
+    let insets: UIEdgeInsets
     @Binding var searchText: String
     @Binding var sortOption: SourceAppsView.SortOption
     @Binding var sortAscending: Bool
@@ -22,7 +23,7 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
     let onRefresh: (() async -> Void)?
     
     func makeUIView(context: Context) -> UITableView {
-        let tableView = UITableView(frame: .zero, style: .plain)
+        let tableView = TopAnchoredTableView(frame: .zero, style: .plain)
         configureTableView(tableView, context: context)
         setupTableHeader(tableView, context: context)
         setupRefreshControl(tableView, context: context)
@@ -40,7 +41,10 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
         tableView.estimatedRowHeight = 80
         tableView.rowHeight = UITableView.automaticDimension
 
-        tableView.contentInsetAdjustmentBehavior = .automatic
+        tableView.contentInsetAdjustmentBehavior = .never
+        tableView.backgroundColor = .clear
+        tableView.sectionFooterHeight = 0
+        tableView.separatorStyle = .none
 
     }
     
@@ -112,6 +116,10 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
         coordinator.uiTableView = tableView
         coordinator.onUIReady = onUIReady
         coordinator.onRefresh = onRefresh
+        if tableView.contentInset != insets {
+            tableView.contentInset = insets
+            tableView.verticalScrollIndicatorInsets = insets
+        }
 
         let changes = detectChanges(coordinator: coordinator)
         if changes.sourcesChanged {
@@ -461,5 +469,17 @@ extension SourceAppsTableRepresentableView {
             }
         }
         
+    }
+}
+
+/// Keeps a list that is at the top there when the header above it changes height
+private final class TopAnchoredTableView: UITableView {
+    private var _top: CGFloat = 0
+
+    override func adjustedContentInsetDidChange() {
+        super.adjustedContentInsetDidChange()
+        let wasAtTop = contentOffset.y <= 1 - _top
+        _top = adjustedContentInset.top
+        if wasAtTop, !isTracking, !isDecelerating { contentOffset.y = -_top }
     }
 }

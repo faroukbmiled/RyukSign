@@ -55,6 +55,8 @@ extension Storage {
 		return signed.map { $0 as AppInfoPresentable } + imported.map { $0 as AppInfoPresentable }
 	}
 
+	var libraryUUIDs: Set<String> { Set(getAllApps().compactMap(\.uuid)) }
+
 	func app(withUuid uuid: String) -> AppInfoPresentable? {
 		getAllApps().first { $0.uuid == uuid }
 	}

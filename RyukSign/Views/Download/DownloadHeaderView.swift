@@ -153,6 +153,8 @@ struct CollapsedDownloadHeader: View {
                         .font(.system(size: 10, weight: .semibold))
                 }
             }
+            .contentShape(Circle())
+            .onTapGesture { DownloadsNavigator.shared.open() }
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(downloads.count == 1 ? downloads[0].fileName : .localized("%lld items", arguments: downloads.count))
@@ -244,9 +246,7 @@ struct ExpandedDownloadHeader: View {
 		VStack(spacing: 0) {
 			VStack(spacing: 12) {
 				HStack {
-					Text(downloads.count == 1 ? String.localized("Download") : .localized("Downloads (%lld)", arguments: downloads.count))
-						.font(.caption.weight(.semibold))
-						.foregroundColor(.secondary)
+					DownloadsPageLink(title: downloads.count == 1 ? .localized("Downloads") : .localized("Downloads (%lld)", arguments: downloads.count))
 
 					Spacer()
 

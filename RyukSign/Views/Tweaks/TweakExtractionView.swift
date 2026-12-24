@@ -16,7 +16,7 @@ struct TweakExtractionView: View {
 	@ObservedObject private var manager = TweakManager.shared
 
 	let candidates: [TweakCandidate]
-	// Temp dir to remove when done (IPA scans); nil for in-place library scans.
+	// Removed when done, nil for scans of library apps
 	let cleanupURL: URL?
 
 	@State private var _selection: Set<UUID> = []
@@ -144,7 +144,6 @@ struct TweakExtractionView: View {
 				if let folder = manager.folder(target) {
 					Toast.success(.localized("Moved %lld to %@", arguments: prompt.ids.count, folder.name), systemImage: "folder.fill")
 				}
-				// Picker dismisses itself; onDismiss runs _finish().
 			}
 		}
 		.alert(.localized("Add Tweaks?"), isPresented: $_showImportConfirm) {
@@ -263,7 +262,6 @@ struct TweakExtractionView: View {
 					.frame(width: 26)
 				VStack(alignment: .leading, spacing: 2) {
 					Text(candidate.name)
-						.foregroundStyle(.primary)
 						.lineLimit(1)
 					Text(verbatim: _subtitle(candidate, showFolder: showFolder))
 						.font(.caption)
@@ -273,6 +271,7 @@ struct TweakExtractionView: View {
 				}
 				Spacer()
 			}
+			.foregroundStyle(Color.primary)
 		}
 	}
 

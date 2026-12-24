@@ -6,286 +6,162 @@
 //
 
 import SwiftUI
-import Foundation
-import Combine
+import NimbleViews
 
-// MARK: - Sheet Content View
-struct DownloadOverlaySheetContent: View {
-    @ObservedObject var downloadManager: DownloadManager
-    @Binding var isPresented: Bool
-    @StateObject private var model = DownloadsSummaryModel()
-    @State private var currentSpeed: Int64 = 0
-    @State private var speedObserver: AnyCancellable?
-    @AppStorage("Feather.downloadOverlayTheme") private var overlayTheme: String = "default"
-    @Environment(\.colorScheme) private var colorScheme
+/// What the floating download button opens
+struct DownloadMenu: View {
+	@Binding var isPresented: Bool
+	/// Navigating while the card is still up gets lost
+	@Binding var afterClose: (() -> Void)?
 
-    private var activeDownloads: [Download] {
-        downloadManager.downloads.filter { download in
-            download.isActive || download.progress > 0 || download.unpackageProgress > 0
-        }
-    }
+	@ObservedObject private var _manager = DownloadManager.shared
+	@StateObject private var _model = DownloadsSummaryModel()
+	@AppStorage(DownloadMenuColor.key) private var _color = DownloadMenuColor.darkGrey
+	@AppStorage("Feather.dynamicOverlaySize") private var _fitsContent = true
+	@Environment(\.colorScheme) private var _colorScheme
 
-    private var overlayBackgroundColor: Color {
-        if overlayTheme == "greyish" {
-            if colorScheme == .dark {
-                return Color(uiColor: UIColor(red: 0.15, green: 0.15, blue: 0.15, alpha: 1.0))
-            } else {
-                return Color(uiColor: .systemBackground)
-            }
-        } else if overlayTheme == "darkGrey" {
-            if colorScheme == .dark {
-                return Color(uiColor: UIColor(red: 0.08, green: 0.08, blue: 0.08, alpha: 1.0))
-            } else {
-                return Color(uiColor: .systemBackground)
-            }
-        } else {
-            // AMOLED black in dark mode
-            if colorScheme == .dark {
-                return Color(uiColor: UIColor(red: 0.0, green: 0.0, blue: 0.0, alpha: 1.0))
-            } else {
-                return Color(uiColor: .systemBackground)
-            }
-        }
-    }
+	@State private var _headerHeight: CGFloat = 72
+	@ScaledMetric private var _rowHeight: CGFloat = 74
+	@ScaledMetric private var _sectionHeight: CGFloat = 40
 
-    private var cardBackgroundColor: Color {
-        if colorScheme == .dark {
-            return Color(uiColor: UIColor(red: 0.12, green: 0.12, blue: 0.12, alpha: 1.0))
-        } else {
-            return Color(uiColor: .secondarySystemBackground)
-        }
-    }
+	private var _summary: DownloadProgressSummary { _model.summary }
+	private var _isPaused: Bool { _summary.phase == .paused }
+	private var _isIdle: Bool { _manager.downloads.isEmpty && _manager.failedDownloads.isEmpty }
 
-    var body: some View {
-        VStack(spacing: 0) {
-            Capsule()
-                .fill(Color.secondary.opacity(0.5))
-                .frame(width: 36, height: 5)
-                .padding(.top, 8)
-                .padding(.bottom, 6)
+	private var _height: CGFloat {
+		let screen = UIScreen.main.bounds.height
+		guard _fitsContent else { return screen * 0.8 }
+		let recent = _manager.recent.isEmpty ? 0 : _sectionHeight + _rowHeight * CGFloat(_manager.recent.count)
+		return min(_headerHeight + _rowHeight * CGFloat(_manager.downloads.count) + recent, screen * 0.7)
+	}
 
-            VStack(spacing: 6) {
-                HStack {
-                    Text(.localized("Downloads"))
-                        .font(.title2.weight(.semibold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+	private var _background: Color {
+		_colorScheme == .dark ? _color.dark : Color(.systemBackground)
+	}
 
-                    Spacer()
+	private var _status: String {
+		guard !_manager.downloads.isEmpty else { return .localized("%lld failed", arguments: _manager.failedDownloads.count) }
+		guard _summary.phase == .downloading, _model.speed > 0 else { return _summary.detail }
+		let left = Double(_model.bytesExpected - _model.bytesDownloaded) / Double(_model.speed)
+		return "\(_model.speed.formattedByteCount)/s" + (left > 0 ? " · \(DownloadTime.left(left))" : "")
+	}
 
-                    HStack(spacing: 8) {
-                        if !activeDownloads.isEmpty {
-                            Button {
-                                if isPaused {
-                                    DownloadManager.shared.resumeAllDownloads()
-                                } else {
-                                    DownloadManager.shared.pauseAllDownloads()
-                                }
-                            } label: {
-                                HStack(spacing: 4) {
-                                    Image(systemName: isPaused ? "play.fill" : "pause.fill")
-                                        .font(.caption.weight(.semibold))
-                                    Text(isPaused ? "Resume" : "Pause")
-                                        .font(.caption.weight(.semibold))
-                                        .fixedSize()
-                                }
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                                .background(isPaused ? Color.green.opacity(0.15) : Color.orange.opacity(0.15))
-                                .foregroundStyle(isPaused ? .green : .orange)
-                                .clipShape(Capsule())
-                            }
-                            .buttonStyle(.plain)
-                            .fixedSize()
-                        }
+	var body: some View {
+		VStack(spacing: 0) {
+			_header.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _headerHeight = $0 }
+			_list
+		}
+		.background(_background.ignoresSafeArea())
+		.overlay(alignment: .top) {
+			Capsule().fill(.tertiary).frame(width: 36, height: 5).padding(.top, 7)
+		}
+		.cardHeight(_height)
+		.task(id: _manager.downloads.map(\.id)) { _model.bind(to: _manager.downloads) }
+		.onChange(of: _isIdle) { if $0 { isPresented = false } }
+	}
 
-                        if !activeDownloads.isEmpty {
-                            Button {
-                                for download in activeDownloads {
-                                    DownloadManager.shared.cancelDownload(download)
-                                }
-                                DispatchQueue.main.async {
-                                    isPresented = false
-                                }
-                            } label: {
-                                HStack(spacing: 4) {
-                                    Image(systemName: "xmark")
-                                        .font(.caption.weight(.semibold))
-                                    Text(.localized("Stop All"))
-                                        .font(.caption.weight(.semibold))
-                                        .fixedSize()
-                                }
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                                .background(Color.red.opacity(0.15))
-                                .foregroundStyle(.red)
-                                .clipShape(Capsule())
-                            }
-                            .buttonStyle(.plain)
-                            .fixedSize()
-                        }
+	private var _header: some View {
+		VStack(spacing: 14) {
+			HStack(spacing: 10) {
+				Button(action: _openPage) {
+					VStack(alignment: .leading, spacing: 2) {
+						HStack(spacing: 5) {
+							Text(.localized("Downloads")).font(.title3.bold())
+							Image(systemName: "chevron.forward").font(.footnote.bold()).foregroundStyle(.secondary)
+						}
+						Text(_status)
+							.font(.subheadline)
+							.foregroundStyle(.secondary)
+							.monospacedDigit()
+					}
+					.lineLimit(1)
+					.minimumScaleFactor(0.8)
+					.contentShape(Rectangle())
+				}
+				.buttonStyle(.plain)
+				.accessibilityHint(String.localized("Show All"))
 
-                        Button {
-                            DispatchQueue.main.async {
-                                isPresented = false
-                            }
-                        } label: {
-                            Image(systemName: "xmark")
-                                .accessibilityLabel(String.localized("Close"))
-                                .font(.title3.weight(.medium))
-                                .foregroundStyle(.secondary)
-                                .frame(width: 28, height: 28)
-                                .background(Color.secondary.opacity(0.1))
-                                .clipShape(Circle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
+				Spacer(minLength: 0)
 
-                if !activeDownloads.isEmpty {
-                    (Text(overlayStatusText) + Text(" ") + Text("• \(activeDownloads.count) active"))
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .monospacedDigit()
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
+				if _summary.downloadingCount + _summary.pausedCount > 0 {
+					RoundButton(title: _isPaused ? .localized("Resume All") : .localized("Pause All"), systemImage: _isPaused ? "play.fill" : "pause.fill") {
+						_isPaused ? _manager.resumeAllDownloads() : _manager.pauseAllDownloads()
+					}
+				}
+				Menu { _menu } label: {
+					RoundButton.Face(title: .localized("Options"), systemImage: "ellipsis", tint: .secondary)
+				}
+				RoundButton(title: .localized("Close"), systemImage: "xmark", tint: .secondary) { isPresented = false }
+			}
 
-                if !activeDownloads.isEmpty {
-                    DownloadPhaseBar(phase: model.summary.phase, progress: model.summary.progress, height: 4)
-                }
-            }
-            .padding(.horizontal)
-            .padding(.top, 6)
-            .padding(.bottom, 8)
+			if _manager.downloads.count > 1 {
+				DownloadPhaseBar(phase: _summary.phase, progress: _summary.progress, height: 5)
+			}
+		}
+		.padding(.horizontal, 20)
+		.padding(.top, 24)
+		.padding(.bottom, 8)
+	}
 
-            if activeDownloads.isEmpty && downloadManager.recent.isEmpty {
-                VStack(spacing: 16) {
-                    Image(systemName: "arrow.down.circle")
-                        .font(.system(size: 64))
-                        .foregroundColor(.secondary)
+	@ViewBuilder
+	private var _menu: some View {
+		Button(.localized("Show All"), systemImage: "list.bullet", action: _openPage)
+		if !_manager.recent.isEmpty {
+			Button(.localized("Clear Recent"), systemImage: "checkmark.circle") { _manager.clearRecent() }
+		}
+		if _manager.downloads.contains(where: \.canCancel) {
+			Button(.localized("Cancel All"), systemImage: "xmark.circle", role: .destructive) {
+				Confirmation.cancelDownloads.ask(.localized("Cancel All"), button: .localized("Proceed")) {
+					_manager.downloads.filter(\.canCancel).forEach(_manager.cancelDownload)
+				}
+			}
+		}
+	}
 
-                    Text(.localized("No Active Downloads"))
-                        .font(.title3.weight(.medium))
-                        .foregroundColor(.primary)
+	private var _list: some View {
+		let library = Storage.shared.libraryUUIDs
+		return List {
+			ForEach(_manager.downloads) { download in
+				ActiveDownloadRow(download: download, showsCancel: true, leave: _leave)
+					.modifier(MenuRow(height: _rowHeight))
+			}
 
-                    Text(.localized("Your downloads will appear here"))
-                        .font(.body)
-                        .foregroundColor(.secondary)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                List {
-                    ForEach(activeDownloads, id: \.id) { download in
-                        DownloadItemCardView(
-                            download: download,
-                            isOverlayPresented: $isPresented,
-                            cardBackgroundColor: cardBackgroundColor
-                        )
-                        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-                        .transition(.asymmetric(
-                            insertion: .scale(scale: 0.8, anchor: .center).combined(with: .opacity),
-                            removal: .scale(scale: 0.3, anchor: .trailing).combined(with: .opacity).combined(with: .move(edge: .trailing))
-                        ))
-                    }
+			if !_manager.recent.isEmpty {
+				Text(.localized("Recent"))
+					.font(.subheadline.weight(.semibold))
+					.foregroundStyle(.secondary)
+					.padding(.leading, 4)
+					.frame(maxWidth: .infinity, alignment: .leading)
+					.modifier(MenuRow(height: _sectionHeight))
+				ForEach(_manager.recent) { record in
+					DownloadHistoryRow(record: record, isInLibrary: library.contains(record.libraryUUID ?? ""), leave: _leave) { _manager.dismissRecent([record]) }
+						.modifier(MenuRow(height: _rowHeight))
+				}
+			}
+		}
+		.listStyle(.plain)
+		.scrollContentBackground(.hidden)
+		.environment(\.defaultMinListRowHeight, 0)
+		.animation(.smooth, value: _manager.downloads.map(\.id))
+		.animation(.smooth, value: _manager.recent.map(\.id))
+	}
 
-                    if !downloadManager.recent.isEmpty {
-                        recentSection
-                    }
-                }
-                .listStyle(.plain)
-                .scrollContentBackground(.hidden)
-                .animation(.spring(response: 0.3, dampingFraction: 0.7), value: activeDownloads.map { $0.id })
-                .animation(.spring(response: 0.3, dampingFraction: 0.8), value: downloadManager.recent.map(\.id))
-            }
-        }
-        .background(overlayBackgroundColor)
-        .onAppear {
-            model.bind(to: activeDownloads)
-            speedObserver = downloadManager.$currentDownloadSpeed
-                .receive(on: DispatchQueue.main)
-                .sink { currentSpeed = $0 }
-        }
-        .onChange(of: activeDownloads.map { $0.id }) { _ in
-            model.bind(to: activeDownloads)
-        }
-        .onChange(of: isIdle) { idle in
-            // Re-check after the delay to avoid a dismiss race.
-            if idle {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                    if isIdle {
-                        isPresented = false
-                    }
-                }
-            }
-        }
-    }
+	private func _openPage() { _leave(DownloadsNavigator.shared.open) }
 
-    private var isIdle: Bool {
-        activeDownloads.isEmpty && downloadManager.failedDownloads.isEmpty
-    }
+	private func _leave(_ action: @escaping () -> Void) {
+		afterClose = action
+		isPresented = false
+	}
+}
 
-    @ViewBuilder
-    private var recentSection: some View {
-        HStack {
-            Text(.localized("Recent"))
-                .font(.subheadline.weight(.semibold))
-                .foregroundColor(.secondary)
+private struct MenuRow: ViewModifier {
+	let height: CGFloat
 
-            Spacer()
-
-            Button(.localized("Clear")) {
-                downloadManager.clearRecent()
-            }
-            .font(.subheadline)
-            .buttonStyle(.borderless)
-        }
-        .listRowInsets(EdgeInsets(top: 12, leading: 20, bottom: 2, trailing: 20))
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
-
-        ForEach(downloadManager.recent) { record in
-            DownloadRecordRow(record: record, background: cardBackgroundColor) {
-                isPresented = false
-            }
-            .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
-            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                Button(role: .destructive) {
-                    downloadManager.removeRecord(record)
-                } label: {
-                    Label(.localized("Remove"), systemImage: "trash")
-                }
-            }
-        }
-    }
-
-    private var isPaused: Bool { model.summary.pausedCount > 0 }
-
-    private var overlayStatusText: String {
-        let summary = model.summary
-        let percent = "\(Int(summary.progress * 100))%"
-
-        guard summary.phase == .downloading || summary.phase == .paused else {
-            return "\(summary.title) • \(percent)"
-        }
-        return model.bytesExpected > 0
-            ? "\(percent) • \(formatSpeed(currentSpeed)) • \(model.bytesExpected.formattedByteCount)"
-            : "\(percent) • \(formatSpeed(currentSpeed))"
-    }
-
-    private func formatSpeed(_ bytesPerSecond: Int64) -> String {
-        guard bytesPerSecond > 0 else {
-            return "0 KB/s"
-        }
-
-        let formatter = ByteCountFormatter()
-        formatter.countStyle = .binary
-        formatter.allowedUnits = [.useKB, .useMB, .useGB]
-        formatter.includesUnit = true
-        formatter.isAdaptive = true
-        return formatter.string(fromByteCount: bytesPerSecond) + "/s"
-    }
+	func body(content: Content) -> some View {
+		content
+			.frame(minHeight: height)
+			.listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 20))
+			.listRowBackground(Color.clear)
+			.listRowSeparator(.hidden)
+	}
 }

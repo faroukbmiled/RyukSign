@@ -9,7 +9,6 @@ import SwiftUI
 import CoreData
 import NimbleViews
 
-// Shared single-select picker over the app library (signed + imported).
 struct AppLibraryPicker: View {
 	@Environment(\.dismiss) private var dismiss
 
@@ -32,8 +31,8 @@ struct AppLibraryPicker: View {
 	var dismissOnSelect: Bool = true
 	var onSelect: (AppInfoPresentable) -> Void
 
-	private var _signedResults: [AppInfoPresentable] { _signed.filter(_matches) }
-	private var _importedResults: [AppInfoPresentable] { _imported.filter(_matches) }
+	private var _signedResults: [AppInfoPresentable] { _signed.filter { _matches($0) && !AppOffload.shared.contains($0) } }
+	private var _importedResults: [AppInfoPresentable] { _imported.filter { _matches($0) && !AppOffload.shared.contains($0) } }
 	private var _hasResults: Bool { !_signedResults.isEmpty || !_importedResults.isEmpty }
 	private var _libraryEmpty: Bool { _signed.isEmpty && _imported.isEmpty }
 
@@ -72,7 +71,6 @@ struct AppLibraryPicker: View {
 			FRAppIconView(app: app, size: 38)
 			VStack(alignment: .leading, spacing: 2) {
 				Text(app.name ?? .localized("Unknown"))
-					.foregroundStyle(.primary)
 					.lineLimit(1)
 				if let sub = subtitle(app), !sub.isEmpty {
 					Text(sub)
@@ -86,9 +84,10 @@ struct AppLibraryPicker: View {
 				Spacer()
 				Image(systemName: "chevron.right")
 					.font(.caption)
-					.foregroundStyle(.tint)
+					.foregroundStyle(.tertiary)
 			}
 		}
+		.foregroundStyle(Color.primary)
 	}
 
 	@ViewBuilder

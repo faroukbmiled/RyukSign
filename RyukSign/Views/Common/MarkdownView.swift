@@ -15,7 +15,7 @@ struct MarkdownView: View {
 			.frame(maxWidth: .infinity, alignment: .leading)
 	}
 
-	// Cached: the sheet republishes often and AttributedString(markdown:) per line isn't free.
+	// Cached, the sheet republishes often and AttributedString(markdown:) isn't free
 	private static var _cache: [String: AttributedString] = [:]
 
 	static func render(_ markdown: String) -> AttributedString {

@@ -9,8 +9,7 @@ import UIKit
 import UniformTypeIdentifiers
 import NimbleExtensions
 
-/// UIKit presented. In a SwiftUI `.sheet` the picker dismisses itself and desyncs the binding,
-/// which then swallows later presentations.
+/// In a SwiftUI `.sheet` the picker dismisses itself and later ones never show
 enum DocumentPicker {
 	static func open(
 		_ types: [UTType],

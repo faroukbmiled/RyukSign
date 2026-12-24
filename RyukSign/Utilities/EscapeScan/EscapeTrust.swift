@@ -46,6 +46,20 @@ final class EscapeAllowList: ObservableObject {
 }
 
 enum EscapeTrust {
+	/// Guards from earlier releases, still inside apps signed back then: 4.0 to 4.4, then 4.5
+	static let pastGuards: Set<EscapeFingerprint> = [
+		.init(
+			size: 65536,
+			digest: "d719a16e0e768f2f684c22b7b9818356ffe14df88ff5e1e48dfc260e5bf91046",
+			links: "fcf87ad50671fed876bd2ec457d430cb1b2d79de1ce45e88c853b10891fd7ee3"
+		),
+		.init(
+			size: 65536,
+			digest: "7f5e2ada337911991c540a45846da9f5597c6c96aa8281594abb32ab4b1a14a9",
+			links: "dc798f39e023ed11d4eee3c7024607056a0b382967eca8812bf6108964732ba2"
+		)
+	]
+
 	private static let _bundled = Task.detached(priority: .userInitiated) { await _bundledFingerprints() }
 
 	static func fingerprints() async -> Set<EscapeFingerprint> {
@@ -53,7 +67,7 @@ enum EscapeTrust {
 	}
 
 	private static func _bundledFingerprints() async -> Set<EscapeFingerprint> {
-		var fingerprints = Set<EscapeFingerprint>()
+		var fingerprints = pastGuards
 
 		if let guardURL = Bundle.main.url(forResource: "SandboxEscapeBlock", withExtension: "dylib") {
 			fingerprints.formUnion(EscapeScanner.fingerprints(of: guardURL))

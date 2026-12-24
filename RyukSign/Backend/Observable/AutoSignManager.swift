@@ -27,20 +27,21 @@ final class AutoSignManager {
 		OptionsManager.shared.options.signingOption != .default || _certificate() != nil
 	}
 
-	/// One app at a time. Signing is memory heavy and `SigningLog` is a single shared console.
-	func sign(_ app: AppInfoPresentable, installs: Bool) async -> Result<Signed, Error> {
+	/// One app at a time, signing is memory heavy and `SigningLog` is shared
+	func sign(_ app: AppInfoPresentable, installs: Bool, deletesOriginal: Bool = true, skipsEscapeScan: Bool = false) async -> Result<Signed, Error> {
 		let previous = _tail
 		let job = Task { () -> Result<Signed, Error> in
 			await previous.value
-			return await Self._perform(app, installs: installs)
+			return await Self._perform(app, installs: installs, deletesOriginal: deletesOriginal, skipsEscapeScan: skipsEscapeScan)
 		}
 
 		_tail = Task { _ = await job.value }
 		return await job.value
 	}
 
-	private static func _perform(_ app: AppInfoPresentable, installs: Bool) async -> Result<Signed, Error> {
-		let options = Options.batchBase.resolved(for: app)
+	private static func _perform(_ app: AppInfoPresentable, installs: Bool, deletesOriginal: Bool, skipsEscapeScan: Bool) async -> Result<Signed, Error> {
+		var options = Options.batchBase.resolved(for: app)
+		if skipsEscapeScan { options.escapeScan = false }
 		let certificate = _certificate()
 
 		guard options.signingOption != .default || certificate != nil else {
@@ -56,7 +57,7 @@ final class AutoSignManager {
 		guard case .success(let signed) = result else { return result }
 
 		// The unsigned copy only existed to feed the signer.
-		Storage.shared.deleteApp(for: app)
+		if deletesOriginal { Storage.shared.deleteApp(for: app) }
 
 		if installs {
 			InstallQueue.shared.enqueue(signed)
@@ -71,7 +72,7 @@ final class AutoSignManager {
 }
 
 extension AutoSignManager {
-	enum Action: String, CaseIterable {
+	enum Action: String, CaseIterable, Codable {
 		case keep, sign, install
 
 		static var current: Self {

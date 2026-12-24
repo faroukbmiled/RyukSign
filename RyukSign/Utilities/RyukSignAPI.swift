@@ -2,8 +2,6 @@
 //  RyukSignAPI.swift
 //  RyukSign
 //
-//  RyukSign configuration and constants
-//
 
 import Foundation
 import Security
@@ -15,7 +13,6 @@ enum RyukSignAPI {
 	static let findKeyURL = URL(string: "https://dashboard.ryuksign.com/key")!
 	static let manageURL = URL(string: "https://dashboard.ryuksign.com/premium")!
 
-	/// Uppercased key when it matches `RYK-XXXX-XXXX-XXXX`.
 	static func normalizedKey(_ raw: String) -> String? {
 		let key = raw.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
 		return key.range(of: #"^RYK-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$"#, options: .regularExpression) != nil ? key : nil
@@ -238,7 +235,6 @@ enum RyukSignAPI {
 
 	private static let excludedSourcesKey = "RyukSign.excludedSourceIdentifiers"
 
-	/// Set of source identifiers excluded from "All Repositories"
 	static var excludedSourceIdentifiers: Set<String> {
 		get {
 			let array = UserDefaults.standard.stringArray(forKey: excludedSourcesKey) ?? []

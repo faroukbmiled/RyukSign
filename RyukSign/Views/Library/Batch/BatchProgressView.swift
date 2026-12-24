@@ -75,21 +75,20 @@ struct BatchProgressView: View {
 	@ViewBuilder
 	private var _summary: some View {
 		VStack(spacing: 12) {
-			ZStack {
-				Circle()
-					.stroke(Color(.tertiarySystemFill), lineWidth: 8)
-
-				Circle()
-					.trim(from: 0, to: _fraction)
-					.stroke(_accent, style: StrokeStyle(lineWidth: 8, lineCap: .round))
-					.rotationEffect(.degrees(-90))
-					.animation(.smooth, value: _fraction)
-
-				Image(systemName: _summaryIcon)
-					.font(.system(size: 26, weight: .medium))
-					.foregroundStyle(_accent)
+			ProgressIcon(progress: _fraction, isWaiting: !runner.isFinished, tint: _accent) {
+				if !runner.isFinished, runner.items.indices.contains(runner.currentIndex) {
+					FRAppIconView(app: runner.items[runner.currentIndex].installable, size: 84)
+						.id(runner.currentIndex)
+						.transition(.opacity)
+				} else {
+					Image(systemName: _summaryIcon)
+						.font(.system(size: 34, weight: .semibold))
+						.foregroundStyle(_accent)
+						.transition(.scale(scale: 0.6).combined(with: .opacity))
+				}
 			}
-			.frame(width: 84, height: 84)
+			.animation(.smooth, value: runner.currentIndex)
+			.animation(.smooth, value: runner.isFinished)
 			.padding(.top, 8)
 
 			Text(_headline)
@@ -107,7 +106,7 @@ struct BatchProgressView: View {
 		.padding(.bottom, 8)
 	}
 
-	/// Signed apps only count as settled while signing; the install pass has to move them again.
+	/// Signed apps only count as done while signing, installing moves them again
 	private var _fraction: Double {
 		guard !runner.items.isEmpty else { return 0 }
 		guard !runner.isFinished else { return 1 }
@@ -129,11 +128,7 @@ struct BatchProgressView: View {
 	}
 
 	private var _summaryIcon: String {
-		switch runner.phase {
-		case .signing: "signature"
-		case .installing: "square.and.arrow.down"
-		case .finished: runner.failed > 0 || runner.held > 0 ? "exclamationmark.triangle.fill" : "checkmark"
-		}
+		runner.failed > 0 || runner.held > 0 ? "exclamationmark.triangle.fill" : "checkmark"
 	}
 
 	private var _headline: String {
@@ -160,8 +155,7 @@ struct BatchProgressView: View {
 
 	// MARK: Rows
 
-	/// The layout stays identical across states only the trailing accessory and the second line
-	/// swap, otherwise every phase change re lays out the whole list.
+	/// Same layout in every state, or each phase change lays out the whole list again
 	@ViewBuilder
 	private func _row(for item: BatchItem) -> some View {
 		let isInstalling = runner.phase == .installing && item.state == .working
@@ -257,8 +251,7 @@ struct BatchProgressView: View {
 }
 
 // MARK: - View: Active install status
-/// Owns the installer observation so package and upload progress redraw this line alone
-/// instead of the whole queue.
+/// Watches the installer here, so progress redraws this line alone
 private struct BatchInstallStatusView: View {
 	@ObservedObject var installer: AppInstaller
 	@ObservedObject var viewModel: InstallerStatusViewModel
@@ -274,7 +267,7 @@ private struct BatchInstallStatusView: View {
 				.animation(.smooth, value: viewModel.overallProgress)
 
 			Label(
-				installer.isAwaitingVPN ? .localized("Connecting to LocalDevVPN") : viewModel.statusLabel,
+				installer.isAwaitingVPN ? LoopbackVPN.connectingTitle : viewModel.statusLabel,
 				systemImage: installer.isAwaitingVPN ? "network" : viewModel.statusImage
 			)
 				.font(.subheadline)

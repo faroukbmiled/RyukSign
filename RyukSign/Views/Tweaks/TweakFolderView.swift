@@ -61,7 +61,7 @@ struct TweakFolderView: View {
 					description: .localized("Move tweaks here from the library, or with “Move to Folder”.")
 				)
 			} else {
-				NBList(_navTitle) {
+				TweakList {
 					NBSection(.localized("Tweaks"), secondary: "\(_tweaks.count)") {
 						ForEach(_tweaks) { _row($0) }
 						if _tweaks.isEmpty {
@@ -121,11 +121,10 @@ struct TweakFolderView: View {
 						Presentation.afterDismiss { _isRenaming = true }
 					} label: { Label(.localized("Rename Folder"), systemImage: "pencil") }
 					Button(role: .destructive) {
-						manager.deleteFolder(folderId)
-						dismiss()
+						if let folder = manager.folder(folderId) { Confirmation.delete(folder) { dismiss() } }
 					} label: { Label(.localized("Delete Folder"), systemImage: "trash") }
 				} label: {
-					Image(systemName: "ellipsis.circle")
+					Image(systemName: "ellipsis")
 						.accessibilityLabel(String.localized("More"))
 				}
 			}
@@ -153,7 +152,7 @@ struct TweakFolderView: View {
 				onShare: { _share(tweak) },
 				onExport: { _exportToFiles(tweak) },
 				onMove: { _show(.move([tweak.id])) },
-				onDelete: { manager.trashTweaks([tweak.id]) }
+				onDelete: { Confirmation.delete([tweak.id]) }
 			)
 		}
 	}
@@ -190,10 +189,10 @@ struct TweakFolderView: View {
 				else { DocumentPicker.export(urls) }
 			},
 			SelectionBarAction(title: .localized("Delete"), systemImage: "trash", role: .destructive, enabled: !_selection.isEmpty) {
-				let ids = _selection
-				_selection.removeAll()
-				_isEditing = false
-				manager.trashTweaks(ids)
+				Confirmation.delete(_selection, isBulk: true) {
+					_selection.removeAll()
+					_isEditing = false
+				}
 			}
 		]
 	}

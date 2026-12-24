@@ -7,8 +7,7 @@
 
 import Foundation
 
-/// Compares plist entries against a reference set, such as what a certificate's provisioning
-/// profile grants or an app's untouched Info.plist.
+/// Compares entries with a reference, like a profile or an untouched Info.plist
 enum PlistDiff {
 	enum Match {
 		case matches
@@ -21,7 +20,7 @@ enum PlistDiff {
 		return _equal(value, referenceValue) ? .matches : .differs
 	}
 
-	/// Count of entries that don't cleanly match; `nil` reference (no certificate selected) flags nothing.
+	/// Without a reference nothing is flagged
 	static func flaggedCount(in dict: [String: Any], against reference: [String: Any]?) -> Int {
 		guard let reference else { return 0 }
 		return dict.reduce(into: 0) { count, entry in

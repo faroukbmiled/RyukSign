@@ -2,9 +2,6 @@
 //  CertificateExporter.swift
 //  RyukSign
 //
-//  Bundles a certificate's p12 + mobileprovision + password into one zip, for the
-//  in-app share sheet and the Web Manager download. Call on the main actor (reads CoreData).
-//
 
 import Foundation
 import Zip

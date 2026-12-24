@@ -22,26 +22,29 @@ extension Storage {
 
         completion: @escaping (Error?) -> Void
     ) {
-        let generator = UIImpactFeedbackGenerator(style: .light)
+        // Imports and signing finish on background threads
+        context.performAndWait {
+            let generator = UIImpactFeedbackGenerator(style: .light)
 
-        let new = Imported(context: context)
+            let new = Imported(context: context)
 
-        new.uuid = uuid
-        new.source = source
-        new.date = Date()
-        new.sortIndex = nextImportedSortIndex()
+            new.uuid = uuid
+            new.source = source
+            new.date = Date()
+            new.sortIndex = nextImportedSortIndex()
 
-        new.originalIdentifier = appIdentifier
-        new.identifier = appIdentifier
+            new.originalIdentifier = appIdentifier
+            new.identifier = appIdentifier
 
-        new.name = appName
-        new.icon = appIcon
-        new.version = appVersion
-        new.appDescription = appDescription
+            new.name = appName
+            new.icon = appIcon
+            new.version = appVersion
+            new.appDescription = appDescription
 
-        saveContext()
-        generator.impactOccurred()
-        completion(nil)
+            saveContext()
+            generator.impactOccurred()
+            completion(nil)
+        }
     }
 
     // Below the current lowest so new apps land at the top

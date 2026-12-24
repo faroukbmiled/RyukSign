@@ -14,12 +14,12 @@ struct FRIconCellView: View {
 	var title: String
 	var subtitle: String
 	var iconUrl: URL?
-	var size: CGFloat = 56
+	var size: CGFloat = 54
 	var isCircle: Bool = false
 	
 	// MARK: Body
 	var body: some View {
-		HStack(spacing: 18) {
+		HStack(spacing: NBSpacing.row) {
 			if let iconURL = iconUrl {
 				LazyImage(url: iconURL) { state in
 					if let image = state.image {

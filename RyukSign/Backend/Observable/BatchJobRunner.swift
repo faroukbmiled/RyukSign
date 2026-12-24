@@ -118,7 +118,7 @@ final class BatchJobRunner: ObservableObject {
 		guard !_started else { return }
 		_started = true
 
-		// One assertion for the whole queue per-app ones drop to zero between apps and let iOS suspend us
+		// One assertion for the whole queue, separate ones leave gaps between apps where iOS suspends us
 		let keepAlive = BackgroundTaskManager(
 			taskName: "Batch",
 			expirationTitle: .localized("Batch continuing"),
@@ -228,7 +228,7 @@ final class BatchJobRunner: ObservableObject {
 
 		for index in items.indices {
 			guard !_cancelled else { return }
-			// Still queued means install-only; anything else never produced a package.
+			// Still queued means install only, anything else never made a package
 			switch items[index].state {
 			case .signed, .alreadySigned, .queued: break
 			default: continue

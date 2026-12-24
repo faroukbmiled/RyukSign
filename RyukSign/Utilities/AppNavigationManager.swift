@@ -2,8 +2,6 @@
 //  AppNavigationManager.swift
 //  RyukSign
 //
-//  Navigation manager for handling app scrolling and tab switching
-//
 
 import Foundation
 import SwiftUI
@@ -14,8 +12,10 @@ class AppNavigationManager: ObservableObject {
     static let shared = AppNavigationManager()
     
     @Published var pendingAppNavigation: PendingAppNavigation?
+    @Published private(set) var pendingRoute: AppRoute?
     
     private var navigationTimer: Timer?
+    private var _routeTimeout: DispatchWorkItem?
     private var lastNavigationTime: Date = .distantPast
     private let navigationDebounceInterval: TimeInterval = 1.0
     
@@ -51,12 +51,35 @@ class AppNavigationManager: ObservableObject {
             opensDetail: opensDetail
         )
         
-        TabSelectionObserver.shared.selectedTab = .sources
+        TabSelectionObserver.shared.open(.sources)
         
         navigationTimer?.invalidate()
         navigationTimer = Timer.scheduledTimer(withTimeInterval: 6.0, repeats: false) { [weak self] _ in
             self?.clearPendingNavigation()
         }
+    }
+
+    /// Repositories may still be loading, so the page that can show the route picks it up when it's ready
+    func open(_ route: AppRoute, in tab: TabEnum) {
+        // Cleared first, so asking for the same one again counts as a change
+        _routeTimeout?.cancel()
+        pendingRoute = nil
+
+        let selection = TabSelectionObserver.shared
+        let switchesTab = selection.presentedTab != tab && (selection.selectedTab != tab || selection.presentedTab != nil)
+        selection.open(tab)
+        // A push during the tab switch gets dropped, and a sheet takes longer to settle
+        let delay = TabBarPreferences.shared.barTabs.contains(tab) ? 0.5 : 1
+        DispatchQueue.main.asyncAfter(deadline: .now() + (switchesTab ? delay : 0)) { [self] in
+            pendingRoute = route
+            let timeout = DispatchWorkItem { [self] in finish(route) }
+            _routeTimeout = timeout
+            DispatchQueue.main.asyncAfter(deadline: .now() + 60, execute: timeout)
+        }
+    }
+
+    func finish(_ route: AppRoute) {
+        if pendingRoute == route { pendingRoute = nil }
     }
 
     func navigationCompletedSuccessfully() {

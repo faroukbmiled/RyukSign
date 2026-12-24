@@ -24,6 +24,9 @@ manual:
   - name: "LiveContainer"
     file: "licenses/LICENSE_LC"
 
+  - name: "Lucide"
+    file: "licenses/LICENSE_LUCIDE"
+
 exclude:
   - swift-html-entities
   - LicensePlist

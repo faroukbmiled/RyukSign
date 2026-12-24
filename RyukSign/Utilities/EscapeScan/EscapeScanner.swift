@@ -155,10 +155,12 @@ enum EscapeScanner {
 				guard let image = MachOImage(bytes: bytes, slice: slice) else { continue }
 				scannedSlices += 1
 
-				if let ranges = _contentRanges(image, bytes: bytes), trustedSizes.contains(_size(ranges)),
-				   trusted.contains(_fingerprint(ranges, bytes: bytes)) {
-					trustedSlices += 1
-					continue
+				if let ranges = _contentRanges(image, bytes: bytes), trustedSizes.contains(_size(ranges)) {
+					let fingerprint = _fingerprint(ranges, of: image, bytes: bytes)
+					if trusted.contains(fingerprint) || trusted.contains(.init(size: fingerprint.size, digest: fingerprint.digest)) {
+						trustedSlices += 1
+						continue
+					}
 				}
 				encrypted = encrypted || image.encrypted
 
@@ -171,14 +173,14 @@ enum EscapeScanner {
 					details[match.rule, default: []].append(line)
 				}
 				// Slices share code, one summary is enough
-				if rawSyscalls, details[.rawSyscalls] == nil, let summary = _syscalls(in: image, bytes: bytes) {
-					details[.rawSyscalls] = [summary]
+				if rawSyscalls, Set(details.keys).isDisjoint(with: [.sandboxSyscalls, .hiddenSyscalls, .rawSyscalls]) {
+					for (rule, summary) in _syscalls(in: image, bytes: bytes) { details[rule] = [summary] }
 				}
 			}
 
 			if scannedSlices > 0, trustedSlices == scannedSlices { return .allowed }
 
-			let findings = (EscapeRule.all + [.rawSyscalls]).compactMap { rule in
+			let findings = (EscapeRule.all + [.sandboxSyscalls, .hiddenSyscalls, .rawSyscalls]).compactMap { rule in
 				details[rule].map { lines in
 					EscapeFinding(rule: rule, details: lines.reduce(into: []) { if !$0.contains($1) { $0.append($1) } })
 				}
@@ -200,28 +202,39 @@ enum EscapeScanner {
 	private static let _svc80: UInt32 = 0xd4001001
 
 	/// All executable bytes, code can sit outside code sections
-	private static func _syscalls(in image: MachOImage, bytes: UnsafeRawBufferPointer) -> String? {
-		var count = 0
-		var locations: [String] = []
+	private static func _syscalls(in image: MachOImage, bytes: UnsafeRawBufferPointer) -> [EscapeRule: String] {
+		var counts: [EscapeRule: Int] = [:]
+		var locations: [EscapeRule: [String]] = [:]
 
 		for segment in image.segments where segment.executable {
 			let start = max(segment.range.lowerBound, image.commandsEnd)
 			let first = start + (4 - (start - image.slice.lowerBound) % 4) % 4
-			for offset in stride(from: first, to: segment.range.upperBound - 3, by: 4) {
-				let word = bytes.loadUnaligned(fromByteOffset: offset, as: UInt32.self)
-				guard word & _svcMask == _svc else { continue }
-				// Kernel ignores the immediate, outside code only svc #0x80 counts so data doesnt match
-				guard word == _svc80 || image.isCode(offset) else { continue }
+			guard first < segment.range.upperBound else { continue }
 
-				count += 1
-				guard locations.count < _maxLocations, let address = image.address(of: offset) else { continue }
+			let offsets = stride(from: first, to: segment.range.upperBound - 3, by: 4).filter { offset in
+				let word = bytes.loadUnaligned(fromByteOffset: offset, as: UInt32.self)
+				// The kernel ignores the immediate, outside code only svc #0x80 counts so data can't match
+				return word & _svcMask == _svc && (word == _svc80 || image.isCode(offset))
+			}
+			guard !offsets.isEmpty else { continue }
+
+			let calls = SyscallTracer(bytes: bytes, code: first..<segment.range.upperBound).trace(offsets)
+			for (offset, call) in calls.sorted(by: { $0.key < $1.key }).flatMap({ entry in entry.value.map { (entry.key, $0) } }) {
+				var name: String?
+				if case .number(let number) = call { name = EscapeRule.sandboxSyscallNumbers[number] }
+				let rule: EscapeRule = name != nil ? .sandboxSyscalls : call == .hidden ? .hiddenSyscalls : .rawSyscalls
+
+				counts[rule, default: 0] += 1
+				guard locations[rule, default: []].count < _maxLocations, let address = image.address(of: offset) else { continue }
 				let hex = "0x" + String(address, radix: 16)
-				locations.append(image.symbol(at: address, in: bytes).map { "\(hex) (\($0))" } ?? hex)
+				let label = [name, image.symbol(at: address, in: bytes)].compactMap { $0 }.joined(separator: " in ")
+				locations[rule, default: []].append(label.isEmpty ? hex : "\(hex) (\(label))")
 			}
 		}
 
-		guard count > 0 else { return nil }
-		return .localized("%lld found: %@", arguments: count, locations.joined(separator: ", "))
+		return counts.reduce(into: [:]) { result, entry in
+			result[entry.key] = .localized("%lld found: %@", arguments: entry.value, locations[entry.key, default: []].joined(separator: ", "))
+		}
 	}
 
 	// MARK: Fingerprints
@@ -233,12 +246,12 @@ enum EscapeScanner {
 				let image = MachOImage(bytes: bytes, slice: slice),
 				let ranges = _contentRanges(image, bytes: bytes)
 			else { return [] }
-			fingerprints.append(_fingerprint(ranges, bytes: bytes))
+			fingerprints.append(_fingerprint(ranges, of: image, bytes: bytes))
 		}
 		return fingerprints
 	}
 
-	/// All but the header and `__LINKEDIT`, which signing rewrites; nil if header padding isn't empty
+	/// Without the header and `__LINKEDIT`, signing rewrites both. nil if the header padding isn't empty
 	private static func _contentRanges(_ image: MachOImage, bytes: UnsafeRawBufferPointer) -> [Range<Int>]? {
 		guard let firstSection = image.sections.map(\.range.lowerBound).min(), firstSection >= image.commandsEnd else { return nil }
 		guard bytes[image.commandsEnd..<firstSection].allSatisfy({ $0 == 0 }) else { return nil }
@@ -252,13 +265,19 @@ enum EscapeScanner {
 		ranges.reduce(0) { $0 + $1.count }
 	}
 
-	private static func _fingerprint(_ ranges: [Range<Int>], bytes: UnsafeRawBufferPointer) -> EscapeFingerprint {
+	private static func _fingerprint(_ ranges: [Range<Int>], of image: MachOImage, bytes: UnsafeRawBufferPointer) -> EscapeFingerprint {
+		var links = image.links ?? 0..<0
+		// Signing can pad the end
+		while let last = links.last, bytes[last] == 0 { links = links.dropLast() }
+		return EscapeFingerprint(size: _size(ranges), digest: _digest(ranges, bytes: bytes), links: _digest([links], bytes: bytes))
+	}
+
+	private static func _digest(_ ranges: [Range<Int>], bytes: UnsafeRawBufferPointer) -> String {
 		var hasher = SHA256()
 		for range in ranges {
 			hasher.update(bufferPointer: UnsafeRawBufferPointer(rebasing: bytes[range]))
 		}
-		let digest = hasher.finalize().map { String(format: "%02x", $0) }.joined()
-		return EscapeFingerprint(size: _size(ranges), digest: digest)
+		return hasher.finalize().map { String(format: "%02x", $0) }.joined()
 	}
 
 	// MARK: Needles

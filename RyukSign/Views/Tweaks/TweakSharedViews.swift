@@ -74,7 +74,7 @@ struct TweakTargetingPicker: View {
 			HStack {
 				Image(systemName: isOn ? "checkmark.square.fill" : "square")
 					.foregroundStyle(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-				Text(name).foregroundStyle(.primary)
+				Text(name).foregroundStyle(Color.primary)
 				Spacer()
 			}
 		}
@@ -128,6 +128,21 @@ struct TweakConfigFields: View {
 	}
 }
 
+// MARK: - List (shared by the tab + folder views)
+
+struct TweakList<Content: View>: View {
+	@Environment(\.horizontalSizeClass) private var _sizeClass
+	@ViewBuilder let content: () -> Content
+
+	var body: some View {
+		if _sizeClass == .compact {
+			Form(content: content)
+		} else {
+			NBListAdaptable(content: content)
+		}
+	}
+}
+
 // MARK: - Library tweak row (shared by the tab + folder views)
 
 struct TweakLibraryRow: View {
@@ -143,11 +158,14 @@ struct TweakLibraryRow: View {
 			TweakDetailView(tweakId: tweak.id)
 		} label: {
 			TweakRowLabel(tweak: tweak)
+				.adaptiveCard()
 		}
+		.buttonStyle(.plain)
 		.swipeActions(edge: .trailing, allowsFullSwipe: true) {
-			Button(role: .destructive, action: onDelete) {
+			Button(role: Confirmation.deleteTweaks.swipeRole(forOne: true), action: onDelete) {
 				Label(.localized("Delete"), systemImage: "trash")
 			}
+			.tint(.red)
 			Button(action: onShare) {
 				Label(.localized("Share"), systemImage: "square.and.arrow.up")
 			}
@@ -233,7 +251,7 @@ struct TweakFolderPickerView: View {
 					.foregroundStyle(.tint)
 					.frame(width: 26)
 				Text(title)
-					.foregroundStyle(.primary)
+					.foregroundStyle(Color.primary)
 				Spacer()
 				if folderId == currentFolderId {
 					Image(systemName: "checkmark")

@@ -27,6 +27,7 @@ struct MachOImage {
 	private(set) var sections: [Section] = []
 	private(set) var encrypted = false
 	private(set) var commandsEnd = 0
+	private var _signature: Int?
 	private var _symbols: Range<Int>?
 	private var _strings: Range<Int>?
 
@@ -74,6 +75,8 @@ struct MachOImage {
 					_symbols = reader.range(Int(symoff), Int(nsyms) * 16)
 					_strings = reader.range(Int(stroff), Int(strsize))
 				}
+			case 0x1d:
+				_signature = reader.u32(cursor + 8).map { slice.lowerBound + Int($0) }
 			case 0x2c:
 				encrypted = (reader.u32(cursor + 16) ?? 0) != 0
 			default: break
@@ -108,6 +111,12 @@ struct MachOImage {
 
 			sections.append(Section(name: reader.name(header), range: range, isCode: flags & Self._codeFlags != 0))
 		}
+	}
+
+	/// `__LINKEDIT` up to the signature, which is all signing touches there
+	var links: Range<Int>? {
+		guard let range = segments.first(where: { $0.name == "__LINKEDIT" })?.range else { return nil }
+		return range.lowerBound..<min(max(_signature ?? range.upperBound, range.lowerBound), range.upperBound)
 	}
 
 	func place(of offset: Int) -> String {

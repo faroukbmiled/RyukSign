@@ -9,118 +9,176 @@ import NimbleViews
 
 // MARK: - View
 struct DownloadsSettingsView: View {
-	@AppStorage("Feather.downloadDisplayMode")
-	private var _downloadDisplayMode: String = "floating"
+	@AppStorage(DownloadDisplay.key) private var _display = DownloadDisplay.floating
+	@AppStorage(DownloadBubble.sizeKey) private var _size = DownloadBubble.defaultSize
+	@AppStorage(DownloadMenuColor.key) private var _menuColor = DownloadMenuColor.darkGrey
+	@AppStorage("Feather.dynamicOverlaySize") private var _fitsMenu = true
+	@AppStorage("Feather.backgroundDownloadHeaderStartState") private var _headerState = ConditionalDownloadHeaderView.HeaderState.collapsed
+	@AppStorage("Feather.showDownloadHeaderInSourcesTab") private var _showsHeaderInSources = true
+	@AppStorage(DownloadManager.keepRecentKey) private var _keepsRecent = true
+	@ObservedObject private var _tabs = TabBarPreferences.shared
 
-	@AppStorage("Feather.backgroundDownloadHeaderStartState")
-	private var _backgroundDownloadHeaderStartState: String = "collapsed"
-
-	@AppStorage("Feather.showDownloadHeaderInSourcesTab")
-	private var _showDownloadHeaderInSourcesTab: Bool = true
-
-	@AppStorage("Feather.downloadOverlayTheme")
-	private var _downloadOverlayTheme: String = "default"
-
-	@AppStorage("Feather.dynamicOverlaySize")
-	private var _dynamicOverlaySize: Bool = true
-
-	@AppStorage(DownloadManager.keepRecentKey)
-	private var _keepRecentDownloads: Bool = true
-
-	private let _downloadDisplayModes: [(value: String, name: String, desc: String)] = [
-		("floating", .localized("Floating Icon"), .localized("Shows a floating draggable download icon that opens up an overlay when clicked")),
-		("header", .localized("Download Header"), .localized("Shows a header at the top of the screen with download progress"))
-	]
-
-	private let _downloadHeaderStates: [(value: String, name: String, desc: String)] = [
-		("minimized", .localized("Minimized"), .localized("Compact view showing minimal download information")),
-		("collapsed", .localized("Collapsed"), .localized("Medium view with basic download progress")),
-		("expanded", .localized("Expanded"), .localized("Detailed view showing all download information"))
-	]
-
-	private let _overlayThemes: [(value: String, name: String, desc: String)] = [
-		("default", .localized("Default"), .localized("Uses system background color (white in light mode, dark in dark mode)")),
-		("greyish", .localized("Greyish"), .localized("Uses a custom grey color in dark mode, white in light mode")),
-		("darkGrey", .localized("Dark Grey"), .localized("Uses a darker grey color in dark mode, white in light mode"))
-	]
+	private var _hasTab: Bool { !_tabs.isHidden(.downloads) }
 
 	// MARK: Body
 	var body: some View {
 		NBList(.localized("Downloads")) {
-			NBSection(.localized("Display Mode")) {
-				Picker(.localized("Download Display Style"), selection: $_downloadDisplayMode) {
-					ForEach(_downloadDisplayModes, id: \.value) { mode in
-						NBTitleWithSubtitleView(
-							title: mode.name,
-							subtitle: mode.desc
-						)
-						.tag(mode.value)
-					}
+			Section {
+				DownloadDisplayPreview(prefs: _tabs, display: _display, size: _size, headerState: _headerState)
+			}
+
+			Section {
+				Picker(selection: $_display) {
+					ForEach(DownloadDisplay.allCases, id: \.self) { Text($0.title).tag($0) }
+				} label: {
+					Label(.localized("Show Progress"), systemImage: "eye")
 				}
-				.settingsAnchor(.localized("Download Display Style"))
-				.labelsHidden()
-				.pickerStyle(.inline)
+				.settingsAnchor(.localized("Show Progress"))
+
+				switch _display {
+				case .floating: _floatingOptions
+				case .header: _headerOptions
+				case .off: EmptyView()
+				}
 			} footer: {
-				Text(.localized("Choose how downloads are displayed in the app. Floating icon is the default and provides a convenient draggable interface."))
+				Text(_display.note(hasTab: _hasTab))
 			}
 
-			if _downloadDisplayMode == "header" {
-				NBSection(.localized("Download Header Options")) {
-					Picker(.localized("Background Downloads Initial State"), selection: $_backgroundDownloadHeaderStartState) {
-						ForEach(_downloadHeaderStates, id: \.value) { state in
-							NBTitleWithSubtitleView(
-								title: state.name,
-								subtitle: state.desc
-							)
-							.tag(state.value)
-						}
+			Section {
+				Toggle(.localized("Downloads Tab"), systemImage: TabEnum.downloads.icon, isOn: Binding(
+					get: { _hasTab },
+					set: { _tabs.setHidden(.downloads, !$0) }
+				))
+				.settingsAnchor(.localized("Downloads Tab"))
+			} footer: {
+				if let note = _tabs.delayNote {
+					Text(note)
+				}
+			}
+
+			Section {
+				Toggle(.localized("Keep Recent Downloads"), systemImage: "clock", isOn: $_keepsRecent)
+					.settingsAnchor(.localized("Keep Recent Downloads"))
+					.onChange(of: _keepsRecent) { keeps in
+						if !keeps { DownloadManager.shared.clearFinished() }
 					}
-					.settingsAnchor(.localized("Background Downloads Initial State"))
-					.labelsHidden()
-					.pickerStyle(.inline)
-
-					Toggle(.localized("Show in Sources Tab"), isOn: $_showDownloadHeaderInSourcesTab)
-						.settingsAnchor(.localized("Show in Sources Tab"))
-				} footer: {
-					Text(.localized("These settings control how background downloads from sources appear. Manual downloads will always show with their own header."))
-				}
+				RowButton(.localized("Open Downloads"), systemImage: "arrow.up.forward") { DownloadsNavigator.shared.open() }
+			} footer: {
+				Text(.localized("Failed downloads always stay so you can retry them."))
 			}
+		}
+		.animation(.default, value: _display)
+	}
 
-			if _downloadDisplayMode == "floating" {
-				NBSection(.localized("Appearance")) {
-					Picker(.localized("Overlay Theme"), selection: $_downloadOverlayTheme) {
-						ForEach(_overlayThemes, id: \.value) { theme in
-							NBTitleWithSubtitleView(
-								title: theme.name,
-								subtitle: theme.desc
-							)
-							.tag(theme.value)
-						}
+	@ViewBuilder
+	private var _floatingOptions: some View {
+		VStack(spacing: 6) {
+			HStack(spacing: 10) {
+				Label {
+					HStack(spacing: 8) {
+						Text(.localized("Icon Size"))
+						NewTag(setting: DownloadBubble.sizeKey)
 					}
-					.settingsAnchor(.localized("Overlay Theme"))
-					.labelsHidden()
-					.pickerStyle(.inline)
-				} footer: {
-					Text(.localized("Choose the color theme for the download overlay. Greyish theme provides a softer appearance in dark mode."))
+				} icon: {
+					Image(systemName: "circle.dashed")
 				}
-
-				NBSection(.localized("Overlay Behavior")) {
-					Toggle(.localized("Dynamic Overlay Size"), isOn: $_dynamicOverlaySize)
-						.settingsAnchor(.localized("Dynamic Overlay Size"))
-				} footer: {
-					Text(.localized("When enabled, the overlay automatically adjusts its height based on the number of active downloads. When disabled, the overlay uses a fixed size."))
+				Spacer()
+				if _size != DownloadBubble.defaultSize {
+					Button { withAnimation(.smooth) { _size = DownloadBubble.defaultSize } } label: {
+						Image(systemName: "arrow.counterclockwise")
+							.font(.footnote.weight(.semibold))
+							.accessibilityLabel(String.localized("Reset to Default"))
+					}
+					.buttonStyle(.borderless)
+					.transition(.opacity)
 				}
-
-				NBSection(.localized("Recent")) {
-					Toggle(.localized("Keep Recent Downloads"), isOn: $_keepRecentDownloads)
-						.settingsAnchor(.localized("Keep Recent Downloads"))
-						.onChange(of: _keepRecentDownloads) { keep in
-							if !keep { DownloadManager.shared.clearFinished() }
-						}
-				} footer: {
-					Text(.localized("Lists finished downloads in the overlay. Failed downloads always stay so you can retry them."))
-				}
+				Text(verbatim: "\(Int(_size))")
+					.monospacedDigit()
+					.foregroundStyle(.secondary)
 			}
+			Slider(value: Binding(get: { _size }, set: { _size = $0.rounded() }), in: DownloadBubble.sizes)
+				.accessibilityLabel(String.localized("Icon Size"))
+		}
+		.settingsAnchor(.localized("Icon Size"))
+
+		Picker(selection: $_menuColor) {
+			ForEach(DownloadMenuColor.allCases, id: \.self) { Text($0.title).tag($0) }
+		} label: {
+			Label(.localized("Menu Color"), systemImage: "paintbrush")
+		}
+		.settingsAnchor(.localized("Menu Color"))
+
+		Toggle(.localized("Fit Menu to Downloads"), systemImage: "arrow.up.and.down", isOn: $_fitsMenu)
+			.settingsAnchor(.localized("Fit Menu to Downloads"))
+	}
+
+	@ViewBuilder
+	private var _headerOptions: some View {
+		Picker(selection: $_headerState) {
+			Text(.localized("Minimized")).tag(ConditionalDownloadHeaderView.HeaderState.minimized)
+			Text(.localized("Collapsed")).tag(ConditionalDownloadHeaderView.HeaderState.collapsed)
+			Text(.localized("Expanded")).tag(ConditionalDownloadHeaderView.HeaderState.expanded)
+		} label: {
+			Label(.localized("Starts As"), systemImage: "rectangle.topthird.inset.filled")
+		}
+		.settingsAnchor(.localized("Starts As"))
+
+		Toggle(.localized("Show in Sources Tab"), systemImage: TabEnum.sources.icon, isOn: $_showsHeaderInSources)
+			.settingsAnchor(.localized("Show in Sources Tab"))
+	}
+}
+
+// MARK: - Preview
+/// The real button and header in their real size
+private struct DownloadDisplayPreview: View {
+	@ObservedObject var prefs: TabBarPreferences
+	let display: DownloadDisplay
+	let size: CGFloat
+	let headerState: ConditionalDownloadHeaderView.HeaderState
+
+	private static let _sample: Download = {
+		let download = Download(id: "preview", url: URL(fileURLWithPath: "/RyukSign.ipa"))
+		download.isActive = true
+		download.totalBytes = 48_000_000
+		download.bytesDownloaded = 30_000_000
+		download.progress = 0.625
+		return download
+	}()
+	private static let _status = DownloadStatus.State(phase: .downloading, count: 1, step: 10)
+
+	private var _bottom: CGFloat {
+		let clearance = prefs.extraTab == nil ? 0 : ExtraTabButton.size + ExtraTabButton.margin
+		return AppPreviewMetrics.barHeight + FloatingButtonStage.margin + clearance
+	}
+
+	var body: some View {
+		AppPreview(prefs: prefs, downloads: Self._status) {
+			if display == .header {
+				_header
+					.padding(.top, 10)
+					.transition(.move(edge: .top).combined(with: .opacity))
+			}
+		} overlay: {
+			if display == .floating {
+				DownloadBubbleFace(state: .running(DownloadProgressSummary([Self._sample]), count: 1), size: size)
+					.frame(width: size, height: size)
+					.background { FloatingButtonBackground() }
+					.padding(.trailing, FloatingButtonStage.margin)
+					.padding(.bottom, _bottom)
+					.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+					.transition(.scale(scale: 0.5).combined(with: .opacity))
+			}
+		}
+		.animation(.smooth, value: display)
+		.animation(.smooth, value: headerState)
+	}
+
+	@ViewBuilder
+	private var _header: some View {
+		switch headerState {
+		case .minimized: MinimizedConditionalHeader(downloads: [Self._sample], viewState: .constant(.minimized))
+		case .collapsed: CollapsedConditionalHeader(downloads: [Self._sample], viewState: .constant(.collapsed))
+		case .expanded: ExpandedConditionalHeader(downloads: [Self._sample], viewState: .constant(.expanded))
 		}
 	}
 }

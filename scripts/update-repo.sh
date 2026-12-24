@@ -8,8 +8,18 @@ handle_error() {
 
 echo "Fetching latest release data from GitHub..."
 RELEASE_REPO="${RELEASE_REPO:-faroukbmiled/RyukSign}"
-release_info=$(curl -s "https://api.github.com/repos/${RELEASE_REPO}/releases/latest")
-clean_release_info=$(echo "$release_info" | tr -d '\000-\037')
+RELEASE_PATH="${RELEASE_TAG:+tags/$RELEASE_TAG}"
+
+# The IPA can still be uploading when the release goes public
+for attempt in 1 2 3 4 5 6 7 8 9 10; do
+    release_info=$(curl -s ${GITHUB_TOKEN:+-H "Authorization: Bearer $GITHUB_TOKEN"} "https://api.github.com/repos/${RELEASE_REPO}/releases/${RELEASE_PATH:-latest}")
+    clean_release_info=$(echo "$release_info" | tr -d '\000-\037')
+    echo "$clean_release_info" | jq -e '[.assets[]? | select((.name | test("[.]t?ipa$")) and .state == "uploaded")] | length > 0' >/dev/null 2>&1 && break
+    [ "$attempt" = 10 ] && handle_error "${RELEASE_TAG:-the latest release} has no IPA."
+    echo "No IPA yet, trying again..."
+    sleep "${RETRY_DELAY:-15}"
+done
+
 
 updated_at=$(echo "$clean_release_info" | jq -r '.published_at // .created_at // empty')
 version=$(echo "$clean_release_info" | jq -r '.tag_name | .[1:] // empty')
@@ -73,20 +83,23 @@ if [ "$(echo "$ipa_files" | jq 'length')" -gt 0 ]; then
                 .apps[$index | tonumber].versionDate = $date |
                 .apps[$index | tonumber].size = ($size | tonumber) |
                 .apps[$index | tonumber].downloadURL = $url |
-                .apps[$index | tonumber].versions = [{
-                    version: $version,
-                    date: $date,
-                    size: ($size | tonumber),
-                    downloadURL: $url
-                }]' "$JSON_FILE" > "${JSON_FILE}.tmp"
+                .apps[$index | tonumber].versions = (
+                    [{
+                        version: $version,
+                        date: $date,
+                        size: ($size | tonumber),
+                        downloadURL: $url
+                    }]
+                    + ((.apps[$index | tonumber].versions // []) | map(select(.version != $version)))
+                )' "$JSON_FILE" > "${JSON_FILE}.tmp"
 
             if jq '.' "${JSON_FILE}.tmp" >/dev/null 2>&1; then
                 echo "JSON file is valid after update. Proceeding to replace."
                 mv "${JSON_FILE}.tmp" "$JSON_FILE"
                 rm -f "${JSON_FILE}.tmp"
             else
-                echo "Error: JSON file is invalid after update. Restoring backup."
                 rm -f "${JSON_FILE}.tmp"
+                handle_error "$JSON_FILE is invalid after the update."
             fi
         else
             echo "No matching file found for $app_name"

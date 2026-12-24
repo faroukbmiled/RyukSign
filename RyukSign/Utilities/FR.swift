@@ -200,6 +200,15 @@ enum FR {
 		}
 	}
 	
+	@MainActor
+	static func importAppsFromFiles() {
+		DocumentPicker.open([.ipa, .tipa], multiple: true, folder: .apps) { urls in
+			for url in urls {
+				DownloadManager.shared.startArchive(from: url, id: "FeatherManualDownload_\(UUID().uuidString)")
+			}
+		}
+	}
+
 	static func handleSource(
 		_ urlString: String,
 		showAlerts: Bool = true,

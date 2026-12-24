@@ -8,8 +8,7 @@
 import SwiftUI
 import UIKit
 
-/// Its own window because the download overlay or signing cover is often already presenting, and a
-/// sheet on the root hierarchy would be silently dropped.
+/// Own window, a sheet on the root gets dropped while something else is presenting
 final class InstallQueueWindow {
 	static let shared = InstallQueueWindow()
 
@@ -41,7 +40,7 @@ final class InstallQueueWindow {
 		let window = InstallPassthroughWindow(windowScene: scene)
 		window.windowLevel = .alert
 		window.tintColor = UIColor(Color.userTint)
-		window.overrideUserInterfaceStyle = UIUserInterfaceStyle(rawValue: UserDefaults.standard.integer(forKey: "Feather.userInterfaceStyle")) ?? .unspecified
+		window.overrideUserInterfaceStyle = .saved
 		window.backgroundColor = .clear
 		window.isOpaque = false
 		window.rootViewController = host

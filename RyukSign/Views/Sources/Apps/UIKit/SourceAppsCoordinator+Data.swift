@@ -2,8 +2,6 @@
 //  SourceAppsCoordinator+Data.swift
 //  RyukSign
 //
-//  Extracted from SourceAppsTableRepresentableView.swift for maintainability.
-//
 
 import SwiftUI
 import AltSourceKit
@@ -160,7 +158,7 @@ extension SourceAppsTableRepresentableView.Coordinator {
 
         // MARK: - Render Window
 
-        /// Caches rows-per-section and running offset for the current sort, so the window applies across sections in O(1).
+        /// Rows per section and running offsets, so the window works across sections in O(1)
         func rebuildSectionMetrics() {
             let counts: [Int]
             switch sortOption {
@@ -217,7 +215,7 @@ extension SourceAppsTableRepresentableView.Coordinator {
                     self.cache.sortedApps = newSortedApps
                     self.rebuildSectionMetrics()
                     self.isBuilding = false
-                    // Reset the window to top only when the list changed; cosmetic refreshes keep scroll position.
+                    // Cosmetic refreshes keep the scroll position
                     if resetWindow {
                         self.displayLimit = self.pageSize
                     } else {
@@ -227,7 +225,7 @@ extension SourceAppsTableRepresentableView.Coordinator {
                     self.isGrowingWindow = false
 
                     if let tableView = self.uiTableView {
-                        // tableView may be gone during rapid search — guard against crashes.
+                        // The table may be gone during a fast search
                         guard tableView.window != nil else {
                             self.onUIReady?()
                             return

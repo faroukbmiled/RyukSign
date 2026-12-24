@@ -72,9 +72,9 @@ struct InstallHistoryView: View {
 		}
 		.toolbar {
 			if !_history.records.isEmpty {
-				NBToolbarMenu(systemImage: "ellipsis.circle", style: .icon, placement: .topBarTrailing) {
+				NBToolbarMenu(systemImage: "ellipsis", style: .icon, placement: .topBarTrailing) {
 					Button(.localized("Clear History"), systemImage: "trash", role: .destructive) {
-						DestructiveConfirm.present(title: .localized("Clear History")) {
+						Confirmation.clearHistory.ask(.localized("Clear History"), button: .localized("Clear")) {
 							_history.clear()
 						}
 					}

@@ -17,9 +17,7 @@
   },
   "groups" : [
     {
-      "layers" : [
-
-      ],
+      "layers" : [],
       "shadow" : {
         "kind" : "neutral",
         "opacity" : 0.5
@@ -32,8 +30,8 @@
     {
       "layers" : [
         {
-          "image-name" : "51106560.png",
-          "name" : "51106560",
+          "image-name" : "ryuk.png",
+          "name" : "ryuk",
           "position" : {
             "scale" : 2.8,
             "translation-in-points" : [
@@ -57,8 +55,8 @@
         {
           "glass" : false,
           "hidden" : false,
-          "image-name" : "feather 5.png",
-          "name" : "feather 5",
+          "image-name" : "feather-overlay.png",
+          "name" : "feather-overlay",
           "opacity" : 0.14
         }
       ],

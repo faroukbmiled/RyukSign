@@ -9,7 +9,7 @@ import CoreData
 import AltSourceKit
 
 struct AppUpdate: Identifiable, Sendable {
-	struct Candidate: Identifiable, Sendable {
+	struct Candidate: Identifiable, Hashable, Sendable {
 		let sourceID: String
 		let sourceName: String
 		let repository: ASRepository
@@ -17,6 +17,9 @@ struct AppUpdate: Identifiable, Sendable {
 
 		var id: String { sourceID + "/" + app.currentUniqueId }
 		var version: String { app.currentVersion ?? "" }
+
+		static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
+		func hash(into hasher: inout Hasher) { hasher.combine(id) }
 
 		func matches(_ pin: AppOrigin) -> Bool {
 			sourceID == pin.source && app.name == pin.name
@@ -86,6 +89,7 @@ final class AppUpdateChecker: ObservableObject {
 			library.eraseToAnyPublisher(),
 			NotificationCenter.default.publisher(for: .skippedUpdatesChanged).map { _ in }.eraseToAnyPublisher(),
 			NotificationCenter.default.publisher(for: AppOrigins.didChange).map { _ in }.eraseToAnyPublisher(),
+			SourceCollections.shared.$hiddenApps.removeDuplicates().map { _ in }.eraseToAnyPublisher(),
 			_trigger.eraseToAnyPublisher()
 		)
 		.debounce(for: .milliseconds(300), scheduler: RunLoop.main)
@@ -122,7 +126,7 @@ final class AppUpdateChecker: ObservableObject {
 			|| (update.candidates.count == 1 && defaults.object(forKey: Self.singleSourceKey) as? Bool ?? true)
 	}
 
-	/// False: caller should show the picker.
+	/// False when the caller should show the picker
 	@discardableResult
 	func autoUpdate(_ update: AppUpdate) -> Bool {
 		guard isAutomatic(update) else { return false }
@@ -144,6 +148,11 @@ final class AppUpdateChecker: ObservableObject {
 
 	// MARK: Compute
 
+	func recompute() async {
+		_recompute()
+		await _task?.value
+	}
+
 	private func _recompute() {
 		let sources = SourcesViewModel.shared.sources.compactMap { source, repo in
 			source.identifier.map { SourceSnapshot(id: $0, name: source.name ?? repo.name ?? "", repository: repo) }
@@ -153,13 +162,16 @@ final class AppUpdateChecker: ObservableObject {
 
 		if !_didPrune, !library.isEmpty {
 			_didPrune = true
-			AppOrigins.shared.prune(keeping: Set(library.map(\.uuid)))
+			let uuids = Set(library.map(\.uuid))
+			AppOrigins.shared.prune(keeping: uuids)
+			AppOffload.shared.prune(keeping: uuids)
 		}
 
 		let input = Input(
 			sources: sources,
 			library: library,
 			ignored: SkippedUpdatesManager.shared.bundleIDs,
+			hidden: SourceCollections.shared.hiddenApps,
 			pins: pins
 		)
 
@@ -219,6 +231,7 @@ final class AppUpdateChecker: ObservableObject {
 		let sources: [SourceSnapshot]
 		let library: [LibraryEntry]
 		let ignored: Set<String>
+		let hidden: Set<String>
 		let pins: [String: AppOrigin]
 	}
 
@@ -253,7 +266,10 @@ final class AppUpdateChecker: ObservableObject {
 			for app in source.repository.apps {
 				sourceIDs[app.currentUniqueId] = source.id
 
-				guard let keys = app.id.flatMap({ keysByAppID[$0] }) else { continue }
+				guard
+					let keys = app.id.flatMap({ keysByAppID[$0] }),
+					!SourceCollections.isHidden(app, in: source.repository, hidden: input.hidden)
+				else { continue }
 
 				let candidate = AppUpdate.Candidate(sourceID: source.id, sourceName: source.name, repository: source.repository, app: app)
 				for key in keys { groups[key]?.candidates.append(candidate) }

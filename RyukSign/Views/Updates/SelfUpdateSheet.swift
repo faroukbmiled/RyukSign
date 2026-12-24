@@ -7,7 +7,6 @@
 
 import SwiftUI
 import NimbleViews
-import UIKit
 
 struct SelfUpdateSheet: View {
 	let release: SelfUpdateRelease
@@ -18,86 +17,107 @@ struct SelfUpdateSheet: View {
 
 	private var _isWorking: Bool {
 		switch _manager.phase {
-		case .downloading, .importing, .signing, .installing, .done: return true
-		default: return false
+		case .downloading, .importing, .signing, .installing, .done: true
+		case .idle, .failed: false
 		}
 	}
 
-	private var _locksDismiss: Bool {
+	private var _isCancellable: Bool {
 		switch _manager.phase {
-		case .downloading, .importing, .signing: return true
-		default: return false
+		case .downloading, .importing, .signing: true
+		default: false
+		}
+	}
+
+	private var _title: String {
+		switch release.change {
+		case .update: .localized(_isWorking ? "Updating" : "Update Available")
+		case .reinstall: .localized(_isWorking ? "Reinstalling" : "Reinstall")
+		case .downgrade: .localized(_isWorking ? "Downgrading" : "Downgrade")
+		}
+	}
+
+	private var _actionTitle: String {
+		switch release.change {
+		case .update: .localized("Update to %@", arguments: release.version)
+		case .reinstall: .localized("Reinstall %@", arguments: release.version)
+		case .downgrade: .localized("Downgrade to %@", arguments: release.version)
 		}
 	}
 
 	var body: some View {
-		NBNavigationView(release.isInstalled ? .localized("Reinstall") : .localized("Update Available")) {
+		NBNavigationView(_title) {
 			ZStack {
 				if _isWorking {
-					_busy
-						.transition(.scale(scale: 0.92).combined(with: .opacity))
+					SelfUpdateProgressView(release: release)
+						.transition(.opacity)
 				} else {
-					ScrollView {
-						VStack(alignment: .leading, spacing: 20) {
-							_header
-							if !release.notes.isEmpty {
-								_notes
-							}
-						}
-						.padding()
-					}
-					.safeAreaInset(edge: .bottom) { _footer }
-					.transition(.opacity)
+					_details
+						.transition(.opacity)
 				}
 			}
-			.frame(maxWidth: .infinity, maxHeight: .infinity)
-			.animation(.spring(response: 0.42, dampingFraction: 0.82), value: _isWorking)
+			.animation(.smooth(duration: 0.3), value: _isWorking)
 			.toolbar {
 				ToolbarItem(placement: .topBarTrailing) {
-					Button(.localized("Close")) { dismiss() }
-						.disabled(_locksDismiss)
+					if _isCancellable {
+						Button(.localized("Cancel")) { _manager.endFlow() }
+					} else {
+						Button(.localized(_isWorking ? "Hide" : "Close")) { dismiss() }
+					}
 				}
 			}
-			.interactiveDismissDisabled(_locksDismiss)
-			.onDisappear { _manager.endFlow() }
+			.interactiveDismissDisabled(_isCancellable)
+			.onAppear { _manager.setShown(true) }
+			.onDisappear { _manager.setShown(false) }
 		}
 	}
 
-	// MARK: Header
+	// MARK: Details
+
+	private var _details: some View {
+		// A bottom inset moves with the sheet's transitions, a plain stack keeps the buttons put
+		VStack(spacing: 0) {
+			ScrollView {
+				VStack(alignment: .leading, spacing: 24) {
+					_header
+					if !release.notes.isEmpty { _notes }
+				}
+				.padding()
+			}
+			_footer
+		}
+	}
 
 	private var _header: some View {
-		VStack(alignment: .leading, spacing: 8) {
-			HStack(spacing: 14) {
-				Image(uiImage: UIImage(named: Bundle.main.iconFileName ?? "") ?? UIImage())
-					.resizable()
-					.frame(width: 60, height: 60)
-					.clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-				VStack(alignment: .leading, spacing: 3) {
-					Text(release.title)
-						.font(.title3.bold())
-					HStack(spacing: 6) {
+		HStack(spacing: NBSpacing.row) {
+			Image.currentAppIcon.appIconStyle(size: 60)
+			VStack(alignment: .leading, spacing: 3) {
+				Text(release.title)
+					.font(.title3.bold())
+				HStack(spacing: 6) {
+					if release.change != .reinstall {
 						Text(Bundle.main.version)
 						Image(systemName: "arrow.right")
 							.font(.caption2)
-						Text(release.version)
-							.foregroundStyle(Color.accentColor)
 					}
-					.font(.subheadline)
-					.foregroundStyle(.secondary)
+					Text(release.version)
+						.foregroundStyle(.tint)
 				}
-				Spacer(minLength: 0)
-			}
-			if let date = release.publishedAt {
-				Text(date.formatted(date: .abbreviated, time: .omitted))
-					.font(.caption)
-					.foregroundStyle(.secondary)
+				.font(.subheadline)
+				.foregroundStyle(.secondary)
+				if let date = release.publishedAt {
+					Text(date.formatted(date: .abbreviated, time: .omitted))
+						.font(.caption)
+						.foregroundStyle(.secondary)
+				}
 			}
 		}
+		.frame(maxWidth: .infinity, alignment: .leading)
 	}
 
 	private var _notes: some View {
 		VStack(alignment: .leading, spacing: 8) {
-			Text(.localized("What's New"))
+			Text(.localized(release.change == .update ? "What's New" : "Release Notes"))
 				.font(.headline)
 			MarkdownView(text: release.notes)
 				.foregroundStyle(.secondary)
@@ -106,165 +126,54 @@ struct SelfUpdateSheet: View {
 		.frame(maxWidth: .infinity, alignment: .leading)
 	}
 
-	// MARK: Working state
-
-	private var _busy: some View {
-		VStack(spacing: 22) {
-			Spacer()
-			Image(uiImage: UIImage(named: Bundle.main.iconFileName ?? "") ?? UIImage())
-				.resizable()
-				.frame(width: 72, height: 72)
-				.clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-
-			ZStack {
-				if let value = _determinateValue {
-					Circle()
-						.stroke(Color.secondary.opacity(0.2), lineWidth: 6)
-					Circle()
-						.trim(from: 0, to: value)
-						.stroke(Color.accentColor, style: StrokeStyle(lineWidth: 6, lineCap: .round))
-						.rotationEffect(.degrees(-90))
-						.animation(.easeInOut(duration: 0.25), value: value)
-					Text("\(Int(value * 100))%")
-						.font(.callout.bold().monospacedDigit())
-						.contentTransition(.numericText())
-				} else {
-					ProgressView()
-						.controlSize(.large)
-						.scaleEffect(1.3)
-				}
-			}
-			.frame(width: 92, height: 92)
-			.transition(.opacity)
-			.animation(.smooth(duration: 0.3), value: _determinateValue == nil)
-
-			VStack(spacing: 4) {
-				Text(_statusText)
-					.font(.headline)
-					.contentTransition(.opacity)
-				if case .installing = _manager.phase {
-					Text(.localized("Installing on the Home Screen. You can close this."))
-						.font(.caption)
-						.foregroundStyle(.secondary)
-						.multilineTextAlignment(.center)
-				}
-			}
-			.animation(.smooth(duration: 0.25), value: _statusText)
-
-			Spacer()
-
-			if !_locksDismiss {
-				Button(.localized("Close")) {
-					_manager.phase = .idle
-					dismiss()
-				}
-				.buttonStyle(.bordered)
-				.controlSize(.large)
-			}
-		}
-		.frame(maxWidth: .infinity, maxHeight: .infinity)
-		.padding()
-	}
-
 	// MARK: Footer
 
-	@ViewBuilder
+	private var _failure: String? {
+		if case .failed(let message) = _manager.phase { message } else { nil }
+	}
+
 	private var _footer: some View {
 		VStack(spacing: 10) {
-			if case .failed(let message) = _manager.phase {
-				_failure(message)
-			} else {
-				_actions
+			Label(
+				_failure ?? .localized("Sign with the certificate you first installed RyukSign with, or iOS won't update it in place."),
+				systemImage: _failure == nil ? "info.circle" : "exclamationmark.triangle.fill"
+			)
+			.font(.footnote)
+			.foregroundStyle(_failure == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.red))
+			.frame(maxWidth: .infinity, alignment: .leading)
+
+			if _failure != nil, _manager.method == .idevice, !BuiltInTunnel.isEnabled {
+				_button(.localized("Connect to LocalDevVPN"), action: LoopbackVPN.connect)
+					.buttonStyle(.bordered)
+			}
+
+			_button(_failure == nil ? _actionTitle : .localized("Try Again")) {
+				_manager.beginUpdate(to: release)
+			}
+			.buttonStyle(.borderedProminent)
+
+			if offersReminders, _failure == nil {
+				HStack(spacing: 10) {
+					_button(.localized("Remind Me Later")) { dismiss() }
+					_button(.localized("Ignore This Version"), role: .destructive) {
+						_manager.ignore(release.version)
+						dismiss()
+					}
+				}
+				.buttonStyle(.bordered)
 			}
 		}
+		.controlSize(.large)
 		.padding()
 		.background(.bar)
 	}
 
-	private var _actions: some View {
-		VStack(spacing: 10) {
-			Label(.localized("Sign with the certificate you first installed RyukSign with, or iOS won't update it in place."), systemImage: "info.circle")
-				.font(.caption)
-				.foregroundStyle(.secondary)
-				.frame(maxWidth: .infinity, alignment: .leading)
-
-			Button {
-				_manager.beginUpdate(to: release)
-			} label: {
-				Text(verbatim: release.isInstalled ? .localized("Reinstall %@", arguments: release.version) : .localized("Update Now"))
-					.frame(maxWidth: .infinity)
-			}
-			.buttonStyle(.borderedProminent)
-			.controlSize(.large)
-
-			if offersReminders {
-				HStack(spacing: 10) {
-					Button { dismiss() } label: {
-						Text(.localized("Remind Me Later")).frame(maxWidth: .infinity)
-					}
-					Button(role: .destructive) {
-						_manager.ignore(release.version)
-						dismiss()
-					} label: {
-						Text(.localized("Ignore This Version")).frame(maxWidth: .infinity)
-					}
-				}
-				.buttonStyle(.bordered)
-				.controlSize(.large)
-			}
-		}
-	}
-
-	private var _determinateValue: Double? {
-		switch _manager.phase {
-		case .downloading(let value): return value
-		case .installing where _manager.installProgress > 0: return _manager.installProgress
-		default: return nil
-		}
-	}
-
-	private func _failure(_ message: String) -> some View {
-		VStack(spacing: 10) {
-			Label(message, systemImage: "exclamationmark.triangle.fill")
-				.font(.footnote)
-				.foregroundStyle(.secondary)
-				.frame(maxWidth: .infinity, alignment: .leading)
-			if _manager.method == .idevice {
-				Button {
-					LoopbackVPN.connect()
-				} label: {
-					Label(.localized("Connect to LocalDevVPN"), systemImage: "link")
-						.frame(maxWidth: .infinity)
-				}
-				.buttonStyle(.borderedProminent)
-				.controlSize(.large)
-			}
-			HStack(spacing: 10) {
-				Button {
-					_manager.phase = .idle
-					dismiss()
-				} label: {
-					Text(.localized("Close")).frame(maxWidth: .infinity)
-				}
-				Button {
-					_manager.beginUpdate(to: release)
-				} label: {
-					Text(.localized("Try Again")).frame(maxWidth: .infinity)
-				}
-			}
-			.buttonStyle(.bordered)
-			.controlSize(.large)
-		}
-	}
-
-	private var _statusText: String {
-		switch _manager.phase {
-		case .downloading: return .localized("Downloading")
-		case .importing: return .localized("Preparing")
-		case .signing: return .localized("Signing")
-		case .installing: return .localized("Installing")
-		case .done: return .localized("Finishing")
-		default: return ""
+	private func _button(_ title: String, role: ButtonRole? = nil, action: @escaping () -> Void) -> some View {
+		Button(role: role, action: action) {
+			Text(title)
+				.lineLimit(1)
+				.minimumScaleFactor(0.8)
+				.frame(maxWidth: .infinity)
 		}
 	}
 }

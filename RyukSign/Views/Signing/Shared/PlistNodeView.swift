@@ -8,7 +8,7 @@
 import SwiftUI
 import NimbleViews
 
-/// Edits one nested plist container, drilling as deep as the value goes. Changes bubble up through `onChange`.
+/// Edits one nested container, changes go up through `onChange`
 struct PlistNodeView: View {
 	let title: String
 	let onChange: (Any) -> Void

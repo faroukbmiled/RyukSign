@@ -30,7 +30,7 @@ extension StorageCategory {
 		case .signed: "checkmark.seal"
 		case .imported: "square.and.arrow.down"
 		case .archives: "archivebox"
-		case .tweaks: "wrench.and.screwdriver"
+		case .tweaks: TabEnum.tweaks.icon
 		case .certificates: "lock.doc"
 		case .caches: "photo.stack"
 		case .logs: "text.alignleft"
@@ -115,9 +115,10 @@ private extension StorageView {
 	var _cleanup: some View {
 		Section {
 			Button(role: .destructive) {
-				DestructiveConfirm.present(
-					title: .localized("Free Up Space"),
-					message: .localized("Clears caches, logs, temp files and leftovers. Your apps, tweaks and certificates stay.")
+				Confirmation.freeUpSpace.ask(
+					.localized("Free Up Space"),
+					message: .localized("Clears caches, logs, temp files and leftovers. Your apps, tweaks and certificates stay."),
+					button: .localized("Free Up Space")
 				) {
 					_clear()
 				}
@@ -127,7 +128,7 @@ private extension StorageView {
 					Spacer()
 					if let report = _manager.report, !_isClearing {
 						Text(report.reclaimable.formattedFileSize)
-							.foregroundStyle(.secondary)
+							.foregroundColor(.secondary)
 					} else {
 						ProgressView()
 					}
@@ -137,7 +138,14 @@ private extension StorageView {
 			.disabled((_manager.report?.reclaimable ?? 0) == 0)
 
 			NavigationLink(destination: AutoCleanupView()) {
-				Label(.localized("Automatic Cleanup"), systemImage: "sparkles")
+				Label {
+					HStack(spacing: 8) {
+						Text(.localized("Automatic Cleanup"))
+						NewTag(.storage)
+					}
+				} icon: {
+					Image(systemName: "sparkles")
+				}
 			}
 			.settingsAnchor(.localized("Automatic Cleanup"))
 		} footer: {

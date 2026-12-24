@@ -1,0 +1,246 @@
+//
+//  BottomCard.swift
+//  RyukSign
+//
+//  Created by Ryuk
+//
+
+import SwiftUI
+
+extension View {
+	/// Flush with the screen, system sheets float with a gap since iOS 26. The content reports its height with `cardHeight(_:)`
+	@ViewBuilder
+	func bottomCard<Card: View>(isPresented: Binding<Bool>, onDismiss: @escaping () -> Void, @ViewBuilder content: @escaping () -> Card) -> some View {
+		if UIDevice.current.userInterfaceIdiom == .phone {
+			background(BottomCardPresenter(isPresented: isPresented, onDismiss: onDismiss, content: content))
+		} else {
+			sheet(isPresented: isPresented, onDismiss: onDismiss, content: content)
+		}
+	}
+
+	func cardHeight(_ height: CGFloat) -> some View { modifier(CardHeight(height: height)) }
+}
+
+private struct CardHeightKey: EnvironmentKey {
+	static let defaultValue: ((CGFloat) -> Void)? = nil
+}
+
+private extension EnvironmentValues {
+	var reportCardHeight: ((CGFloat) -> Void)? {
+		get { self[CardHeightKey.self] }
+		set { self[CardHeightKey.self] = newValue }
+	}
+}
+
+private struct CardHeight: ViewModifier {
+	static let bottomMargin: CGFloat = 20
+
+	let height: CGFloat
+	@Environment(\.reportCardHeight) private var _report
+
+	func body(content: Content) -> some View {
+		if let _report {
+			content
+				.onAppear { _report(height) }
+				.onChange(of: height, perform: _report)
+		} else {
+			content.presentationDetents([.height(height + Self.bottomMargin)])
+		}
+	}
+}
+
+// MARK: - Presenting
+private struct BottomCardPresenter<Card: View>: UIViewControllerRepresentable {
+	@Binding var isPresented: Bool
+	let onDismiss: () -> Void
+	let content: () -> Card
+
+	func makeUIViewController(context: Context) -> UIViewController {
+		let controller = UIViewController()
+		controller.view.isUserInteractionEnabled = false
+		return controller
+	}
+
+	func makeCoordinator() -> Coordinator { Coordinator() }
+
+	func updateUIViewController(_ host: UIViewController, context: Context) {
+		let coordinator = context.coordinator
+		coordinator.didDismiss = {
+			isPresented = false
+			onDismiss()
+		}
+		if isPresented, coordinator.card == nil {
+			let card = UIHostingController(rootView: AnyView(EmptyView()))
+			card.rootView = AnyView(content().environment(\.reportCardHeight) { [weak card] height in
+				card?.preferredContentSize = CGSize(width: 0, height: height)
+			})
+			card.modalPresentationStyle = .custom
+			card.transitioningDelegate = coordinator
+			coordinator.card = card
+			DispatchQueue.main.async { host.present(card, animated: true) }
+		} else if !isPresented, let card = coordinator.card, !card.isBeingDismissed {
+			DispatchQueue.main.async { card.dismiss(animated: true) }
+		}
+	}
+
+	final class Coordinator: NSObject, UIViewControllerTransitioningDelegate {
+		weak var card: UIViewController?
+		var didDismiss: () -> Void = {}
+
+		func presentationController(forPresented presented: UIViewController, presenting: UIViewController?, source: UIViewController) -> UIPresentationController? {
+			let controller = BottomCardController(presentedViewController: presented, presenting: presenting)
+			controller.didDismiss = { [weak self] in
+				self?.card = nil
+				self?.didDismiss()
+			}
+			return controller
+		}
+
+		func animationController(forPresented presented: UIViewController, presenting: UIViewController, source: UIViewController) -> UIViewControllerAnimatedTransitioning? {
+			BottomCardTransition(isPresenting: true)
+		}
+
+		func animationController(forDismissed dismissed: UIViewController) -> UIViewControllerAnimatedTransitioning? {
+			BottomCardTransition(isPresenting: false)
+		}
+	}
+}
+
+private final class BottomCardController: UIPresentationController, UIGestureRecognizerDelegate {
+	/// Hidden below the screen, so pulling the card up doesn't lift it off the edge
+	private static let _bleed: CGFloat = 80
+
+	var didDismiss: () -> Void = {}
+	private let _dim = UIView()
+
+	override var frameOfPresentedViewInContainerView: CGRect {
+		guard let container = containerView else { return .zero }
+		let height = min(presentedViewController.preferredContentSize.height + container.safeAreaInsets.bottom + CardHeight.bottomMargin, container.bounds.height * 0.85)
+		let width = min(container.bounds.width, 640)
+		return CGRect(x: (container.bounds.width - width) / 2, y: container.bounds.height - height, width: width, height: height + Self._bleed)
+	}
+
+	override func presentationTransitionWillBegin() {
+		guard let container = containerView, let card = presentedView else { return }
+		_dim.frame = container.bounds
+		_dim.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+		_dim.backgroundColor = UIColor.black.withAlphaComponent(0.4)
+		_dim.alpha = 0
+		_dim.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(_close)))
+		container.insertSubview(_dim, at: 0)
+
+		card.layer.cornerRadius = 32
+		card.layer.cornerCurve = .continuous
+		card.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+		card.clipsToBounds = true
+		card.accessibilityViewIsModal = true
+		let pan = UIPanGestureRecognizer(target: self, action: #selector(_panned))
+		pan.delegate = self
+		card.addGestureRecognizer(pan)
+
+		presentedViewController.transitionCoordinator?.animate { _ in self._dim.alpha = 1 }
+	}
+
+	override func dismissalTransitionWillBegin() {
+		presentedViewController.transitionCoordinator?.animate { _ in self._dim.alpha = 0 }
+	}
+
+	override func dismissalTransitionDidEnd(_ completed: Bool) {
+		guard completed else { return }
+		_dim.removeFromSuperview()
+		didDismiss()
+	}
+
+	override func containerViewDidLayoutSubviews() {
+		super.containerViewDidLayoutSubviews()
+		guard presentedView?.transform == .identity, !presentedViewController.isBeingPresented, !presentedViewController.isBeingDismissed else { return }
+		presentedView?.frame = frameOfPresentedViewInContainerView
+	}
+
+	override func preferredContentSizeDidChange(forChildContentContainer container: UIContentContainer) {
+		super.preferredContentSizeDidChange(forChildContentContainer: container)
+		guard !presentedViewController.isBeingDismissed else { return }
+		_spring { self.presentedView?.frame = self.frameOfPresentedViewInContainerView }
+	}
+
+	private func _spring(velocity: CGFloat = 0, _ changes: @escaping () -> Void) {
+		UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: velocity, options: [.beginFromCurrentState, .allowUserInteraction], animations: changes)
+	}
+
+	@objc private func _close() { presentedViewController.dismiss(animated: true) }
+
+	// MARK: Dragging
+
+	func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+		guard let pan = gesture as? UIPanGestureRecognizer, let card = presentedView else { return true }
+		let velocity = pan.velocity(in: card)
+		guard abs(velocity.y) > abs(velocity.x) else { return false }
+
+		var view = card.hitTest(pan.location(in: card), with: nil)
+		while let current = view, current !== card {
+			if let scroll = current as? UIScrollView, scroll.isScrollEnabled {
+				return velocity.y > 0 && scroll.contentOffset.y <= -scroll.adjustedContentInset.top
+			}
+			view = current.superview
+		}
+		return true
+	}
+
+	func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+		other is UIPanGestureRecognizer && other.view is UIScrollView
+	}
+
+	@objc private func _panned(_ pan: UIPanGestureRecognizer) {
+		guard let card = presentedView else { return }
+		let height = card.bounds.height - Self._bleed
+		let distance = pan.translation(in: containerView).y
+
+		switch pan.state {
+		case .changed:
+			card.transform = CGAffineTransform(translationX: 0, y: distance > 0 ? distance : max(distance * 0.15, -Self._bleed))
+			_dim.alpha = 1 - max(distance, 0) / height
+		case .ended, .cancelled:
+			let velocity = pan.velocity(in: containerView).y
+			if distance + velocity * 0.15 > height * 0.45 {
+				_close()
+			} else {
+				_spring(velocity: abs(velocity / max(abs(distance), 1))) {
+					card.transform = .identity
+					self._dim.alpha = 1
+				}
+			}
+		default: break
+		}
+	}
+}
+
+private final class BottomCardTransition: NSObject, UIViewControllerAnimatedTransitioning {
+	let isPresenting: Bool
+
+	init(isPresenting: Bool) { self.isPresenting = isPresenting }
+
+	func transitionDuration(using context: UIViewControllerContextTransitioning?) -> TimeInterval { isPresenting ? 0.42 : 0.28 }
+
+	func animateTransition(using context: UIViewControllerContextTransitioning) {
+		guard let controller = context.viewController(forKey: isPresenting ? .to : .from), let card = controller.view else {
+			return context.completeTransition(false)
+		}
+		let duration = transitionDuration(using: context)
+
+		if isPresenting {
+			context.containerView.addSubview(card)
+			card.frame = context.finalFrame(for: controller)
+			card.layoutIfNeeded()
+			// The content has only reported its height now
+			card.frame = context.finalFrame(for: controller)
+			card.transform = CGAffineTransform(translationX: 0, y: card.bounds.height)
+			UIView.animate(withDuration: duration, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0, options: .allowUserInteraction) {
+				card.transform = .identity
+			} completion: { _ in context.completeTransition(!context.transitionWasCancelled) }
+		} else {
+			UIView.animate(withDuration: duration, delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) {
+				card.transform = CGAffineTransform(translationX: 0, y: card.bounds.height)
+			} completion: { _ in context.completeTransition(!context.transitionWasCancelled) }
+		}
+	}
+}

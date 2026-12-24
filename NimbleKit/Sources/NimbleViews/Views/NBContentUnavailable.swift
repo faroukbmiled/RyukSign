@@ -2,9 +2,6 @@
 //  NBContentUnavailable.swift
 //  NimbleKit
 //
-//  A ContentUnavailableView wrapper that falls back to a hand-built empty state
-//  on iOS 16 (ContentUnavailableView is iOS 17+), so empty screens are never blank.
-//
 
 import SwiftUI
 

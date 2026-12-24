@@ -2,21 +2,30 @@
 //  TabBarPreferences.swift
 //  RyukSign
 //
-//  Source of truth for tab bar order, visibility and default launch tab. Default
-//  tabs carry no native `.customizationID`, so order is purely the ForEach order —
-//  no conflict with `.tabViewCustomization` (which only governs Certificates + Sources).
-//
 
-import Foundation
+import UIKit
 
+/// Default tabs carry no `.customizationID`, so their order is the ForEach order
 final class TabBarPreferences: ObservableObject {
 	static let shared = TabBarPreferences()
 
 	/// `settings` excluded so the user can always reach this screen to undo changes.
-	static let hideableTabs: [TabEnum] = [.sources, .library, .tweaks]
+	static let hideableTabs: [TabEnum] = [.sources, .library, .tweaks, .files, .downloads]
+	static let hiddenByDefault: Set<TabEnum> = [.files, .downloads]
+
+	/// On iPhone one tab can float above the bar
+	static let hasExtra = UIDevice.current.userInterfaceIdiom == .phone
 
 	@Published private(set) var order: [TabEnum]
 	@Published private(set) var hidden: Set<TabEnum>
+	@Published private(set) var extra: TabEnum?
+	@Published private var _appliedExtra: TabEnum?
+	@Published var showsNames: Bool {
+		didSet { _save() }
+	}
+	@Published var collapses: Bool {
+		didSet { _save() }
+	}
 	@Published var defaultLaunch: TabEnum {
 		didSet { _save() }
 	}
@@ -27,11 +36,23 @@ final class TabBarPreferences: ObservableObject {
 		var order: [String]
 		var hidden: [String]
 		var defaultLaunch: String
+		var extra: String?
+		var showsNames: Bool?
+		var collapses: Bool?
 
-		init(order: [String], hidden: [String], defaultLaunch: String) {
+		// Was on by default under its own name in test builds
+		enum CodingKeys: String, CodingKey {
+			case order, hidden, defaultLaunch, extra, showsNames
+			case collapses = "shrinksWhileScrolling"
+		}
+
+		init(order: [String], hidden: [String], defaultLaunch: String, extra: String?, showsNames: Bool, collapses: Bool) {
 			self.order = order
 			self.hidden = hidden
 			self.defaultLaunch = defaultLaunch
+			self.extra = extra
+			self.showsNames = showsNames
+			self.collapses = collapses
 		}
 
 		// Tolerant so a future non-optional field can't fail the whole decode and reset the bar.
@@ -40,6 +61,9 @@ final class TabBarPreferences: ObservableObject {
 			order = try c.decodeIfPresent([String].self, forKey: .order) ?? []
 			hidden = try c.decodeIfPresent([String].self, forKey: .hidden) ?? []
 			defaultLaunch = try c.decodeIfPresent(String.self, forKey: .defaultLaunch) ?? TabEnum.library.rawValue
+			extra = try c.decodeIfPresent(String.self, forKey: .extra)
+			showsNames = try c.decodeIfPresent(Bool.self, forKey: .showsNames)
+			collapses = try c.decodeIfPresent(Bool.self, forKey: .collapses)
 		}
 	}
 
@@ -47,8 +71,11 @@ final class TabBarPreferences: ObservableObject {
 		let defaults = UserDefaults.standard
 
 		var loadedOrder = TabEnum.defaultTabs
-		var loadedHidden: Set<TabEnum> = []
+		var loadedHidden = Self.hiddenByDefault
 		var loadedLaunch: TabEnum = .library
+		var loadedExtra: TabEnum?
+		var loadedNames = true
+		var loadedCollapses = false
 
 		if
 			let data = defaults.data(forKey: _key),
@@ -56,34 +83,73 @@ final class TabBarPreferences: ObservableObject {
 		{
 			loadedOrder = stored.order.compactMap { TabEnum(rawValue: $0) }
 			loadedHidden = Set(stored.hidden.compactMap { TabEnum(rawValue: $0) })
+				.union(Self.hiddenByDefault.filter { !loadedOrder.contains($0) })
 			loadedLaunch = TabEnum(rawValue: stored.defaultLaunch) ?? .library
+			loadedExtra = stored.extra.flatMap(TabEnum.init)
+			loadedNames = stored.showsNames ?? true
+			loadedCollapses = stored.collapses ?? false
 		} else if defaults.object(forKey: "Feather.showTweaksTab") != nil,
 				  defaults.bool(forKey: "Feather.showTweaksTab") == false {
-			// Migrate the old showTweaksTab toggle.
-			loadedHidden = [.tweaks]
+			loadedHidden.insert(.tweaks)
 		}
 
 		self.order = loadedOrder
 		self.hidden = loadedHidden
 		self.defaultLaunch = loadedLaunch
+		self.showsNames = loadedNames
+		self.collapses = loadedCollapses
+		self.extra = loadedExtra
+		self._appliedExtra = loadedExtra
 
 		_normalize()
 	}
 
 	// MARK: Derived
 
-	/// Default tabs in saved order (stale dropped, new appended).
+	/// Default tabs in saved order (stale dropped, new ones go before Settings)
 	var orderedTabs: [TabEnum] {
 		var result = order.filter { TabEnum.defaultTabs.contains($0) }
 		for tab in TabEnum.defaultTabs where !result.contains(tab) {
-			result.append(tab)
+			result.insert(tab, at: result.firstIndex(of: .settings) ?? result.endIndex)
 		}
 		return result
+	}
+
+	/// The extra tab isn't part of the bar's order, so it goes last
+	var listedTabs: [TabEnum] {
+		orderedTabs.filter { $0 != extra } + orderedTabs.filter { $0 == extra }
 	}
 
 	var visibleTabs: [TabEnum] {
 		orderedTabs.filter { !hidden.contains($0) }
 	}
+
+	var extraTab: TabEnum? {
+		// The bar can't be left without tabs
+		Self.hasExtra && visibleTabs.count > 1 ? _appliedExtra.flatMap { hidden.contains($0) ? nil : $0 } : nil
+	}
+
+	var barTabs: [TabEnum] {
+		visibleTabs.filter { $0 != extraTab }
+	}
+
+	/// Before iOS 18 the tab bar only changes once Settings is left
+	var delayNote: String? {
+		if #available(iOS 18, *) { return nil }
+		guard TabSelectionObserver.shared.selectedTab == .settings else { return nil }
+		return .localized("The tab bar changes when you leave Settings.")
+	}
+
+	/// An iPhone tab bar moves everything after the fourth tab into More once there are more than five
+	static func isCrowded(_ tabs: Int) -> Bool { hasExtra && tabs > 5 }
+
+	/// Every tab with a stable id, so showing or hiding one leaves the others where they were
+	var placedTabs: [PlacedTab] {
+		orderedTabs.enumerated()
+			.map { PlacedTab(index: $1 == .settings ? -1 : $0, tab: $1) }
+	}
+
+	var placedBarTabs: [PlacedTab] { placedTabs.filter { barTabs.contains($0.tab) } }
 
 	func isHideable(_ tab: TabEnum) -> Bool {
 		Self.hideableTabs.contains(tab)
@@ -93,9 +159,9 @@ final class TabBarPreferences: ObservableObject {
 		hidden.contains(tab)
 	}
 
-	/// Launch tab, guaranteed currently visible.
+	/// Launch tab, guaranteed to be in the tab bar
 	var resolvedLaunchTab: TabEnum {
-		visibleTabs.contains(defaultLaunch) ? defaultLaunch : (visibleTabs.first ?? .library)
+		barTabs.contains(defaultLaunch) ? defaultLaunch : (barTabs.first ?? .library)
 	}
 
 	// MARK: Mutations
@@ -103,13 +169,49 @@ final class TabBarPreferences: ObservableObject {
 	func setHidden(_ tab: TabEnum, _ value: Bool) {
 		guard isHideable(tab) else { return }
 		if value { hidden.insert(tab) } else { hidden.remove(tab) }
+		if extra == tab { setExtra(nil) }
 		_normalize()
 		_save()
 	}
 
+	func setExtra(_ tab: TabEnum?) {
+		extra = tab
+		if tab == .settings, TabSelectionObserver.shared.selectedTab == .settings {
+			// Lets the menu it was picked from close first
+			DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self._moveOpenSettings() }
+		} else {
+			_appliedExtra = tab
+		}
+		_save()
+	}
+
+	/// The tab bar can't lose its open tab, so Settings carries on as the sheet it is from now on
+	@MainActor private func _moveOpenSettings() {
+		guard extra == .settings else { return }
+		let others = barTabs.filter { $0 != .settings }
+		TabSelectionObserver.shared.selectedTab = others.contains(defaultLaunch) ? defaultLaunch : others.first ?? .library
+		_appliedExtra = extra
+		AppRoute.tabBar.open()
+	}
+
+	var isDefault: Bool {
+		order == TabEnum.defaultTabs && hidden == Self.hiddenByDefault && extra == nil
+			&& defaultLaunch == .library && showsNames && !collapses
+	}
+
+	func reset() {
+		setExtra(nil)
+		order = TabEnum.defaultTabs
+		hidden = Self.hiddenByDefault
+		defaultLaunch = .library
+		showsNames = true
+		collapses = false
+	}
+
 	func move(from source: IndexSet, to destination: Int) {
-		var current = orderedTabs
-		current.move(fromOffsets: source, toOffset: destination)
+		var current = listedTabs.filter { $0 != extra }
+		current.move(fromOffsets: source, toOffset: min(destination, current.count))
+		if let extra, let place = orderedTabs.firstIndex(of: extra) { current.insert(extra, at: place) }
 		order = current
 		_save()
 	}
@@ -127,7 +229,10 @@ final class TabBarPreferences: ObservableObject {
 		let stored = Stored(
 			order: orderedTabs.map { $0.rawValue },
 			hidden: hidden.map { $0.rawValue },
-			defaultLaunch: defaultLaunch.rawValue
+			defaultLaunch: defaultLaunch.rawValue,
+			extra: extra?.rawValue,
+			showsNames: showsNames,
+			collapses: collapses
 		)
 		if let data = try? JSONEncoder().encode(stored) {
 			UserDefaults.standard.set(data, forKey: _key)
@@ -136,14 +241,8 @@ final class TabBarPreferences: ObservableObject {
 	}
 }
 
+/// Moved tabs keep stale UIKit images, so the position is part of the id. Settings stays put, tabs are changed there
 struct PlacedTab: Hashable {
 	let index: Int
 	let tab: TabEnum
-}
-
-extension Array where Element == TabEnum {
-	// Moved tabs otherwise keep stale UIKit images.
-	var placed: [PlacedTab] {
-		enumerated().map { PlacedTab(index: $0.offset, tab: $0.element) }
-	}
 }

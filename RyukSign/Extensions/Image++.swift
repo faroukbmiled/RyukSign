@@ -8,6 +8,17 @@
 import SwiftUI
 
 extension Image {
+	static var currentAppIcon: Image {
+		Image(uiImage: Bundle.main.iconFileName.flatMap(UIImage.init(named:)) ?? UIImage())
+	}
+
+	static func appIconCornerRadius(_ size: CGFloat) -> CGFloat {
+		if #available(iOS 26.0, *) {
+			return size * 0.2677
+		}
+		return size * 0.2337
+	}
+
 	/// Applies a standard icon style with firmware-aware corner radius
 	func appIconStyle(
 		size: CGFloat = 56,
@@ -15,12 +26,7 @@ extension Image {
 		isCircle: Bool = false,
 		background: Color = .clear
 	) -> some View {
-		var multiplier: CGFloat = 0.2337
-		if #available(iOS 26.0, *) {
-			multiplier = 0.2677
-		}
-
-		let radius = isCircle ? (size / 2) : (size * multiplier)
+		let radius = isCircle ? (size / 2) : Self.appIconCornerRadius(size)
 
 		return self.resizable()
 			.scaledToFit()

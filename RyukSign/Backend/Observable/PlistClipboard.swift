@@ -7,7 +7,6 @@
 
 import Foundation
 
-/// In-session clipboard for moving entries between editors, this only needs to survive navigating between two screens.
 final class PlistClipboard: ObservableObject {
 	static let shared = PlistClipboard()
 

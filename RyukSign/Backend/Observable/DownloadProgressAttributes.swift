@@ -2,8 +2,6 @@
 //  DownloadProgressAttributes.swift
 //  RyukSign
 //
-//  Live Activity attributes for download progress
-//
 
 import Foundation
 import ActivityKit
@@ -49,6 +47,8 @@ struct DownloadActivityAttributes: ActivityAttributes {
 		var isPaused: Bool
 		// Optional so older builds' activities still decode.
 		var phase: DownloadPhase?
+		/// The app's tint as red, green and blue
+		var tint: [Double]?
 
 		var resolvedPhase: DownloadPhase {
 			if let phase { return phase }

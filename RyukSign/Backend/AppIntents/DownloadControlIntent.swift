@@ -2,8 +2,6 @@
 //  DownloadControlIntent.swift
 //  RyukSign
 //
-//  App Intents for Live Activity download controls
-//
 
 import Foundation
 import AppIntents

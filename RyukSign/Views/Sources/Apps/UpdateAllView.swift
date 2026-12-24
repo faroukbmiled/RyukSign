@@ -12,10 +12,9 @@ import NimbleExtensions
 struct UpdateAllView: View {
 	@Environment(\.dismiss) private var _dismiss
 	@ObservedObject private var _downloads = DownloadManager.shared
-	@State private var _choices: [String: AppUpdate.Candidate]
+	@StateObject private var _selection: UpdateSelection
 	@State private var _action: AutoSignManager.Action
 	@State private var _searchText = ""
-	@State private var _route: UpdateRoute?
 
 	let updates: [AppUpdate]
 	let sort: SourceAppsView.SortOption
@@ -29,10 +28,10 @@ struct UpdateAllView: View {
 		self.ascending = ascending
 
 		let checker = AppUpdateChecker.shared
-		__choices = State(initialValue: Dictionary(
+		__selection = StateObject(wrappedValue: UpdateSelection(choices: Dictionary(
 			updates.filter(checker.isAutomatic).map { ($0.id, $0.best) },
 			uniquingKeysWith: { first, _ in first }
-		))
+		)))
 		__action = State(initialValue: AutoSignManager.canSign ? .current : .keep)
 	}
 
@@ -45,17 +44,17 @@ struct UpdateAllView: View {
 	}
 
 	private var _selected: [AppUpdate.Candidate] {
-		_pending.compactMap { _choices[$0.id] }
+		_pending.compactMap { _selection.choices[$0.id] }
 	}
 
 	private var _visible: [AppUpdate] {
 		let matches = _searchText.isEmpty ? updates : updates.filter { $0.name.localizedCaseInsensitiveContains(_searchText) }
-		return sort.sections(matches, ascending: ascending, name: \.name, date: { (_choices[$0.id] ?? $0.best).date })
+		return sort.sections(matches, ascending: ascending, name: \.name, date: { (_selection.choices[$0.id] ?? $0.best).date })
 			.flatMap(\.items)
 	}
 
 	private var _needsChoice: Bool {
-		_pending.contains { _choices[$0.id] == nil && !AppUpdateChecker.shared.isAutomatic($0) }
+		_pending.contains { _selection.choices[$0.id] == nil && !AppUpdateChecker.shared.isAutomatic($0) }
 	}
 
 	var body: some View {
@@ -96,19 +95,17 @@ struct UpdateAllView: View {
 				NBToolbarButton(role: .cancel)
 				ToolbarItem(placement: .topBarTrailing) {
 					let targets = _visible.filter { _downloads.download(for: $0) == nil }
-					let isAllSelected = targets.allSatisfy { _choices[$0.id] != nil }
+					let isAllSelected = targets.allSatisfy { _selection.choices[$0.id] != nil }
 					Button(.localized(isAllSelected ? "Deselect All" : "Select All")) {
 						for update in targets {
-							_choices[update.id] = isAllSelected ? nil : _choices[update.id] ?? update.best
+							_selection.choices[update.id] = isAllSelected ? nil : _selection.choices[update.id] ?? update.best
 						}
 					}
 					.disabled(targets.isEmpty)
 				}
 			}
-			.navigationDestinationIfAvailable(item: $_route) { route in
-				UpdatePickerView(route: route, chosenID: _choices[route.key]?.id) { candidate in
-					_choices[route.key] = candidate
-				}
+			.navigationDestinationIfAvailable(item: $_selection.route) { route in
+				UpdatePickerView(route: route, selection: _selection)
 			}
 		}
 	}
@@ -141,7 +138,7 @@ struct UpdateAllView: View {
 
 	private func _row(_ update: AppUpdate) -> some View {
 		let download = _downloads.download(for: update)
-		let choice = _choices[update.id]
+		let choice = _selection.choices[update.id]
 		let isSelected = download == nil && choice != nil
 
 		return HStack(spacing: 12) {
@@ -174,13 +171,18 @@ struct UpdateAllView: View {
 		.onTapGesture {
 			guard download == nil else { return }
 			NBHaptic.selection()
-			_choices[update.id] = choice == nil ? update.best : nil
+			_selection.choices[update.id] = choice == nil ? update.best : nil
+		}
+		.contextMenu {
+			let candidate = choice ?? update.best
+			OtherSourcesButton(update: update) { _selection.route = UpdateRoute(key: update.id, sourceIDs: _sourceIDs) }
+			SourceAppMenu(app: candidate.app, repository: candidate.repository, sourceID: candidate.sourceID, updateKey: update.id)
 		}
 	}
 
 	private func _sourceButton(_ update: AppUpdate, choice: AppUpdate.Candidate?) -> some View {
 		Button {
-			_route = UpdateRoute(key: update.id, sourceIDs: _sourceIDs)
+			_selection.route = UpdateRoute(key: update.id, sourceIDs: _sourceIDs)
 		} label: {
 			HStack(spacing: 3) {
 				Text(choice?.sourceName ?? .localized("Choose Source"))

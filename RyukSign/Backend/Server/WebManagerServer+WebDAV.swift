@@ -2,8 +2,6 @@
 //  WebManagerServer+WebDAV.swift
 //  RyukSign
 //
-//  WebDAV subset so the inbox mounts read/write in Finder (dav://) and the iOS Files app.
-//
 
 import Foundation
 import Vapor
@@ -31,7 +29,7 @@ extension WebManagerServer {
 			}
 		}
 
-		// PROPPATCH — accept property writes without persisting
+		// PROPPATCH accepts property writes without keeping them
 		app.on(.init(rawValue: "PROPPATCH"), catchall) { [weak self] req -> Response in
 			self?._proppatchOK(req) ?? Response(status: .ok)
 		}
@@ -42,7 +40,7 @@ extension WebManagerServer {
 			}
 		}
 
-		// PUT — streamed write; import debounced per path (see scheduleDebouncedRoute).
+		// PUT is streamed, the import is debounced per path
 		app.on(.PUT, catchall, body: .stream) { [weak self] req -> EventLoopFuture<Response> in
 			guard let self, let url = self.resolve(req.url.path) else {
 				return req.eventLoop.makeSucceededFuture(Response(status: .forbidden))
@@ -83,7 +81,7 @@ extension WebManagerServer {
 			self?._moveOrCopy(req, move: false) ?? Response(status: .forbidden)
 		}
 
-		// LOCK / UNLOCK — stubbed to keep Finder happy
+		// Finder refuses to write without LOCK and UNLOCK
 		app.on(.init(rawValue: "LOCK"), catchall) { req -> Response in
 			let token = "opaquelocktoken:\(UUID().uuidString)"
 			let xml = """
@@ -146,7 +144,7 @@ extension WebManagerServer {
 			} else {
 				try fm.copyItem(at: source, to: destination)
 			}
-			// Debounced + dedup'd with any earlier PUT to the same destination.
+			// Debounced together with any earlier PUT to the same destination
 			if WebManagerRouter.destination(for: destination) != .inbox {
 				scheduleDebouncedRoute(forPath: destination.path, url: destination)
 			}

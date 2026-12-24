@@ -62,8 +62,7 @@ static void RSFPickedURL(id self, SEL _cmd, id picker, NSURL *url) {
 	((void (*)(id, SEL, id, id))original)(self, _cmd, picker, RSFRelocate(url));
 }
 
-/// Overrides the callback on the delegate's own class so sibling classes that merely
-/// inherit the same implementation don't lose track of which original to call through to.
+/// Set on the delegate's own class, so siblings that inherit it keep their original
 static void RSFPatchDelegate(Class cls, SEL selector, IMP replacement, const void *key) {
 	Method existing = class_getInstanceMethod(cls, selector);
 	if (!existing || method_getImplementation(existing) == replacement) return;

@@ -112,9 +112,6 @@ struct SourcesAddView: View {
 		}
 	}
 
-	@AppStorage("Feather.sourcesTabShowAllReposDirectly")
-	var _sourcesTabShowAllReposDirectly: Bool = false
-
 	@ViewBuilder
 	var formContent: some View {
 		Form {
@@ -344,11 +341,9 @@ struct SourcesAddView: View {
 	@ViewBuilder
 	var displaySection: some View {
 		Section {
-			Toggle(isOn: $_sourcesTabShowAllReposDirectly) {
-				Label(.localized("Show All Repos by Default"), systemImage: "square.stack")
-			}
+			SourcesHomePicker()
 		} footer: {
-			Text(.localized("When enabled, the Sources tab shows all apps directly. Toggle off to manage sources."))
+			Text(.localized("Default View is what the Sources tab opens to."))
 		}
 	}
 

@@ -9,7 +9,7 @@ import Foundation
 
 // MARK: - Extension: Per-app resolution
 extension Options {
-	/// Must run per app; sharing one result would sign every app with the same bundle identifier.
+	/// Has to run per app, a shared result would sign every app with the same bundle identifier
 	func resolved(for app: AppInfoPresentable) -> Options {
 		var options = self
 

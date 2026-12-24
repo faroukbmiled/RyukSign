@@ -42,9 +42,9 @@ struct BackupComponents: OptionSet, Hashable, Codable {
 	var icon: String {
 		switch self {
 		case .certificates: "checkmark.seal"
-		case .sources: "globe.desk"
+		case .sources: TabEnum.sources.icon
 		case .settings: "gear"
-		case .tweaks: "wrench.and.screwdriver"
+		case .tweaks: TabEnum.tweaks.icon
 		default: "questionmark"
 		}
 	}
@@ -149,13 +149,14 @@ final class BackupManager {
 		}
 	}
 
-	/// Backs up any key in the app's namespaces; only device/install-specific keys are excluded.
+	/// Any key in the app's namespaces except device specific ones
 	private static let _settingPrefixes = ["Feather.", "feather.", "RyukSign.", "signing_options"]
 	private static let _settingDenylist: Set<String> = [
 		Storage.selectedCertificateKey,      // restored from the manifest only when that cert comes back
 		"feather.selectedCert",
 		"RyukSign.premiumSourceHosts",       // premium activation is install-bound
 		"RyukSign.defaultImportFolderName",
+		"RyukSign.offloadedApps",
 		"RyukSign.defaultImportFolderBookmark", // security-scoped, dead on another install
 		"Feather.downloadBubblePositionX",
 		"Feather.downloadBubblePositionY",
@@ -293,6 +294,7 @@ final class BackupManager {
 				let packURL = work.appendingPathComponent("pack.zip")
 				try plaintext.write(to: packURL)
 				try FileManager.default.createDirectory(at: extractDir, withIntermediateDirectories: true)
+				try ZipListing.requireSafe(packURL)
 				try Zip.unzipFile(packURL, destination: extractDir, overwrite: true, password: nil)
 			}.value
 

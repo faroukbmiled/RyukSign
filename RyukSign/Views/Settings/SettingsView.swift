@@ -15,6 +15,7 @@ import IDeviceSwift
 // MARK: - View
 struct SettingsView: View {
     @AppStorage(Storage.selectedCertificateKey) private var _storedSelectedCert: String = ""
+    @ObservedObject private var _tunnel = BuiltInTunnel.shared
     @ObservedObject private var _selfUpdate = SelfUpdateManager.shared
     @ObservedObject private var _premium = PremiumManager.shared
     @Environment(\.horizontalSizeClass) private var _sizeClass
@@ -35,6 +36,8 @@ struct SettingsView: View {
 
     @State private var _search = ""
     @State private var _route: SettingsRoute? = SettingsRoute(page: .about)
+    @State private var _linkedRoute: SettingsRoute?
+    @ObservedObject private var _navigation = AppNavigationManager.shared
 
     private var _pageMatches: [SettingsPage] {
         SettingsPage.allCases.filter { $0.title.localizedCaseInsensitiveContains(_search) }
@@ -50,11 +53,28 @@ struct SettingsView: View {
     
     // MARK: Body
     var body: some View {
+        _content
+            .onAppear(perform: _openPendingRoute)
+            .onChange(of: _navigation.pendingRoute) { _ in _openPendingRoute() }
+    }
+
+    private func _openPendingRoute() {
+        guard let pending = _navigation.pendingRoute, let route = pending.settingsRoute else { return }
+        _navigation.finish(pending)
+        // iOS 16 ignores a push while the page is still appearing
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            if _sizeClass == .regular { _route = route } else { _linkedRoute = route }
+        }
+    }
+
+    @ViewBuilder
+    private var _content: some View {
         if _sizeClass == .regular {
             NavigationSplitView {
                 _list
                     .navigationTitle(.localized("Settings"))
                     .navigationSplitViewColumnWidth(min: 300, ideal: 360, max: 420)
+                    .tabPage()
             } detail: {
                 NavigationStack {
                     if let route = _route { _destination(route) }
@@ -65,7 +85,11 @@ struct SettingsView: View {
         } else {
             NBNavigationView(.localized("Settings")) {
                 _list
+                    .tabPage()
                     .navigationDestination(for: SettingsRoute.self, destination: _destination)
+                    .navigationDestination(isPresented: Binding(get: { _linkedRoute != nil }, set: { if !$0 { _linkedRoute = nil } })) {
+                        _linkedRoute.map(_destination)
+                    }
             }
         }
     }
@@ -107,6 +131,7 @@ extension SettingsView {
             _link(.appIcon)
             _link(.tabBar)
             _link(.notifications)
+            _link(.confirmations)
         }
 
         NBSection(.localized("Certificates")) {
@@ -171,17 +196,37 @@ extension SettingsView {
 
     @ViewBuilder
     private func _destination(_ route: SettingsRoute) -> some View {
-        if let focus = route.focus {
-            SettingsFocusedPage(page: route.page, focus: focus)
-        } else {
-            route.page.destination
+        Group {
+            if let focus = route.focus {
+                SettingsFocusedPage(page: route.page, focus: focus)
+            } else {
+                route.page.destination
+            }
         }
+        .onAppear { WhatsNew.shared.markSeen(route.page) }
     }
 
     private func _link(_ page: SettingsPage) -> some View {
         NavigationLink(value: SettingsRoute(page: page)) {
             HStack {
-                Label(page.title, systemImage: page.systemImage)
+                Label {
+                    HStack(spacing: 8) {
+                        Text(page.title)
+                        NewTag(page)
+                    }
+                } icon: {
+                    Image(systemName: page.systemImage)
+                }
+                if page == .installation && _tunnel.status == .connected {
+                    Spacer()
+                    HStack(spacing: 5) {
+                        Circle().fill(.green).frame(width: 7, height: 7)
+                        Text(verbatim: "VPN").foregroundStyle(.secondary)
+                    }
+                    .font(.subheadline)
+                    .accessibilityElement()
+                    .accessibilityLabel(String.localized("VPN connected"))
+                }
                 if page == .selfUpdates && _selfUpdate.available != nil {
                     Spacer()
                     Circle().fill(Color.accentColor).frame(width: 8, height: 8)
@@ -204,7 +249,7 @@ extension SettingsView {
                 }
             }
             
-            Button(.localized("Submit Feedback"), systemImage: "safari") {
+            RowButton(.localized("Submit Feedback"), systemImage: "safari") {
 				let bugAction: UIAlertAction = .init(title: .localized("Bug Report"), style: .default) { _ in
 					UIApplication.open(_makeGitHubIssueURL(url: _githubUrl))
 				}
@@ -219,7 +264,7 @@ extension SettingsView {
 					actions: [bugAction, chooseAction]
 				)
             }
-            Button(.localized("GitHub Repository"), systemImage: "safari") {
+            RowButton(.localized("GitHub Repository"), systemImage: "safari") {
                 UIApplication.open(_githubUrl)
             }
         }
@@ -241,7 +286,7 @@ extension SettingsView {
                     UIApplication.open(FileManager.default.certificates.toSharedDocumentsURL()!)
                 }
             } label: {
-                Label(.localized("Open in Files"), systemImage: "folder")
+                RowLabel(title: .localized("Open in Files"), systemImage: "folder")
             }
         }
     }

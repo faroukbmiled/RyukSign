@@ -36,7 +36,7 @@ struct SourceUpdatesView: View {
 	var onOpen: (AppUpdate.Candidate) -> Void
 
 	var body: some View {
-		List {
+		NBFlatList(pinsHeaders: true) {
 			if _showsUpdateAll, updates.count > 1 {
 				_updateAllHeader
 			}
@@ -50,7 +50,8 @@ struct SourceUpdatesView: View {
 							onSelect(update)
 						}
 						.contextMenu {
-							UpdateMenuItems(update: update) { onSelect(update) }
+							OtherSourcesButton(update: update) { onSelect(update) }
+							SourceAppMenu(app: update.best.app, repository: update.best.repository, sourceID: update.best.sourceID, updateKey: update.id)
 						}
 					}
 				}
@@ -61,7 +62,6 @@ struct SourceUpdatesView: View {
 				}
 			}
 		}
-		.listStyle(.plain)
 		.compactTopMargin()
 		.sheet(isPresented: $_isUpdatingAll) {
 			UpdateAllView(updates: updates, sort: sort, ascending: ascending)
@@ -100,7 +100,6 @@ struct SourceUpdatesView: View {
 				if let title = section.title {
 					Text(title)
 						.font(.headline)
-						.textCase(nil)
 				}
 			}
 		}
@@ -112,21 +111,19 @@ struct SourceUpdatesView: View {
 			.onTapGesture { onOpen(candidate) }
 			.contextMenu {
 				PinSourceButton(candidate: candidate, key: update.id)
-				UpdateMenuItems(update: update) { onSelect(update) }
+				OtherSourcesButton(update: update) { onSelect(update) }
+				SourceAppMenu(app: candidate.app, repository: candidate.repository, sourceID: candidate.sourceID, updateKey: update.id)
 			}
 	}
 }
 
-struct UpdateMenuItems: View {
+struct OtherSourcesButton: View {
 	let update: AppUpdate
 	var onChooseSource: () -> Void
 
 	var body: some View {
 		if update.candidates.count > 1 {
 			Button(.localized("Other Sources"), systemImage: "square.stack", action: onChooseSource)
-		}
-		Button(.localized("Ignore Updates"), systemImage: "bell.slash") {
-			SkippedUpdatesManager.shared.ignore(update.id)
 		}
 	}
 }
@@ -144,7 +141,7 @@ private extension View {
 
 struct UpdateIcon: View {
 	let update: AppUpdate
-	var size: CGFloat = 56
+	var size: CGFloat = 54
 
 	var body: some View {
 		if let app = AppUpdateChecker.shared.libraryApp(for: update) {
@@ -170,7 +167,7 @@ struct AppUpdateRow: View {
 
 	var body: some View {
 		HStack(spacing: 2) {
-			HStack(spacing: 18) {
+			HStack(spacing: NBSpacing.row) {
 				UpdateIcon(update: update)
 				NBTitleWithSubtitleView(title: update.name, subtitle: _subtitle, linelimit: 0)
 			}
@@ -198,16 +195,42 @@ struct UpdateCapsuleButton: View {
 			NBHaptic.tap()
 			action()
 		} label: {
-			Text(title)
-				.lineLimit(1)
-				.font(.headline.bold())
-				.foregroundStyle(isProminent ? Color.white : Color.accentColor)
-				.padding(.horizontal, 20)
-				.padding(.vertical, 6)
-				.background(isProminent ? Color.accentColor : Color.accentColor.opacity(0.15))
-				.clipShape(Capsule())
+			RowPill(title: title, style: isProminent ? .prominent : .plain)
 		}
 		.buttonStyle(.borderless)
+	}
+}
+
+/// Closures passed down these pages loop forever on iOS 16
+final class UpdateSelection: ObservableObject {
+	@Published var choices: [String: AppUpdate.Candidate]
+	@Published var route: UpdateRoute?
+
+	init(choices: [String: AppUpdate.Candidate]) { self.choices = choices }
+}
+
+struct SourceChoice {
+	let candidate: AppUpdate.Candidate
+	let key: String
+	let selection: UpdateSelection
+
+	var isSelected: Bool { selection.choices[key] == candidate }
+
+	func select() {
+		selection.choices[key] = candidate
+		selection.route = nil
+	}
+}
+
+struct SelectSourceButton: View {
+	let choice: SourceChoice
+
+	var body: some View {
+		UpdateCapsuleButton(
+			title: .localized(choice.isSelected ? "Selected" : "Select"),
+			isProminent: !choice.isSelected,
+			action: choice.select
+		)
 	}
 }
 
@@ -233,14 +256,14 @@ struct PinSourceButton: View {
 struct UpdatePickerView: View {
 	@Environment(\.dismiss) private var _dismiss
 	@ObservedObject private var _checker = AppUpdateChecker.shared
-	@State private var _route: SourceAppsView.SourceAppRoute?
+	@State private var _route: AppUpdate.Candidate?
 	@State private var _searchText = ""
 	@State private var _sort = SourceAppsView.SortOption.saved
 	@AppStorage(SourceAppsView.sortAscendingKey) private var _ascending = true
 
 	let route: UpdateRoute
-	var chosenID: String? = nil
-	var onChoose: ((AppUpdate.Candidate) -> Void)? = nil
+	/// Picks a source for Update All instead of downloading
+	var selection: UpdateSelection? = nil
 
 	private var _update: AppUpdate? {
 		let update = _checker.updates.first { $0.id == route.key }
@@ -262,7 +285,7 @@ struct UpdatePickerView: View {
 				) {}
 			}
 		}
-		.navigationTitle(.localized(onChoose == nil ? "Update" : "Choose Source"))
+		.navigationTitle(.localized(selection == nil ? "Update" : "Choose Source"))
 		.navigationBarTitleDisplayMode(.inline)
 		.toolbar {
 			ToolbarItem(placement: .primaryAction) {
@@ -277,9 +300,17 @@ struct UpdatePickerView: View {
 				}
 			}
 		}
-		.navigationDestinationIfAvailable(item: $_route) { route in
-			SourceAppsDetailView(source: route.source, app: route.app)
+		.navigationDestinationIfAvailable(item: $_route) { candidate in
+			SourceAppsDetailView(
+				source: candidate.repository,
+				app: candidate.app,
+				choice: _choice(candidate)
+			)
 		}
+	}
+
+	private func _choice(_ candidate: AppUpdate.Candidate) -> SourceChoice? {
+		selection.map { SourceChoice(candidate: candidate, key: route.key, selection: $0) }
 	}
 
 	private func _list(_ update: AppUpdate) -> some View {
@@ -295,10 +326,10 @@ struct UpdatePickerView: View {
 			date: \.date
 		)
 
-		return List {
+		return NBFlatList(pinsHeaders: true) {
 			HStack(spacing: NBSpacing.row) {
 				if let app = _checker.libraryApp(for: update) {
-					FRAppIconView(app: app, size: 57)
+					FRAppIconView(app: app, size: 54)
 				}
 				NBTitleWithSubtitleView(
 					title: update.name,
@@ -319,7 +350,6 @@ struct UpdatePickerView: View {
 				} header: {
 					Text(section.title ?? .localized("Available"))
 						.font(.headline)
-						.textCase(nil)
 				} footer: {
 					if pinned.isEmpty, section.id == sections.last?.id {
 						Text(.localized("Pin a source to update from it automatically."))
@@ -329,7 +359,6 @@ struct UpdatePickerView: View {
 				}
 			}
 		}
-		.listStyle(.plain)
 	}
 
 	private func _row(_ candidate: AppUpdate.Candidate, key: String) -> some View {
@@ -340,12 +369,8 @@ struct UpdatePickerView: View {
 				iconUrl: candidate.app.iconURL
 			)
 			Spacer(minLength: 8)
-			if let onChoose {
-				let isChosen = candidate.id == chosenID
-				UpdateCapsuleButton(title: .localized(isChosen ? "Selected" : "Select"), isProminent: !isChosen) {
-					onChoose(candidate)
-					_dismiss()
-				}
+			if let choice = _choice(candidate) {
+				SelectSourceButton(choice: choice)
 			} else {
 				UpdateCapsuleButton {
 					DownloadManager.shared.startDownload(for: candidate.app, from: candidate.sourceID)
@@ -355,7 +380,7 @@ struct UpdatePickerView: View {
 		}
 		.contentShape(Rectangle())
 		.onTapGesture {
-			_route = SourceAppsView.SourceAppRoute(source: candidate.repository, app: candidate.app)
+			_route = candidate
 		}
 		.swipeActions(edge: .leading) {
 			PinSourceButton(candidate: candidate, key: key)
@@ -364,11 +389,12 @@ struct UpdatePickerView: View {
 		.contextMenu {
 			PinSourceButton(candidate: candidate, key: key)
 			if !route.isInSources {
-				Button(.localized("View in Sources"), systemImage: "globe.desk") {
+				Button(.localized("View in Sources"), systemImage: TabEnum.sources.icon) {
 					_dismiss()
 					ViewInSources.open(candidate)
 				}
 			}
+			SourceAppMenu(app: candidate.app, repository: candidate.repository, sourceID: candidate.sourceID, updateKey: key)
 		}
 	}
 }

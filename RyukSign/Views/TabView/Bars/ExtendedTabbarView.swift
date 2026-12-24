@@ -16,14 +16,12 @@ struct ExtendedTabbarView: View {
     @StateObject var viewModel = SourcesViewModel.shared
 
     @ObservedObject private var tabSelection = TabSelectionObserver.shared
-    @ObservedObject private var updateChecker = AppUpdateChecker.shared
-    @ObservedObject private var _tweakManager = TweakManager.shared
     @ObservedObject private var _tabPrefs = TabBarPreferences.shared
-    @AppStorage("Feather.showSourcesUpdateBadge") private var _showSourcesUpdateBadge: Bool = true
+    @ObservedObject private var _collections = SourceCollections.shared
+    private let _badges = TabBadges()
+    @ObservedObject private var _downloads = DownloadStatus.shared.bar
 
-    private var _visibleDefaultTabs: [TabEnum] {
-        _tabPrefs.visibleTabs
-    }
+    @State private var _visibleDefaultTabs = TabBarPreferences.shared.barTabs
 
     @State private var _isAddingPresenting = false
 
@@ -39,6 +37,8 @@ struct ExtendedTabbarView: View {
         case main(TabEnum)
         case customizable(TabEnum)
         case allRepositories
+        case favorites
+        case group(UUID)
         case source(String)
     }
         
@@ -56,33 +56,27 @@ struct ExtendedTabbarView: View {
 
     // UIKit aborts when the selected tab is hidden.
     private var _selectableTab: TabSelection {
-        guard horizontalSizeClass == .compact else { return selectedTab }
-
-        let fallback: TabEnum
+        let tab: TabEnum
         switch selectedTab {
-        case .main:
-            return selectedTab
-        case .customizable(let tab):
-            fallback = tab
-        case .allRepositories, .source:
-            fallback = .sources
+        case .main(let main): tab = main
+        case _ where horizontalSizeClass != .compact: return selectedTab
+        case .customizable(let customizable): tab = customizable
+        case .allRepositories, .favorites, .group, .source: tab = .sources
         }
-        return .main(_visibleDefaultTabs.contains(fallback) ? fallback : _tabPrefs.resolvedLaunchTab)
-    }
-
-    private func _badgeCount(for tab: TabEnum) -> Int {
-        if tab == .sources && _showSourcesUpdateBadge { return updateChecker.updateCount }
-        if tab == .tweaks { return _tweakManager.defaultInjectCount }
-        return 0
+        return .main(_visibleDefaultTabs.contains(tab) ? tab : _fallbackTab)
     }
 
     var body: some View {
         TabView(selection: tabSelectionBinding) {
-            ForEach(_visibleDefaultTabs.placed, id: \.self) { placed in
-                Tab(placed.tab.title, systemImage: placed.tab.icon, value: TabSelection.main(placed.tab)) {
-                    TabEnum.view(for: placed.tab)
+            // UIKit crashes when a removed tab comes back, so they are only hidden
+            ForEach(_tabPrefs.placedTabs, id: \.self) { placed in
+                Tab(value: TabSelection.main(placed.tab)) {
+                    placed.tab.barPage(extra: _tabPrefs.extraTab, sizeClass: horizontalSizeClass)
+                } label: {
+                    TabLabel(tab: placed.tab, status: _downloads.state, showsName: _tabPrefs.showsNames)
                 }
-                .badge(_badgeCount(for: placed.tab))
+                .badge(_badges.count(for: placed.tab, downloads: _downloads.state))
+                .hidden(!_visibleDefaultTabs.contains(placed.tab))
             }
 
             ForEach(TabEnum.customizableTabs, id: \.self) { tab in
@@ -96,7 +90,7 @@ struct ExtendedTabbarView: View {
             }
 
             TabSection("Sources") {
-                Tab(.localized("All Repositories"), systemImage: "globe.desk", value: TabSelection.allRepositories) {
+                Tab(.localized("All Repositories"), systemImage: TabEnum.sources.icon, value: TabSelection.allRepositories) {
                     NavigationStack {
                         if _sources.isEmpty {
                             NoRepositoriesView { _isAddingPresenting = true }
@@ -106,7 +100,21 @@ struct ExtendedTabbarView: View {
                         }
                     }
                 }
-                
+
+                Tab(.localized("Favorite Apps"), systemImage: "star", value: TabSelection.favorites) {
+                    NavigationStack {
+                        _sourceApps(_collections.favoriteSources(_sources), title: .localized("Favorite Apps"), favoritesOnly: true)
+                    }
+                }
+
+                ForEach(_collections.groups) { group in
+                    Tab(group.name, systemImage: "rectangle.stack", value: TabSelection.group(group.id)) {
+                        NavigationStack {
+                            _sourceApps(group.resolve(_sources), title: group.name)
+                        }
+                    }
+                }
+
                 ForEach(_sources, id: \.identifier) { source in
                     Tab(value: TabSelection.source(source.identifier ?? "")) {
                         NavigationStack {
@@ -116,8 +124,8 @@ struct ExtendedTabbarView: View {
                         _icon(source.name ?? .localized("Unknown"), iconUrl: source.iconURL)
                     }
                     .swipeActions {
-                        Button(.localized("Delete"), systemImage: "trash", role: .destructive) {
-                            Storage.shared.trashSources([source])
+                        Button(.localized("Delete"), systemImage: "trash", role: Confirmation.deleteSources.swipeRole(forOne: true)) {
+                            Confirmation.delete([source])
                         }
                     }
                     // The Duo's tab rail renders repo icons as blank tinted circles.
@@ -134,6 +142,8 @@ struct ExtendedTabbarView: View {
         }
         .tabViewStyle(.sidebarAdaptable)
         .tabViewCustomization($customization)
+        .collapsesTabBar(_tabPrefs.collapses)
+        .crowdedTabBar(TabBarPreferences.isCrowded(max(_tabPrefs.barTabs.count, _visibleDefaultTabs.count)), sizeClass: horizontalSizeClass)
         .sheet(isPresented: $_isAddingPresenting) {
             SourcesAddView()
                 .adaptiveSheetSizing(phone: [.medium])
@@ -141,11 +151,7 @@ struct ExtendedTabbarView: View {
         .onAppear {
             selectedTab = _selection(for: tabSelection.selectedTab)
         }
-        .onChange(of: _tabPrefs.hidden) { _, _ in
-            if case .main(let tab) = selectedTab, !_visibleDefaultTabs.contains(tab) {
-                selectedTab = .main(_tabPrefs.resolvedLaunchTab)
-            }
-        }
+        .onChange(of: _tabPrefs.barTabs) { _, tabs in _show(tabs) }
         .onChange(of: tabSelection.selectedTab) { _, newValue in
             guard _tab(of: selectedTab) != newValue else { return }
             withAnimation(.easeInOut(duration: 0.3)) {
@@ -159,24 +165,47 @@ struct ExtendedTabbarView: View {
         }
     }
 
+    /// UIKit aborts when the open tab gets hidden, so it moves on first and hiding waits for that
+    private func _show(_ tabs: [TabEnum]) {
+        guard _visibleDefaultTabs.contains(where: { !tabs.contains($0) }) else { return _visibleDefaultTabs = tabs }
+
+        if case .main(let tab) = selectedTab, !tabs.contains(tab) {
+            let staying = _visibleDefaultTabs.filter(tabs.contains)
+            let next = [tabSelection.selectedTab, _tabPrefs.resolvedLaunchTab].first(where: staying.contains) ?? staying.first
+            if let next { selectedTab = .main(next) }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            let latest = _tabPrefs.barTabs
+            if case .main(let tab) = selectedTab, !latest.contains(tab) { return _show(latest) }
+            _visibleDefaultTabs = latest
+        }
+    }
+
+    private var _fallbackTab: TabEnum {
+        let launch = _tabPrefs.resolvedLaunchTab
+        return _visibleDefaultTabs.contains(launch) ? launch : _visibleDefaultTabs.first ?? launch
+    }
+
     private func _tab(of selection: TabSelection) -> TabEnum? {
         switch selection {
         case .main(let tab), .customizable(let tab): tab
-        case .allRepositories, .source: nil
+        case .allRepositories, .favorites, .group, .source: nil
         }
     }
 
     private func _selection(for tab: TabEnum) -> TabSelection {
         if _visibleDefaultTabs.contains(tab) { return .main(tab) }
-        return TabEnum.customizableTabs.contains(tab) ? .customizable(tab) : .main(_tabPrefs.resolvedLaunchTab)
+        return TabEnum.customizableTabs.contains(tab) ? .customizable(tab) : .main(_fallbackTab)
     }
     
     // The sidebar can open these before the Sources tab has loaded anything.
-    private func _sourceApps(_ sources: [AltSource]) -> some View {
+    private func _sourceApps(_ sources: [AltSource], title: String? = nil, favoritesOnly: Bool = false) -> some View {
         SourceAppsView(
             object: sources,
             viewModel: viewModel,
-            onRefresh: { await viewModel.fetchSources(_sources, refresh: true) }
+            onRefresh: { await viewModel.fetchSources(_sources, refresh: true) },
+            title: title,
+            favoritesOnly: favoritesOnly
         )
         .task { await viewModel.fetchSources(_sources) }
     }

@@ -633,6 +633,12 @@ public struct DateParsed: Codable, Equatable, Hashable, Comparable, Sendable {
 		let dateString = try container.decode(String.self).trimmingCharacters(in: .whitespacesAndNewlines)
 		self.rawDate = .string(dateString)
 		
+		// Most repos write plain days, the formatters below only get there after six misses
+		if dateString.utf8.count == 10, let day = try? Date(dateString, strategy: .iso8601.year().month().day()) {
+			self.date = day
+			return
+		}
+
 		// ISO8601 formatters
 		for formatter in Self.isoFormatters {
 			if let date = formatter.date(from: dateString) {

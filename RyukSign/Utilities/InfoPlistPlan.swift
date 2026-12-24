@@ -7,7 +7,7 @@
 
 import Foundation
 
-/// Everything signing writes into an app's Info.plist, so the editor can show the same changes the signer applies.
+/// Everything signing writes into Info.plist, so the editor shows the same changes
 enum InfoPlistPlan {
 	static func managedChanges(for options: Options) -> [String: Any] {
 		var changes: [String: Any] = [:]
@@ -69,8 +69,7 @@ enum InfoPlistPlan {
 
 // MARK: - Merged view
 
-/// An app's Info.plist as the editor sees it: what the bundle ships, what the options will change,
-/// and what the user overrode on top.
+/// What the bundle ships, what the options change and what the user overrode
 struct MergedInfoPlist {
 	enum Status {
 		case original
@@ -108,7 +107,7 @@ struct MergedInfoPlist {
 		return (overrides[Self.backgroundModesKey] ?? original[Self.backgroundModesKey]) as? [String] ?? []
 	}
 
-	/// The bundle's plist with every option already applied; user edits are diffed against this, not the raw original.
+	/// User edits are diffed against this, not the raw original
 	var baseline: [String: Any] {
 		var dict = original
 		for (key, value) in managed { dict[key] = value }

@@ -191,7 +191,7 @@ enum Toast {
 	static func info(_ message: String, systemImage: String? = nil, duration: ToastDuration = .normal) {
 		ToastManager.shared.show(message, kind: .info, systemImage: systemImage, duration: duration)
 	}
-	/// Exactly one of `restore` or `commit` runs; hiding Undo toasts commits right away.
+	/// Runs either `restore` or `commit`, hidden Undo toasts commit right away
 	static func undo(_ message: String, systemImage: String? = nil, restore: @escaping () -> Void, commit: @escaping () -> Void) {
 		ToastManager.shared.show(
 			message,

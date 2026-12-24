@@ -6,180 +6,172 @@
 //
 
 import SwiftUI
-import Foundation
 
-struct DownloadBubbleOverlayContainer: View {
-    @ObservedObject var downloadManager: DownloadManager
-    @State private var showOverlay = false
-    private var isBubbleVisible: Bool {
-        downloadManager.downloads.contains { download in
-            download.isActive || download.progress > 0 || download.unpackageProgress > 0
-        } || !downloadManager.failedDownloads.isEmpty
-    }
-
-    var body: some View {
-        ZStack {
-            DownloadBubbleView(
-                downloadManager: downloadManager,
-                showOverlay: $showOverlay
-            )
-            .zIndex(1)
-            .transition(.scale(scale: 0.1).combined(with: .opacity))
-
-            if showOverlay {
-                DownloadOverlaySheetWrapper(
-                    downloadManager: downloadManager,
-                    isPresented: $showOverlay
-                )
-            }
-        }
-        // Animate only on active-count change, not every child update
-        .animation(.spring(response: 0.5, dampingFraction: 0.7), value: isBubbleVisible)
-    }
+enum DownloadBubble {
+	static let sizeKey = "RyukSign.downloadBubbleSize"
+	static let defaultSize = 51.0
+	static let sizes = 40.0...72.0
 }
 
-struct DownloadBubbleView: View {
-    @ObservedObject var downloadManager: DownloadManager
-    @Binding var showOverlay: Bool
-    @StateObject private var model = DownloadsSummaryModel()
-    @State private var dragAmount: CGPoint?
+struct DownloadBubbleOverlay: View {
+	@ObservedObject private var _manager = DownloadManager.shared
+	@ObservedObject private var _navigator = DownloadsNavigator.shared
+	@ObservedObject private var _tabs = TabBarPreferences.shared
+	@StateObject private var _model = DownloadsSummaryModel()
+	@AppStorage(DownloadBubble.sizeKey) private var _size = DownloadBubble.defaultSize
 
-    private var activeDownloads: [Download] {
-        downloadManager.downloads.filter { download in
-            download.isActive || download.progress > 0 || download.unpackageProgress > 0
-        }
-    }
+	@State private var _isOpen = false
+	@State private var _afterClose: (() -> Void)?
+	@State private var _isDone = false
+	@State private var _last: [Download] = []
+	/// What was running when the button was put away, it's back with anything new
+	@State private var _dismissed: Set<String> = []
 
-    private var failedCount: Int {
-        downloadManager.failedDownloads.count
-    }
+	private var _ids: Set<String> {
+		Set(_manager.downloads.map(\.id) + _manager.failedDownloads.map(\.id))
+	}
 
-    private var badgeCount: Int {
-        activeDownloads.isEmpty ? failedCount : activeDownloads.count
-    }
+	private var _isShown: Bool {
+		!_navigator.isPageVisible && (_isDone || !_ids.isSubset(of: _dismissed))
+	}
 
-    var body: some View {
-        if !activeDownloads.isEmpty || failedCount > 0 {
-            GeometryReader { geometry in
-                VStack {
-                    Spacer()
-                    HStack {
-                        Spacer()
+	private var _face: DownloadBubbleFace.State {
+		if !_manager.downloads.isEmpty { return .running(_model.summary, count: _manager.downloads.count) }
+		return _isDone || _manager.failedDownloads.isEmpty ? .done : .failed(_manager.failedDownloads.count)
+	}
 
-                        ZStack {
-                                Circle()
-                                    .fill(Color(uiColor: .systemBackground))
-                                    .shadow(color: .black.opacity(0.15), radius: 8, x: 0, y: 4)
+	var body: some View {
+		FloatingButton(
+			isShown: _isShown,
+			size: _size,
+			trailingClearance: _tabs.extraTab == nil ? 0 : ExtraTabButton.size + ExtraTabButton.margin,
+			title: .localized("Downloads"),
+			onOpen: { _isOpen = true },
+			onDismiss: { _dismissed = _ids; _isDone = false }
+		) {
+			DownloadBubbleFace(state: _face, size: _size)
+		}
+		.ignoresSafeArea()
+		.onReceive(_manager.$downloads, perform: _update)
+		.bottomCard(isPresented: $_isOpen, onDismiss: _closed) {
+			DownloadMenu(isPresented: $_isOpen, afterClose: $_afterClose)
+		}
+		.allowsHitTesting(false)
+	}
 
-                                if activeDownloads.isEmpty {
-                                    Circle()
-                                        .stroke(Color.red.opacity(0.35), lineWidth: 3)
-                                        .frame(width: 44, height: 44)
+	private func _update(_ downloads: [Download]) {
+		// Cancelled ones never finished unpacking
+		let hasFinished = downloads.isEmpty && !_last.isEmpty && _last.allSatisfy { $0.unpackageProgress >= 1 }
+		_last = downloads
+		_model.bind(to: downloads)
+		_dismissed.formIntersection(downloads.map(\.id) + _manager.failedDownloads.map(\.id))
 
-                                    Image(systemName: "exclamationmark")
-                                        .font(.system(size: 18, weight: .bold))
-                                        .foregroundColor(.red)
-                                } else {
-                                    DownloadPhaseRing(phase: model.summary.phase, progress: model.summary.progress, size: 44)
+		guard hasFinished, _manager.failedDownloads.isEmpty else { return _isDone = false }
+		_isDone = true
+		DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { _isDone = false }
+	}
 
-                                    ZStack {
-                                        if model.summary.phase == .paused {
-                                            Image(systemName: "pause.fill")
-                                                .font(.system(size: 14))
-                                                .foregroundColor(.orange)
-                                        } else {
-                                            VStack(spacing: 0) {
-                                                Text(verbatim: "\(Int(model.summary.progress * 100))")
-                                                    .font(.system(size: 12, weight: .semibold))
-                                                    .foregroundColor(.primary)
-                                                    .id(Int(model.summary.progress * 100))
+	private func _closed() {
+		_afterClose?()
+		_afterClose = nil
+	}
+}
 
-                                                Image(systemName: model.summary.phase.icon)
-                                                    .font(.system(size: 8))
-                                                    .foregroundColor(model.summary.phase.tint)
-                                            }
-                                        }
-                                    }
-                                    .animation(nil, value: model.summary.progress)
-                                }
+struct DownloadBubbleFace: View {
+	enum State: Equatable {
+		case running(DownloadProgressSummary, count: Int)
+		case failed(Int)
+		case done
+	}
 
-                                if badgeCount > 1 {
-                                    Text("\(badgeCount)")
-                                        .font(.system(size: 10, weight: .bold))
-                                        .foregroundColor(.white)
-                                        .padding(.horizontal, 4)
-                                        .padding(.vertical, 2)
-                                        .background(activeDownloads.isEmpty ? Color.red : Color.accentColor)
-                                        .clipShape(Capsule())
-                                        .offset(x: 16, y: -16)
-                                }
-                            }
-                            .frame(width: 56, height: 56)
-                        .contentShape(Circle())
-                        .onTapGesture {
-                            showOverlay = true
-                        }
-                        .frame(width: 56, height: 56)
-                        .padding(0)
-                        .position(dragAmount ?? CGPoint(x: geometry.size.width - 40, y: geometry.size.height - 100))
-                        .gesture(
-                            DragGesture()
-                                .onChanged { value in
-                                    self.dragAmount = value.location
-                                }
-                                .onEnded { value in
-                                    var currentPosition = value.location
-                                    let safeArea = geometry.safeAreaInsets
+	let state: State
+	let size: CGFloat
+	/// Follows the state with a delay, quick downloads would flash through every symbol otherwise
+	@SwiftUI.State private var _look: Look?
 
-                                    let leftEdgePadding: CGFloat = 28
-                                    let rightEdgePadding: CGFloat = 46
-                                    let topPadding: CGFloat = 30 + safeArea.top
-                                    let bottomPadding: CGFloat = 50 + safeArea.bottom
+	private struct Look: Equatable {
+		var symbol: String
+		var tint: Color
+	}
 
-                                    if currentPosition.x > (geometry.size.width / 2) {
-                                        currentPosition.x = geometry.size.width - rightEdgePadding
-                                    } else {
-                                        currentPosition.x = leftEdgePadding
-                                    }
+	private var _target: Look {
+		switch state {
+		case .running(let summary, _):
+			Look(symbol: summary.phase == .queued ? "arrow.down" : summary.phase.icon, tint: summary.phase == .paused ? .orange : .accentColor)
+		case .failed: Look(symbol: "exclamationmark", tint: .red)
+		case .done: Look(symbol: "checkmark", tint: .green)
+		}
+	}
 
-                                    currentPosition.y = min(max(currentPosition.y, topPadding), geometry.size.height - bottomPadding)
+	/// How the last run ended never shows on a new one
+	private var _shownLook: Look {
+		guard let _look else { return _target }
+		if case .running = state, ["checkmark", "exclamationmark"].contains(_look.symbol) { return _target }
+		return _look
+	}
 
-                                    withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
-                                        dragAmount = currentPosition
-                                    }
+	/// Stays full while a download is unpacked and signed, so it never starts over
+	private var _progress: Double {
+		guard case .running(let summary, _) = state else { return 1 }
+		return summary.phase.isProcessing && !summary.isLocal ? 1 : summary.progress
+	}
 
-                                    saveBubblePosition(currentPosition)
-                                }
-                        )
-                    }
-                }
-                .padding(0)
-                .onAppear {
-                    loadBubblePosition(in: geometry)
-                }
-            }
-            .onAppear {
-                model.bind(to: activeDownloads)
-            }
-            .onChange(of: activeDownloads.map { $0.id }) { _ in
-                model.bind(to: activeDownloads)
-            }
-        }
-    }
-    
-    private func saveBubblePosition(_ position: CGPoint) {
-        UserDefaults.standard.set(position.x, forKey: "Feather.downloadBubblePositionX")
-        UserDefaults.standard.set(position.y, forKey: "Feather.downloadBubblePositionY")
-    }
+	private var _percent: Int? {
+		guard case .running(let summary, _) = state, summary.phase == .queued || summary.phase == .downloading else { return nil }
+		return Int(summary.progress * 100)
+	}
 
-    private func loadBubblePosition(in geometry: GeometryProxy) {
-        let savedX = UserDefaults.standard.double(forKey: "Feather.downloadBubblePositionX")
-        let savedY = UserDefaults.standard.double(forKey: "Feather.downloadBubblePositionY")
+	private var _scale: CGFloat { size / DownloadBubble.defaultSize }
 
-        if savedX > 0 && savedY > 0 {
-            dragAmount = CGPoint(x: CGFloat(savedX), y: CGFloat(savedY))
-        } else {
-            dragAmount = CGPoint(x: geometry.size.width - 40, y: geometry.size.height - 100)
-        }
-    }
+	private var _badge: Int {
+		switch state {
+		case .running(_, let count), .failed(let count): count
+		case .done: 0
+		}
+	}
+
+	var body: some View {
+		ZStack {
+			Circle().stroke(_shownLook.tint.opacity(0.2), lineWidth: 3 * _scale)
+			Circle()
+				.trim(from: 0, to: max(_progress, 0.03))
+				.stroke(_shownLook.tint, style: StrokeStyle(lineWidth: 3 * _scale, lineCap: .round))
+				.rotationEffect(.degrees(-90))
+				.animation(_progress > 0.05 ? .easeOut(duration: 0.35) : nil, value: _progress)
+			if let _percent, _shownLook.symbol == "arrow.down" {
+				VStack(spacing: 0) {
+					Text(verbatim: "\(_percent)")
+						.font(.system(size: 12.5 * _scale, weight: .semibold, design: .rounded).monospacedDigit())
+						.foregroundStyle(.primary)
+					Image(systemName: "arrow.down")
+						.font(.system(size: 7.5 * _scale, weight: .heavy))
+						.foregroundStyle(_shownLook.tint)
+				}
+				.transaction { $0.animation = nil }
+			} else {
+				Image(systemName: _shownLook.symbol)
+					.font(.system(size: 14 * _scale, weight: .bold))
+					.foregroundStyle(_shownLook.tint)
+					.id(_shownLook.symbol)
+					.transition(.opacity)
+			}
+		}
+		.padding(5 * _scale)
+		.animation(_shownLook == _look ? .easeInOut(duration: 0.2) : nil, value: _shownLook)
+		.overlay(alignment: .topTrailing) {
+			if _badge > 1 {
+				Text(verbatim: "\(_badge)")
+					.font(.system(size: 11, weight: .bold, design: .rounded))
+					.foregroundStyle(.white)
+					.padding(.horizontal, 5)
+					.frame(minWidth: 18, minHeight: 18)
+					.background(_shownLook.tint, in: Capsule())
+					.offset(x: 4, y: -4)
+			}
+		}
+		.task(id: _target) {
+			try? await Task.sleep(for: .milliseconds(250))
+			if !Task.isCancelled { _look = _target }
+		}
+	}
 }

@@ -2,8 +2,6 @@
 //  TweakModels.swift
 //  RyukSign
 //
-//  Extracted from TweakManager.swift for maintainability.
-//
 
 import Foundation
 import NimbleExtensions
@@ -15,7 +13,7 @@ enum TweakFileType: String, Codable, Equatable {
 	case deb
 	case framework
 	case bundle
-	/// Not injected via a load command — dropped into `PlugIns/` and re-signed as a child of the host.
+	/// Goes into `PlugIns/` and is signed there, no load command
 	case appex
 	case other
 
@@ -56,17 +54,14 @@ enum TweakFileType: String, Codable, Equatable {
 	var isInjectable: Bool { self != .appex && self != .other }
 }
 
-/// Where a tweak's dylib load command should be written.
 enum ExtensionTargeting: Codable, Equatable {
 	case mainOnly
-	/// Main binary + every app extension.
 	case all
 	/// Main binary + only the named extensions (appex bundle names).
 	case selected([String])
 }
 
-/// Per-tweak injection config. When `useCustom` is false, the global
-/// `Options.injectPath`/`injectFolder` are used.
+/// Without `useCustom` the global inject path and folder apply
 struct TweakInjectConfig: Codable, Equatable {
 	var useCustom: Bool
 	var injectPath: Options.InjectPath?
@@ -96,7 +91,7 @@ struct TweakInjectConfig: Codable, Equatable {
 	}
 }
 
-/// User-created folder for organising the library. Cosmetic only — no effect on injection.
+/// Only sorts the library
 struct TweakFolder: Codable, Identifiable, Equatable {
 	var id: UUID
 	var name: String
@@ -109,15 +104,14 @@ struct TweakFolder: Codable, Identifiable, Equatable {
 	}
 }
 
-/// One file in a tweak version. A version can bundle several (e.g. a `.deb` plus
-/// two `.dylib`s), each with its own injection config.
+/// One file of a tweak version, each with its own injection config
 struct TweakComponent: Codable, Identifiable, Equatable {
 	var id: UUID
 	var fileName: String
 	var fileType: TweakFileType
 	var fileSize: Int64
 	var isEnabled: Bool
-	/// Per-file override; `nil` inherits the tweak's `config`.
+	/// nil inherits the tweak's `config`
 	var config: TweakInjectConfig?
 
 	init(
@@ -159,11 +153,9 @@ struct TweakVersion: Codable, Identifiable, Equatable {
 	// MARK: Derived
 
 	var primaryComponent: TweakComponent? { components.first }
-	/// Drives the row icon.
 	var fileType: TweakFileType { primaryComponent?.fileType ?? .other }
 	var fileSize: Int64 { components.reduce(0) { $0 + $1.fileSize } }
 	var enabledComponents: [TweakComponent] { components.filter { $0.isEnabled } }
-	/// Single file name, or "N files".
 	var displaySummary: String {
 		switch components.count {
 		case 0: 	return ""
@@ -174,8 +166,7 @@ struct TweakVersion: Codable, Identifiable, Equatable {
 
 	// MARK: Migration
 
-	// Older libraries stored one file per version — decode the new `components` array
-	// or synthesize a single component from the legacy keys.
+	// Older libraries stored one file per version
 	enum CodingKeys: String, CodingKey {
 		case id, label, dateAdded, components
 		case fileName, fileType, fileSize // legacy single-file
@@ -218,13 +209,11 @@ struct ManagedTweak: Codable, Identifiable, Equatable {
 	var versions: [TweakVersion]
 	/// `nil` resolves to the most recently added version.
 	var selectedVersionId: UUID?
-	/// Inject into every app that gets signed.
 	var injectByDefault: Bool
 	/// Allow list when `injectByDefault` is off, exclusion list when it is on.
 	var autoInjectBundleIds: [String]
-	/// Library-level injection defaults.
 	var config: TweakInjectConfig
-	/// `nil` = uncategorized. Optional so pre-folders libraries still decode.
+	/// Optional so older libraries still decode
 	var folderId: UUID?
 
 	init(
@@ -253,7 +242,6 @@ struct ManagedTweak: Codable, Identifiable, Equatable {
 		self.folderId = folderId
 	}
 
-	/// The active version (selected, else newest by date).
 	var activeVersion: TweakVersion? {
 		if
 			let selectedVersionId,
@@ -301,8 +289,7 @@ struct TweakInjectionFile: Codable, Equatable, Identifiable {
 	}
 }
 
-/// A resolved injection for one sign — a tweak (or ad-hoc pick) and its files.
-/// Lives only on the per-sign working copy of `Options`.
+/// A tweak and its files for one signing run
 struct TweakInjectionSpec: Codable, Equatable, Identifiable {
 	var id: UUID
 	var displayName: String
@@ -324,8 +311,7 @@ struct TweakInjectionSpec: Codable, Equatable, Identifiable {
 		self.files = files
 	}
 
-	// Tolerate the old single-file shape (`fileURL` + `config`) so a stale per-sign
-	// value never breaks `Options` decoding.
+	// Old values had a single file, they still have to decode
 	enum CodingKeys: String, CodingKey {
 		case id, displayName, enabled, isManaged, files
 		case fileURL, config // legacy single-file

@@ -1,0 +1,81 @@
+//
+//  FilePlistEditorView.swift
+//  RyukSign
+//
+//  Created by S. SHAJON (github.com/shajon-dev) on 16.12.2026
+//
+
+import SwiftUI
+import NimbleViews
+import NimbleExtensions
+
+// MARK: - View
+struct FilePlistEditorView: View {
+	@Environment(\.dismiss) private var dismiss
+
+	let url: URL
+
+	@State private var _dictionary: [String: Any]?
+	@State private var _isDirty = false
+	@State private var _format: PropertyListSerialization.PropertyListFormat = .xml
+	@State private var _error: String?
+
+	// MARK: Body
+	var body: some View {
+		NavigationStack {
+			Group {
+				if let dictionary = _dictionary {
+					PlistNodeView(title: url.lastPathComponent, value: dictionary) { value in
+						guard let updated = value as? [String: Any] else { return }
+						_dictionary = updated
+						_isDirty = true
+					}
+				} else {
+					NBContentUnavailable(.localized("Can't Open"), systemImage: "exclamationmark.triangle", description: _error ?? "")
+						.opacity(_error == nil ? 0 : 1)
+				}
+			}
+			.toolbar {
+				ToolbarItem(placement: .cancellationAction) {
+					EditorCancelButton(isDirty: _isDirty)
+				}
+				ToolbarItem(placement: .confirmationAction) {
+					Button(.localized("Save")) { _save() }
+						.fontWeight(.semibold)
+						.disabled(!_isDirty)
+				}
+			}
+		}
+		.interactiveDismissDisabled(_isDirty)
+		.task { _load() }
+	}
+
+	private func _load() {
+		do {
+			let data = try Data(contentsOf: url)
+			var format = PropertyListSerialization.PropertyListFormat.xml
+			let parsed = try PropertyListSerialization.propertyList(from: data, options: [], format: &format)
+
+			guard let dictionary = parsed as? [String: Any] else {
+				_error = .localized("Only property lists with a dictionary at the top can be edited here.")
+				return
+			}
+			_format = format == .openStep ? .xml : format
+			_dictionary = dictionary
+		} catch {
+			_error = error.localizedDescription
+		}
+	}
+
+	private func _save() {
+		guard let dictionary = _dictionary else { return }
+		do {
+			let data = try PropertyListSerialization.data(fromPropertyList: dictionary, format: _format, options: 0)
+			try data.write(to: url, options: .atomic)
+			Toast.success(.localized("Saved %@", arguments: url.lastPathComponent))
+			dismiss()
+		} catch {
+			Toast.error(error.localizedDescription)
+		}
+	}
+}

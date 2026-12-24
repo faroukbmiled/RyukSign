@@ -38,7 +38,7 @@ final class InstallHistory: ObservableObject {
 
 	private let _directory = URL.applicationSupportDirectory.appendingPathComponent("InstallHistory")
 	private var _file: URL { _directory.appendingPathComponent("history.json") }
-	private var _icons: URL { _directory.appendingPathComponent("Icons") }
+	private var _icons: RecordIcons { RecordIcons(directory: _directory.appendingPathComponent("Icons"), queue: _io) }
 	private let _io = DispatchQueue(label: "app.ryuksign.installhistory")
 
 	private init() {
@@ -46,7 +46,7 @@ final class InstallHistory: ObservableObject {
 	}
 
 	func iconURL(for record: InstallRecord) -> URL {
-		_icons.appendingPathComponent("\(record.id).png")
+		_icons.url(for: record.id)
 	}
 
 	/// One row per build: installing a build that was signed earlier upgrades its row.
@@ -77,35 +77,34 @@ final class InstallHistory: ObservableObject {
 				downloadURL: origin?.downloadURL
 			)
 			records.insert(record, at: 0)
-			_saveIcon(of: app, to: iconURL(for: record))
+			if let bundle = Storage.shared.getAppDirectory(for: app) {
+				_icons.save(from: bundle, for: uuid) { [weak self] in self?.objectWillChange.send() }
+			}
 		}
 
 		if records.count > Self._limit {
-			let dropped = records[Self._limit...].map(iconURL(for:))
+			_icons.remove(records[Self._limit...].map(\.id))
 			records.removeLast(records.count - Self._limit)
-			_io.async { dropped.forEach { try? FileManager.default.removeItem(at: $0) } }
 		}
 		_save()
 	}
 
 	func remove(_ ids: Set<String>) {
-		let icons = records.filter { ids.contains($0.id) }.map(iconURL(for:))
+		_icons.remove(Array(ids))
 		records.removeAll { ids.contains($0.id) }
-		_io.async { icons.forEach { try? FileManager.default.removeItem(at: $0) } }
 		_save()
 	}
 
 	func clear() {
 		records.removeAll()
-		let icons = _icons
-		_io.async { try? FileManager.default.removeItem(at: icons) }
+		_icons.removeAll()
 		_save()
 	}
 
 	func redownload(_ record: InstallRecord) {
 		guard let url = record.downloadURL else { return }
 		let origin = AppOrigin(source: record.sourceID, appID: record.appID, name: record.name, version: record.version, downloadURL: url)
-		_ = DownloadManager.shared.startDownload(from: url, appName: record.name, origin: origin)
+		DownloadManager.shared.startDownload(from: url, appName: record.name, origin: origin).iconURL = iconURL(for: record)
 	}
 
 	private func _save() {
@@ -115,19 +114,6 @@ final class InstallHistory: ObservableObject {
 			guard let data = try? JSONEncoder().encode(records) else { return }
 			try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
 			try? data.write(to: file, options: .atomic)
-		}
-	}
-
-	private func _saveIcon(of app: AppInfoPresentable, to destination: URL) {
-		guard let bundle = Storage.shared.getAppDirectory(for: app) else { return }
-		_io.async {
-			guard let icon = iconTest(bundle) else { return }
-			let image = UIGraphicsImageRenderer(size: CGSize(width: 120, height: 120)).image { _ in
-				icon.draw(in: CGRect(x: 0, y: 0, width: 120, height: 120))
-			}
-			try? FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-			try? image.pngData()?.write(to: destination, options: .atomic)
-			DispatchQueue.main.async { InstallHistory.shared.objectWillChange.send() }
 		}
 	}
 }

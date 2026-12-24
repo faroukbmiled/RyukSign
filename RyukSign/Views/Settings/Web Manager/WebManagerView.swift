@@ -2,8 +2,6 @@
 //  WebManagerView.swift
 //  RyukSign
 //
-//  Controls the Web Manager server: HTTP upload page + WebDAV mount.
-//
 
 import SwiftUI
 import NimbleViews
@@ -86,22 +84,9 @@ extension WebManagerView {
 
 	@ViewBuilder
 	private func _urlRow(_ title: String, value: String, systemImage: String) -> some View {
-		Button {
+		RowButton(title, systemImage: systemImage, value: value, accessory: "doc.on.doc") {
 			UIPasteboard.general.string = value
 			Toast.info(.localized("Copied"), systemImage: "doc.on.doc.fill")
-		} label: {
-			HStack {
-				Label(title, systemImage: systemImage)
-				Spacer()
-				Text(value)
-					.font(.footnote)
-					.foregroundStyle(.secondary)
-					.lineLimit(1)
-					.truncationMode(.middle)
-				Image(systemName: "doc.on.doc")
-					.font(.footnote)
-					.foregroundStyle(.tint)
-			}
 		}
 	}
 
@@ -173,7 +158,7 @@ extension WebManagerView {
 			}
 			.settingsAnchor(.localized("Keep Alive"))
 		} footer: {
-			Text(.localized("Keeps the server reachable while RyukSign is in the background by playing silent audio. This noticeably increases battery drain — turn it off when you're done transferring."))
+			Text(.localized("Keeps the server up in the background with silent audio. It stops after 15 minutes without use, and starts again when you come back."))
 		}
 	}
 

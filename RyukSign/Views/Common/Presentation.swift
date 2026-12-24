@@ -8,8 +8,7 @@
 import UIKit
 import NimbleExtensions
 
-/// Defers work until nothing is mid transition. SwiftUI drops a sheet set while a menu, alert or
-/// picker is still dismissing.
+/// SwiftUI drops a sheet set while a menu, alert or picker is still dismissing
 enum Presentation {
 	private static let _tick = 0.05
 	private static let _maxTicks = 30

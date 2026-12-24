@@ -66,7 +66,9 @@ struct StorageDetailView: View {
 				}
 			} header: {
 				if !_all.isEmpty {
-					Text(verbatim: .localized("%lld items · %@", arguments: _all.count, _total.formattedFileSize))
+					Text(verbatim: _all.allSatisfy(\.isMeasured)
+						? .localized("%lld items · %@", arguments: _all.count, _total.formattedFileSize)
+						: .localized("%lld items", arguments: _all.count))
 				}
 			}
 		}
@@ -101,17 +103,16 @@ private extension StorageDetailView {
 	@ViewBuilder
 	var _empty: some View {
 		if _entries.isEmpty {
-			NBContentUnavailable(
-				_emptyTitle,
-				systemImage: _isLoading ? "hourglass" : "checkmark.circle",
-				description: _isLoading ? "" : .localized("Nothing to clean up here.")
-			)
+			if _isLoading {
+				NBSkeletonList()
+			} else {
+				NBContentUnavailable(
+					_query.isEmpty ? .localized("Empty") : .localized("No Results"),
+					systemImage: "checkmark.circle",
+					description: .localized("Nothing to clean up here.")
+				)
+			}
 		}
-	}
-
-	var _emptyTitle: String {
-		if _isLoading { return .localized("Loading") }
-		return _query.isEmpty ? .localized("Empty") : .localized("No Results")
 	}
 
 	@ViewBuilder
@@ -127,6 +128,7 @@ private extension StorageDetailView {
 					StorageEntryLabel(entry: entry)
 				}
 			}
+			.buttonStyle(.plain)
 			.disabled(entry.isProtected)
 		} else if entry.isDirectory, category.allowsExploring {
 			NavigationLink(destination: StorageDetailView(directory: entry.url, category: category)) {
@@ -184,9 +186,9 @@ private extension StorageDetailView {
 		if _isEditing, !_selection.isEmpty {
 			Button(role: .destructive) {
 				let picked = _all.filter { _selection.contains($0.id) }
-				DestructiveConfirm.present(
-					title: .localized("Delete %lld", arguments: picked.count),
-					message: (picked.reduce(0) { $0 + $1.size }).formattedFileSize
+				Confirmation.deleteFiles.ask(
+					.localized("Delete %lld", arguments: picked.count),
+					message: picked.allSatisfy(\.isMeasured) ? picked.reduce(0) { $0 + $1.size }.formattedFileSize : ""
 				) {
 					_delete(picked)
 					_isEditing = false
@@ -200,6 +202,7 @@ private extension StorageDetailView {
 			}
 			.padding(.horizontal)
 			.padding(.bottom, 8)
+			.reportsBottomBarHeight()
 			.transition(.move(edge: .bottom).combined(with: .opacity))
 		}
 	}
@@ -237,9 +240,11 @@ struct StorageEntryLabel: View {
 					.foregroundStyle(.secondary)
 			}
 
-			Text(entry.size.formattedFileSize)
+			Text(entry.isMeasured ? entry.size.formattedFileSize : "000 KB")
 				.font(.subheadline)
 				.foregroundStyle(.secondary)
+				.redacted(reason: entry.isMeasured ? [] : .placeholder)
+				.animation(.easeOut(duration: 0.2), value: entry.isMeasured)
 		}
 	}
 

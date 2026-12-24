@@ -2,10 +2,6 @@
 //  FileLogger.swift
 //  RyukSign
 //
-//  Lightweight append-only logger that writes to the app's Documents folder so a user can
-//  pull it over USB (Documents is exposed via UIFileSharingEnabled) or via Web Manager.
-//  Mirrors to OSLog. Used to debug signing/tweak issues that otherwise vanish on device.
-//
 
 import Foundation
 import OSLog
@@ -15,7 +11,6 @@ enum FileLogger {
 	private static let _fm = FileManager.default
 	private static let _maxBytes: UInt64 = 2 * 1024 * 1024 // rotate at ~2 MB
 
-	/// `Documents/Logs/ryuksign.log`
 	static var logFileURL: URL {
 		_fm.logs.appendingPathComponent("ryuksign.log")
 	}
@@ -49,7 +44,6 @@ enum FileLogger {
 		log("ERROR: \(message)", category: category)
 	}
 
-	/// Current log contents (for an in-app share/export).
 	static func read() -> String {
 		(try? String(contentsOf: logFileURL, encoding: .utf8)) ?? ""
 	}

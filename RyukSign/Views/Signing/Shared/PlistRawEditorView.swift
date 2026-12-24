@@ -8,7 +8,7 @@
 import SwiftUI
 import NimbleViews
 
-/// Raw XML editing for anything the structured editors show. Nothing is handed back until it parses.
+/// Nothing is handed back until it parses
 struct PlistRawEditorView: View {
 	@Environment(\.dismiss) var dismiss
 

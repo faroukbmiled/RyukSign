@@ -91,22 +91,42 @@ struct DownloadPhaseBar: View {
 }
 
 struct DownloadPhaseRing: View {
-	let phase: DownloadPhase
+	let tint: Color
 	let progress: Double
+	var isWaiting = false
 	var size: CGFloat = 28
 	var lineWidth: CGFloat = 3
 
+	@Environment(\.accessibilityReduceMotion) private var _reducesMotion
+
+	private var _stroke: StrokeStyle { StrokeStyle(lineWidth: lineWidth, lineCap: .round) }
+
 	var body: some View {
 		ZStack {
-			Circle()
-				.stroke(Color(uiColor: .quaternarySystemFill), lineWidth: lineWidth)
-
-			Circle()
-				.trim(from: 0, to: min(max(progress, 0), 1))
-				.stroke(phase.gradient, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-				.rotationEffect(.degrees(-90))
-				.animation(.linear(duration: 0.2), value: progress)
+			Circle().stroke(tint.opacity(0.18), lineWidth: lineWidth)
+			if isWaiting, !_reducesMotion {
+				TimelineView(.animation) { context in
+					Circle()
+						.trim(from: 0, to: 0.28)
+						.stroke(tint, style: _stroke)
+						.rotationEffect(.degrees(context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.1) / 1.1 * 360))
+				}
+				.transition(.opacity)
+			} else {
+				Circle()
+					.trim(from: 0, to: min(max(progress, 0), 1))
+					.stroke(tint, style: _stroke)
+					.rotationEffect(.degrees(-90))
+					.animation(.smooth, value: progress)
+			}
 		}
+		.padding(lineWidth / 2)
 		.frame(width: size, height: size)
+	}
+}
+
+extension DownloadPhaseRing {
+	init(phase: DownloadPhase, progress: Double, size: CGFloat = 28, lineWidth: CGFloat = 3) {
+		self.init(tint: phase.tint, progress: progress, isWaiting: phase == .signing, size: size, lineWidth: lineWidth)
 	}
 }

@@ -8,7 +8,7 @@
 import SwiftUI
 
 extension View {
-	/// iPad otherwise gets a small fixed form sheet. Phones keep `detents`.
+	/// iPad otherwise gets a small fixed form sheet
 	func adaptiveSheetSizing(phone detents: Set<PresentationDetent> = []) -> some View {
 		modifier(AdaptiveSheetSizing(detents: detents))
 	}

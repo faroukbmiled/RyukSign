@@ -12,7 +12,6 @@ import NimbleExtensions
 
 // MARK: - View
 struct LibraryView: View {
-    @StateObject var downloadManager = DownloadManager.shared
     @ObservedObject private var tabSelection = TabSelectionObserver.shared
     @ObservedObject private var _updateChecker = AppUpdateChecker.shared
     @AppStorage("RyukSign.libraryShowsUpdates") private var _showsUpdates = true
@@ -22,7 +21,6 @@ struct LibraryView: View {
     @State private var _selectedInfoAppPresenting: AnyApp?
     @State private var _selectedSigningAppPresenting: AnyApp?
     @State private var _isDownloadingPresenting = false
-    @State private var _alertDownloadString: String = "" // for _isDownloadingPresenting
     
     // MARK: Selection State
     @State private var _selectedAppUUIDs: Set<String> = []
@@ -66,7 +64,8 @@ struct LibraryView: View {
 
     private func _matches(_ app: AppInfoPresentable) -> Bool {
         if _selectedScope == .updates, _update(for: app) == nil { return false }
-        return _searchText.isEmpty || (app.name?.localizedCaseInsensitiveContains(_searchText) ?? false)
+        let query = _searchText.trimmingCharacters(in: .whitespaces)
+        return query.isEmpty || (app.name?.localizedCaseInsensitiveContains(query) ?? false)
     }
 
     private func _update(for app: AppInfoPresentable) -> AppUpdate? {
@@ -89,6 +88,7 @@ struct LibraryView: View {
     var body: some View {
         NBNavigationView(.localized("Library")) {
             mainContent
+                .tabPage()
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
                         if _editMode.isEditing {
@@ -194,9 +194,7 @@ struct LibraryView: View {
                     SigningView(app: app.base)
                         .compatNavigationTransition(id: app.base.uuid ?? "", ns: _namespace)
                 }
-                .alert(.localized("Import from URL"), isPresented: $_isDownloadingPresenting) {
-                    urlImportAlert
-                }
+                .urlImportAlert(isPresented: $_isDownloadingPresenting)
                 .onChange(of: _editMode) { mode in
                     if mode == .inactive {
                         _selectedAppUUIDs.removeAll()
@@ -326,7 +324,9 @@ struct LibraryView: View {
     // MARK: Empty State View
     @ViewBuilder
     private var emptyStateView: some View {
-        if _selectedScope == .updates {
+        if !_searchText.isEmpty {
+            NBContentUnavailable(.localized("No Results"), systemImage: "magnifyingglass", description: "")
+        } else if _selectedScope == .updates {
             NBContentUnavailable(
                 .localized("Up to Date"),
                 systemImage: "checkmark.circle",
@@ -354,7 +354,7 @@ struct LibraryView: View {
     // MARK: Selection Action Bar
     @ViewBuilder
     private var selectionActionBar: some View {
-        let selection = selectedApps()
+        let selection = selectedApps().filter { !AppOffload.shared.contains($0) }
         let canSign = selection.contains { !$0.isSigned }
         let canInstall = !selection.isEmpty && selection.allSatisfy { $0.isSigned }
 
@@ -414,32 +414,10 @@ struct LibraryView: View {
     @ViewBuilder
     private var importMenuActions: some View {
         Button(.localized("Import from Files"), systemImage: "folder") {
-            DocumentPicker.open([.ipa, .tipa], multiple: true, folder: .apps) { urls in
-                for url in urls {
-                    downloadManager.startArchive(from: url, id: "FeatherManualDownload_\(UUID().uuidString)")
-                }
-            }
+            FR.importAppsFromFiles()
         }
         Button(.localized("Import from URL"), systemImage: "globe") {
             Presentation.afterDismiss { _isDownloadingPresenting = true }
-        }
-    }
-
-    // MARK: URL Import Alert
-    @ViewBuilder
-    private var urlImportAlert: some View {
-        TextField(.localized("URL"), text: $_alertDownloadString)
-            .textInputAutocapitalization(.never)
-        Button(.localized("Cancel"), role: .cancel) {
-            _alertDownloadString = ""
-        }
-        Button(.localized("OK")) {
-            if let url = URL(string: _alertDownloadString) {
-                _ = downloadManager.startDownload(
-                    from: url,
-                    id: "FeatherManualDownload_\(UUID().uuidString)"
-                )
-            }
         }
     }
 }
@@ -469,12 +447,13 @@ extension LibraryView {
     }
 
     private func _startBatch(_ mode: BatchJobRunner.Mode) {
-        let apps = selectedApps()
+        let apps = selectedApps().filter { !AppOffload.shared.contains($0) }
         guard !apps.isEmpty else { return }
 
-        _batchRequest = BatchRequest(apps: apps, mode: mode)
-        _selectedAppUUIDs.removeAll()
-        _editMode = .inactive
+        Confirmation.start(mode, apps) {
+            _batchRequest = BatchRequest(apps: apps, mode: mode)
+            _endSelection()
+        }
     }
 }
 
@@ -504,7 +483,10 @@ extension LibraryView {
 // MARK: - Extension: Bulk Delete
 extension LibraryView {
     private func bulkDeleteSelectedApps() {
-        Storage.shared.trashApps(selectedApps())
+        Confirmation.delete(selectedApps(), isBulk: true, then: _endSelection)
+    }
+
+    private func _endSelection() {
         _selectedAppUUIDs.removeAll()
         _editMode = .inactive
     }

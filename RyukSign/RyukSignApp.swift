@@ -21,6 +21,8 @@ struct RyukSignApp: App {
     @StateObject var downloadManager = DownloadManager.shared
     @StateObject private var tabSelection = TabSelectionObserver.shared
     @StateObject private var selfUpdate = SelfUpdateManager.shared
+    @StateObject private var _downloads = DownloadsNavigator.shared
+    @AppStorage(DownloadDisplay.key) private var _downloadDisplay = DownloadDisplay.floating
     let storage = Storage.shared
 
     private var activeManualDownloads: [Download] {
@@ -44,9 +46,7 @@ struct RyukSignApp: App {
             "Feather.serverMethod": 0, // Fully Local signing
             "Feather.backgroundDownloadHeaderStartState": "collapsed",
             "Feather.showDownloadHeaderInSourcesTab": true,
-            "Feather.downloadDisplayMode": "floating", // Default to floating icon
 			"Feather.sourcesShowUpdatesAsTab": true,
-            "Feather.downloadOverlayTheme": "darkGrey",
             "Feather.dynamicOverlaySize": true,
             DownloadManager.keepRecentKey: true
         ])
@@ -67,44 +67,33 @@ struct RyukSignApp: App {
     
     var body: some Scene {
         WindowGroup {
-            Group {
-                let downloadDisplayMode = UserDefaults.standard.string(forKey: "Feather.downloadDisplayMode") ?? "floating"
-
-                if downloadDisplayMode == "header" {
-                    VStack(spacing: 0) {
-                        // Single animation point for header presence
-                        if !activeManualDownloads.isEmpty || !activeNonManualDownloads.isEmpty {
-                            downloadHeaderContent
-                                .transition(.move(edge: .top).combined(with: .opacity))
-                                .zIndex(1)
-                        }
-
-                        if !downloadManager.failedDownloads.isEmpty {
-                            FailedDownloadsHeaderView(downloadManager: downloadManager)
-                                .transition(.move(edge: .top).combined(with: .opacity))
-                                .zIndex(1)
-                        }
-
-                        VariedTabbarView()
-                            .environment(\.managedObjectContext, storage.context)
-                            .environmentObject(tabSelection)
-                            .onOpenURL(perform: _handleURL)
-                            .zIndex(0)
-                    }
-                    .animation(.spring(response: 0.4, dampingFraction: 0.8), value: hasActiveDownloads)
-                    .animation(.spring(response: 0.4, dampingFraction: 0.8), value: downloadManager.failedDownloads.isEmpty)
-                } else {
-                    ZStack {
-                        VariedTabbarView()
-                            .environment(\.managedObjectContext, storage.context)
-                            .environmentObject(tabSelection)
-                            .onOpenURL(perform: _handleURL)
-                            .zIndex(0)
-
-                        // Floating download bubble and overlay (always present to handle its own animations)
-                        DownloadBubbleOverlayContainer(downloadManager: downloadManager)
+            // One tab bar for every display mode, a second one would lose the open page when switching
+            VStack(spacing: 0) {
+                if _downloadDisplay == .header, !_downloads.isPageVisible {
+                    if hasActiveDownloads {
+                        downloadHeaderContent
+                            .transition(.move(edge: .top).combined(with: .opacity))
                             .zIndex(1)
                     }
+
+                    if !downloadManager.failedDownloads.isEmpty {
+                        FailedDownloadsHeaderView(downloadManager: downloadManager)
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                            .zIndex(1)
+                    }
+                }
+
+                VariedTabbarView()
+                    .environment(\.managedObjectContext, storage.context)
+                    .environmentObject(tabSelection)
+                    .onOpenURL(perform: _handleURL)
+            }
+            .animation(.spring(response: 0.4, dampingFraction: 0.8), value: hasActiveDownloads)
+            .animation(.spring(response: 0.4, dampingFraction: 0.8), value: downloadManager.failedDownloads.isEmpty)
+            .animation(.spring(response: 0.4, dampingFraction: 0.8), value: _downloads.isPageVisible)
+            .overlay {
+                if _downloadDisplay == .floating {
+                    DownloadBubbleOverlay()
                 }
             }
             .overlay(alignment: .bottom) {
@@ -119,12 +108,9 @@ struct RyukSignApp: App {
                 }
             }
             .onAppear {
-                if let style = UIUserInterfaceStyle(rawValue: UserDefaults.standard.integer(forKey: "Feather.userInterfaceStyle")) {
-                    UIApplication.topViewController()?.view.window?.overrideUserInterfaceStyle = style
-                }
-
                 UIApplication.topViewController()?.view.window?.tintColor = UIColor(Color.userTint)
                 ToastWindowManager.shared.ensure()
+                UIUserInterfaceStyle.saved.apply()
 
                 if storage.loadError == nil {
                     CertificateReminders.reschedule()
@@ -140,6 +126,8 @@ struct RyukSignApp: App {
                 }
             }
             .onChange(of: scenePhase) { newPhase in
+                if newPhase != .inactive { Task { await WidgetManager.shared.refresh() } }
+                if newPhase == .background { WidgetManager.scheduleRefresh() }
                 if newPhase == .active, UserDefaults.standard.object(forKey: AppUpdateChecker.launchCheckKey) as? Bool ?? true {
                     Task { await SourcesViewModel.shared.refreshStale(Storage.shared.getSources()) }
                 }
@@ -150,11 +138,10 @@ struct RyukSignApp: App {
             .task {
                 await selfUpdate.checkOnLaunch()
             }
-            .sheet(isPresented: $selfUpdate.presentUpdatePrompt) {
-                if let release = selfUpdate.available {
-                    SelfUpdateSheet(release: release)
-                }
+            .sheet(item: $selfUpdate.prompted) { release in
+                SelfUpdateSheet(release: release)
             }
+            .sheet(item: $tabSelection.presentedTab) { $0.sheetPage }
         }
     }
 
@@ -263,6 +250,8 @@ struct RyukSignApp: App {
 					]
 				)
 			}
+		} else if let route = url.scheme == "ryuksign" ? url.host.flatMap(AppRoute.init(rawValue:)) : nil {
+			route.open()
 		} else if url.scheme == "ryuksign" {
 			/// ryuksign://premium?key=RYK-XXXX-XXXX-XXXX
 			guard
@@ -273,7 +262,7 @@ struct RyukSignApp: App {
 				return
 			}
 
-			TabSelectionObserver.shared.selectedTab = .sources
+			TabSelectionObserver.shared.open(.sources)
 			DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
 				PremiumPrompt.redeem(prefill: key)
 			}
@@ -440,8 +429,20 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
 		RyukSignAPI.migrateIfNeeded()
 
 		DownloadManager.shared.errorDelegate = self
+		AppRoute.installShortcuts()
+		WidgetManager.shared.start()
 
 		return true
+	}
+
+	func application(
+		_ application: UIApplication,
+		configurationForConnecting session: UISceneSession,
+		options: UIScene.ConnectionOptions
+	) -> UISceneConfiguration {
+		let configuration = UISceneConfiguration(name: nil, sessionRole: session.role)
+		configuration.delegateClass = SceneDelegate.self
+		return configuration
 	}
 	
 	func application(
@@ -493,7 +494,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
         }
 
         BGTaskScheduler.shared.register(
-            forTaskWithIdentifier: "ryuk.app.Feather.background.refresh",
+            forTaskWithIdentifier: WidgetManager.refreshTask,
             using: nil
         ) { task in
             self._handleBackgroundRefresh(task: task as! BGAppRefreshTask)
@@ -542,11 +543,11 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
 	// iOS 17 and below.
 	private func _handleBackgroundDownload(task: BGProcessingTask) {
         task.expirationHandler = {
-            DownloadManager.shared.pauseAllDownloads()
+            DownloadManager.shared.pauseAllDownloads(byUser: false)
             task.setTaskCompleted(success: false)
         }
 
-        DownloadManager.shared.resumeAllDownloads()
+        DownloadManager.shared.resumeAllDownloads(byUser: false)
 
         let timeout: TimeInterval = 4 * 60
         let startTime = Date()
@@ -563,16 +564,21 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
     }
 	
 	private func _handleBackgroundRefresh(task: BGAppRefreshTask) {
-        task.expirationHandler = {
-            task.setTaskCompleted(success: false)
-        }
-
         // Schedule a processing task if downloads are still pending.
         if !DownloadManager.shared.downloads.isEmpty {
             _scheduleBackgroundDownloadTask()
         }
 
-        task.setTaskCompleted(success: true)
+        WidgetManager.scheduleRefresh()
+        let refresh = Task {
+            await WidgetManager.shared.refreshInBackground()
+            guard !Task.isCancelled else { return }
+            task.setTaskCompleted(success: true)
+        }
+        task.expirationHandler = {
+            refresh.cancel()
+            task.setTaskCompleted(success: false)
+        }
     }
 
     func _scheduleBackgroundDownloadTask() {

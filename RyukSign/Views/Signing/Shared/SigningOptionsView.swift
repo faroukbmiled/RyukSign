@@ -197,13 +197,21 @@ struct SigningOptionsView: View {
 			)
 			
 			_toggle(
+				.localized("Remove Extensions"),
+				systemImage: "puzzlepiece.extension",
+				isOn: $options.removeExtensions,
+				temporaryValue: temporaryOptions?.removeExtensions,
+				newTag: "removeExtensions"
+			)
+
+			_toggle(
 				.localized("Remove Provisioning"),
 				systemImage: "doc.badge.gearshape",
 				isOn: $options.removeProvisioning,
 				temporaryValue: temporaryOptions?.removeProvisioning
 			)
 		} footer: {
-			Text(.localized("Removing the provisioning file will exclude the mobileprovision file from being embedded inside of the application when signing, to help prevent any detection."))
+			Text(.localized("Extensions are widgets, share sheets, rich notifications and Watch apps.") + "\n\n" + .localized("Removing the provisioning file will exclude the mobileprovision file from being embedded inside of the application when signing, to help prevent any detection."))
 		}
 		
 		Section {
@@ -329,14 +337,18 @@ struct SigningOptionsView: View {
 		_ title: String,
 		systemImage: String,
 		isOn: Binding<Bool>,
-		temporaryValue: Bool? = nil
+		temporaryValue: Bool? = nil,
+		newTag: String? = nil
 	) -> some View {
 		Toggle(isOn: isOn) {
 			Label {
-				if let tempValue = temporaryValue, tempValue != isOn.wrappedValue {
-					Text(title).bold()
-				} else {
-					Text(title)
+				HStack(spacing: 8) {
+					if let tempValue = temporaryValue, tempValue != isOn.wrappedValue {
+						Text(title).bold()
+					} else {
+						Text(title)
+					}
+					if let newTag { NewTag(setting: newTag) }
 				}
 			} icon: {
 				Image(systemName: systemImage)

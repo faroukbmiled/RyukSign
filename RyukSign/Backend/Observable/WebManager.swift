@@ -26,16 +26,18 @@ final class WebManager: ObservableObject {
 	@Published var password: String {
 		didSet { UserDefaults.standard.set(password, forKey: "Feather.webManager.pass") }
 	}
-	/// Keep server reachable in background via silent-audio keep-alive.
 	@Published var keepAlive: Bool {
 		didSet {
 			UserDefaults.standard.set(keepAlive, forKey: "Feather.webManager.keepAlive")
-			_applyKeepAlive()
 		}
 	}
 
 	private var _server: WebManagerServer?
 	private var _keepAliveTask: BackgroundTaskManager?
+	private var _idleWatch: Task<Void, Never>?
+	private var _resumesOnReturn = false
+
+	private static let _idleLimit: TimeInterval = 15 * 60
 
 	// Coalesce a burst of uploads (e.g. a folder copy) into one toast.
 	private var _pendingToastCount = 0
@@ -48,14 +50,15 @@ final class WebManager: ObservableObject {
 		self.requireAuth = defaults.bool(forKey: "Feather.webManager.auth")
 		self.username = defaults.string(forKey: "Feather.webManager.user") ?? "ryuk"
 		self.password = defaults.string(forKey: "Feather.webManager.pass") ?? ""
-		self.keepAlive = defaults.bool(forKey: "Feather.webManager.keepAlive")
+		self.keepAlive = defaults.object(forKey: "Feather.webManager.keepAlive") as? Bool ?? true
 
-		NotificationCenter.default.addObserver(
-			self,
-			selector: #selector(_didEnterBackground),
-			name: UIApplication.didEnterBackgroundNotification,
-			object: nil
-		)
+		for (name, action) in [
+			(UIApplication.willResignActiveNotification, #selector(_willResignActive)),
+			(UIApplication.didEnterBackgroundNotification, #selector(_didEnterBackground)),
+			(UIApplication.didBecomeActiveNotification, #selector(_didBecomeActive))
+		] {
+			NotificationCenter.default.addObserver(self, selector: action, name: name, object: nil)
+		}
 	}
 
 	// MARK: Lifecycle
@@ -81,7 +84,6 @@ final class WebManager: ObservableObject {
 				}
 			}
 			isRunning = true
-			if keepAlive { _startKeepAlive() }
 		} catch {
 			Logger.misc.error("WebManagerServer failed to start: \(error.localizedDescription)")
 			lastError = error.localizedDescription
@@ -91,6 +93,7 @@ final class WebManager: ObservableObject {
 	}
 
 	func stop() {
+		_resumesOnReturn = false
 		_stopKeepAlive()
 		_server?.shutdown()
 		_server = nil
@@ -105,7 +108,6 @@ final class WebManager: ObservableObject {
 		recentUploads.removeAll()
 	}
 
-	/// Restart so changed settings (port/auth) take effect.
 	func restartIfRunning() {
 		guard isRunning else { return }
 		stop()
@@ -123,14 +125,6 @@ final class WebManager: ObservableObject {
 
 	// MARK: Keep-alive
 
-	private func _applyKeepAlive() {
-		if isRunning && keepAlive {
-			_startKeepAlive()
-		} else {
-			_stopKeepAlive()
-		}
-	}
-
 	private func _startKeepAlive() {
 		guard _keepAliveTask == nil else { return }
 		let task = BackgroundTaskManager(
@@ -143,8 +137,38 @@ final class WebManager: ObservableObject {
 	}
 
 	private func _stopKeepAlive() {
+		_idleWatch?.cancel()
+		_idleWatch = nil
 		_keepAliveTask?.stop()
 		_keepAliveTask = nil
+	}
+
+	private func _suspend() {
+		stop()
+		_resumesOnReturn = true
+	}
+
+	// Audio can only start while the app is still in front
+	@objc private func _willResignActive() {
+		if isRunning && keepAlive { _startKeepAlive() }
+	}
+
+	@objc private func _didEnterBackground() {
+		guard isRunning else { return }
+		guard keepAlive else { return _suspend() }
+
+		_idleWatch = Task { @MainActor [weak self] in
+			while !Task.isCancelled {
+				try? await Task.sleep(nanoseconds: 60_000_000_000)
+				guard let self, !Task.isCancelled, let server = self._server else { return }
+				if Date().timeIntervalSince(server.lastRequest) > Self._idleLimit { return self._suspend() }
+			}
+		}
+	}
+
+	@objc private func _didBecomeActive() {
+		_stopKeepAlive()
+		if _resumesOnReturn { start() }
 	}
 
 	// MARK: Toasts
@@ -166,11 +190,5 @@ final class WebManager: ObservableObject {
 		}
 		_toastWork = work
 		DispatchQueue.main.asyncAfter(deadline: .now() + 1.0, execute: work)
-	}
-
-	@objc private func _didEnterBackground() {
-		// Keep-alive holds the server up; otherwise background sockets are unreliable, so stop cleanly.
-		if keepAlive && isRunning { return }
-		stop()
 	}
 }

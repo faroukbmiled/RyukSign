@@ -85,6 +85,12 @@ struct StorageEntry: Identifiable, SortableItem {
 	let isProtected: Bool
 	let appUuid: String?
 
+	var isMeasured: Bool { size >= 0 }
+
+	func withSize(_ size: Int64) -> StorageEntry {
+		StorageEntry(id: id, name: name, version: version, size: size, date: date, url: url, isDirectory: isDirectory, childCount: childCount, isProtected: isProtected, appUuid: appUuid)
+	}
+
 	var sortName: String { name }
 	var sortDate: Date { date }
 	var sortSize: Int64 { size }
@@ -98,7 +104,10 @@ final class StorageManager: ObservableObject {
 	@Published private(set) var report: StorageReport?
 	@Published private(set) var entries: [StorageLocation: [StorageEntry]] = [:]
 
+	nonisolated static let internalFiles: Set<String> = ["server.crt", "server.pem", "commonName.txt"]
+
 	private var _scan: Task<Void, Never>?
+	private var _listings: [StorageLocation: Int] = [:]
 
 	private init() {}
 
@@ -112,11 +121,45 @@ final class StorageManager: ObservableObject {
 		}
 	}
 
+	// Folder sizes are the slow part, so list first and fill sizes in after
 	func refreshEntries(at location: StorageLocation) async {
 		let library = _librarySnapshot()
-		entries[location] = await Task.detached(priority: .utility) {
+		// Measuring is slow, an older pass must not bring back what changed since
+		let pass = _listings[location, default: 0] + 1
+		_listings[location] = pass
+		if case .directory = location {
+			let known = Dictionary((entries[location] ?? []).map { ($0.id, $0.size) }) { $1 }
+			let listed = await Task.detached(priority: .userInitiated) {
+				StorageScanner.entries(at: location, library, measuring: false)
+			}.value
+			guard _listings[location] == pass else { return }
+			entries[location] = listed.map { $0.size < 0 ? $0.withSize(known[$0.id] ?? -1) : $0 }
+		}
+		let measured = await Task.detached(priority: .utility) {
 			StorageScanner.entries(at: location, library)
 		}.value
+		if _listings[location] == pass { entries[location] = measured }
+	}
+
+	func listing(of directory: URL) async -> [StorageEntry] {
+		let library = _librarySnapshot()
+		return await Task.detached(priority: .userInitiated) {
+			StorageScanner.entries(at: .directory(directory), library, measuring: false)
+		}.value
+	}
+
+	func isProtected(_ url: URL) -> Bool {
+		_librarySnapshot().protects(url)
+	}
+
+	/// Loose files in the library's folders count as leftovers and get cleaned up
+	nonisolated static func canHoldFiles(_ folder: URL) -> Bool {
+		let fm = FileManager.default
+		let path = folder.standardizedFileURL.path
+		let parent = folder.standardizedFileURL.deletingLastPathComponent().path
+		let isManaged = [fm.tweaksLibrary, fm.entitlementsLibrary, fm.certificates].contains { (path + "/").hasPrefix($0.standardizedFileURL.path + "/") }
+		let isAppFolder = [fm.signed, fm.unsigned].contains { [path, parent].contains($0.standardizedFileURL.path) }
+		return !isManaged && !isAppFolder
 	}
 
 	func delete(_ items: [StorageEntry]) {
@@ -160,10 +203,14 @@ final class StorageManager: ObservableObject {
 			)
 		}
 
-		let certificates = (try? storage.context.fetch(CertificatePair.fetchRequest()))?
-			.compactMap(\.uuid) ?? []
+		let certificates = ((try? storage.context.fetch(CertificatePair.fetchRequest())) ?? [])
+			.reduce(into: [String: String]()) { names, cert in
+				guard let uuid = cert.uuid else { return }
+				names[uuid] = cert.nickname ?? storage.getProvisionFileDecoded(for: cert)?.Name ?? uuid
+			}
 
-		var protected: Set<String> = []
+		let fm = FileManager.default
+		var protected = Set([fm.signed, fm.unsigned, fm.certificates, fm.tweaksLibrary, fm.entitlementsLibrary].map(\.standardizedFileURL.path))
 		if let store = storage.container.persistentStoreDescriptions.first?.url?.standardizedFileURL {
 			let base = store.deletingPathExtension()
 			for suffix in ["sqlite", "sqlite-wal", "sqlite-shm"] {
@@ -171,7 +218,7 @@ final class StorageManager: ObservableObject {
 			}
 		}
 
-		return LibrarySnapshot(apps: apps, certificates: Set(certificates), protected: protected)
+		return LibrarySnapshot(apps: apps, certificateNames: certificates, protected: protected)
 	}
 }
 
@@ -200,11 +247,15 @@ extension StorageManager {
 			return
 		}
 
+		let day: TimeInterval = 24 * 60 * 60
 		let staging = fm.downloadStaging.lastPathComponent
 		for item in items {
 			// A background download can finish while the app is dead, so staged IPAs get a day to be imported.
 			if item.lastPathComponent == staging {
-				StorageScanner.purge(contentsOf: item, olderThan: 24 * 60 * 60)
+				StorageScanner.purge(contentsOf: item, olderThan: day)
+			} else if item.lastPathComponent.hasPrefix("CFNetworkDownload_"), StorageScanner.isNewer(item, than: day) {
+				// Interrupted downloads continue from their partial file
+				continue
 			} else {
 				try? fm.removeItem(at: item)
 			}
@@ -222,8 +273,22 @@ struct AppDescriptor {
 
 struct LibrarySnapshot {
 	let apps: [String: AppDescriptor]
-	let certificates: Set<String>
+	let certificateNames: [String: String]
 	let protected: Set<String>
+
+	var certificates: Set<String> { Set(certificateNames.keys) }
+
+	func descriptor(for url: URL) -> (name: String, version: String?)? {
+		let uuid = url.lastPathComponent
+		switch url.deletingLastPathComponent().standardizedFileURL {
+		case FileManager.default.signed.standardizedFileURL, FileManager.default.unsigned.standardizedFileURL:
+			return apps[uuid].map { ($0.name, $0.version) }
+		case FileManager.default.certificates.standardizedFileURL:
+			return certificateNames[uuid].map { ($0, nil) }
+		default:
+			return nil
+		}
+	}
 
 	func owns(_ uuid: String, signed: Bool) -> Bool {
 		apps[uuid]?.isSigned == signed
@@ -232,6 +297,15 @@ struct LibrarySnapshot {
 	func protects(_ url: URL) -> Bool {
 		let path = url.standardizedFileURL.path
 		return protected.contains { $0 == path || $0.hasPrefix(path + "/") }
+			|| path.hasPrefix(FileManager.default.tweaksLibrary.standardizedFileURL.path + "/")
+			|| _isOwned(url)
+			|| _isOwned(url.deletingLastPathComponent())
+	}
+
+	private func _isOwned(_ url: URL) -> Bool {
+		let parent = url.deletingLastPathComponent().standardizedFileURL
+		return descriptor(for: url) != nil
+			|| parent == FileManager.default.entitlementsLibrary.standardizedFileURL
 	}
 }
 
@@ -280,10 +354,10 @@ private enum StorageScanner {
 		)
 	}
 
-	static func entries(at location: StorageLocation, _ library: LibrarySnapshot) -> [StorageEntry] {
+	static func entries(at location: StorageLocation, _ library: LibrarySnapshot, measuring: Bool = true) -> [StorageEntry] {
 		switch location {
 		case .directory(let url):
-			return contents(of: url).map { entry($0, library) }
+			return contents(of: url).map { entry($0, library, measuring: measuring) }
 		case .category(let category):
 			return categoryEntries(category, library)
 		}
@@ -308,15 +382,14 @@ private enum StorageScanner {
 
 	static func purge(contentsOf directory: URL, olderThan age: TimeInterval? = nil) {
 		for url in contents(of: directory) {
-			if
-				let age,
-				let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate,
-				Date().timeIntervalSince(modified) < age
-			{
-				continue
-			}
+			if let age, isNewer(url, than: age) { continue }
 			try? fm.removeItem(at: url)
 		}
+	}
+
+	static func isNewer(_ url: URL, than age: TimeInterval) -> Bool {
+		guard let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate else { return false }
+		return Date().timeIntervalSince(modified) < age
 	}
 
 	// MARK: Entries
@@ -368,21 +441,22 @@ private enum StorageScanner {
 			+ contents(of: libraryDirectory).filter { $0.lastPathComponent != cachesDirectory.lastPathComponent }
 	}
 
-	private static func entry(_ url: URL, _ library: LibrarySnapshot) -> StorageEntry {
+	private static func entry(_ url: URL, _ library: LibrarySnapshot, measuring: Bool = true) -> StorageEntry {
 		let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .contentModificationDateKey])
 		let isDirectory = values?.isDirectory == true
+		let descriptor = library.descriptor(for: url)
 
 		return StorageEntry(
 			id: url.path,
-			name: url.lastPathComponent,
-			version: nil,
-			size: fm.allocatedSize(at: url),
+			name: descriptor?.name ?? url.lastPathComponent,
+			version: descriptor?.version,
+			size: isDirectory && !measuring ? -1 : fm.allocatedSize(at: url),
 			date: values?.contentModificationDate ?? .distantPast,
 			url: url,
 			isDirectory: isDirectory,
 			childCount: isDirectory ? contents(of: url).count : 0,
 			isProtected: library.protects(url),
-			appUuid: nil
+			appUuid: descriptor != nil && library.apps[url.lastPathComponent] != nil ? url.lastPathComponent : nil
 		)
 	}
 

@@ -25,7 +25,6 @@ struct AppStoreHelper {
 
 	// MARK: - Public Methods
 
-	/// Opens the App Store page for the given bundle ID.
 	static func openAppStore(for bundleId: String, completion: @escaping (Result<Void, AppStoreError>) -> Void) {
 		fetchAppStoreURL(for: bundleId) { result in
 			DispatchQueue.main.async {
@@ -53,7 +52,6 @@ struct AppStoreHelper {
 
 	// MARK: - Private Methods
 
-	/// Fetches the App Store URL from the iTunes Search API.
 	private static func fetchAppStoreURL(for bundleId: String, completion: @escaping (Result<String, AppStoreError>) -> Void) {
 		let urlString = "https://itunes.apple.com/lookup?bundleId=\(bundleId)"
 

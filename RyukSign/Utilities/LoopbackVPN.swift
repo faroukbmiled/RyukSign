@@ -10,10 +10,29 @@ import IDeviceSwift
 
 enum LoopbackVPN {
 	static let autoConnectKey = "Feather.autoConnectLoopbackVPN"
+	static let mobileDataFallbackKey = "RyukSign.serverOnMobileData"
 	static let appStoreURL = "https://apps.apple.com/us/app/localdevvpn/id6755608044"
 
+	private static var lastFailure: String?
+
 	static var notConnectedMessage: String {
-		.localized("LocalDevVPN isn't connected. Connect it and try again.")
+		lastFailure ?? .localized("LocalDevVPN isn't connected. Connect it and try again.")
+	}
+
+	static var mobileDataMessage: String {
+		.localized("iOS blocks IDevice installs on mobile data. Join Wi-Fi, turn mobile data off, or use Server.")
+	}
+
+	static var usesServerOnMobileData: Bool {
+		UserDefaults.standard.object(forKey: mobileDataFallbackKey) as? Bool ?? true
+	}
+
+	static func isBlockedOnMobileData() async -> Bool {
+		await Task.detached { _isTunnelUp && HeartbeatManager.shared.isBlockedOnCellular }.value
+	}
+
+	static var connectingTitle: String {
+		BuiltInTunnel.isEnabled ? .localized("Connecting to VPN") : .localized("Connecting to LocalDevVPN")
 	}
 
 	static var isAutoConnectEnabled: Bool {
@@ -21,7 +40,7 @@ enum LoopbackVPN {
 	}
 
 	static var shouldAutoConnect: Bool {
-		isAutoConnectEnabled && FileManager.default.fileExists(atPath: HeartbeatManager.pairingFile())
+		(BuiltInTunnel.isEnabled || isAutoConnectEnabled) && FileManager.default.fileExists(atPath: HeartbeatManager.pairingFile())
 	}
 
 	@MainActor
@@ -38,18 +57,37 @@ enum LoopbackVPN {
 		_isTunnelUp && (HeartbeatManager.shared.isRsd || HeartbeatManager.shared.checkSocketConnection(timeoutInSeconds: 1).isConnected)
 	}
 
-	/// Opens LocalDevVPN when the tunnel is down and waits for it to come up.
 	static func ensureConnected(timeout: TimeInterval = 60) async -> Bool {
 		if isConnected { return true }
+		lastFailure = nil
+		if BuiltInTunnel.isEnabled { return await _connectBuiltIn() }
+
 		guard await isAppInstalled else { return false }
-
 		await connect()
+		return await _waitUntilConnected(timeout)
+	}
 
+	private static func _connectBuiltIn() async -> Bool {
+		do {
+			try await BuiltInTunnel.shared.start()
+			if await _waitUntilConnected(10) { return true }
+			lastFailure = .localized("The VPN is on, but this device isn't responding.")
+		} catch {
+			lastFailure = error.localizedDescription
+		}
+		FileLogger.log("built-in VPN: \(lastFailure ?? "")", category: "install")
+		return false
+	}
+
+	private static func _waitUntilConnected(_ timeout: TimeInterval) async -> Bool {
 		let deadline = Date().addingTimeInterval(timeout)
 		while Date() < deadline, !Task.isCancelled {
 			try? await Task.sleep(nanoseconds: 500_000_000)
-			guard isConnected else { continue }
 			let heartbeat = HeartbeatManager.shared
+			guard isConnected else {
+				if !heartbeat.isRsd, await isBlockedOnMobileData() { return false }
+				continue
+			}
 			if !heartbeat.isRsd {
 				// The TCP provider is rebuilt on the heartbeat thread, give it a beat before installing.
 				heartbeat.start(true)
@@ -62,17 +100,16 @@ enum LoopbackVPN {
 
 	private static var _isTunnelUp: Bool {
 		let target = HeartbeatManager.shared.ipAddress
-		let interfaces = _interfaces()
-		if let source = _routeSource(for: target), let name = interfaces[source], _isTunnel(name) {
+		let interfaces = NetworkInterfaces.active()
+		let source = _routeSource(for: target)
+		// A regular VPN routes the peer too, but nothing answers there
+		if BuiltInTunnel.isEnabled, source != BuiltInTunnel.interfaceAddress { return false }
+		if let source, let name = interfaces[source], NetworkInterfaces.isTunnel(name) {
 			return true
 		}
 		// Older LocalDevVPN builds put the whole /24 on the utun instead of routing the peer
 		let subnet = target.split(separator: ".").dropLast().joined(separator: ".") + "."
-		return interfaces.contains { _isTunnel($0.value) && $0.key.hasPrefix(subnet) }
-	}
-
-	private static func _isTunnel(_ name: String) -> Bool {
-		name.hasPrefix("utun") || name.hasPrefix("ipsec") || name.hasPrefix("ppp")
+		return interfaces.contains { NetworkInterfaces.isTunnel($0.value) && $0.key.hasPrefix(subnet) }
 	}
 
 	/// UDP connect sends nothing, it only makes the kernel pick the outgoing interface.
@@ -103,26 +140,5 @@ enum LoopbackVPN {
 		guard inet_ntop(AF_INET, &local.sin_addr, &buffer, socklen_t(INET_ADDRSTRLEN)) != nil else { return nil }
 		let address = String(cString: buffer)
 		return address == "0.0.0.0" ? nil : address
-	}
-
-	private static func _interfaces() -> [String: String] {
-		var head: UnsafeMutablePointer<ifaddrs>?
-		guard getifaddrs(&head) == 0 else { return [:] }
-		defer { freeifaddrs(head) }
-
-		var result: [String: String] = [:]
-		var cursor = head
-		while let entry = cursor?.pointee {
-			defer { cursor = entry.ifa_next }
-			guard
-				let addr = entry.ifa_addr, addr.pointee.sa_family == sa_family_t(AF_INET),
-				entry.ifa_flags & UInt32(IFF_UP) != 0
-			else { continue }
-
-			var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-			guard getnameinfo(addr, socklen_t(addr.pointee.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 else { continue }
-			result[String(cString: host)] = String(cString: entry.ifa_name)
-		}
-		return result
 	}
 }

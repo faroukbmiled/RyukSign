@@ -2,9 +2,6 @@
 //  EntitlementsManager.swift
 //  RyukSign
 //
-//  Library of reusable custom entitlements files. Persisted as a JSON manifest,
-//  same layout as TweakManager, one plist per entry under Documents/Entitlements/<id>/.
-//
 
 import Foundation
 import OSLog
@@ -94,7 +91,7 @@ final class EntitlementsManager: ObservableObject {
 		return entry
 	}
 
-	/// Reads a picked file and stores its entitlements as a new library entry (never the source file itself).
+	/// Stores the entitlements, never the picked file itself
 	@discardableResult
 	func addImported(name: String, from sourceURL: URL) -> EntitlementsFile? {
 		guard let dict = EntitlementsManager.parseEntitlements(from: sourceURL) else { return nil }

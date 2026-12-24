@@ -11,32 +11,6 @@ import NimbleViews
 import NimbleExtensions
 import CoreData
 
-// MARK: - Tab Selection Observer
-class TabSelectionObserver: ObservableObject {
-	static let shared = TabSelectionObserver()
-	@Published var selectedTab: TabEnum = TabBarPreferences.shared.resolvedLaunchTab
-	@Published var highlightedAppUUID: String?
-	@Published var sourcesRetapped: Bool = false
-	
-	private var highlightTimer: Timer?
-	
-	func navigateToLibraryWithHighlight(uuid: String) {
-		highlightedAppUUID = uuid
-		DispatchQueue.main.async {
-			self.selectedTab = .library
-		}
-		
-		highlightTimer?.invalidate()
-		highlightTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: false) { _ in
-			DispatchQueue.main.async {
-				withAnimation(.easeOut(duration: 0.3)) {
-					self.highlightedAppUUID = nil
-				}
-			}
-		}
-	}
-}
-
 struct DownloadButtonView: View {
 	let app: ASRepository.App
 	let source: ASRepository
@@ -89,91 +63,18 @@ struct DownloadButtonView: View {
 				DownloadProgressButton(download: currentDownload)
 					.transition(.scale.combined(with: .opacity))
 			} else if let installedApp = installedApp {
-				HStack(spacing: 8) {
-					if _hasUpdate {
-						UpdateCapsuleButton { _download() }
-							.transition(.scale.combined(with: .opacity))
-					} else if installedApp.isDowngrade {
-						Button {
-							NBHaptic.tap()
-							_download()
-						} label: {
-							HStack(spacing: 4) {
-								Image(systemName: "clock.arrow.circlepath")
-									.font(.headline.bold())
-								Text("Get")
-									.lineLimit(1)
-									.font(.headline.bold())
-							}
-							.foregroundStyle(.secondary)
-							.padding(.horizontal, 20)
-							.padding(.vertical, 6)
-							.background(Color(uiColor: .quaternarySystemFill))
-							.clipShape(Capsule())
-						}
-						.buttonStyle(.borderless)
+				if _hasUpdate {
+					UpdateCapsuleButton(action: _download)
 						.transition(.scale.combined(with: .opacity))
-					} else {
-						Button {
-							tabSelection.navigateToLibraryWithHighlight(uuid: installedApp.uuid)
-						} label: {
-							Text(.localized(installedApp.type == .imported ? "Imported" : "Signed"))
-								.lineLimit(1)
-								.font(.headline.bold())
-								.foregroundStyle(.secondary)
-								.padding(.horizontal, 16)
-								.padding(.vertical, 6)
-								.background(Color(uiColor: .quaternarySystemFill))
-								.clipShape(Capsule())
-						}
-						.buttonStyle(.borderless)
-						.transition(.scale.combined(with: .opacity))
+				} else if installedApp.isDowngrade {
+					_pill(.localized("Get"), systemImage: "clock.arrow.circlepath", style: .quiet, action: _download)
+				} else {
+					_pill(.localized(installedApp.type == .imported ? "Imported" : "Signed"), style: .quiet) {
+						tabSelection.navigateToLibraryWithHighlight(uuid: installedApp.uuid)
 					}
-					
-					Menu {
-						Button {
-							tabSelection.navigateToLibraryWithHighlight(uuid: installedApp.uuid)
-						} label: {
-							Label(.localized("View in Library"), systemImage: "square.grid.2x2")
-						}
-
-						Button {
-							NBHaptic.tap()
-							_download()
-						} label: {
-							Label(.localized("Download Again"), systemImage: "arrow.down.circle")
-						}
-					} label: {
-						Image(systemName: "ellipsis.circle")
-							.accessibilityLabel(String.localized("More"))
-							.font(.body.bold())
-							.foregroundStyle(Color.accentColor)
-							.frame(width: 31, height: 31)
-							.background(Color(uiColor: .quaternarySystemFill))
-							.clipShape(Circle())
-					}
-					.buttonStyle(.borderless)
 				}
 			} else if !isCheckingInstalled {
-				Button {
-					NBHaptic.tap()
-					_download()
-				} label: {
-					HStack(spacing: 4) {
-						Image(systemName: "arrow.down.circle")
-							.font(.headline.bold())
-						Text(.localized("Get"))
-							.lineLimit(1)
-							.font(.headline.bold())
-					}
-					.foregroundStyle(Color.accentColor)
-					.padding(.horizontal, 20)
-					.padding(.vertical, 6)
-					.background(Color(uiColor: .quaternarySystemFill))
-					.clipShape(Capsule())
-				}
-				.buttonStyle(.borderless)
-				.transition(.scale.combined(with: .opacity))
+				_pill(.localized("Get"), systemImage: "arrow.down.circle", action: _download)
 			}
 		}
 		.onAppear {
@@ -191,6 +92,17 @@ struct DownloadButtonView: View {
 		}
 		.animation(hasAppeared ? .easeInOut(duration: 0.25) : nil, value: downloadManager.getDownload(by: app.currentUniqueId) != nil)
 		.animation(hasAppeared ? .easeInOut(duration: 0.25) : nil, value: installedApp != nil)
+	}
+
+	private func _pill(_ title: String, systemImage: String? = nil, style: RowPill.Style = .plain, action: @escaping () -> Void) -> some View {
+		Button {
+			NBHaptic.tap()
+			action()
+		} label: {
+			RowPill(title: title, systemImage: systemImage, style: style)
+		}
+		.buttonStyle(.borderless)
+		.transition(.scale.combined(with: .opacity))
 	}
 
 	private func _download() {

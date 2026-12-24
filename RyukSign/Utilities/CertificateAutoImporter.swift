@@ -2,8 +2,6 @@
 //  CertificateAutoImporter.swift
 //  RyukSign
 //
-//  Auto-imports bundled certificates with hash-based change detection
-//
 
 import Foundation
 import SwiftUI
@@ -16,7 +14,6 @@ class CertificateAutoImporter {
 
 	private init() {}
 
-	/// Import certificates from signing-assets folder using hash-based change detection
 	func importBundledCertificatesIfNeeded() {
 		guard let signingAssetsURL = Bundle.main.url(forResource: "signing-assets", withExtension: nil)
 		else {
@@ -83,7 +80,6 @@ class CertificateAutoImporter {
 						}
 					}
 
-					// Slow path: no stored hash (first import) or hash changed (re-import).
 					let p12Url = folderURL.appendingPathComponent("cert.p12")
 					let provisionUrl = folderURL.appendingPathComponent("cert.mobileprovision")
 					let passwordUrl = folderURL.appendingPathComponent("cert.txt")
@@ -120,7 +116,6 @@ class CertificateAutoImporter {
 					}
 
 					if let existingCert = existingCert {
-						// Update in place to preserve relationships.
 						self.updateCertificate(
 							cert: existingCert,
 							p12URL: p12Url,
@@ -139,7 +134,6 @@ class CertificateAutoImporter {
 								}
 							} else {
 								Logger.misc.info("Successfully updated certificate: \(certName)")
-								// Store hash so we don't re-update next launch.
 								UserDefaults.standard.set(certHash, forKey: hashKey)
 
 								DispatchQueue.main.async {
@@ -168,7 +162,6 @@ class CertificateAutoImporter {
 								}
 							} else {
 								Logger.misc.info("Successfully imported certificate: \(certName)")
-								// Store hash so we don't re-import next launch.
 								UserDefaults.standard.set(certHash, forKey: hashKey)
 
 								DispatchQueue.main.async {
@@ -185,7 +178,6 @@ class CertificateAutoImporter {
 		}
 	}
 
-	// Stable hash of the cert files to detect changes.
 	private func calculateCertificateHash(p12: URL, provision: URL, password: String) -> String {
 		// Deterministic concatenation, not Hasher (which is seeded per-launch).
 		var hashComponents: [String] = []
@@ -204,7 +196,6 @@ class CertificateAutoImporter {
 		return combinedString.sha256() ?? combinedString
 	}
 
-	/// Reset all stored certificate hashes (useful for debugging or forcing re-import)
 	func resetCertificateHashes() {
 		let defaults = UserDefaults.standard
 		let allKeys = defaults.dictionaryRepresentation().keys
@@ -216,7 +207,6 @@ class CertificateAutoImporter {
 		Logger.misc.info("Reset all certificate hashes")
 	}
 
-	/// Update an existing certificate without breaking relationships
 	private func updateCertificate(
 		cert: CertificatePair,
 		p12URL: URL,
@@ -231,7 +221,6 @@ class CertificateAutoImporter {
 					throw CertificateUpdateError.invalidCertificate
 				}
 
-				// Reuse the existing UUID directory.
 				let certDir = await MainActor.run {
 					Storage.shared.getUuidDirectory(for: cert)
 				}
@@ -277,7 +266,6 @@ private enum CertificateUpdateError: Error {
 	case directoryNotFound
 }
 
-// SHA256 extension for stable hashing
 extension String {
 	func sha256() -> String? {
 		guard let data = self.data(using: .utf8) else { return nil }

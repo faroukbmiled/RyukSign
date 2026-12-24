@@ -180,7 +180,7 @@ struct BatchSignView: View {
 			NavigationLink {
 				BatchAppOptionsView(
 					app: app,
-					identifierSuggestion: _provisioningIdentifier(),
+					identifierSuggestion: Storage.shared.provisionIdentifier(for: _selectedCert(), app: app.identifier),
 					options: _binding(for: app),
 					appIcon: _icon(for: app),
 					certificate: _selectedCert(),
@@ -290,20 +290,6 @@ struct BatchSignView: View {
 		var options = _options
 		options.tweakInjections = _autoInject[uuid]
 		return options.resolved(for: app)
-	}
-
-	private func _provisioningIdentifier() -> String? {
-		guard
-			let cert = _selectedCert(),
-			let decoded = Storage.shared.getProvisionFileDecoded(for: cert),
-			let appId = decoded.Entitlements?["application-identifier"]?.value as? String
-		else {
-			return nil
-		}
-
-		let bundleId = appId.drop { $0 != "." }.dropFirst()
-		guard !bundleId.isEmpty, !bundleId.contains("*") else { return nil }
-		return String(bundleId)
 	}
 
 	private func _injectionCount(_ options: Options) -> Int {

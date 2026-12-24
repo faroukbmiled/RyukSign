@@ -8,8 +8,7 @@
 import Foundation
 import Security
 
-/// Keychain survives reinstalls but gets wiped by dev tooling and restores, so every
-/// value is mirrored to disk and defaults, and a missing tier heals on the next read.
+/// Keychain gets wiped by dev tooling and restores, so values are mirrored and missing ones heal on the next read
 enum IdentityVault {
 	enum Key: String {
 		case deviceUUID

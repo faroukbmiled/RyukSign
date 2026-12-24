@@ -30,7 +30,7 @@ struct LogsHistoryView: View {
 			}
 			.searchable(text: $_search, placement: .navigationBarDrawer(displayMode: .always))
 			.toolbar {
-				NBToolbarMenu(systemImage: "ellipsis.circle", style: .icon, placement: .topBarTrailing) {
+				NBToolbarMenu(systemImage: "ellipsis", style: .icon, placement: .topBarTrailing) {
 					Button(.localized("Share"), systemImage: "square.and.arrow.up") {
 						UIActivityViewController.show(activityItems: [FileLogger.logFileURL])
 					}
@@ -38,8 +38,10 @@ struct LogsHistoryView: View {
 					Button(.localized("Refresh"), systemImage: "arrow.clockwise") { _load() }
 					Divider()
 					Button(.localized("Clear"), systemImage: "trash", role: .destructive) {
-						FileLogger.clear()
-						_entries = []
+						Confirmation.clearHistory.ask(.localized("Activity Logs"), button: .localized("Clear")) {
+							FileLogger.clear()
+							_entries = []
+						}
 					}
 				}
 			}

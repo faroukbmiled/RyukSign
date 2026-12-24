@@ -2,9 +2,6 @@
 //  SkippedUpdatesManager.swift
 //  RyukSign
 //
-//  Bundle IDs the user has muted for update checks (excluded from the count/badge
-//  and Updates tab, but still updatable manually).
-//
 
 import Foundation
 import Combine
@@ -14,14 +11,14 @@ final class SkippedUpdatesManager: ObservableObject {
 
 	static let defaultsKey = "Feather.skippedUpdateBundleIDs"
 
-	/// Muted bundle IDs. Mutated on the main thread (drives UI).
+	/// Main thread only, it drives UI
 	@Published private(set) var bundleIDs: Set<String>
 
 	private init() {
 		bundleIDs = Self.persisted
 	}
 
-	/// Snapshot from UserDefaults — safe off the main thread.
+	/// Read from UserDefaults, so it's safe off the main thread
 	static var persisted: Set<String> {
 		Set(UserDefaults.standard.stringArray(forKey: defaultsKey) ?? [])
 	}

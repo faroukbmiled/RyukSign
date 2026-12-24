@@ -23,14 +23,16 @@ extension Download {
 	}
 }
 
-/// `Download` is written from background threads; views observe this instead.
+/// `Download` is written from background threads, so views watch this
 @MainActor
 final class DownloadProgressModel: ObservableObject {
 	@Published private(set) var phase: DownloadPhase = .queued
 	@Published private(set) var phaseProgress: Double = 0
 	@Published private(set) var bytesDownloaded: Int64 = 0
 	@Published private(set) var totalBytes: Int64 = 0
+	@Published private(set) var secondsLeft: TimeInterval?
 
+	private var speed = DownloadSpeedTracker()
 	private weak var download: Download?
 	private var cancellable: AnyCancellable?
 
@@ -54,6 +56,9 @@ final class DownloadProgressModel: ObservableObject {
 		phaseProgress = download.phaseProgress
 		bytesDownloaded = download.bytesDownloaded
 		totalBytes = download.totalBytes
+
+		let rate = phase == .downloading ? speed.sample(totalBytes: bytesDownloaded) : 0
+		secondsLeft = rate > 0 && totalBytes > bytesDownloaded ? Double(totalBytes - bytesDownloaded) / Double(rate) : nil
 	}
 }
 
@@ -62,6 +67,7 @@ final class DownloadsSummaryModel: ObservableObject {
 	@Published private(set) var summary = DownloadProgressSummary([])
 	@Published private(set) var bytesDownloaded: Int64 = 0
 	@Published private(set) var bytesExpected: Int64 = 0
+	@Published private(set) var speed: Int64 = 0
 
 	private var downloads: [Download] = []
 	private var cancellable: AnyCancellable?
@@ -86,6 +92,9 @@ final class DownloadsSummaryModel: ObservableObject {
 
 		let expected = downloads.reduce(Int64(0)) { $0 + $1.totalBytes }
 		if bytesExpected != expected { bytesExpected = expected }
+
+		let current = DownloadManager.shared.currentDownloadSpeed
+		if speed != current { speed = current }
 	}
 }
 

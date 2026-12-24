@@ -61,13 +61,13 @@ struct AboutView: View {
 			}
 
 			NBSection(.localized("Source & License")) {
-				Button(.localized("Source Code"), systemImage: "chevron.left.forwardslash.chevron.right") {
+				RowButton(.localized("Source Code"), systemImage: "chevron.left.forwardslash.chevron.right") {
 					UIApplication.open(_sourceURL)
 				}
-				Button(.localized("License (GPL-3.0)"), systemImage: "doc.text") {
+				RowButton(.localized("License (GPL-3.0)"), systemImage: "doc.text") {
 					UIApplication.open(_licenseURL)
 				}
-				Button(.localized("Based on Feather"), systemImage: "arrow.triangle.branch") {
+				RowButton(.localized("Based on Feather"), systemImage: "arrow.triangle.branch") {
 					UIApplication.open(_upstreamURL)
 				}
 			} footer: {

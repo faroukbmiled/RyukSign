@@ -16,8 +16,15 @@ extension Color {
 	}
 
 	/// Darker sibling of the user's tint for secondary states.
-	static var userTintDeep: Color {
-		Color(uiColor: UIColor(userTint).darkened())
+	static var userTintDeep: Color { userTint.deepened }
+
+	var deepened: Color { Color(uiColor: UIColor(self).darkened()) }
+
+	/// Whether white text reads better on it than black
+	var isDark: Bool {
+		var (red, green, blue): (CGFloat, CGFloat, CGFloat) = (0, 0, 0)
+		guard UIColor(self).getRed(&red, green: &green, blue: &blue, alpha: nil) else { return true }
+		return 0.299 * red + 0.587 * green + 0.114 * blue < 0.62
 	}
 }
 

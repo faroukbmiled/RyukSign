@@ -2,11 +2,6 @@
 //  SelectionActionBar.swift
 //  RyukSign
 //
-//  A reusable floating action bar for multi-select modes. Rendered via
-//  `.safeAreaInset(edge: .bottom)` so it sits above the tab bar / home indicator
-//  and never hides list rows (unlike a `.bottomBar` toolbar item, which the
-//  native tab bar covers).
-//
 
 import SwiftUI
 

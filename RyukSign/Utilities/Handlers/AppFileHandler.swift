@@ -115,6 +115,7 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 					try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
 						DispatchQueue.global(qos: .utility).async {
 							do {
+								try ZipListing.requireSafe(self._ipa)
 								try Zip.unzipFile(
 									self._ipa,
 									destination: self._uniqueWorkDir,

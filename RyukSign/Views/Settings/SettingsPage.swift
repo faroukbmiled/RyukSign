@@ -18,6 +18,7 @@ enum SettingsPage: CaseIterable {
 	case appIcon
 	case tabBar
 	case notifications
+	case confirmations
 	case sources
 	case premium
 	case downloads
@@ -42,6 +43,7 @@ enum SettingsPage: CaseIterable {
 		case .appIcon: .localized("App Icon")
 		case .tabBar: .localized("Tab Bar")
 		case .notifications: .localized("Notifications")
+		case .confirmations: .localized("Confirmations")
 		case .sources: .localized("Sources")
 		case .premium: .localized("Premium RyukSign")
 		case .downloads: .localized("Downloads")
@@ -68,14 +70,15 @@ enum SettingsPage: CaseIterable {
 		case .appIcon: "app.badge"
 		case .tabBar: "squares.below.rectangle"
 		case .notifications: "bell.badge"
-		case .sources: "globe.desk"
+		case .confirmations: "hand.raised"
+		case .sources: TabEnum.sources.icon
 		case .premium: "crown"
 		case .downloads: "arrow.down.circle"
 		case .selfUpdates: "arrow.triangle.2.circlepath"
 		case .appUpdates: "app.badge.checkmark"
 		case .certificates: "checkmark.seal"
 		case .signingOptions: "signature"
-		case .tweaks: "wrench.and.screwdriver"
+		case .tweaks: TabEnum.tweaks.icon
 		case .installation: "arrow.down.app"
 		case .filesCompression: "archivebox"
 		case .webManager: "externaldrive.badge.wifi"
@@ -89,21 +92,22 @@ enum SettingsPage: CaseIterable {
 
 	/// Each title needs a matching `settingsAnchor` in its page.
 	var settings: [String] {
+		if self == .confirmations { return Confirmation.allCases.map(\.title) + [.localized("Single Items")] }
 		let keys: [String] = switch self {
-		case .about: []
+		case .about, .confirmations: []
 		case .appearance: ["Dynamic Icons", "Tinted Icons", "Menu Items", "Enable Liquid Glass"]
 		case .appIcon: []
-		case .tabBar: ["Open On Launch"]
-		case .notifications: ["Success", "Info", "Errors", "Undo", "Style", "Position", "Countdown", "Duration", "When Busy", "Haptics", "History"]
-		case .sources: ["Store Cell Appearance", "Show All Repos by Default", "Show App Counts", "News in All Repositories", "User-Agent", "Keep Sources Offline", "Refresh"]
+		case .tabBar: ["Open On Launch", "Show Names", "Files", "Downloads"] + (TabBarPreferences.hasExtra ? ["Floating Tab", "Shrink While Scrolling"] : []) + ["Reset to Default"]
+		case .notifications: ["Finished", "Failed or Paused", "Success", "Info", "Errors", "Undo", "Color", "Shape", "Size", "Position", "Icon", "Countdown", "Duration", "When Busy", "Haptics", "History"]
+		case .sources: ["Layout", "Store Cell Appearance", "Default View", "Hidden Apps", "Show App Counts", "News in All Repositories", "User-Agent", "Keep Sources Offline", "Refresh"]
 		case .premium: []
-		case .downloads: ["Download Display Style", "Background Downloads Initial State", "Show in Sources Tab", "Overlay Theme", "Dynamic Overlay Size", "Keep Recent Downloads"]
+		case .downloads: ["Show Progress", "Icon Size", "Menu Color", "Fit Menu to Downloads", "Starts As", "Show in Sources Tab", "Downloads Tab", "Keep Recent Downloads"]
 		case .selfUpdates: ["All Versions", "Automatic Update Checks", "Install Method", "Signing Certificate"]
 		case .appUpdates: ["Check on Launch", "Show in Library", "Show Updates as Tab", "Update Count Badge", "Update From", "Skip Choice for One Source", "Group by App", "Show Update All", "Ignored Updates"]
 		case .certificates: ["Expiry Reminders"]
-		case .signingOptions: ["Presets", "Display Names", "Identifiers", "Library Identifiers", "Show Logs While Signing", "PPQ Protection", "Merge Entitlements", "Keychain Isolation", "Block Sandbox Escape", "Remove App Groups", "Scan Before Signing", "Minimum Requirement", "Signing Type", "Injection Path", "Injection Folder", "Inject into Extensions", "Replace Existing Tweaks", "File Sharing", "iTunes File Sharing", "Pro Motion", "Game Mode", "iPad Fullscreen", "Fix File Picker", "Remove URL Scheme", "Remove Provisioning", "Force Localize", "Auto Sign", "Install After Signing", "Delete After Signing", "Replace Substrate with ElleKit", "Disable Liquid Glass", "Enable iPhone Duo Support"]
+		case .signingOptions: ["Presets", "Display Names", "Identifiers", "Library Identifiers", "Show Logs While Signing", "PPQ Protection", "Merge Entitlements", "Keychain Isolation", "Block Sandbox Escape", "Remove App Groups", "Scan Before Signing", "Minimum Requirement", "Signing Type", "Injection Path", "Injection Folder", "Inject into Extensions", "Replace Existing Tweaks", "File Sharing", "iTunes File Sharing", "Pro Motion", "Game Mode", "iPad Fullscreen", "Fix File Picker", "Remove URL Scheme", "Remove Extensions", "Remove Provisioning", "Force Localize", "Auto Sign", "Install After Signing", "Delete After Signing", "Replace Substrate with ElleKit", "Disable Liquid Glass", "Enable iPhone Duo Support"]
 		case .tweaks: []
-		case .installation: ["Installation Type"]
+		case .installation: ["Installation Type", "Built-in VPN", "Use Server on Mobile Data"]
 		case .filesCompression: ["Compression Level", "Compression Engine", "Show Sheet when Exporting", "Remember Last Export Location", "Import Folders"]
 		case .webManager: ["Enable Server", "Port", "Require Password", "Keep Alive"]
 		case .storage: ["Free Up Space", "Automatic Cleanup"]
@@ -123,6 +127,7 @@ enum SettingsPage: CaseIterable {
 		case .appIcon: AppIconView()
 		case .tabBar: TabBarSettingsView()
 		case .notifications: ToastSettingsView()
+		case .confirmations: ConfirmationsView()
 		case .sources: SourcesSettingsView()
 		case .premium: PremiumSettingsView()
 		case .downloads: DownloadsSettingsView()

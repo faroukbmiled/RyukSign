@@ -43,7 +43,7 @@ extension UserAgentSettings {
 		return "CFNetwork/\(network) Darwin/\(darwin)"
 	}()
 
-	/// Source override first, then the global value; nil keeps the system default.
+	/// nil keeps the system default
 	static func value(forSource sourceID: String?) -> String? {
 		let defaults = UserDefaults.standard
 		let override = sourceID.flatMap { (defaults.dictionary(forKey: overridesKey) as? [String: String])?[$0] }

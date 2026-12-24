@@ -47,7 +47,7 @@ struct AllVersionsView: View {
 			ForEach(_filtered) { release in
 				Button { _selected = release } label: { _row(release) }
 					.tint(.primary)
-					.listRowBackground(release.isInstalled ? Color.accentColor.opacity(0.12) : nil)
+					.listRowBackground(release.change == .reinstall ? Color.accentColor.opacity(0.12) : nil)
 					.onAppear {
 						if release.id == _filtered.last?.id { Task { await _loadNextPage() } }
 					}
@@ -129,15 +129,15 @@ struct AllVersionsView: View {
 
 	@ViewBuilder
 	private func _badge(_ release: SelfUpdateRelease) -> some View {
-		let cmp = SelfUpdateManager.compare(release.version, Bundle.main.version)
-		if cmp == .orderedSame {
+		switch release.change {
+		case .reinstall:
 			Label(.localized("Installed"), systemImage: "checkmark.circle.fill")
 				.labelStyle(.titleAndIcon)
 				.font(.caption.bold())
 				.foregroundStyle(Color.accentColor)
-		} else if cmp == .orderedDescending {
+		case .update:
 			Image(systemName: "arrow.up.circle.fill").foregroundStyle(Color.accentColor)
-		} else {
+		case .downgrade:
 			Image(systemName: "arrow.down.circle").foregroundStyle(.secondary)
 		}
 	}

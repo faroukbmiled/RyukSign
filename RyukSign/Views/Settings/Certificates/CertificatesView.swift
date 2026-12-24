@@ -226,13 +226,11 @@ extension CertificatesView {
 	@ViewBuilder
 	private func _actions(for cert: CertificatePair) -> some View {
 		Button(.localized("Delete"), systemImage: "trash", role: .destructive) {
-			Presentation.afterDismiss {
-				DestructiveConfirm.present(
-					title: .localized("Delete Certificate"),
-					message: cert.nickname ?? Storage.shared.getProvisionFileDecoded(for: cert)?.Name ?? ""
-				) {
-					Storage.shared.deleteCertificate(for: cert)
-				}
+			Confirmation.deleteCertificates.ask(
+				.localized("Delete Certificate"),
+				message: cert.nickname ?? Storage.shared.getProvisionFileDecoded(for: cert)?.Name ?? ""
+			) {
+				Storage.shared.deleteCertificate(for: cert)
 			}
 		}
 	}

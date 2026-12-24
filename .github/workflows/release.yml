@@ -44,3 +44,7 @@ jobs:
           draft: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  update_repo:
+    needs: build
+    uses: ./.github/workflows/update_repo.yml

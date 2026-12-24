@@ -3,12 +3,18 @@ name: Update Repository
 on:
   release:
     types: [published]
+  # Releases made by a workflow don't trigger others, release.yml calls this one
+  workflow_call:
+  workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency: update-repo
+
 jobs:
   build:
+    if: ${{ !github.event.release.prerelease }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -19,6 +25,9 @@ jobs:
       - name: Update app-repo.json
         run: |
           ./scripts/update-repo.sh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
 
       - name: Commit changes
         uses: EndBug/add-and-commit@v9
@@ -26,3 +35,4 @@ jobs:
           default_author: github_actions
           message: "chore: update repo"
           add: app-repo.json
+          pull: "--rebase --autostash"

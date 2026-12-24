@@ -13,7 +13,7 @@ struct SourcesSettingsView: View {
 	@AppStorage(SourceCache.refreshKey) private var _refresh = SourceCache.Refresh.halfHour.rawValue
 
 	@AppStorage("Feather.storeCellAppearance") private var _storeCellAppearance = 0
-	@AppStorage("Feather.sourcesTabShowAllReposDirectly") private var _showsAllReposDirectly = false
+	@ObservedObject private var _collections = SourceCollections.shared
 	@AppStorage("RyukSign.sourcesShowAppCount") private var _showsAppCount = true
 	@AppStorage("RyukSign.sourcesCombinedNews") private var _combinedNews = true
 
@@ -40,14 +40,29 @@ struct SourcesSettingsView: View {
 			}
 
 			NBSection(.localized("Display")) {
-				Toggle(.localized("Show All Repos by Default"), isOn: $_showsAllReposDirectly)
-					.settingsAnchor(.localized("Show All Repos by Default"))
+				SourcesLayoutPicker()
+					.settingsAnchor(.localized("Layout"))
+				SourcesHomePicker()
+					.settingsAnchor(.localized("Default View"))
+				NavigationLink {
+					HiddenAppsView()
+				} label: {
+					LabeledContent {
+						Text(verbatim: "\(_collections.hiddenApps.count)")
+					} label: {
+						HStack(spacing: 8) {
+							Text(.localized("Hidden Apps"))
+							NewTag(setting: "hiddenApps")
+						}
+					}
+				}
+				.settingsAnchor(.localized("Hidden Apps"))
 				Toggle(.localized("Show App Counts"), isOn: $_showsAppCount)
 					.settingsAnchor(.localized("Show App Counts"))
 				Toggle(.localized("News in All Repositories"), isOn: $_combinedNews)
 					.settingsAnchor(.localized("News in All Repositories"))
 			} footer: {
-				Text(.localized("When enabled, the Sources tab shows all apps directly. Toggle off to manage sources."))
+				Text(.localized("Default View is what the Sources tab opens to."))
 			}
 
 			NBSection(.localized("Network")) {
@@ -78,7 +93,7 @@ struct SourcesSettingsView: View {
 						Text(.localized("Clear Cache"))
 						Spacer()
 						Text(_cacheSize.formattedFileSize)
-							.foregroundStyle(.secondary)
+							.foregroundColor(.secondary)
 					}
 				}
 				.disabled(_cacheSize == 0)

@@ -9,18 +9,21 @@ import SwiftUI
 struct TabbarView: View {
     // @ObservedObject (not @StateObject) so we share DownloadButtonView's instance
     @ObservedObject private var tabSelection = TabSelectionObserver.shared
-    @ObservedObject private var updateChecker = AppUpdateChecker.shared
-    @ObservedObject private var _tweakManager = TweakManager.shared
     @ObservedObject private var _tabPrefs = TabBarPreferences.shared
-    @AppStorage("Feather.showSourcesUpdateBadge") private var _showSourcesUpdateBadge: Bool = true
+    @Environment(\.horizontalSizeClass) private var _sizeClass
+    private let _badges = TabBadges()
+    @ObservedObject private var _downloads = DownloadStatus.shared.bar
 
-    private var _visibleDefaultTabs: [TabEnum] {
-        _tabPrefs.visibleTabs
+    // This TabView resets every page when a tab comes or goes, so changes wait until Settings is left
+    @State private var _heldTabs = TabBarPreferences.shared.placedBarTabs
+
+    private var _tabs: [PlacedTab] {
+        tabSelection.selectedTab == .settings ? _heldTabs : _tabPrefs.placedBarTabs
     }
 
     private var tabSelectionBinding: Binding<TabEnum> {
         Binding(
-            get: { _visibleDefaultTabs.contains(tabSelection.selectedTab) ? tabSelection.selectedTab : .library },
+            get: { _tabs.contains { $0.tab == tabSelection.selectedTab } ? tabSelection.selectedTab : _tabPrefs.resolvedLaunchTab },
             set: { newValue in
                 if newValue == tabSelection.selectedTab && newValue == .sources {
                     tabSelection.sourcesRetapped.toggle()
@@ -30,23 +33,19 @@ struct TabbarView: View {
         )
     }
 
-    private func _badge(for tab: TabEnum) -> Int {
-        if tab == .sources && _showSourcesUpdateBadge { return updateChecker.updateCount }
-        if tab == .tweaks { return _tweakManager.defaultInjectCount }
-        return 0
-    }
-
     var body: some View {
         TabView(selection: tabSelectionBinding) {
-            ForEach(_visibleDefaultTabs.placed, id: \.self) { placed in
-                TabEnum.view(for: placed.tab)
+            ForEach(_tabs, id: \.self) { placed in
+                placed.tab.barPage(extra: _tabPrefs.extraTab, sizeClass: _sizeClass)
                     .environmentObject(tabSelection)
                     .tabItem {
-                        Label(placed.tab.title, systemImage: placed.tab.icon)
+                        TabLabel(tab: placed.tab, status: _downloads.state, showsName: _tabPrefs.showsNames)
                     }
-                    .badge(_badge(for: placed.tab))
+                    .badge(_badges.count(for: placed.tab, downloads: _downloads.state))
                     .tag(placed.tab)
             }
         }
+        .crowdedTabBar(TabBarPreferences.isCrowded(_tabs.count), sizeClass: _sizeClass)
+        .onChange(of: tabSelection.selectedTab) { _ in _heldTabs = _tabPrefs.placedBarTabs }
     }
 }

@@ -37,7 +37,10 @@ $(SCHEMES): deps
 	    -derivedDataPath $(TMP) \
 	    -skipPackagePluginValidation \
 	    CODE_SIGNING_ALLOWED=NO \
-	    ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES=NO
+	    ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES=NO \
+	    SUPPORTS_MACCATALYST=NO \
+	    COMPILER_INDEX_STORE_ENABLE=NO \
+	    DEBUG_INFORMATION_FORMAT=dwarf
 
 	rm -rf Payload
 	rm -rf $(STAGE)/

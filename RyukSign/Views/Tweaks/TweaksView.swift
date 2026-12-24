@@ -28,10 +28,12 @@ struct TweakLibraryList: View {
 	@State private var _query = ""
 	@AppStorage("Feather.tweakSort") private var _sortRaw = ItemSortOption.dateNewest.rawValue
 
-	// One sheet and one alert modifier: several on the same view shadow each other.
+	// One sheet and one alert modifier, several on the same view shadow each other
 	@State private var _sheet: Sheet?
 	@State private var _alert: ActiveAlert?
 	@State private var _folderNameField = ""
+	@State private var _openFolder: UUID?
+	@Environment(\.horizontalSizeClass) private var _sizeClass
 
 	// Setting state while a menu or alert dismisses drops the presentation.
 	private func _show(_ sheet: Sheet) { Presentation.afterDismiss { _sheet = sheet } }
@@ -111,14 +113,19 @@ struct TweakLibraryList: View {
 			if manager.tweaks.isEmpty && manager.folders.isEmpty {
 				_emptyState
 			} else {
-				NBList(_navTitle) {
+				TweakList {
 					_listContent
 				}
+				.navigationTitle(_navTitle)
 				.searchable(text: $_query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: Text(.localized("Search tweaks")))
 			}
 		}
+		.tabPage()
 		.toolbar { _toolbar }
 		.selectionActionBar(isActive: _isEditing, actions: _selectionActions)
+		.navigationDestination(isPresented: Binding(get: { _openFolder != nil }, set: { if !$0 { _openFolder = nil } })) {
+			_openFolder.map { TweakFolderView(folderId: $0) }
+		}
 		.sheet(item: $_sheet) { sheet in _sheetView(sheet) }
 		.alert(
 			_alertTitle,
@@ -286,7 +293,7 @@ extension TweakLibraryList {
 					}
 				}
 			}
-			// Bulk actions live in SelectionActionBar; a .bottomBar item hides behind the tab bar.
+			// A .bottomBar item hides behind the tab bar
 			ToolbarItem(placement: .topBarTrailing) {
 				Button(.localized("Done")) {
 					_isEditing = false
@@ -295,34 +302,20 @@ extension TweakLibraryList {
 				.fontWeight(.semibold)
 			}
 		} else {
-			// Kept mounted: inserting a toolbar item mid-animation drops the tap on it.
+			// Kept mounted, a toolbar item inserted during an animation misses taps
 			ToolbarItem(placement: .topBarLeading) {
 				Button(.localized("Select")) { _isEditing = true }
 					.disabled(manager.tweaks.isEmpty)
 			}
 			ToolbarItem(placement: .topBarTrailing) {
 				Menu {
-					Button {
-						_pickImport()
-					} label: {
-						Label(.localized("Import File"), systemImage: "doc.badge.plus")
-					}
-					Button {
-						_pickIPA()
-					} label: {
-						Label(.localized("Extract from IPA"), systemImage: "shippingbox")
-					}
-					Button {
-						_show(.extractLibrary)
-					} label: {
-						Label(.localized("Extract from Library App"), systemImage: "square.grid.2x2")
-					}
+					Button(.localized("Import File"), systemImage: "doc.badge.plus", action: _pickImport)
+					Button(.localized("Extract from IPA"), systemImage: "shippingbox", action: _pickIPA)
+					Button(.localized("Extract from Library App"), systemImage: "square.grid.2x2") { _show(.extractLibrary) }
 					Divider()
-					Button {
+					Button(.localized("New Folder"), systemImage: "folder.badge.plus") {
 						_folderNameField = ""
 						_show(.newFolder)
-					} label: {
-						Label(.localized("New Folder"), systemImage: "folder.badge.plus")
 					}
 				} label: {
 					Image(systemName: "plus")
@@ -347,9 +340,10 @@ extension TweakLibraryList {
 
 	private func _performDelete(_ ids: Set<UUID>) {
 		// Leaving edit mode before the batch delete avoids a list diff crash.
-		_selection.removeAll()
-		_isEditing = false
-		manager.trashTweaks(ids)
+		Confirmation.delete(ids, isBulk: true) {
+			_selection.removeAll()
+			_isEditing = false
+		}
 	}
 
 	private func _exportable(_ tweak: ManagedTweak) -> URL? {
@@ -401,7 +395,7 @@ extension TweakLibraryList {
 	private var _emptyState: some View {
 		NBContentUnavailable(
 			.localized("No Tweaks"),
-			systemImage: "wrench.and.screwdriver",
+			systemImage: TabEnum.tweaks.icon,
 			description: .localized("Import a .dylib or .deb, or send one over from Web Manager in Settings.")
 		) {
 			Button {
@@ -431,7 +425,7 @@ extension TweakLibraryList {
 				onShare: { _share(tweak) },
 				onExport: { _exportToFiles(tweak) },
 				onMove: { _show(.move([tweak.id])) },
-				onDelete: { manager.trashTweaks([tweak.id]) }
+				onDelete: { Confirmation.delete([tweak.id]) }
 			)
 		}
 	}
@@ -451,8 +445,14 @@ extension TweakLibraryList {
 			}
 		} else {
 			if !_folders.isEmpty && !_isEditing {
-				NBSection(.localized("Folders"), secondary: "\(_folders.count)") {
-					ForEach(_folders) { _folderRow($0) }
+				Section {
+					if _sizeClass == .compact {
+						CollectionTileGrid { _folderTiles }
+							.listRowInsets(EdgeInsets())
+							.listRowBackground(Color.clear)
+					} else {
+						_folderTiles
+					}
 				}
 			}
 
@@ -461,6 +461,7 @@ extension TweakLibraryList {
 					ForEach(_autoTweaks) { _row(for: $0) }
 				} footer: {
 					Text(.localized("These inject automatically when you sign matching apps."))
+						.frame(maxWidth: .infinity, alignment: .leading)
 				}
 			}
 
@@ -475,63 +476,41 @@ extension TweakLibraryList {
 					ForEach(_uncategorized) { _row(for: $0) }
 				} footer: {
 					Text(.localized("Tap a tweak to choose when and where it injects."))
+						.frame(maxWidth: .infinity, alignment: .leading)
 				}
 			}
 		}
 	}
 
+	private var _folderTiles: some View {
+		ForEach(_folders) { folder in
+			Button {
+				_openFolder = folder.id
+			} label: {
+				CollectionTile(
+					title: folder.name,
+					caption: .localized("%lld items", arguments: manager.tweakCount(inFolder: folder.id)),
+					fill: Color(.secondarySystemGroupedBackground)
+				) {
+					Image(systemName: "folder.fill")
+						.font(.title)
+						.foregroundStyle(.tint)
+				}
+			}
+			.buttonStyle(.plain)
+			.contextMenu { _folderMenu(folder) }
+		}
+	}
+
 	@ViewBuilder
-	private func _folderRow(_ folder: TweakFolder) -> some View {
-		NavigationLink {
-			TweakFolderView(folderId: folder.id)
-		} label: {
-			HStack(spacing: 12) {
-				Image(systemName: "folder.fill")
-					.font(.system(size: 17))
-					.foregroundStyle(.tint)
-					.frame(width: 30)
-				Text(folder.name)
-					.foregroundStyle(.primary)
-					.lineLimit(1)
-				Spacer()
-				Text(verbatim: "\(manager.tweakCount(inFolder: folder.id))")
-					.font(.caption)
-					.foregroundStyle(Color.primary.opacity(0.6))
-			}
+	private func _folderMenu(_ folder: TweakFolder) -> some View {
+		Button(.localized("Share Folder"), systemImage: "square.and.arrow.up") { _shareFolder(folder.id) }
+		Button(.localized("Save Folder to Files"), systemImage: "arrow.down.doc") { _saveFolder(folder.id) }
+		Button(.localized("Rename"), systemImage: "pencil") {
+			_folderNameField = folder.name
+			_show(.renameFolder(folder.id))
 		}
-		.swipeActions(edge: .trailing, allowsFullSwipe: false) {
-			Button(role: .destructive) {
-				manager.deleteFolder(folder.id)
-			} label: {
-				Label(.localized("Delete"), systemImage: "trash")
-			}
-			Button {
-				_folderNameField = folder.name
-				_show(.renameFolder(folder.id))
-			} label: {
-				Label(.localized("Rename"), systemImage: "pencil")
-			}
-			.tint(.gray)
-		}
-		.contextMenu {
-			Button { _shareFolder(folder.id) } label: {
-				Label(.localized("Share Folder"), systemImage: "square.and.arrow.up")
-			}
-			Button { _saveFolder(folder.id) } label: {
-				Label(.localized("Save Folder to Files"), systemImage: "arrow.down.doc")
-			}
-			Button {
-				_folderNameField = folder.name
-				_show(.renameFolder(folder.id))
-			} label: {
-				Label(.localized("Rename"), systemImage: "pencil")
-			}
-			Divider()
-			Button(role: .destructive) {
-				manager.deleteFolder(folder.id)
-			} label: {
-				Label(.localized("Delete Folder"), systemImage: "trash")
-			}
-		}
+		Divider()
+		Button(.localized("Delete Folder"), systemImage: "trash", role: .destructive) { Confirmation.delete(folder) }
 	}
 }

@@ -2,8 +2,6 @@
 //  ConditionalDownloadHeader.swift
 //  RyukSign
 //
-//  Extracted from DownloadHeaderView.swift for maintainability.
-//
 
 import SwiftUI
 import Foundation
@@ -162,6 +160,8 @@ struct CollapsedConditionalHeader: View {
                         .font(.system(size: 10, weight: .semibold))
                 }
             }
+            .contentShape(Circle())
+            .onTapGesture { DownloadsNavigator.shared.open() }
 
             VStack(alignment: .leading, spacing: 2) {
                 if downloads.count == 1 {
@@ -258,9 +258,7 @@ struct ExpandedConditionalHeader: View {
     var body: some View {
         VStack(spacing: 12) {
             HStack {
-                Text(.localized("Background Downloads"))
-                    .font(.caption.weight(.semibold))
-                    .foregroundColor(.secondary)
+                DownloadsPageLink(title: .localized("Background Downloads"))
 
                 Spacer()
 

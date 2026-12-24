@@ -157,7 +157,7 @@ extension TweakDetailView {
 
 				VStack(alignment: .leading, spacing: 2) {
 					Text(version.label)
-						.foregroundStyle(.primary)
+						.foregroundStyle(Color.primary)
 					Text(verbatim: "\(version.displaySummary) · \(_size(version.fileSize))")
 						.font(.caption)
 						.foregroundStyle(Color.primary.opacity(0.6))
@@ -302,7 +302,7 @@ extension TweakDetailView {
 		)
 	}
 
-	// On = override the tweak defaults with a config copy; off = inherit.
+	// On copies the tweak's defaults, off inherits them
 	private func _componentOverride(tweak: ManagedTweak, version: TweakVersion, component: TweakComponent) -> Binding<Bool> {
 		Binding(
 			get: { component.config != nil },

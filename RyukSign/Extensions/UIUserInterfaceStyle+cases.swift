@@ -21,3 +21,16 @@ extension UIUserInterfaceStyle: @retroactive CaseIterable {
 		}
 	}
 }
+
+extension UIUserInterfaceStyle {
+	static var saved: UIUserInterfaceStyle {
+		UIUserInterfaceStyle(rawValue: UserDefaults.standard.integer(forKey: "Feather.userInterfaceStyle")) ?? .unspecified
+	}
+
+	// Toasts and the install queue live in their own windows, so every window has to follow
+	func apply() {
+		for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+			scene.windows.forEach { $0.overrideUserInterfaceStyle = self }
+		}
+	}
+}

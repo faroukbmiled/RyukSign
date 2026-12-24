@@ -69,16 +69,7 @@ private struct ImportFolderCellView: View {
 
 	// MARK: Body
 	var body: some View {
-		Button(action: onSelect) {
-			HStack {
-				Label(folder.title, systemImage: folder.icon)
-				Spacer()
-				Text(name ?? .localized("Last Used"))
-					.foregroundStyle(.secondary)
-					.lineLimit(1)
-					.truncationMode(.middle)
-			}
-		}
+		RowButton(folder.title, systemImage: folder.icon, value: name ?? .localized("Last Used"), action: onSelect)
 		.swipeActions(edge: .trailing) {
 			if name != nil {
 				Button(role: .destructive, action: onClear) {

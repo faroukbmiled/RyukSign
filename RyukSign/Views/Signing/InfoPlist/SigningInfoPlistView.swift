@@ -127,7 +127,7 @@ extension SigningInfoPlistView {
 		if _editMode.isEditing {
 			NBToolbarMenu(
 				.localized("More"),
-				systemImage: "ellipsis.circle",
+				systemImage: "ellipsis",
 				style: .icon,
 				placement: .topBarTrailing
 			) {

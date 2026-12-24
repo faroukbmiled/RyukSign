@@ -25,7 +25,7 @@ final class AppInstaller: ObservableObject {
 	@Published private(set) var isAwaitingVPN = false
 
 	private let _isSharing: Bool
-	private let _installationMethod = UserDefaults.standard.integer(forKey: "Feather.installationMethod")
+	private var _installationMethod = UserDefaults.standard.integer(forKey: "Feather.installationMethod")
 	private let _serverMethod = UserDefaults.standard.integer(forKey: "Feather.serverMethod")
 	private let _useShareSheet = UserDefaults.standard.bool(forKey: "Feather.useShareSheetForArchiving")
 
@@ -114,9 +114,17 @@ final class AppInstaller: ObservableObject {
 
 			switch _installationMethod {
 			case 1:
-				try await _awaitLoopbackVPN()
-				try await InstallationProxy(viewModel: viewModel)
-					.install(at: packageUrl, suspend: app.identifier == Bundle.main.bundleIdentifier!)
+				let isConnected = await _awaitLoopbackVPN()
+				if await LoopbackVPN.isBlockedOnMobileData() {
+					try _switchToServer()
+					await _serveForOTA(packageUrl)
+				} else {
+					guard isConnected else { throw Self.error(LoopbackVPN.notConnectedMessage) }
+					try await BuiltInTunnel.shared.keepingAwake {
+						try await InstallationProxy(viewModel: viewModel)
+							.install(at: packageUrl, suspend: app.identifier == Bundle.main.bundleIdentifier!)
+					}
+				}
 			default:
 				await _serveForOTA(packageUrl)
 			}
@@ -126,13 +134,22 @@ final class AppInstaller: ObservableObject {
 		}
 	}
 
-	private func _awaitLoopbackVPN() async throws {
-		guard LoopbackVPN.shouldAutoConnect else { return }
+	private func _switchToServer() throws {
+		guard LoopbackVPN.usesServerOnMobileData, app.identifier != Bundle.main.bundleIdentifier else {
+			throw Self.error(LoopbackVPN.mobileDataMessage)
+		}
+		FileLogger.log("blocked on mobile data, using the server method", category: "install")
+		Toast.info(.localized("IDevice installs need Wi-Fi, using Server instead"), systemImage: "antenna.radiowaves.left.and.right")
+		_installationMethod = 0
+		viewModel.isIDevice = false
+		_server = try ServerInstaller(app: app, viewModel: viewModel)
+	}
+
+	private func _awaitLoopbackVPN() async -> Bool {
+		guard LoopbackVPN.shouldAutoConnect else { return true }
 		isAwaitingVPN = true
 		defer { isAwaitingVPN = false }
-		guard await LoopbackVPN.ensureConnected() else {
-			throw Self.error(LoopbackVPN.notConnectedMessage)
-		}
+		return await LoopbackVPN.ensureConnected()
 	}
 
 	private func _package() async throws -> (package: URL, exported: URL?) {

@@ -10,7 +10,11 @@ import NimbleViews
 
 struct ToastSettingsView: View {
 	@ObservedObject private var _manager = ToastManager.shared
-	@AppStorage(ToastPreferences.styleKey) private var _style: ToastStyle = .glass
+	@AppStorage(ToastPreferences.colorKey) private var _color: ToastColor = .system
+	@AppStorage(ToastPreferences.customColorKey) private var _customColor = ToastColor.defaultCustomHex
+	@AppStorage(ToastPreferences.sizeKey) private var _size: ToastSize = .regular
+	@AppStorage(ToastPreferences.shapeKey) private var _shape: ToastShape = .pill
+	@AppStorage(ToastPreferences.iconKey) private var _showsIcon = true
 	@AppStorage(ToastPreferences.positionKey) private var _position: ToastPosition = .top
 	@AppStorage(ToastPreferences.paceKey) private var _pace: ToastPace = .normal
 	@AppStorage(ToastPreferences.stackingKey) private var _stacking: ToastStacking = .queue
@@ -30,10 +34,32 @@ struct ToastSettingsView: View {
 
 	var body: some View {
 		NBList(.localized("Notifications")) {
-			Section {
+			NBSection(.localized("In the Background")) {
+				ForEach(DownloadAlert.allCases, id: \.self) { alert in
+					DownloadAlertToggle(alert: alert)
+						.settingsAnchor(alert.title)
+				}
+			} footer: {
+				Text(.localized("Notifications about downloads, imports and signing while RyukSign isn't open. Live Activities stay on."))
+			}
+
+			NBSection(.localized("In the App")) {
 				VStack(spacing: 14) {
-					ToastBanner(item: _sample, style: _style, showsCountdown: _timerBar, isInteractive: false)
-						.id("\(_sampleKind)\(_style)\(_timerBar)")
+					ToastBanner(
+						item: _sample,
+						size: _size,
+						color: _color,
+						customColor: _customColor,
+						shape: _shape,
+						showsIcon: _showsIcon,
+						showsCountdown: _timerBar,
+						isInteractive: false
+					)
+						.id("\(_sampleKind)\(_timerBar)")
+						.animation(.smooth, value: _color)
+						.animation(.smooth, value: _size)
+						.animation(.smooth, value: _shape)
+						.animation(.smooth, value: _showsIcon)
 						.frame(maxWidth: .infinity, minHeight: 52)
 
 					HStack(spacing: 10) {
@@ -71,8 +97,22 @@ struct ToastSettingsView: View {
 			}
 
 			NBSection(.localized("Look")) {
-				_picker(.localized("Style"), systemImage: "paintbrush", selection: $_style, values: ToastStyle.allCases, title: \.title)
+				_picker(.localized("Color"), systemImage: "paintbrush", selection: $_color, values: ToastColor.allCases, title: \.title, newTag: "toastColor")
+				if _color == .custom {
+					ColorPicker(
+						selection: Binding(get: { Color(hex: _customColor) }, set: { _customColor = $0.toHex() }),
+						supportsOpacity: false
+					) {
+						Label(.localized("Custom Color"), systemImage: "eyedropper")
+					}
+				}
+				_picker(.localized("Shape"), systemImage: "capsule", selection: $_shape, values: ToastShape.allCases, title: \.title, newTag: "toastShape")
+				_picker(.localized("Size"), systemImage: "textformat.size", selection: $_size, values: ToastSize.allCases, title: \.title)
 				_picker(.localized("Position"), systemImage: "arrow.up.and.down", selection: $_position, values: ToastPosition.allCases, title: \.title)
+				Toggle(isOn: $_showsIcon) {
+					_label(.localized("Icon"), systemImage: "checkmark.circle", newTag: "toastIcon")
+				}
+					.settingsAnchor(.localized("Icon"))
 				Toggle(.localized("Countdown"), systemImage: "timer", isOn: $_timerBar)
 					.settingsAnchor(.localized("Countdown"))
 			}
@@ -92,6 +132,9 @@ struct ToastSettingsView: View {
 				}
 				.badge(_manager.history.count)
 				.settingsAnchor(.localized("History"))
+				Button(.localized("Reset to Default"), systemImage: "arrow.counterclockwise") {
+					withAnimation(.smooth) { ToastPreferences.reset() }
+				}
 			}
 		}
 	}
@@ -101,14 +144,26 @@ struct ToastSettingsView: View {
 		systemImage: String,
 		selection: Binding<T>,
 		values: [T],
-		title valueTitle: KeyPath<T, String>
+		title valueTitle: KeyPath<T, String>,
+		newTag: String? = nil
 	) -> some View {
 		Picker(selection: selection) {
 			ForEach(values, id: \.self) { Text($0[keyPath: valueTitle]).tag($0) }
 		} label: {
-			Label(title, systemImage: systemImage)
+			_label(title, systemImage: systemImage, newTag: newTag)
 		}
 		.settingsAnchor(title)
+	}
+
+	private func _label(_ title: String, systemImage: String, newTag: String?) -> some View {
+		Label {
+			HStack(spacing: 8) {
+				Text(title)
+				if let newTag { NewTag(setting: newTag) }
+			}
+		} icon: {
+			Image(systemName: systemImage)
+		}
 	}
 
 	private func _preview(_ kind: ToastKind) {
@@ -128,6 +183,29 @@ private extension ToastKind {
 		case .info: .localized("Copied to clipboard")
 		case .error: .localized("Download failed")
 		case .undo: .localized("Deleted %@", arguments: "RyukSign")
+		}
+	}
+}
+
+private struct DownloadAlertToggle: View {
+	let alert: DownloadAlert
+	@AppStorage private var _isOn: Bool
+
+	init(alert: DownloadAlert) {
+		self.alert = alert
+		__isOn = AppStorage(wrappedValue: true, alert.key)
+	}
+
+	var body: some View {
+		Toggle(isOn: $_isOn) {
+			Label {
+				HStack(spacing: 8) {
+					Text(alert.title)
+					NewTag(setting: alert.key)
+				}
+			} icon: {
+				Image(systemName: alert.systemImage)
+			}
 		}
 	}
 }
@@ -184,7 +262,7 @@ private struct ToastHistoryView: View {
 		.toolbar {
 			if !_manager.history.isEmpty {
 				NBToolbarButton(.localized("Clear"), style: .text, placement: .topBarTrailing) {
-					_manager.clearHistory()
+					Confirmation.clearHistory.ask(.localized("Clear History"), button: .localized("Clear"), then: _manager.clearHistory)
 				}
 			}
 		}

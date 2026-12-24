@@ -17,7 +17,6 @@ struct InjectedDylibs {
 		"@rpath/"
 	]
 
-	/// Removes `name` and the load commands RyukSign added for it
 	/// `numbered` also takes old `name-2` copies, only safe for names we ship
 	@discardableResult
 	func remove(named name: String, numbered: Bool) -> Bool {

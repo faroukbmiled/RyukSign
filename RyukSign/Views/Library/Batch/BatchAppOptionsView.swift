@@ -9,7 +9,7 @@ import SwiftUI
 import NimbleViews
 import NimbleExtensions
 
-/// Certificate and properties are deliberately absent; a batch sets those once for every app.
+/// Certificate and properties are set once for the whole batch
 struct BatchAppOptionsView: View {
 	let app: AppInfoPresentable
 	let identifierSuggestion: String?
