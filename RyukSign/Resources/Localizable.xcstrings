@@ -2928,6 +2928,88 @@
         }
       }
     },
+    "Connect With" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الاتصال عبر"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Připojit přes"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbinden über"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conectar con"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se connecter via"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hubungkan Lewat"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connetti tramite"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接続方法"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Połącz przez"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключаться через"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bağlantı Yöntemi"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kết nối bằng"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接方式"
+          }
+        }
+      }
+    },
     "Copy Here" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3458,6 +3540,88 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法准备这些文件以供分享。"
+          }
+        }
+      }
+    },
+    "Couldn't reach this device. Try again, or import a new pairing file." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذر الوصول إلى هذا الجهاز. حاول مجددًا أو استورد ملف اقتران جديدًا."
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toto zařízení neodpovídá. Zkuste to znovu nebo importujte nový párovací soubor."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Gerät ist nicht erreichbar. Versuche es erneut oder importiere eine neue Pairing-Datei."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo acceder a este dispositivo. Inténtalo de nuevo o importa un nuevo archivo de emparejamiento."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de joindre cet appareil. Réessayez ou importez un nouveau fichier de jumelage."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tidak dapat menjangkau perangkat ini. Coba lagi atau impor berkas pairing baru."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossibile raggiungere questo dispositivo. Riprova o importa un nuovo file di abbinamento."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このデバイスに接続できませんでした。もう一度試すか、新しいペアリングファイルをインポートしてください。"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nie można połączyć się z tym urządzeniem. Spróbuj ponownie lub zaimportuj nowy plik parowania."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось связаться с устройством. Повторите попытку или импортируйте новый файл сопряжения."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu aygıta ulaşılamadı. Yeniden deneyin veya yeni bir eşleştirme dosyası içe aktarın."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không thể kết nối với thiết bị này. Thử lại hoặc nhập tệp ghép nối mới."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法连接到此设备。请重试，或导入新的配对文件。"
           }
         }
       }
@@ -6399,6 +6563,88 @@
         }
       }
     },
+    "IDevice needs a pairing file and more setup than Server." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يحتاج IDevice إلى ملف اقتران وإعداد أكثر من الخادم."
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IDevice potřebuje párovací soubor a více nastavení než Server."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IDevice braucht eine Pairing-Datei und mehr Einrichtung als Server."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IDevice necesita un archivo de emparejamiento y más configuración que Servidor."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IDevice nécessite un fichier de jumelage et plus de réglages que Serveur."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IDevice perlu berkas pairing dan penyiapan lebih banyak daripada Server."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IDevice richiede un file di abbinamento e più configurazione di Server."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IDeviceにはペアリングファイルが必要で、サーバーより設定が多くなります。"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IDevice wymaga pliku parowania i więcej konfiguracji niż Serwer."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для IDevice нужен файл сопряжения, и настройка сложнее, чем для сервера."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IDevice bir eşleştirme dosyası ve Sunucu'dan daha fazla kurulum gerektirir."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IDevice cần tệp ghép nối và thiết lập nhiều hơn Máy chủ."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IDevice 需要配对文件，设置也比服务器方式更多。"
+          }
+        }
+      }
+    },
     "Import a file or unpack an IPA to get started." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6933,6 +7179,170 @@
         }
       }
     },
+    "Join Wi-Fi, turn on Personal Hotspot, or use Server." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اتصل بشبكة Wi-Fi أو شغّل نقطة الاتصال الشخصية أو استخدم الخادم."
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Připojte se k Wi-Fi, zapněte osobní hotspot nebo použijte Server."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbinde dich mit WLAN, aktiviere den persönlichen Hotspot oder nutze Server."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conéctate a una red Wi-Fi, activa Compartir Internet o usa Servidor."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connectez-vous au Wi-Fi, activez le partage de connexion ou utilisez Serveur."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gabung ke Wi-Fi, nyalakan Hotspot Pribadi, atau gunakan Server."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connettiti al Wi-Fi, attiva l'Hotspot personale o usa Server."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fiに接続するか、インターネット共有をオンにするか、サーバーを使ってください。"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Połącz się z Wi-Fi, włącz Hotspot osobisty lub użyj opcji Serwer."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключитесь к Wi-Fi, включите режим модема или используйте сервер."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi'ye bağlanın, Kişisel Erişim Noktası'nı açın veya Sunucu'yu kullanın."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kết nối Wi-Fi, bật Điểm truy cập cá nhân hoặc dùng Máy chủ."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请连接 Wi-Fi、打开个人热点，或使用服务器方式。"
+          }
+        }
+      }
+    },
+    "Needs a lockdown pairing file made on a computer." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يتطلب ملف اقتران lockdown مُنشأ على كمبيوتر."
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vyžaduje párovací soubor lockdown vytvořený na počítači."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Benötigt eine am Computer erstellte Lockdown-Pairing-Datei."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Requiere un archivo de emparejamiento lockdown creado en un ordenador."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nécessite un fichier de jumelage lockdown créé sur un ordinateur."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Perlu berkas pairing lockdown yang dibuat di komputer."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Richiede un file di abbinamento lockdown creato su un computer."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "パソコンで作成したlockdownペアリングファイルが必要です。"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wymaga pliku parowania lockdown utworzonego na komputerze."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нужен файл сопряжения lockdown, созданный на компьютере."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayarda oluşturulmuş bir lockdown eşleştirme dosyası gerekir."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cần tệp ghép nối lockdown tạo trên máy tính."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要在电脑上生成的 lockdown 配对文件。"
+          }
+        }
+      }
+    },
     "NEW" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7196,6 +7606,88 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "打开方式"
+          }
+        }
+      }
+    },
+    "Pairing file imported" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تم استيراد ملف الاقتران"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Párovací soubor importován"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pairing-Datei importiert"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archivo de emparejamiento importado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fichier de jumelage importé"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Berkas pairing diimpor"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File di abbinamento importato"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ペアリングファイルをインポートしました"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zaimportowano plik parowania"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файл сопряжения импортирован"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eşleştirme dosyası içe aktarıldı"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đã nhập tệp ghép nối"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已导入配对文件"
           }
         }
       }
@@ -11472,6 +11964,88 @@
         }
       }
     },
+    "The App Store only offers it to people who already had it." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يتيحه App Store فقط لمن سبق أن حمّله."
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App Store ho nabízí jen těm, kdo ho už měli."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Im App Store gibt es sie nur für alle, die sie schon hatten."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El App Store solo la ofrece a quienes ya la tenían."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'App Store ne la propose qu'à ceux qui l'avaient déjà."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App Store hanya menawarkannya kepada yang sudah pernah memilikinya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'App Store la offre solo a chi l'aveva già."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App Storeでは、以前入手した人だけがダウンロードできます。"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App Store oferuje ją tylko osobom, które już ją miały."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В App Store он доступен только тем, у кого уже был."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App Store onu yalnızca daha önce edinmiş kişilere sunuyor."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App Store chỉ cung cấp cho người từng tải ứng dụng."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App Store 仅向曾经下载过的用户提供。"
+          }
+        }
+      }
+    },
     "This file isn't UTF-8 text." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12184,6 +12758,170 @@
         }
       }
     },
+    "Without VPN" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "بدون VPN"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bez VPN"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ohne VPN"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin VPN"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sans VPN"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tanpa VPN"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Senza VPN"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VPNなし"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bez VPN"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Без VPN"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VPN Olmadan"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không dùng VPN"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不使用 VPN"
+          }
+        }
+      }
+    },
+    "Works on Wi-Fi or Personal Hotspot." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يعمل عبر Wi-Fi أو نقطة اتصال شخصية."
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Funguje přes Wi-Fi nebo osobní hotspot."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Funktioniert im WLAN oder mit persönlichem Hotspot."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Funciona con Wi-Fi o Compartir Internet."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fonctionne en Wi-Fi ou avec le partage de connexion."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Berfungsi lewat Wi-Fi atau Hotspot Pribadi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Funziona con Wi-Fi o Hotspot personale."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fiまたはインターネット共有で使えます。"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Działa przez Wi-Fi lub Hotspot osobisty."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Работает по Wi-Fi или в режиме модема."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi veya Kişisel Erişim Noktası ile çalışır."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dùng được qua Wi-Fi hoặc Điểm truy cập cá nhân."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可通过 Wi-Fi 或个人热点使用。"
+          }
+        }
+      }
+    },
     "Wrong password." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12358,6 +13096,170 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "需要重新配对才能使用 idevice 安装。"
+          }
+        }
+      }
+    },
+    "Installs directly with a pairing file. Reliable, and needs no SSL certificate." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يثبّت مباشرة باستخدام ملف اقتران. موثوق ولا يحتاج إلى شهادة SSL."
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instaluje přímo pomocí párovacího souboru. Spolehlivé a bez SSL certifikátu."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installiert direkt mit einer Pairing-Datei. Zuverlässig und ohne SSL-Zertifikat."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instala directamente con un archivo de emparejamiento. Fiable y sin certificado SSL."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installe directement avec un fichier de jumelage. Fiable et sans certificat SSL."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memasang langsung dengan berkas pairing. Andal dan tanpa sertifikat SSL."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installa direttamente con un file di abbinamento. Affidabile e senza certificato SSL."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ペアリングファイルで直接インストールします。安定していて、SSL証明書も不要です。"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instaluje bezpośrednio z plikiem parowania. Niezawodne i bez certyfikatu SSL."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прямая установка с файлом сопряжения. Надёжно и без SSL-сертификата."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eşleştirme dosyasıyla doğrudan yükler. Güvenilirdir ve SSL sertifikası gerektirmez."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cài trực tiếp bằng tệp ghép nối. Ổn định và không cần chứng chỉ SSL."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用配对文件直接安装。稳定可靠，无需 SSL 证书。"
+          }
+        }
+      }
+    },
+    "Installs through a local server. Recommended for most people." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يثبّت عبر خادم محلي. موصى به لمعظم المستخدمين."
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instaluje přes místní server. Doporučeno pro většinu lidí."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installiert über einen lokalen Server. Für die meisten empfohlen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instala mediante un servidor local. Recomendado para la mayoría."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installe via un serveur local. Recommandé pour la plupart."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memasang lewat server lokal. Disarankan untuk kebanyakan orang."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installa tramite un server locale. Consigliato per la maggior parte degli utenti."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ローカルサーバー経由でインストールします。ほとんどの人におすすめです。"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instaluje przez serwer lokalny. Zalecane dla większości osób."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Установка через локальный сервер. Подходит большинству."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yerel bir sunucu üzerinden yükler. Çoğu kişi için önerilir."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cài đặt qua máy chủ cục bộ. Phù hợp với hầu hết mọi người."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通过本地服务器安装。推荐大多数用户使用。"
           }
         }
       }
@@ -12892,6 +13794,88 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "本机"
+          }
+        }
+      }
+    },
+    "This pairing file doesn't work with this connection" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ملف الاقتران هذا لا يعمل مع هذا الاتصال"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tento párovací soubor s tímto připojením nefunguje"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Pairing-Datei funktioniert nicht mit dieser Verbindung"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este archivo de emparejamiento no funciona con esta conexión"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce fichier de jumelage ne fonctionne pas avec cette connexion"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Berkas pairing ini tidak berfungsi dengan koneksi ini"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo file di abbinamento non funziona con questa connessione"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このペアリングファイルはこの接続方法では使えません"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ten plik parowania nie działa z tym połączeniem"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот файл сопряжения не подходит для этого подключения"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu eşleştirme dosyası bu bağlantıyla çalışmıyor"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tệp ghép nối này không dùng được với kết nối này"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此配对文件不适用于此连接方式"
           }
         }
       }
@@ -41047,95 +42031,6 @@
         }
       }
     },
-    "Help" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "مساعدة"
-          }
-        },
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pomoc"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hilfe"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Help"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ayuda"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aide"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bantuan"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aiuto"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ヘルプ"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pomoc"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Помощь"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Yardım"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trợ giúp"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "帮助"
-          }
-        }
-      }
-    },
     "Hidden" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -49456,6 +50351,88 @@
         }
       }
     },
+    "LocalDevVPN on GitHub" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LocalDevVPN على GitHub"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LocalDevVPN na GitHubu"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LocalDevVPN auf GitHub"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LocalDevVPN en GitHub"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LocalDevVPN sur GitHub"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LocalDevVPN di GitHub"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LocalDevVPN su GitHub"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHubのLocalDevVPN"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LocalDevVPN na GitHubie"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LocalDevVPN на GitHub"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub'da LocalDevVPN"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LocalDevVPN trên GitHub"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub 上的 LocalDevVPN"
+          }
+        }
+      }
+    },
     "Logs" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -53570,95 +54547,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无匹配项。"
-          }
-        }
-      }
-    },
-    "No pairing file found, please import it." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "لم يتم العثور على ملف اقتران، يرجى استيراده."
-          }
-        },
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Párovací soubor nebyl nalezen, importujte ho prosím."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Keine Pairing-Datei gefunden, bitte importiere sie."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No pairing file found, please import it."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No se encontró ningún archivo de emparejamiento; impórtalo."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aucun fichier de jumelage trouvé, veuillez l'importer."
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tidak ditemukan berkas pairing, silakan impor terlebih dahulu."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "File di abbinamento non trovato, per favore importalo."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ペアリングファイルが見つかりません。インポートしてください。"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nie znaleziono pliku parowania, zaimportuj go."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Файл сопряжения не найден, импортируйте его."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eşleştirme dosyası bulunamadı. Lütfen içe aktarın."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Không tìm thấy tệp ghép nối, vui lòng nhập tệp."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未找到配对文件，请导入。"
           }
         }
       }
@@ -67904,95 +68792,6 @@
         }
       }
     },
-    "Seems like you've gotten your hands on your pairing file!" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "يبدو أنك حصلت على ملف الاقتران الخاص بك!"
-          }
-        },
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vypad\u0001á to, že máte párovací soubor!"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Es sieht so aus als hättest du eine Pairing-Datei in die Hände bekommen!"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Seems like you've gotten your hands on your pairing file!"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¡Parece que ya tienes tu archivo de emparejamiento!"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Il semble que vous ayez mis la main sur votre fichier de jumelage !"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sepertinya Anda sudah mendapatkan berkas pairing Anda"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sembra che tu abbia messo le mani sul tuo file di abbinamento!"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ペアリングファイルを入手できたようですね！"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wygląda na to, że masz swój plik parowania!"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Похоже, вы получили свой файл сопряжения!"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Görünüşe göre eşleştirme dosyanızı temin etmişsiniz. "
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Có vẻ như bạn đã có tệp ghép nối của mình!"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "你应该已经设置好配对文件了！"
-          }
-        }
-      }
-    },
     "Select" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -68861,95 +69660,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "服务器"
-          }
-        }
-      }
-    },
-    "Server (Recommended):\nUses a locally hosted server and itms-services:// to install applications.\n\nIDevice (advanced):\nUses a VPN and a pairing file. Writes to AFC and manually calls installd, while monitoring install progress by using a callback\nAdvantage: It is very reliable, does not need SSL certificates or a externally hosted server. Rather, works similarly to a computer." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Server (موصى به):\nيستخدم خادمًا محليًا و itms-services:// لتثبيت التطبيقات.\n\nIDevice (متقدم):\nيستخدم VPN وملف اقتران. يكتب إلى AFC ويستدعي installd يدويًا، مع مراقبة تقدم التثبيت عبر callback.\nالميزة: موثوق جدًا، ولا يحتاج إلى شهادات SSL أو خادم مستضاف خارجيًا، بل يعمل بطريقة مشابهة للكمبيوتر."
-          }
-        },
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Server (doporučeno):\nPoužívá lokálně hostovaný server a itms-services:// k instalaci aplikací.\n\nIDevice (pokročilé):\nPoužívá VPN a párovací soubor. Zapisuje do AFC a ručně volá installd, přičemž sleduje průběh instalace pomocí zpětného volání\nVýhoda: Je velmi spolehlivé, nepotřebuje SSL certifikáty ani externě hostovaný server. Funguje spíše podobně jako počítač."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Server (Empfohlen):\nBenutzt einen lokalen laufenden Server und itms-services:// um Apps zu installieren.\n\nIDevice (Erweitert):\nBenutzt eine VPN und eine Pairing-Datei. Schreibt zu AFC und ruft manuell installd auf, während der Installations-Fortschritt überwacht in dem ein Callback benutzt wird\nVorteil: Es ist sehr zuverlässig, braucht keine SSL-Zertifikate oder einen externen laufenden Server. Vielmehr funktioniert es wie ein Computer."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Server (Recommended):\nUses a locally hosted server and itms-services:// to install applications.\n\nIDevice (advanced):\nUses a VPN and a pairing file. Writes to AFC and manually calls installd, while monitoring install progress by using a callback\nAdvantage: It is very reliable, does not need SSL certificates or a externally hosted server. Rather, works similarly to a computer."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Servidor (recomendado):\nUsa un servidor alojado localmente e itms-services:// para instalar aplicaciones.\n\nIDevice (avanzado):\nUsa una VPN y un archivo de emparejamiento. Escribe en AFC y llama manualmente a installd, mientras supervisa el progreso de la instalación mediante una devolución de llamada.\nVentaja: es muy fiable, no necesita certificados SSL ni un servidor alojado externamente. En su lugar, funciona de forma similar a un ordenador."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Serveur (recommandé) :\nUtilise un serveur hébergé localement et itms-services:// pour installer les applications.\n\nIDevice (avancé) :\nUtilise un VPN et un fichier de jumelage. Écrit dans AFC et appelle manuellement installd, tout en suivant la progression de l'installation à l'aide d'un callback.\nAvantage : c'est très fiable, cela ne nécessite pas de certificats SSL ni de serveur hébergé en externe. Cela fonctionne plutôt comme un ordinateur."
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Server (Direkomendasikan):\nMenggunakan server yang dihosting secara lokal dan itms-services:// untuk menginstal aplikasi.\n\nIDevice (lanjutan):\nMenggunakan VPN dan berkas pairing. Menulis ke AFC dan memanggil installd secara manual, sambil memantau kemajuan instalasi menggunakan callback\nKeunggulan: Sangat andal, tidak memerlukan sertifikat SSL atau server yang dihosting secara eksternal. Sebaliknya, bekerja mirip seperti komputer."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Server (Consigliato):Utilizza un server ospitato localmente e itms-services:// per installare le applicazioni.iDevice (Avanzato):Utilizza una VPN e un file di abbinamento. Scrive tramite AFC e richiama manualmente installd, monitorando l’avanzamento dell’installazione tramite una callback.Vantaggi:È molto affidabile, non richiede certificati SSL né un server ospitato esternamente. Funziona in modo simile a un computer."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "サーバー（推奨）:\nローカルサーバーとitms-services://を使用してアプリをインストールします。\n\nIDevice（上級者向け）:\nVPNとペアリングファイルを使用します。AFC経由で書き込み、installdを手動で呼び出してコールバックで進捗を監視します。\n利点: 信頼性が非常に高く、SSL証明書や外部サーバーを必要とせず、PCからインストールする場合と同様に動作します。"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Serwer (zalecane):\nUżywa lokalnie hostowanego serwera i itms-services:// do instalowania aplikacji.\n\nIDevice (zaawansowane):\nUżywa VPN i pliku parowania. Zapisuje do AFC i ręcznie wywołuje installd, monitorując postęp instalacji przez callback.\nZaleta: Jest bardzo niezawodny, nie wymaga certyfikatów SSL ani zewnętrznego serwera. Działa podobnie do komputera."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сервер (рекомендуется):\nИспользует локально размещённый сервер и itms-services:// для установки приложений.\n\nIDevice (дополнительно):\nИспользует VPN и файл сопряжения. Записывает в AFC и вручную вызывает installd, отслеживая ход установки через callback.\nПреимущество: очень надёжно, не требует SSL-сертификатов или внешнего сервера. Работает аналогично компьютеру."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sunucu (Önerilen):\nUygulamaları yüklemek için yerel olarak barındırılan bir sunucu ve itms-services:// kullanır.\n\nIDevice (Gelişmiş):\nBir VPN ve eşleştirme dosyası kullanır. Kurulum AFC aracılığıyla gerçekleştirilir ve ilerleme izlenebilir.\nAvantajı: Çok güvenilirdir, SSL sertifikalarına veya harici olarak barındırılan bir sunucuya ihtiyaç duymaz. Aksine, bir bilgisayara benzer şekilde çalışır."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Máy chủ (Khuyến nghị):\nSử dụng máy chủ lưu trữ cục bộ và itms-services:// để cài đặt ứng dụng.\n\nIDevice (nâng cao):\nSử dụng VPN và tệp ghép nối. Ghi vào AFC và gọi installd theo cách thủ công, đồng thời theo dõi tiến trình cài đặt bằng cách sử dụng lệnh gọi lại\nƯu điểm: Rất đáng tin cậy, không cần chứng chỉ SSL hoặc máy chủ lưu trữ bên ngoài. Thay vào đó, hoạt động tương tự như máy tính."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "服务器（推荐）：\n使用本地托管的服务器和itms-services://来安装应用。\n\nIDevice（高级）：\n使用VPN和配对文件。写入AFC并手动调用installd，使用回调检测安装进度。\n优点：非常稳定，不需要SSL证书或设备外托管的服务器，而是在本地进行模拟。"
           }
         }
       }
@@ -78015,89 +78725,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此 framework 没有可读取的可执行文件。"
-          }
-        }
-      }
-    },
-    "This installation method is intended for advanced users only!\n\nIt requires a VPN and a pairing file from a PC.\n\nIts recommended you go back to the server installation method." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "طريقة التثبيت هذه مخصصة للمستخدمين المتقدمين فقط!\n\nتتطلب VPN وملف اقتران من حاسوب.\n\nيُنصح بالعودة إلى طريقة التثبيت عبر الخادم."
-          }
-        },
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tento způsob instalace je určen pouze pro pokročilé uživatele!\n\nVyžaduje VPN a párovací soubor z PC.\n\nDoporučujeme vrátit se k serverovému způsobu instalace."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Diese Installationsmethode ist nur für fortgeschrittene Benutzer gedacht!\n\nSie erfordert ein VPN und eine Pairing-Datei von einem PC.\n\nEs wird empfohlen, zur Server-Installationsmethode zurückzukehren."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¡Este método de instalación está destinado únicamente a usuarios avanzados!\n\nRequiere una VPN y un archivo de emparejamiento de un PC.\n\nSe recomienda volver al método de instalación por servidor."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cette méthode d’installation est réservée aux utilisateurs avancés !\n\nElle nécessite un VPN et un fichier de jumelage provenant d’un PC.\n\nIl est recommandé de revenir à la méthode d’installation par serveur."
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Metode instalasi ini hanya ditujukan untuk pengguna tingkat lanjut!\n\nIni memerlukan VPN dan file pairing dari PC.\n\nDisarankan Anda kembali ke metode instalasi server."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Questo metodo di installazione è destinato solo agli utenti avanzati!\n\nRichiede una VPN e un file di abbinamento da un PC.\n\nÈ consigliabile tornare al metodo di installazione tramite server."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このインストール方法は上級者向けです！\n\nVPNとPCから取得したペアリングファイルが必要です。\n\n通常は「サーバー」方式に戻すことをおすすめします。"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ta metoda instalacji jest przeznaczona wyłącznie dla zaawansowanych użytkowników!\n\nWymaga VPN i pliku parowania z komputera PC.\n\nZalecane jest powrócenie do serwerowej metody instalacji."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Этот способ установки предназначен только для опытных пользователей!\n\nОн требует VPN и файла сопряжения с компьютера.\n\nРекомендуется вернуться к установке через сервер."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bu kurulum yöntemi yalnızca ileri düzey kullanıcılar içindir!\n\nBir VPN ve bir PC'den eşleştirme dosyası gerektirir.\n\nSunucu kurulum yöntemine geri dönmeniz önerilir."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Phương thức cài đặt này chỉ dành cho người dùng nâng cao!\n\nNó yêu cầu một VPN và một tệp ghép nối từ PC.\n\nKhuyến nghị bạn quay lại phương thức cài đặt qua máy chủ."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此安装方式仅供高级用户使用！\n\n它需要 VPN 和来自电脑的配对文件。\n\n建议你返回使用服务器安装方式。"
           }
         }
       }
@@ -96887,95 +97514,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "下载仍在继续"
-          }
-        }
-      }
-    },
-    "Extraction timed out after 5 minutes. The file may be very large, incomplete, or corrupted." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "انتهت مهلة الاستخراج بعد 5 دقائق. قد يكون الملف كبيرًا جدًا أو غير مكتمل أو تالفًا."
-          }
-        },
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rozbalování vypršelo po 5 minutách. Soubor může být velmi velký, neúplný nebo poškozený."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das Entpacken wurde nach 5 Minuten abgebrochen. Die Datei ist möglicherweise sehr groß, unvollständig oder beschädigt."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Extraction timed out after 5 minutes. The file may be very large, incomplete, or corrupted."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La extracción superó el tiempo límite de 5 minutos. El archivo puede ser muy grande, estar incompleto o dañado."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "L’extraction a expiré après 5 minutes. Le fichier est peut‑être très volumineux, incomplet ou corrompu."
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ekstraksi habis waktu setelah 5 menit. File mungkin sangat besar, tidak lengkap, atau rusak."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "L’estrazione è scaduta dopo 5 minuti. Il file potrebbe essere molto grande, incompleto o danneggiato."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "展開が 5 分でタイムアウトしました。ファイルが非常に大きいか、不完全または破損している可能性があります。"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rozpakowywanie przekroczyło limit 5 minut. Plik może być bardzo duży, niekompletny lub uszkodzony."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Распаковка не завершилась за 5 минут. Файл может быть очень большим, неполным или повреждённым."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Çıkarma işlemi 5 dakika sonra zaman aşımına uğradı. Dosya çok büyük, eksik veya bozuk olabilir."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Giải nén quá thời gian sau 5 phút. Tệp có thể quá lớn, không đầy đủ hoặc bị hỏng."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "解压超时（5 分钟）。文件可能过大、不完整或已损坏。"
           }
         }
       }
@@ -116638,88 +117176,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "VPN 已开启，但此设备没有响应。"
-          }
-        }
-      }
-    },
-    "Replaces LocalDevVPN." : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "يحل محل LocalDevVPN."
-          }
-        },
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nahrazuje LocalDevVPN."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ersetzt LocalDevVPN."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sustituye a LocalDevVPN."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remplace LocalDevVPN."
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Menggantikan LocalDevVPN."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sostituisce LocalDevVPN."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LocalDevVPNの代わりに使います。"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zastępuje LocalDevVPN."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Заменяет LocalDevVPN."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LocalDevVPN'in yerini alır."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Thay thế LocalDevVPN."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "替代 LocalDevVPN。"
           }
         }
       }

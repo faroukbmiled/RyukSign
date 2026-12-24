@@ -26,8 +26,8 @@ extension WhatsNewItem {
 		WhatsNewItem(page: .tabBar, setting: "tab.collapses", release: "4.8") {
 			if #available(iOS 26.0, *) { TabBarPreferences.hasExtra } else { false }
 		},
-		WhatsNewItem(page: .installation, setting: "builtInVPN", release: "4.8") {
-			BuiltInTunnel.isAllowed && UserDefaults.standard.integer(forKey: "Feather.installationMethod") == 1
+		WhatsNewItem(page: .installation, setting: "connection", release: "4.8") {
+			InstallConnection.available.count > 1 && UserDefaults.standard.integer(forKey: "Feather.installationMethod") == 1
 		},
 		WhatsNewItem(page: .installation, setting: "serverOnMobileData", release: "4.8") {
 			UserDefaults.standard.integer(forKey: "Feather.installationMethod") == 1

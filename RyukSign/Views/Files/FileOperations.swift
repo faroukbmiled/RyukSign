@@ -95,7 +95,7 @@ enum FileOperations {
 	}
 
 	static func extract(_ url: URL, into directory: URL, password: String? = nil, progress: @escaping (Double) -> Void = { _ in }) async throws -> URL {
-		_ = AppFileHandler.registerZipExtensions
+		_ = AppArchiver.registerZipExtensions
 
 		let destination = uniqueURL(
 			directory.appendingPathComponent(url.deletingPathExtension().lastPathComponent, isDirectory: true)

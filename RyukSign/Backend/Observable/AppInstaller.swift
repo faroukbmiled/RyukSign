@@ -114,16 +114,14 @@ final class AppInstaller: ObservableObject {
 
 			switch _installationMethod {
 			case 1:
-				let isConnected = await _awaitLoopbackVPN()
-				if await LoopbackVPN.isBlockedOnMobileData() {
-					try _switchToServer()
-					await _serveForOTA(packageUrl)
-				} else {
-					guard isConnected else { throw Self.error(LoopbackVPN.notConnectedMessage) }
+				if try await _connect() {
 					try await BuiltInTunnel.shared.keepingAwake {
 						try await InstallationProxy(viewModel: viewModel)
 							.install(at: packageUrl, suspend: app.identifier == Bundle.main.bundleIdentifier!)
 					}
+				} else {
+					try _switchToServer()
+					await _serveForOTA(packageUrl)
 				}
 			default:
 				await _serveForOTA(packageUrl)
@@ -143,6 +141,20 @@ final class AppInstaller: ObservableObject {
 		_installationMethod = 0
 		viewModel.isIDevice = false
 		_server = try ServerInstaller(app: app, viewModel: viewModel)
+	}
+
+	/// - Returns: False when mobile data blocks IDevice installs
+	private func _connect() async throws -> Bool {
+		let isDirect = InstallConnection.current == .direct
+		let hasVPN = isDirect ? false : await _awaitLoopbackVPN()
+		if await LoopbackVPN.isBlockedOnMobileData() { return false }
+
+		if isDirect {
+			try await InstallConnection.connectDirectly()
+		} else if !hasVPN {
+			throw Self.error(LoopbackVPN.notConnectedMessage)
+		}
+		return true
 	}
 
 	private func _awaitLoopbackVPN() async -> Bool {
@@ -299,6 +311,9 @@ final class AppInstaller: ObservableObject {
 
 		if case .failure(let error) = result, !viewModel.isFailed {
 			viewModel.status = .broken(error)
+		}
+		if case .failure(let error) = result {
+			FileLogger.error("\(app.identifier ?? "?") failed: \(error.message)", category: "install")
 		}
 		if case .success(.installed) = result {
 			InstallHistory.shared.record(app, .installed)

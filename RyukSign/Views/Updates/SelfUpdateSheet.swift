@@ -142,7 +142,7 @@ struct SelfUpdateSheet: View {
 			.foregroundStyle(_failure == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.red))
 			.frame(maxWidth: .infinity, alignment: .leading)
 
-			if _failure != nil, _manager.method == .idevice, !BuiltInTunnel.isEnabled {
+			if _failure != nil, _manager.method == .idevice, InstallConnection.current == .localDevVPN {
 				_button(.localized("Connect to LocalDevVPN"), action: LoopbackVPN.connect)
 					.buttonStyle(.bordered)
 			}

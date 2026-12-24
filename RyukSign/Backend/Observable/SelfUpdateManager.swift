@@ -116,7 +116,7 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 	var isServerConfigured: Bool { serverBaseURL != nil }
 
 	var hasPairing: Bool {
-		FileManager.default.fileExists(atPath: HeartbeatManager.pairingFile())
+		InstallConnection.current.isPaired
 	}
 
 	var canSelfInstall: Bool {
@@ -416,7 +416,9 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		scratch.forEach { Storage.shared.deleteApp(for: $0) }
 		scratch.removeAll()
 
-		if LoopbackVPN.shouldAutoConnect, !(await LoopbackVPN.ensureConnected()) {
+		if InstallConnection.current == .direct {
+			try await InstallConnection.connectDirectly()
+		} else if LoopbackVPN.shouldAutoConnect, !(await LoopbackVPN.ensureConnected()) {
 			throw NSError(domain: "SelfUpdate", code: -7, userInfo: [NSLocalizedDescriptionKey: LoopbackVPN.notConnectedMessage])
 		}
 

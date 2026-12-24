@@ -303,11 +303,10 @@ extension SettingsView {
             configurationSection += "  - Server type: `\(serverType)`\n"
             configurationSection += "  - IP Fix: `\(ipFix)`\n"
         case 1: // idevice
-            let pairingPath = HeartbeatManager.pairingFile()
-            let pairingExists = FileManager.default.fileExists(atPath: pairingPath)
-            let pairingStatus = pairingExists ? "`Present`" : "`Not Present`"
+            let pairingStatus = InstallConnection.current.isPaired ? "`Present`" : "`Not Present`"
             configurationSection += "- Install method: `idevice`\n"
             configurationSection += "  - Pairing file: \(pairingStatus)\n"
+            configurationSection += "  - Connection: `\(InstallConnection.current)`\n"
         default:
             configurationSection += "- Install method: `Unknown`\n"
         }

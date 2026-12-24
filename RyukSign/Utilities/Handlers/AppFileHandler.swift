@@ -6,7 +6,6 @@
 //
 
 import Foundation
-import Zip
 import SwiftUI
 import OSLog
 
@@ -97,60 +96,12 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 		)
 	}
 
-	// Zip's extension set isn't thread safe; register once.
-	static let registerZipExtensions: Void = {
-		Zip.addCustomFileExtension("ipa")
-		Zip.addCustomFileExtension("tipa")
-	}()
-
 	func extract() async throws {
-		_ = Self.registerZipExtensions
-
-		let download = self._download
-
 		do {
-			// Timeout protection against an indefinite hang.
-			try await withThrowingTaskGroup(of: Void.self) { group in
-				group.addTask {
-					try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-						DispatchQueue.global(qos: .utility).async {
-							do {
-								try ZipListing.requireSafe(self._ipa)
-								try Zip.unzipFile(
-									self._ipa,
-									destination: self._uniqueWorkDir,
-									overwrite: true,
-									password: nil,
-									progress: { progress in
-										if let download = download {
-											DispatchQueue.main.async {
-												download.unpackageProgress = progress
-											}
-										}
-									}
-								)
-
-								self.uniqueWorkDirPayload = self._uniqueWorkDir.appendingPathComponent("Payload")
-								continuation.resume()
-							} catch {
-								continuation.resume(throwing: error)
-							}
-						}
-					}
-				}
-
-				// 5-minute timeout for large files.
-				group.addTask {
-					try await Task.sleep(for: .seconds(300))
-					throw self._error(.extract, reason: .localized("Extraction timed out after 5 minutes. The file may be very large, incomplete, or corrupted."))
-				}
-
-				try await group.next()!
-
-				group.cancelAll()
+			try await AppArchiver.unzip(_ipa, to: _uniqueWorkDir) { [_download] progress in
+				DispatchQueue.main.async { _download?.unpackageProgress = progress }
 			}
-		} catch let error as ImportError {
-			throw error
+			uniqueWorkDirPayload = _uniqueWorkDir.appendingPathComponent("Payload")
 		} catch {
 			Logger.misc.error("[\(self._uuid)] Extract failed: \(error.localizedDescription)")
 			throw _error(.extract, reason: .localized("The IPA could not be extracted. It may be corrupted, incomplete, or password-protected.\nUnderlying: %@", arguments: error.localizedDescription), underlying: error)

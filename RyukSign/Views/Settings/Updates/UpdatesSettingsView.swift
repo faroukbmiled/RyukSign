@@ -116,13 +116,10 @@ struct UpdatesSettingsView: View {
 				}
 			}
 
-			if _method == 1, !BuiltInTunnel.isEnabled || !_manager.hasPairing {
+			if _method == 1, InstallConnection.current == .localDevVPN || !_manager.hasPairing {
 				Section {
-					if !BuiltInTunnel.isEnabled {
-						RowButton(.localized("Connect to LocalDevVPN"), systemImage: "link", action: LoopbackVPN.connect)
-						RowButton(.localized("Download LocalDevVPN"), systemImage: "arrow.down.app") {
-							UIApplication.open(LoopbackVPN.appStoreURL)
-						}
+					if InstallConnection.current == .localDevVPN {
+						LocalDevVPNRows()
 					}
 					if !_manager.hasPairing {
 						Label(.localized("IDevice updates need a pairing file. Set it up in Installation settings, or switch to Server."), systemImage: "exclamationmark.triangle.fill")
@@ -130,7 +127,7 @@ struct UpdatesSettingsView: View {
 							.foregroundStyle(.secondary)
 					}
 				} footer: {
-					if !BuiltInTunnel.isEnabled {
+					if InstallConnection.current == .localDevVPN {
 						Text(.localized("IDevice updates need the loopback VPN connected. Enable LocalDevVPN, then update."))
 					}
 				}

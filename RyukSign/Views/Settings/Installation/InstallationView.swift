@@ -29,7 +29,9 @@ struct InstallationView: View {
 				}
 				.settingsAnchor(.localized("Installation Type"))
 			} footer: {
-				Text(.localized("Server (Recommended):\nUses a locally hosted server and itms-services:// to install applications.\n\nIDevice (advanced):\nUses a VPN and a pairing file. Writes to AFC and manually calls installd, while monitoring install progress by using a callback\nAdvantage: It is very reliable, does not need SSL certificates or a externally hosted server. Rather, works similarly to a computer."))
+				Text(_installationMethod == 0
+					? .localized("Installs through a local server. Recommended for most people.")
+					: .localized("Installs directly with a pairing file. Reliable, and needs no SSL certificate."))
 			}
 			
 			if _installationMethod == 0 {
@@ -48,9 +50,7 @@ struct InstallationView: View {
 			}
 			Button(.localized("OK"), role: .cancel) {}
 		} message: {
-			Text(.localized(
-				"This installation method is intended for advanced users only!\n\nIt requires a VPN and a pairing file from a PC.\n\nIts recommended you go back to the server installation method."
-			))
+			Text(.localized("IDevice needs a pairing file and more setup than Server."))
 		}
 		.animation(.default, value: _installationMethod)
     }

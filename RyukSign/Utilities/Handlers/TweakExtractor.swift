@@ -4,7 +4,6 @@
 //
 
 import Foundation
-import Zip
 import OSLog
 
 struct TweakCandidate: Identifiable, Equatable {
@@ -61,7 +60,7 @@ enum TweakExtractor {
 			.appendingPathComponent("FeatherZipExtract_\(UUID().uuidString)", isDirectory: true)
 		do {
 			try _fm.createDirectoryIfNeeded(at: workDir)
-			try await _unzip(archive, to: workDir)
+			try await AppArchiver.unzip(archive, to: workDir)
 		} catch {
 			try? _fm.removeItem(at: workDir)
 			throw TweakExtractorError.extractionFailed(error.localizedDescription)
@@ -80,13 +79,11 @@ enum TweakExtractor {
 		do {
 			try _fm.createDirectoryIfNeeded(at: workDir)
 
-			_ = AppFileHandler.registerZipExtensions
-
 			// Copy locally first so we hold a stable, accessible source.
 			let localCopy = workDir.appendingPathComponent(ipaURL.lastPathComponent)
 			try _fm.copyItem(at: ipaURL, to: localCopy)
 
-			try await _unzip(localCopy, to: workDir, progress: progress)
+			try await AppArchiver.unzip(localCopy, to: workDir, progress: progress)
 			try? _fm.removeItem(at: localCopy)
 		} catch let error as TweakExtractorError {
 			try? _fm.removeItem(at: workDir)
@@ -106,20 +103,6 @@ enum TweakExtractor {
 	}
 
 	// MARK: - Internal
-
-	private static func _unzip(_ archive: URL, to destination: URL, progress: ((Double) -> Void)? = nil) async throws {
-		try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-			DispatchQueue.global(qos: .utility).async {
-				do {
-					try ZipListing.requireSafe(archive)
-					try Zip.unzipFile(archive, destination: destination, overwrite: true, password: nil, progress: progress)
-					continuation.resume()
-				} catch {
-					continuation.resume(throwing: error)
-				}
-			}
-		}
-	}
 
 	private static func _firstApp(in directory: URL) -> URL? {
 		guard let contents = try? _fm.contentsOfDirectory(

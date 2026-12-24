@@ -18,6 +18,16 @@ enum ZipListing {
 		_contains(url) { info, _ in info.flag & 1 == 1 }
 	}
 
+	/// True for a zip around apps, like a GitHub Actions artifact
+	static func wrapsApps(_ url: URL) -> Bool {
+		!_contains(url) { _, name in name.hasPrefix("Payload/") }
+			&& _contains(url) { _, name in isApp(URL(fileURLWithPath: name)) }
+	}
+
+	static func isApp(_ url: URL) -> Bool {
+		["ipa", "tipa"].contains(url.pathExtension.lowercased()) && !url.lastPathComponent.hasPrefix("._")
+	}
+
 	/// Zip.unzipFile follows `..` in entry names
 	static func requireSafe(_ url: URL) throws {
 		let isUnsafe = _contains(url) { _, name in name.split(whereSeparator: { "/\\".contains($0) }).contains("..") }

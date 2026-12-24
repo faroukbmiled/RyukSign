@@ -9,6 +9,7 @@
 import Foundation
 import SWCompression
 import Compression
+import libzstd
 
 /// Decompresses or untars `fileURL` in place (the URL is updated to point at the result).
 ///
@@ -50,6 +51,8 @@ func extractFile(at fileURL: inout URL) throws {
 		decompressed = try GzipArchive.unarchive(archive: data)
 	case .bzip2:
 		decompressed = try BZip2.decompress(data: data)
+	case .zstd:
+		decompressed = try _zstdDecompress(data)
 	case .unknown:
 		throw TweakHandlerError.unsupportedFileExtension(fileURL.pathExtension)
 	}
@@ -61,7 +64,7 @@ func extractFile(at fileURL: inout URL) throws {
 
 // MARK: - Format detection
 
-private enum _CompressionFormat { case xz, lzma, gzip, bzip2, unknown }
+private enum _CompressionFormat { case xz, lzma, gzip, bzip2, zstd, unknown }
 
 /// Detects compression by magic bytes, falling back to the extension only when no magic matches.
 private func _detectCompression(_ data: Data, extensionHint ext: String) -> _CompressionFormat {
@@ -71,6 +74,8 @@ private func _detectCompression(_ data: Data, extensionHint ext: String) -> _Com
 	}
 	if m.count >= 2, m[0] == 0x1F, m[1] == 0x8B { return .gzip }             // gzip
 	if m.count >= 3, m[0] == 0x42, m[1] == 0x5A, m[2] == 0x68 { return .bzip2 } // "BZh"
+
+	if m.starts(with: [0x28, 0xB5, 0x2F, 0xFD]) { return .zstd }
 
 	// No recognizable magic — legacy raw `.lzma` has no fixed magic, so trust the extension.
 	switch ext {
@@ -87,6 +92,31 @@ private func _looksLikeTar(_ data: Data) -> Bool {
 	guard data.count > 262 else { return false }
 	let magic = data.subdata(in: 257..<262)
 	return magic == Data("ustar".utf8)
+}
+
+// MARK: - Zstandard
+
+private func _zstdDecompress(_ data: Data) throws -> Data {
+	let stream = ZSTD_createDStream()
+	defer { ZSTD_freeDStream(stream) }
+
+	var output = Data()
+	var chunk = [UInt8](repeating: 0, count: ZSTD_DStreamOutSize())
+	try data.withUnsafeBytes { source in
+		var input = ZSTD_inBuffer(src: source.baseAddress, size: source.count, pos: 0)
+		var remaining = 0
+		repeat {
+			let produced = chunk.withUnsafeMutableBytes {
+				var buffer = ZSTD_outBuffer(dst: $0.baseAddress, size: $0.count, pos: 0)
+				remaining = ZSTD_decompressStream(stream, &buffer, &input)
+				return buffer.pos
+			}
+			let isTruncated = produced == 0 && remaining > 0 && input.pos == input.size
+			guard ZSTD_isError(remaining) == 0, !isTruncated else { throw CocoaError(.fileReadCorruptFile) }
+			output.append(contentsOf: chunk.prefix(produced))
+		} while remaining > 0 || input.pos < input.size
+	}
+	return output
 }
 
 // MARK: - Apple Compression (streaming)

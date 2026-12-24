@@ -317,19 +317,7 @@ struct RyukSignApp: App {
 					return
 				}
 
-				// Manual download to show progress in the header; completion reports the real outcome.
-				let id = "FeatherManualDownload_\(UUID().uuidString)"
-				_ = DownloadManager.shared.startArchive(from: destinationURL, id: id) { error in
-					if let error = error {
-						UIAlertController.showErrorWithCopy(
-							title: .localized("Import Failed"),
-							message: error.localizedDescription
-						)
-					} else {
-						Toast.success(.localized("Imported successfully"), systemImage: "square.and.arrow.down.fill")
-					}
-				}
-
+				_importSharedApp(destinationURL)
 				return
 			}
 
@@ -338,6 +326,20 @@ struct RyukSignApp: App {
 			if tweakExtensions.contains(ext) {
 				_importSharedTweak(url)
 				return
+			}
+		}
+	}
+
+	// Manual download to show progress in the header; completion reports the real outcome.
+	private func _importSharedApp(_ url: URL) {
+		_ = DownloadManager.shared.startArchive(from: url, id: "FeatherManualDownload_\(UUID().uuidString)") { error in
+			if let error = error {
+				UIAlertController.showErrorWithCopy(
+					title: .localized("Import Failed"),
+					message: error.localizedDescription
+				)
+			} else {
+				Toast.success(.localized("Imported successfully"), systemImage: "square.and.arrow.down.fill")
 			}
 		}
 	}
@@ -368,7 +370,9 @@ struct RyukSignApp: App {
 			return
 		}
 
-		if ext == "zip" {
+		if ext == "zip", ZipListing.wrapsApps(destinationURL) {
+			_importSharedApp(destinationURL)
+		} else if ext == "zip" {
 			Task {
 				do {
 					let result = try await TweakExtractor.extract(fromZip: destinationURL)

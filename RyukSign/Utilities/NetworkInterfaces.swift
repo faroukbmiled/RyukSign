@@ -30,6 +30,12 @@ enum NetworkInterfaces {
 		return result
 	}
 
+	static var localAddress: String? {
+		let interfaces = active().filter { !$0.key.hasPrefix("169.254.") }.sorted { $0.value < $1.value }
+		let match = interfaces.first { $0.value.hasPrefix("en") } ?? interfaces.first { $0.value.hasPrefix("bridge") }
+		return match?.key
+	}
+
 	static func isTunnel(_ name: String) -> Bool {
 		name.hasPrefix("utun") || name.hasPrefix("ipsec") || name.hasPrefix("ppp")
 	}

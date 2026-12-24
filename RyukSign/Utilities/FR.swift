@@ -20,24 +20,57 @@ enum FR {
 		completion: @escaping (Result<AppInfoPresentable, Error>) -> Void
 	) {
 		Task.detached {
-			let handler = AppFileHandler(file: ipa, download: download)
-			
+			let result: Result<AppInfoPresentable, Error>
 			do {
-				try await handler.copy()
-				try await handler.extract()
-				try await handler.move()
-				let app = try await handler.addToDatabase()
-				try? await handler.clean()
-				await MainActor.run {
-					completion(.success(app))
-				}
+				let app = ZipListing.wrapsApps(ipa)
+					? try await _importWrappedPackages(ipa, download: download)
+					: try await _importPackage(ipa, download: download)
+				result = .success(app)
 			} catch {
-				try? await handler.clean()
-				await MainActor.run {
-					completion(.failure(error))
-				}
+				result = .failure(error)
+			}
+			await MainActor.run { completion(result) }
+		}
+	}
+
+	private static func _importPackage(_ ipa: URL, download: Download?) async throws -> AppInfoPresentable {
+		let handler = AppFileHandler(file: ipa, download: download)
+		do {
+			try await handler.copy()
+			try await handler.extract()
+			try await handler.move()
+			let app = try await handler.addToDatabase()
+			try? await handler.clean()
+			return app
+		} catch {
+			try? await handler.clean()
+			throw error
+		}
+	}
+
+	/// Imports every app in the zip, the download follows the first one
+	private static func _importWrappedPackages(_ zip: URL, download: Download?) async throws -> AppInfoPresentable {
+		let fileManager = FileManager.default
+		let workDir = fileManager.uniqueTemporaryDirectory("FeatherZipExtract")
+		defer { try? fileManager.removeItem(at: workDir) }
+
+		try fileManager.createDirectoryIfNeeded(at: workDir)
+		try await AppArchiver.unzip(zip, to: workDir)
+
+		var packages = (fileManager.enumerator(at: workDir, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? [])
+			.filter(ZipListing.isApp)
+			.sorted { $0.path < $1.path }
+		guard !packages.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+
+		let app = try await _importPackage(packages.removeFirst(), download: download)
+		for package in packages {
+			do {
+				_ = try await _importPackage(package, download: nil)
+			} catch {
+				FileLogger.error("import of \(package.lastPathComponent) failed: \(error.message)", category: "import")
 			}
 		}
+		return app
 	}
 	
 	static func signPackageFile(
@@ -138,15 +171,17 @@ enum FR {
 		return true
 	}
 	
-	static func movePairing(_ url: URL) {
-		let fileManager = FileManager.default
-		let dest = URL.documentsDirectory.appendingPathComponent("pairingFile.plist")
-		
-		try? fileManager.removeFileIfNeeded(at: dest)
-		
-		try? fileManager.copyItem(at: url, to: dest)
-		
-		HeartbeatManager.shared.start(true)
+	static func importPairing(_ url: URL) {
+		do {
+			let works = try HeartbeatManager.importPairing(Data(contentsOf: url))
+			guard InstallConnection.current == .direct ? works.direct : works.vpn else {
+				return Toast.error(.localized("This pairing file doesn't work with this connection"))
+			}
+			HeartbeatManager.shared.start(true)
+			Toast.success(.localized("Pairing file imported"))
+		} catch {
+			Toast.error(error.localizedDescription)
+		}
 	}
 	
 	static func downloadSSLCertificates(completion: @escaping (Bool) -> Void) {
@@ -202,7 +237,7 @@ enum FR {
 	
 	@MainActor
 	static func importAppsFromFiles() {
-		DocumentPicker.open([.ipa, .tipa], multiple: true, folder: .apps) { urls in
+		DocumentPicker.open([.ipa, .tipa, .zip], multiple: true, folder: .apps) { urls in
 			for url in urls {
 				DownloadManager.shared.startArchive(from: url, id: "FeatherManualDownload_\(UUID().uuidString)")
 			}

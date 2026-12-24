@@ -92,12 +92,7 @@ enum WebManagerRouter {
 		Task { @MainActor in
 			switch dest {
 			case .library:
-				FR.handlePackageFile(url) { result in
-					if case .failure(let error) = result {
-						Logger.misc.error("Transfer import failed: \(error.localizedDescription)")
-					}
-					try? FileManager.default.removeItem(at: url)
-				}
+				_importApp(url)
 			case .tweaks:
 				if url.pathExtension.lowercased() == "zip" {
 					_routeZip(url)
@@ -114,9 +109,19 @@ enum WebManagerRouter {
 		}
 	}
 
+	private static func _importApp(_ url: URL) {
+		FR.handlePackageFile(url) { result in
+			if case .failure(let error) = result {
+				Logger.misc.error("Transfer import failed: \(error.localizedDescription)")
+			}
+			try? FileManager.default.removeItem(at: url)
+		}
+	}
+
 	/// Leaves the zip in the inbox when nothing in it can be injected
 	@MainActor
 	private static func _routeZip(_ url: URL) {
+		guard !ZipListing.wrapsApps(url) else { return _importApp(url) }
 		Task {
 			do {
 				let result = try await TweakExtractor.extract(fromZip: url)

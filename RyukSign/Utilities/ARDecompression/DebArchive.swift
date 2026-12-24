@@ -8,7 +8,7 @@
 import Foundation
 
 enum DebArchive {
-	private static let _dataMembers: Set<String> = ["data.tar.lzma", "data.tar.gz", "data.tar.xz", "data.tar.bz2"]
+	private static let _dataMembers: Set<String> = ["data.tar.lzma", "data.tar.gz", "data.tar.xz", "data.tar.bz2", "data.tar.zst"]
 
 	static func extractData(from deb: URL, into directory: URL) async throws -> [URL] {
 		try FileManager.default.createDirectoryIfNeeded(at: directory)

@@ -12,105 +12,39 @@ import NetworkExtension
 
 // MARK: - View
 struct TunnelView: View {
-	
-	@State var doesHavePairingFile = false
-	@State private var isLocalDevVpnAvailable = false
 	@AppStorage(LoopbackVPN.autoConnectKey) private var _autoConnectVPN = true
 	@AppStorage(LoopbackVPN.mobileDataFallbackKey) private var _serverOnMobileData = true
-	@AppStorage(BuiltInTunnel.enabledKey) private var _builtInTunnel = false
 	@AppStorage(BuiltInTunnel.idleTimeoutKey) private var _idleTimeout = BuiltInTunnel.defaultIdleTimeout
 	@ObservedObject private var _tunnel = BuiltInTunnel.shared
+	@State private var _connection = InstallConnection.current
+	@State private var _isPaired = InstallConnection.current.isPaired
 	@State private var _isConnecting = false
 
-	private var _usesBuiltInTunnel: Bool { _builtInTunnel && BuiltInTunnel.isAllowed }
+	private var _pairsOnDevice: Bool {
+		if #available(iOS 27.0, *) { _connection != .direct } else { false }
+	}
 
 	// MARK: Body
     var body: some View {
 		Group {
-			Section {
-				if #available(iOS 17.4, *) {
-				} else {
+			if #unavailable(iOS 17.4) {
+				Section {
 					_tunnelInfo()
 					TunnelHeaderView()
 				}
-			} footer: {
-				if doesHavePairingFile {
-					Text(.localized("Seems like you've gotten your hands on your pairing file!"))
-				} else {
-					Text(.localized("No pairing file found, please import it."))
-				}
-			}
-			
-			if #available(iOS 27.0, *) {
-				OnDevicePairingSection(hasPairingFile: $doesHavePairingFile)
 			}
 
-			Section {
-				Button(.localized("Import Pairing File"), systemImage: "square.and.arrow.down") {
-					DocumentPicker.open([.xmlPropertyList, .plist, .mobiledevicepairing], folder: .pairing) { urls in
-						guard let url = urls.first else { return }
-						FR.movePairing(url)
-						doesHavePairingFile = true
-					}
-				}
-				if #available(iOS 17.4, *) {
-				} else {
-					Button(.localized("Restart Heartbeat"), systemImage: "arrow.counterclockwise") {
-						HeartbeatManager.shared.start(true)
+			if InstallConnection.available.count > 1 { _connectionSection }
 
-						DispatchQueue.global(qos: .userInitiated).async {
-							if !HeartbeatManager.shared.checkSocketConnection().isConnected {
-								DispatchQueue.main.async {
-									UIAlertController.showAlertWithOk(
-										title: .localized("Socket"),
-										message: .localized("Unable to connect to TCP. Make sure you have loopback VPN enabled and you are on WiFi or Airplane mode.")
-									)
-								}
-							}
-						}
-					}
-				}
+			if #available(iOS 27.0, *), _pairsOnDevice {
+				OnDevicePairingSection(hasPairingFile: $_isPaired)
 			}
-			
-			if BuiltInTunnel.isBundled {
-				Section {
-					Toggle(isOn: Binding(
-						get: { _usesBuiltInTunnel },
-						set: { _setBuiltInTunnel($0) }
-					)) {
-						Label {
-							HStack(spacing: 8) {
-								Text(.localized("Built-in VPN"))
-								NewTag(setting: "builtInVPN")
-							}
-						} icon: {
-							Image(systemName: "lock.shield")
-						}
-					}
-					.settingsAnchor(.localized("Built-in VPN"))
-					.disabled(!BuiltInTunnel.isAllowed)
-					if _usesBuiltInTunnel {
-						_statusRow
-						Picker(.localized("Disconnect When Idle"), systemImage: "timer", selection: $_idleTimeout) {
-							ForEach(BuiltInTunnel.idleTimeouts, id: \.self) { timeout in
-								Text(_idleTitle(timeout)).tag(timeout)
-							}
-						}
-						.onChange(of: _idleTimeout) { _ in Task { await _tunnel.applyChanges() } }
-					}
-				} footer: {
-					Text(BuiltInTunnel.isAllowed
-						? .localized("Replaces LocalDevVPN.")
-						: .localized("This install was signed without VPN support."))
-				}
-			}
+			if !_pairsOnDevice || !_isPaired { _pairingSection }
 
-			if !_usesBuiltInTunnel {
-				Section {
-					Toggle(.localized("Auto-Connect LocalDevVPN"), systemImage: "network", isOn: $_autoConnectVPN)
-				} footer: {
-					Text(.localized("Opens LocalDevVPN when installing if it's off, and waits for it to connect."))
-				}
+			switch _connection {
+			case .direct: EmptyView()
+			case .builtInVPN: _builtInSection
+			case .localDevVPN: _localDevVPNSection
 			}
 
 			Section {
@@ -126,41 +60,134 @@ struct TunnelView: View {
 				}
 				.settingsAnchor(.localized("Use Server on Mobile Data"))
 			} footer: {
-				Text(.localized("iOS only allows IDevice installs on Wi-Fi."))
-			}
-
-			Section {
-				NavigationLink(destination: TunnelAdvancedView()) {
-					Label(.localized("Advanced"), systemImage: "slider.horizontal.3")
+				if _connection != .direct {
+					Text(.localized("iOS only allows IDevice installs on Wi-Fi."))
 				}
 			}
 
-			NBSection(.localized("Help")) {
-				RowButton(.localized("Pairing File Guide"), systemImage: "questionmark.circle") {
-					UIApplication.open("https://github.com/claration/Impactor#pairing-file")
-				}
-				if !_usesBuiltInTunnel {
-					if isLocalDevVpnAvailable {
-						RowButton(.localized("Connect to LocalDevVPN"), systemImage: "link") {
-							LoopbackVPN.connect()
-						}
-					} else {
-						RowButton(.localized("Download LocalDevVPN"), systemImage: "arrow.down.app") {
-							UIApplication.open(LoopbackVPN.appStoreURL)
-						}
+			if _connection != .direct {
+				Section {
+					NavigationLink(destination: TunnelAdvancedView()) {
+						Label(.localized("Advanced"), systemImage: "slider.horizontal.3")
 					}
 				}
 			}
 		}
-		.onAppear {
-			doesHavePairingFile = FileManager.default.fileExists(atPath: HeartbeatManager.pairingFile())
-			? true
-			: false
-
-			isLocalDevVpnAvailable = LoopbackVPN.isAppInstalled
-		}
+		.animation(.default, value: _connection)
+		.onAppear(perform: _refresh)
     }
-	
+
+	// MARK: Sections
+
+	private var _connectionSection: some View {
+		Section {
+			Picker(selection: Binding(get: { _connection }, set: _select)) {
+				ForEach(InstallConnection.available, id: \.self) { Text($0.title).tag($0) }
+			} label: {
+				Label {
+					HStack(spacing: 8) {
+						Text(.localized("Connect With"))
+						NewTag(setting: "connection")
+					}
+				} icon: {
+					Image(systemName: "point.3.connected.trianglepath.dotted")
+				}
+			}
+			.settingsAnchor(.localized("Connect With"))
+		} footer: {
+			if _connection == .direct {
+				Text(.localized("Works on Wi-Fi or Personal Hotspot."))
+			}
+		}
+	}
+
+	private var _pairingSection: some View {
+		Section {
+			if _isPaired {
+				Label {
+					Text(.localized("Paired"))
+				} icon: {
+					Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+				}
+			}
+			Button(.localized("Import Pairing File"), systemImage: "square.and.arrow.down") {
+				DocumentPicker.open([.xmlPropertyList, .plist, .mobiledevicepairing], folder: .pairing) { urls in
+					guard let url = urls.first else { return }
+					FR.importPairing(url)
+					_refresh()
+				}
+			}
+			if !_isPaired {
+				RowButton(.localized("Pairing File Guide"), systemImage: "questionmark.circle") {
+					UIApplication.open("https://github.com/claration/Impactor#pairing-file")
+				}
+			}
+			if #unavailable(iOS 17.4) { _restartButton }
+		} footer: {
+			if !_isPaired, _connection == .direct {
+				Text(.localized("Needs a lockdown pairing file made on a computer."))
+			}
+		}
+	}
+
+	private var _builtInSection: some View {
+		Section {
+			_statusRow
+			Picker(.localized("Disconnect When Idle"), systemImage: "timer", selection: $_idleTimeout) {
+				ForEach(BuiltInTunnel.idleTimeouts, id: \.self) { timeout in
+					Text(_idleTitle(timeout)).tag(timeout)
+				}
+			}
+			.onChange(of: _idleTimeout) { _ in Task { await _tunnel.applyChanges() } }
+		}
+	}
+
+	private var _localDevVPNSection: some View {
+		Section {
+			Toggle(.localized("Auto-Connect LocalDevVPN"), systemImage: "network", isOn: $_autoConnectVPN)
+			LocalDevVPNRows()
+		} footer: {
+			Text(LoopbackVPN.isAppInstalled
+				? .localized("Opens LocalDevVPN when installing if it's off, and waits for it to connect.")
+				: .localized("The App Store only offers it to people who already had it."))
+		}
+	}
+
+	private var _restartButton: some View {
+		Button(.localized("Restart Heartbeat"), systemImage: "arrow.counterclockwise") {
+			HeartbeatManager.shared.start(true)
+
+			DispatchQueue.global(qos: .userInitiated).async {
+				if !HeartbeatManager.shared.checkSocketConnection().isConnected {
+					DispatchQueue.main.async {
+						UIAlertController.showAlertWithOk(
+							title: .localized("Socket"),
+							message: .localized("Unable to connect to TCP. Make sure you have loopback VPN enabled and you are on WiFi or Airplane mode.")
+						)
+					}
+				}
+			}
+		}
+	}
+
+	// MARK: Actions
+
+	private func _refresh() {
+		_connection = .current
+		_isPaired = _connection.isPaired
+	}
+
+	private func _select(_ connection: InstallConnection) {
+		Task {
+			do {
+				try await connection.select()
+			} catch {
+				Toast.error(error.localizedDescription)
+			}
+			_refresh()
+		}
+	}
+
 	private var _statusRow: some View {
 		HStack {
 			Label {
@@ -179,22 +206,6 @@ struct TunnelView: View {
 			}
 		}
 		.animation(.default, value: _tunnel.status)
-	}
-
-	private func _setBuiltInTunnel(_ enabled: Bool) {
-		guard enabled else {
-			_builtInTunnel = false
-			_tunnel.stop()
-			return
-		}
-		Task {
-			do {
-				try await _tunnel.prepare()
-				_builtInTunnel = true
-			} catch {
-				Toast.error(error.localizedDescription)
-			}
-		}
 	}
 
 	private func _toggleConnection() {

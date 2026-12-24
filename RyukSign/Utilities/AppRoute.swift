@@ -53,7 +53,7 @@ enum AppRoute: String, CaseIterable {
 		case .certificates: SettingsRoute(page: .certificates)
 		case .vpn:
 			// The VPN's own settings only show with IDevice
-			SettingsRoute(page: .installation, focus: .localized(UserDefaults.standard.integer(forKey: "Feather.installationMethod") == 1 ? "Built-in VPN" : "Installation Type"))
+			SettingsRoute(page: .installation, focus: .localized(UserDefaults.standard.integer(forKey: "Feather.installationMethod") == 1 ? "Connect With" : "Installation Type"))
 		case .downloadSettings: SettingsRoute(page: .downloads)
 		case .tabBar: SettingsRoute(page: .tabBar)
 		case .importApps, .updates, .downloads: nil

@@ -12,6 +12,7 @@ enum LoopbackVPN {
 	static let autoConnectKey = "Feather.autoConnectLoopbackVPN"
 	static let mobileDataFallbackKey = "RyukSign.serverOnMobileData"
 	static let appStoreURL = "https://apps.apple.com/us/app/localdevvpn/id6755608044"
+	static let gitHubURL = "https://github.com/jkcoxson/LocalDevVPN"
 
 	private static var lastFailure: String?
 
@@ -20,7 +21,9 @@ enum LoopbackVPN {
 	}
 
 	static var mobileDataMessage: String {
-		.localized("iOS blocks IDevice installs on mobile data. Join Wi-Fi, turn mobile data off, or use Server.")
+		InstallConnection.current == .direct
+			? .localized("Join Wi-Fi, turn on Personal Hotspot, or use Server.")
+			: .localized("iOS blocks IDevice installs on mobile data. Join Wi-Fi, turn mobile data off, or use Server.")
 	}
 
 	static var usesServerOnMobileData: Bool {
@@ -28,7 +31,8 @@ enum LoopbackVPN {
 	}
 
 	static func isBlockedOnMobileData() async -> Bool {
-		await Task.detached { _isTunnelUp && HeartbeatManager.shared.isBlockedOnCellular }.value
+		if InstallConnection.current == .direct { return NetworkInterfaces.localAddress == nil }
+		return await Task.detached { _isTunnelUp && HeartbeatManager.shared.isBlockedOnCellular }.value
 	}
 
 	static var connectingTitle: String {
