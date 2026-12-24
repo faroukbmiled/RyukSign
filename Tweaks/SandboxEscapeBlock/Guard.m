@@ -47,6 +47,11 @@ const char *RSBSkipPrivate(const char *path) {
 	return strncmp(path, "/private/", 9) == 0 ? path + 8 : path;
 }
 
+IMP RSBHook(const char *cls, SEL selector, IMP replacement) {
+	Method method = class_getInstanceMethod(objc_getClass(cls), selector);
+	return method ? method_setImplementation(method, replacement) : NULL;
+}
+
 int RSBRefuse(void) {
 	errno = EPERM;
 	return -1;

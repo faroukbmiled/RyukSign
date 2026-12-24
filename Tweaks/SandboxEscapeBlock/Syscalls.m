@@ -17,7 +17,7 @@
 
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
 
-extern int64_t __syscall(int64_t number, ...);
+RSB_PRIVATE int64_t __syscall(int64_t number, ...);
 
 static bool RSBRefusesCall(const void *caller, int64_t number, const uintptr_t *args) {
 	bool blocked = number == SYS_fsgetpath || number == SYS_openbyid_np

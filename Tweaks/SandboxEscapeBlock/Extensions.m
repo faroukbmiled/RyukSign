@@ -12,13 +12,13 @@
 #include <stdint.h>
 #include <string.h>
 
-extern int64_t sandbox_extension_consume(const char *token);
-extern int sandbox_consume_extension(const char *a, void *b);
-extern int sandbox_consume_fs_extension(const char *a, void *b);
-extern int sandbox_consume_mach_extension(const char *a, void *b);
-extern int __mac_syscall(const char *policy, int call, void *arg);
-extern int __sandbox_ms(const char *policy, int call, void *arg);
-extern int __sandbox_msp(const char *policy, int call, void *arg, void *extra);
+RSB_PRIVATE int64_t sandbox_extension_consume(const char *token);
+RSB_PRIVATE int sandbox_consume_extension(const char *a, void *b);
+RSB_PRIVATE int sandbox_consume_fs_extension(const char *a, void *b);
+RSB_PRIVATE int sandbox_consume_mach_extension(const char *a, void *b);
+RSB_PRIVATE int __mac_syscall(const char *policy, int call, void *arg);
+RSB_PRIVATE int __sandbox_ms(const char *policy, int call, void *arg);
+RSB_PRIVATE int __sandbox_msp(const char *policy, int call, void *arg, void *extra);
 
 static bool RSBDenied(const void *caller, const char *what) {
 	if (!RSBIsAppCode(caller)) return false;

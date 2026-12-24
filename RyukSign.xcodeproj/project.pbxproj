@@ -521,7 +521,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -e\nOUTPUT=\"${BUILT_PRODUCTS_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/SandboxEscapeBlock.dylib\"\nmkdir -p \"$(dirname \"${OUTPUT}\")\"\nxcrun --sdk iphoneos clang -dynamiclib -Os -target arm64-apple-ios14.0 -isysroot \"$(xcrun --sdk iphoneos --show-sdk-path)\" -Wno-deprecated-declarations -install_name @executable_path/Frameworks/SandboxEscapeBlock.dylib -o \"${OUTPUT}\" \"${SRCROOT}\"/Tweaks/SandboxEscapeBlock/*.m\n";
+			shellScript = "set -e\nOUTPUT=\"${BUILT_PRODUCTS_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/SandboxEscapeBlock.dylib\"\nmkdir -p \"$(dirname \"${OUTPUT}\")\"\nxcrun --sdk iphoneos clang -dynamiclib -Os -target arm64-apple-ios14.0 -isysroot \"$(xcrun --sdk iphoneos --show-sdk-path)\" -Wno-deprecated-declarations -framework Foundation -install_name @executable_path/Frameworks/SandboxEscapeBlock.dylib -o \"${OUTPUT}\" \"${SRCROOT}\"/Tweaks/SandboxEscapeBlock/*.m\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

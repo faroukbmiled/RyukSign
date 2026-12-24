@@ -7,6 +7,8 @@
 //  daemons with escape bugs any app can reach
 //
 
+#import <Foundation/Foundation.h>
+
 #include "Guard.h"
 
 #include <mach/mach.h>
@@ -14,12 +16,13 @@
 #include <xpc/xpc.h>
 
 #define BOOTSTRAP_UNKNOWN_SERVICE 1102
+#define RSB_DECOY_SERVICE "com.ryuksign.blocked"
 
 // SDK marks it unavailable on iOS but it ships
-extern xpc_connection_t RSBMachService(const char *name, dispatch_queue_t queue, uint64_t flags) __asm__("_xpc_connection_create_mach_service");
-extern kern_return_t bootstrap_look_up(mach_port_t bp, const char *name, mach_port_t *sp);
-extern kern_return_t bootstrap_look_up2(mach_port_t bp, const char *name, mach_port_t *sp, pid_t pid, uint64_t flags);
-extern kern_return_t bootstrap_look_up3(mach_port_t bp, const char *name, mach_port_t *sp, pid_t pid, const void *instance, uint64_t flags);
+RSB_PRIVATE xpc_connection_t RSBMachService(const char *name, dispatch_queue_t queue, uint64_t flags) __asm__("_xpc_connection_create_mach_service");
+RSB_PRIVATE kern_return_t bootstrap_look_up(mach_port_t bp, const char *name, mach_port_t *sp);
+RSB_PRIVATE kern_return_t bootstrap_look_up2(mach_port_t bp, const char *name, mach_port_t *sp, pid_t pid, uint64_t flags);
+RSB_PRIVATE kern_return_t bootstrap_look_up3(mach_port_t bp, const char *name, mach_port_t *sp, pid_t pid, const void *instance, uint64_t flags);
 
 static const char *const kBlockedServices[] = {
 	"com.apple.siri.VoiceShortcuts.xpc", // hotd0g
@@ -37,7 +40,7 @@ static bool RSBServiceBlocked(const char *name) {
 }
 
 static xpc_connection_t RSBCreateMachService(const char *name, dispatch_queue_t queue, uint64_t flags) {
-	return RSBMachService(RSBServiceBlocked(name) ? "com.ryuksign.blocked" : name, queue, flags);
+	return RSBMachService(RSBServiceBlocked(name) ? RSB_DECOY_SERVICE : name, queue, flags);
 }
 
 static kern_return_t RSBLookUp(mach_port_t bp, const char *name, mach_port_t *sp) {
@@ -53,6 +56,17 @@ static kern_return_t RSBLookUp2(mach_port_t bp, const char *name, mach_port_t *s
 static kern_return_t RSBLookUp3(mach_port_t bp, const char *name, mach_port_t *sp, pid_t pid, const void *instance, uint64_t flags) {
 	if (RSBServiceBlocked(name)) return BOOTSTRAP_UNKNOWN_SERVICE;
 	return bootstrap_look_up3(bp, name, sp, pid, instance, flags);
+}
+
+static id (*RSBOriginalInit)(id, SEL, NSString *, NSUInteger);
+
+static id RSBInitWithMachService(id self, SEL _cmd, NSString *name, NSUInteger options) {
+	return RSBOriginalInit(self, _cmd, RSBServiceBlocked(name.UTF8String) ? @RSB_DECOY_SERVICE : name, options);
+}
+
+__attribute__((constructor))
+static void RSBGuardConnections(void) {
+	RSBOriginalInit = (void *)RSBHook("NSXPCConnection", @selector(initWithMachServiceName:options:), (IMP)RSBInitWithMachService);
 }
 
 DYLD_INTERPOSE(RSBCreateMachService, RSBMachService)

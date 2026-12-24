@@ -12,7 +12,7 @@
 #include <stdbool.h>
 #include <string.h>
 
-extern void container_query_operation_set_part_domain(void *query, const char *domain);
+RSB_PRIVATE void container_query_operation_set_part_domain(void *query, const char *domain);
 
 static bool RSBDomainClimbs(const char *domain) {
 	if (domain[0] == '/') return true;

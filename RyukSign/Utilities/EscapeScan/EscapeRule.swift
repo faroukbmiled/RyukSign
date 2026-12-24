@@ -52,13 +52,20 @@ struct EscapeRule: Identifiable, Hashable {
 		EscapeRule(
 			id: "token",
 			title: .localized("Redeems Sandbox Tokens"),
-			exploits: "bad_query, worse_query, hotd0g",
+			exploits: "bad_query, worse_query, hotd0g, blobswap",
 			needles: [
 				_join("sandbox", "extension", "consume"),
 				_join("sandbox", "consume", "extension"),
 				_join("sandbox", "consume", "fs", "extension"),
-				_join("sandbox", "consume", "mach", "extension")
+				_join("sandbox", "consume", "mach", "extension"),
+				_join("", "CFURLAttachSecurityScopeToFileURL")
 			]
+		),
+		EscapeRule(
+			id: "issue",
+			title: .localized("Issues Sandbox Tokens"),
+			exploits: "blobswap",
+			needles: [_join("sandbox", "extension", "issue")]
 		),
 		EscapeRule(
 			id: "sandboxcall",
@@ -79,12 +86,14 @@ struct EscapeRule: Identifiable, Hashable {
 		EscapeRule(
 			id: "shortcuts",
 			title: .localized("Talks to the Shortcuts Daemon"),
-			exploits: "hotd0g",
+			exploits: "hotd0g, blobswap",
 			needles: [
 				["com.apple.siri", "VoiceShortcuts.xpc"].joined(separator: "."),
 				["VCVoiceShortcut", "ManagerXPCInterface"].joined(),
 				["siri", "actionsd"].joined(),
 				["resolveBookmarkData", "completion", ""].joined(separator: ":"),
+				["resolveBookmarkData", "updatedData", "error", ""].joined(separator: ":"),
+				["VCVoiceShortcut", "Client"].joined(),
 				["FPSandboxing", "URLWrapper"].joined(),
 				["Photos", "FileProvider"].joined(),
 				_path("..", "..", "Data", "Application")

@@ -7,6 +7,10 @@
 //  worse_query: App Group links that lead out of the group
 //
 
+#import <Foundation/Foundation.h>
+
+#include <copyfile.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <fts.h>
 #include <limits.h>
@@ -128,6 +132,8 @@ static bool RSBTreeEscapes(int fromfd, const char *from, int tofd, const char *t
 	bool escapes = false;
 	size_t sourceLength = strlen(source);
 	for (FTSENT *entry; !escapes && (entry = fts_read(tree)); ) {
+		// Nothing to move, the real call reports it
+		if (entry->fts_level == FTS_ROOTLEVEL && entry->fts_info == FTS_NS && entry->fts_errno == ENOENT) break;
 		if (entry->fts_info == FTS_DNR || entry->fts_info == FTS_ERR || entry->fts_info == FTS_NS) {
 			RSBLog("refused unreadable %{public}s", entry->fts_path);
 			escapes = true;
@@ -200,6 +206,70 @@ static int RSBFCloneFileAt(int fromfd, int tofd, const char *to, uint32_t flags)
 	return fclonefileat(fromfd, tofd, to, flags);
 }
 
+static int RSBCopyFile(const char *from, const char *to, copyfile_state_t state, copyfile_flags_t flags) {
+	if (from && to && RSBTreeEscapes(AT_FDCWD, from, AT_FDCWD, to, !(flags & COPYFILE_NOFOLLOW_SRC))) return RSBRefuse();
+	return copyfile(from, to, state, flags);
+}
+
+// MARK: NSFileManager
+
+typedef BOOL (*RSBFileCall)(id, SEL, id, id, NSError **);
+typedef BOOL (*RSBReplaceCall)(id, SEL, NSURL *, NSURL *, NSString *, NSUInteger, NSURL **, NSError **);
+
+static RSBReplaceCall RSBOriginalReplace;
+
+/// `item` is a path or a file URL
+static bool RSBItemPath(id item, char *out, size_t size) {
+	if ([item isKindOfClass:NSURL.class] && ![item isFileURL]) return false;
+	NSString *path = [item isKindOfClass:NSURL.class] ? [item path] : item;
+	return path.length && [path getFileSystemRepresentation:out maxLength:size];
+}
+
+static BOOL RSBRefuseItem(id item, NSError **error) {
+	if (error) {
+		NSString *key = [item isKindOfClass:NSURL.class] ? NSURLErrorKey : NSFilePathErrorKey;
+		*error = [NSError errorWithDomain:NSCocoaErrorDomain code:NSFileWriteNoPermissionError userInfo:@{ key: item }];
+	}
+	return NO;
+}
+
+/// `first` and `second` are link and target when `links` is set, source and destination otherwise
+static bool RSBItemEscapes(id first, id second, bool links) {
+	char from[PATH_MAX], to[PATH_MAX], link[PATH_MAX];
+	if (!RSBItemPath(first, from, sizeof(from)) || !RSBItemPath(second, to, sizeof(to))) return false;
+	if (links) return RSBEntryLocation(AT_FDCWD, from, link, sizeof(link)) && RSBLinkEscapes(link, to);
+	return RSBTreeEscapes(AT_FDCWD, from, AT_FDCWD, to, false);
+}
+
+static void RSBGuardFileCall(SEL selector, bool links) {
+	Method method = class_getInstanceMethod(NSFileManager.class, selector);
+	if (!method) return;
+	RSBFileCall original = (RSBFileCall)method_getImplementation(method);
+	method_setImplementation(method, imp_implementationWithBlock(^BOOL(id self, id first, id second, NSError **error) {
+		if (RSBItemEscapes(first, second, links)) return RSBRefuseItem(first, error);
+		return original(self, selector, first, second, error);
+	}));
+}
+
+static BOOL RSBReplaceItem(id self, SEL _cmd, NSURL *item, NSURL *with, NSString *backup, NSUInteger options, NSURL **result, NSError **error) {
+	if (RSBItemEscapes(with, item, false)) return RSBRefuseItem(item, error);
+	return RSBOriginalReplace(self, _cmd, item, with, backup, options, result, error);
+}
+
+__attribute__((constructor))
+static void RSBGuardFileManager(void) {
+	RSBGuardFileCall(@selector(createSymbolicLinkAtPath:withDestinationPath:error:), true);
+	RSBGuardFileCall(@selector(createSymbolicLinkAtURL:withDestinationURL:error:), true);
+	RSBGuardFileCall(@selector(copyItemAtPath:toPath:error:), false);
+	RSBGuardFileCall(@selector(copyItemAtURL:toURL:error:), false);
+	RSBGuardFileCall(@selector(moveItemAtPath:toPath:error:), false);
+	RSBGuardFileCall(@selector(moveItemAtURL:toURL:error:), false);
+	RSBGuardFileCall(@selector(linkItemAtPath:toPath:error:), false);
+	RSBGuardFileCall(@selector(linkItemAtURL:toURL:error:), false);
+	RSBOriginalReplace = (RSBReplaceCall)RSBHook("NSFileManager", @selector(replaceItemAtURL:withItemAtURL:backupItemName:options:resultingItemURL:error:), (IMP)RSBReplaceItem);
+}
+
+DYLD_INTERPOSE(RSBCopyFile, copyfile)
 DYLD_INTERPOSE(RSBSymlink, symlink)
 DYLD_INTERPOSE(RSBSymlinkAt, symlinkat)
 DYLD_INTERPOSE(RSBRename, rename)

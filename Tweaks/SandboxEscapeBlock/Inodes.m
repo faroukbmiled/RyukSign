@@ -20,8 +20,8 @@
 #include <sys/mount.h>
 #include <unistd.h>
 
-extern ssize_t fsgetpath_ext(char *buf, size_t size, fsid_t *fsid, uint64_t objid, uint32_t options);
-extern int openbyid_np(fsid_t *fsid, fsobj_id_t *objid, int flags);
+RSB_PRIVATE ssize_t fsgetpath_ext(char *buf, size_t size, fsid_t *fsid, uint64_t objid, uint32_t options);
+RSB_PRIVATE int openbyid_np(fsid_t *fsid, fsobj_id_t *objid, int flags);
 
 static const char *const kContainerMarkers[] = {
 	"/Containers/Data/Application/",
