@@ -51,6 +51,8 @@ struct SourceAppsView: View {
     @AppStorage(SortOption.rawValueKey) private var _sortOptionRawValue: String = SortOption.date.rawValue
     @AppStorage(sortAscendingKey) private var _sortAscending: Bool = true
     @AppStorage("Feather.sourcesShowUpdatesAsTab") private var _sourcesShowUpdatesAsTab: Bool = false
+    @AppStorage(SourceTabBarView.pinsKey) private var _pinsTabs = false
+    @State private var _pinnedTitle = PinnedTitle()
     @AppStorage("RyukSign.showHiddenApps") private var _showsHiddenApps = false
 
     @State private var _sortOption: SortOption = .default
@@ -105,8 +107,11 @@ struct SourceAppsView: View {
         _searchText.isEmpty ? _updates : _updates.filter { $0.name.localizedCaseInsensitiveContains(_searchText) }
     }
 
-    private var _showsTabBar: Bool {
-        _sourcesShowUpdatesAsTab && !_updates.isEmpty
+    private var _listTabs: SourceTabBarView? { _pinsTabs ? nil : _tabs }
+
+    private var _tabs: SourceTabBarView? {
+        guard _sourcesShowUpdatesAsTab, !_updates.isEmpty else { return nil }
+        return SourceTabBarView(selectedTab: _selectedTab, updateCount: _updates.count) { _selectedTab = $0 }
     }
 
     private var _showsUpdates: Bool {
@@ -119,7 +124,7 @@ struct SourceAppsView: View {
             if let sources = _sources, !sources.isEmpty {
                 GeometryReader { proxy in
                     tableView(for: sources, insets: proxy.safeAreaInsets)
-                        .ignoresSafeArea()
+                        .ignoresSafeArea(edges: .vertical)
                 }
                     .background(Color(.systemBackground))
             } else if favoritesOnly && _sources != nil && !isLoading && viewModel.isFinished {
@@ -140,7 +145,7 @@ struct SourceAppsView: View {
 
             // Overlay keeps table state across switches.
             if _showsUpdates {
-                SourceUpdatesView(updates: _searchedUpdates, sort: _sortOption, ascending: _sortAscending) { update in
+                SourceUpdatesView(tabs: _listTabs, updates: _searchedUpdates, sort: _sortOption, ascending: _sortAscending) { update in
                     _updateRoute = UpdateRoute(key: update.id, sourceIDs: Set(object.compactMap(\.identifier)))
                 } onOpen: { candidate in
                     _selectedRoute = SourceAppRoute(source: candidate.repository, app: candidate.app)
@@ -151,9 +156,8 @@ struct SourceAppsView: View {
         }
         .animation(.easeInOut(duration: 0.2), value: _showsUpdates)
         .pinnedSearch(text: $_searchText, prompt: .localized("Search"), hasLargeTitle: false) {
-            if _showsTabBar {
-                SourceTabBarView(selectedTab: _selectedTab, updateCount: _updates.count) { _selectedTab = $0 }
-            }
+            if _pinsTabs { _tabs }
+            if PinnedHeader.isInBar, !_showsUpdates { PinnedTitleView(title: _pinnedTitle) }
         }
         .navigationTitle(_navigationTitle)
         .navigationBarTitleDisplayMode(.inline)
@@ -245,6 +249,8 @@ struct SourceAppsView: View {
     @ViewBuilder
     private func tableView(for sources: [ASRepository], insets: EdgeInsets) -> some View {
         SourceAppsTableRepresentableView(
+            tabs: _listTabs,
+            pinnedTitle: _pinnedTitle,
             sources: sources,
             sourcesVersion: _sourcesVersion,
             insets: UIEdgeInsets(top: insets.top, left: 0, bottom: insets.bottom, right: 0),

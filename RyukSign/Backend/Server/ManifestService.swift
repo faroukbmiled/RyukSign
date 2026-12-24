@@ -10,13 +10,8 @@ import OSLog
 
 // itms-services:// only accepts a manifest from a publicly trusted host
 enum ManifestService {
-	private static let endpoints = [
-		"https://ryuksign-install.ryuksign.workers.dev/genPlist",
-		"https://api.palera.in/genPlist",
-	]
-	
 	static func resolve(for app: AppInfoPresentable, payload: URL) async -> URL? {
-		let candidates = endpoints.compactMap { _url(endpoint: $0, app: app, payload: payload) }
+		let candidates = _candidates(for: app, payload: payload)
 		
 		for candidate in candidates {
 			if await _serves(candidate) {
@@ -28,24 +23,25 @@ enum ManifestService {
 		return candidates.first
 	}
 	
-	private static func _url(endpoint: String, app: AppInfoPresentable, payload: URL) -> URL? {
+	private static func _candidates(for app: AppInfoPresentable, payload: URL) -> [URL] {
 		guard
-			var comps = URLComponents(string: endpoint),
 			let identifier = app.identifier,
 			let name = app.name,
 			let version = app.version
 		else {
-			return nil
+			return []
 		}
 		
-		comps.queryItems = [
+		let items = [
 			URLQueryItem(name: "bundleid", value: identifier),
 			URLQueryItem(name: "name", value: name),
 			URLQueryItem(name: "version", value: version),
 			URLQueryItem(name: "fetchurl", value: payload.absoluteString),
 		]
 		
-		return comps.url
+		var fallback = URLComponents(string: "https://api.palera.in/genPlist")
+		fallback?.setQuery(items)
+		return [InstallService.url("/genPlist", items), fallback?.url].compactMap { $0 }
 	}
 	
 	private static func _serves(_ url: URL) async -> Bool {

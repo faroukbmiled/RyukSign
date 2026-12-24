@@ -220,6 +220,8 @@ extension SigningView {
 		NBHaptic.tap()
 		_isSigning = true
 		if _autoShowLogs { _isLogPresenting = true }
+		let name = _temporaryOptions.appName ?? app.name ?? .localized("Unknown")
+		JobActivity.shared.begin(.signing, name)
 
 		FR.signPackageFile(
 			app,
@@ -229,15 +231,19 @@ extension SigningView {
 		) { result in
 			switch result {
 			case .failure(let error):
+				JobActivity.shared.finish(.signing, .failed)
 				// Keep the sheet open so the user can fix and retry.
 				_isSigning = false
 				if error is EscapeScanGate.Cancelled {
 					Toast.info(error.localizedDescription, systemImage: "checkmark.shield")
 				} else {
+					DownloadAlert.reportSigning(failed: [name])
 					Toast.error(error.localizedDescription, duration: .sticky)
 				}
 			case .success(let signed):
 				_isSigning = false
+				JobActivity.shared.finish(.signing, .done)
+				DownloadAlert.reportSigning(signed: [name])
 				Toast.success(.localized("Signed successfully"), systemImage: "checkmark.seal.fill")
 
 				let finish = {

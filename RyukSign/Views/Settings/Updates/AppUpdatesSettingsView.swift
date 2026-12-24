@@ -16,6 +16,7 @@ struct AppUpdatesSettingsView: View {
 	@AppStorage(AppUpdateChecker.updateAllKey) private var _showsUpdateAll = true
 	@AppStorage(AppUpdateChecker.launchCheckKey) private var _checksOnLaunch = true
 	@AppStorage("Feather.sourcesShowUpdatesAsTab") private var _showsUpdatesAsTab = false
+	@AppStorage(SourceTabBarView.pinsKey) private var _pinsTabs = false
 	@AppStorage("Feather.showSourcesUpdateBadge") private var _showsUpdateBadge = true
 	@ObservedObject private var _skipped = SkippedUpdatesManager.shared
 
@@ -28,6 +29,15 @@ struct AppUpdatesSettingsView: View {
 					.settingsAnchor(.localized("Show in Library"))
 				Toggle(.localized("Show Updates as Tab"), isOn: $_showsUpdatesAsTab)
 					.settingsAnchor(.localized("Show Updates as Tab"))
+				if _showsUpdatesAsTab {
+					Toggle(isOn: $_pinsTabs) {
+						HStack(spacing: 8) {
+							Text(.localized("Keep Updates Tab on Top"))
+							NewTag(setting: SourceTabBarView.pinsKey)
+						}
+					}
+					.settingsAnchor(.localized("Keep Updates Tab on Top"))
+				}
 				Toggle(.localized("Update Count Badge"), isOn: $_showsUpdateBadge)
 					.settingsAnchor(.localized("Update Count Badge"))
 			} footer: {

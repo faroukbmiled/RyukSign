@@ -110,54 +110,17 @@ private struct InstallQueueSheet: View {
 /// Sits in the app's own hierarchy so a dismissed install stays reachable.
 struct InstallQueuePill: View {
 	@ObservedObject private var queue = InstallQueue.shared
-	@ObservedObject private var bottomBar = BottomBarMetrics.shared
 
 	var body: some View {
 		ZStack {
 			if queue.showsPill, let current = queue.current {
-				_pill(for: current)
-					.transition(.move(edge: .bottom).combined(with: .opacity))
+				StatusPill(app: current.base, title: current.base.name ?? .localized("App"), subtitle: _subtitle(for: current)) {
+					InstallQueueWindow.shared.ensure()
+					queue.isSheetPresented = true
+				}
 			}
 		}
 		.animation(.spring(response: 0.4, dampingFraction: 0.85), value: queue.showsPill)
-		.animation(.spring(response: 0.35, dampingFraction: 0.9), value: bottomBar.height)
-	}
-
-	@ViewBuilder
-	private func _pill(for current: AnyApp) -> some View {
-		Button {
-			InstallQueueWindow.shared.ensure()
-			queue.isSheetPresented = true
-		} label: {
-			HStack(spacing: 10) {
-				FRAppIconView(app: current.base, size: 26)
-
-				VStack(alignment: .leading, spacing: 1) {
-					Text(current.base.name ?? .localized("App"))
-						.font(.footnote.weight(.semibold))
-						.foregroundStyle(.primary)
-						.lineLimit(1)
-
-					Text(_subtitle(for: current))
-						.font(.caption2)
-						.foregroundStyle(.secondary)
-				}
-
-				Image(systemName: "chevron.up")
-					.font(.caption.weight(.bold))
-					.foregroundStyle(.secondary)
-			}
-			.padding(.horizontal, 14)
-			.padding(.vertical, 10)
-			.background(
-				Capsule(style: .continuous)
-					.fill(.ultraThinMaterial)
-					.overlay(Capsule(style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 0.5))
-			)
-			.shadow(color: .black.opacity(0.22), radius: 16, y: 6)
-		}
-		.buttonStyle(.plain)
-		.padding(.bottom, 60 + bottomBar.height)
 	}
 
 	private func _subtitle(for current: AnyApp) -> String {

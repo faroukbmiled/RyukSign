@@ -15,14 +15,13 @@ import SwiftUI
 extension DownloadManager {
 	// MARK: - Live Activity Methods
 
-	/// Updates are limited to 4 KB, and only the first few names fit on screen anyway
 	private var activityNames: [String] {
 		let running = downloads.map(\.id).filter { allActivityDownloads[$0] != nil }
 		let finished = allActivityDownloads.keys.filter { !running.contains($0) }.sorted()
-		return (running + finished).prefix(4).compactMap { allActivityDownloads[$0]?.fileName }.map { String($0.prefix(40)) }
+		return DownloadActivityAttributes.ContentState.shortened((running + finished).compactMap { allActivityDownloads[$0]?.fileName })
 	}
 
-	private var activityTint: [Double] {
+	var activityTint: [Double] {
 		var (red, green, blue): (CGFloat, CGFloat, CGFloat) = (0, 0, 0)
 		UIColor(Color.userTint).getRed(&red, green: &green, blue: &blue, alpha: nil)
 		return [red, green, blue].map(Double.init)
@@ -330,11 +329,12 @@ extension DownloadManager {
 			dismissLiveActivityImmediately()
 			return
 		}
+		if MainActor.assumeIsolated({ JobActivity.shared.takeOver(activity) }) { return forgetLiveActivity() }
 		isActivityShowingCompletion = true
 
 		let names = completedDownloadNames.isEmpty
 			? activity.content.state.appNames
-			: completedDownloadNames.prefix(4).map { String($0.prefix(40)) }
+			: DownloadActivityAttributes.ContentState.shortened(completedDownloadNames)
 		let count = max(completedDownloadNames.count, names.count)
 
 		var state = activity.content.state
@@ -375,7 +375,8 @@ extension DownloadManager {
 
 	/// Finished ones stay on the Lock Screen until the app is opened
 	func dismissFinishedLiveActivities() {
-		if downloadActivity == nil, !isCreatingLiveActivity { Task { await cleanupAllLiveActivities() } }
+		let isBusy = MainActor.assumeIsolated { JobActivity.shared.isRunning }
+		if downloadActivity == nil, !isCreatingLiveActivity, !isBusy { Task { await cleanupAllLiveActivities() } }
 	}
 
 	func endLiveActivity() {

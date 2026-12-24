@@ -39,7 +39,7 @@ extension WebManagerServer {
 
 	private static func _document(_ path: String?) -> URL? {
 		let components = (path ?? "").split(separator: "/").map(String.init)
-		guard !components.contains(".."), !components.contains("."), !StorageManager.internalFiles.contains(components.first ?? "") else { return nil }
+		guard !components.contains(".."), !components.contains(".") else { return nil }
 		return components.reduce(_root) { $0.appendingPathComponent($1) }
 	}
 
@@ -63,7 +63,6 @@ extension WebManagerServer {
 		app.get("api", "documents") { req async -> Response in
 			guard let url = Self._document(try? req.query.get(String.self, at: "path")) else { return Response(status: .badRequest) }
 			let entries = await StorageManager.shared.listing(of: url)
-				.filter { url != Self._root || !StorageManager.internalFiles.contains($0.name) }
 			return Self.json(entries.map { entry in
 				DocumentInfo(
 					id: Self._path(of: entry.url),

@@ -501,20 +501,7 @@ class DownloadManager: NSObject, ObservableObject {
 	}
 	
 	func send(_ alert: DownloadAlert, for download: Download, status: String) {
-		guard alert.isOn else { return }
-		let content = UNMutableNotificationContent()
-		content.title = "\(alert.mark) \(status)"
-		content.body = download.fileName
-		content.sound = .default
-		content.interruptionLevel = .timeSensitive
-		
-		let request = UNNotificationRequest(
-			identifier: "completion_\(download.id)",
-			content: content,
-			trigger: nil
-		)
-		
-		UNUserNotificationCenter.current().add(request)
+		alert.send(status, body: download.fileName, id: "completion_\(download.id)")
 	}
 
 	// MARK: - Helper Methods
@@ -811,10 +798,12 @@ class DownloadManager: NSObject, ObservableObject {
 				self.report(.finished, for: download, status: .localized("Signed")) {
 					Toast.success(.localized("Signed successfully"), systemImage: "checkmark.seal.fill")
 				}
+			case .failure(let held as EscapeScanGate.Held):
+				HeldApps.shared.add(app, report: held.report, installs: action == .install)
 			case .failure(let error):
 				// Keep the import so it can still be signed by hand.
 				self.report(.problem, for: download, status: .localized("Signing failed")) {
-					Toast.error(error.localizedDescription, duration: error is EscapeScanGate.Held ? .long : .sticky)
+					Toast.error(error.localizedDescription, duration: .sticky)
 				}
 			}
 
@@ -854,6 +843,13 @@ class DownloadManager: NSObject, ObservableObject {
 
 		if let index = getDownloadIndex(by: download.id) {
 			downloads.remove(at: index)
+		}
+
+		if processingDownloads.isEmpty {
+			Task { @MainActor in
+				let held = HeldApps.shared.names
+				JobActivity.shared.finish(.signing, !held.isEmpty ? .needsReview(held) : outcome == .signed ? .done : .failed)
+			}
 		}
 
 		guard isLastDownload else { return }

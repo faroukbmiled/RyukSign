@@ -41,6 +41,8 @@ final class AppInstaller: ObservableObject {
 	private var _installedBefore: InstalledAppState?
 	private var _packageSize = 0
 	private var _payloadSentAt: Date?
+	private var _progressObserver: AnyCancellable?
+	private var _promptedInBackground = false
 
 	init(app: AppInfoPresentable, isSharing: Bool = false) {
 		self.app = app
@@ -59,7 +61,7 @@ final class AppInstaller: ObservableObject {
 		if let _declineObserver { NotificationCenter.default.removeObserver(_declineObserver) }
 	}
 
-	func start(completion: @escaping (Result<Outcome, Error>) -> Void) {
+	func start(remaining: Int = 1, completion: @escaping (Result<Outcome, Error>) -> Void) {
 		guard _completion == nil, !_hasFinished else { return }
 		_completion = completion
 
@@ -72,6 +74,13 @@ final class AppInstaller: ObservableObject {
 			.receive(on: DispatchQueue.main)
 			.sink { [weak self] in self?._handle($0) }
 
+		if !_isSharing {
+			JobActivity.shared.begin(.installing, app.name ?? .localized("Unknown"), remaining: remaining)
+			_progressObserver = viewModel.objectWillChange
+				.throttle(for: 1, scheduler: RunLoop.main, latest: true)
+				.sink { [viewModel] in JobActivity.shared.updateInstall(viewModel.overallProgress) }
+		}
+
 		Task { await _run() }
 	}
 
@@ -80,6 +89,7 @@ final class AppInstaller: ObservableObject {
 		_completion = nil
 		_disarmDeclineWatch()
 		_statusObserver = nil
+		_progressObserver = nil
 		_progressTask?.cancel()
 		_progressTask = nil
 		_release()
@@ -216,7 +226,7 @@ final class AppInstaller: ObservableObject {
 		switch status {
 		case .ready where _installationMethod == 0:
 			_armDeclineWatch()
-			_openInstall(_serverMethod == 0 ? _server?.iTunesLink : _server?.iTunesLinkExternal)
+			_openInstall(_installLink)
 		case .sendingManifest where _progressTask == nil:
 			_armDeclineWatch()
 		case .sendingPayload:
@@ -239,17 +249,26 @@ final class AppInstaller: ObservableObject {
 		}
 	}
 
+	var isAwaitingPrompt: Bool {
+		if case .ready = viewModel.status { true } else { false }
+	}
+
+	private var _installLink: String? { _serverMethod == 0 ? _server?.iTunesLink : _server?.iTunesLinkExternal }
+
 	private func _openInstall(_ link: String?) {
 		guard let link, let url = URL(string: link) else {
 			_finish(.failure(Self.error(.localized("Could not build the installation link, check your connection and try again."))))
 			return
 		}
 
+		_promptedInBackground = UIApplication.shared.applicationState == .background
 		UIApplication.shared.open(url) { [weak self] opened in
-			if !opened {
-				FileLogger.error("iOS refused the scheme, falling back to the redirect page", category: "install")
-				self?.fallbackPage = self?._server?.pageEndpoint
+			guard !opened else { return }
+			guard self?._promptedInBackground == false else {
+				return FileLogger.error("iOS refused the scheme in the background", category: "install")
 			}
+			FileLogger.error("iOS refused the scheme, falling back to the redirect page", category: "install")
+			self?.fallbackPage = self?._server?.pageEndpoint
 		}
 	}
 
@@ -272,7 +291,8 @@ final class AppInstaller: ObservableObject {
 		_declineCheck?.cancel()
 
 		let work = DispatchWorkItem { [weak self] in
-			guard let self, self.fallbackPage == nil else { return }
+			// Coming back checks again, until then the prompt can still be answered
+			guard let self, self.fallbackPage == nil, UIApplication.shared.applicationState != .background else { return }
 			switch self.viewModel.status {
 			case .ready, .sendingManifest: Task { await self._cancelIfIdle() }
 			default: break
@@ -287,6 +307,10 @@ final class AppInstaller: ObservableObject {
 	private func _cancelIfIdle() async {
 		if let id = app.identifier, (UIApplication.installProgress(for: id) ?? 0) > 0 { return }
 		switch viewModel.status {
+		case .ready where _promptedInBackground:
+			// It's easy to miss while the app is closed, so ask once more
+			_scheduleDeclineCheck(after: 60)
+			_openInstall(_installLink)
 		case .ready, .sendingManifest: _finish(.success(.cancelled))
 		default: break
 		}
@@ -307,6 +331,7 @@ final class AppInstaller: ObservableObject {
 		_hasFinished = true
 		_disarmDeclineWatch()
 		_statusObserver = nil
+		_progressObserver = nil
 		fallbackPage = nil
 
 		if case .failure(let error) = result, !viewModel.isFailed {

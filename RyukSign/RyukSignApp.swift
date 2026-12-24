@@ -97,7 +97,7 @@ struct RyukSignApp: App {
                 }
             }
             .overlay(alignment: .bottom) {
-                InstallQueuePill()
+                StatusPills()
             }
             .onReceive(NotificationCenter.default.publisher(for: .heartbeatInvalidHost)) { _ in
                 DispatchQueue.main.async {
@@ -426,7 +426,8 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
 		StorageManager.purgeStaleTemporary()
 		InstallCleanup.flush()
 		_addDefaultCertificates()
-		FR.refreshSSLCertificatesIfStale()
+		InstallService.removeLegacyFiles()
+		InstallService.refreshIfStale()
 		_registerBackgroundTasks()
 
 		// Idempotent, no-op after first run.
@@ -435,6 +436,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
 		DownloadManager.shared.errorDelegate = self
 		AppRoute.installShortcuts()
 		WidgetManager.shared.start()
+		JobActivity.shared.start()
 
 		return true
 	}

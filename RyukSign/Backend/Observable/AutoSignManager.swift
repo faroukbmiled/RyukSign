@@ -15,6 +15,7 @@ final class AutoSignManager {
 	static let enabledKey = "Feather.autoSignAfterImport"
 
 	private var _tail: Task<Void, Never> = Task {}
+	private var _queued = 0
 
 	private init() {}
 
@@ -30,9 +31,17 @@ final class AutoSignManager {
 	/// One app at a time, signing is memory heavy and `SigningLog` is shared
 	func sign(_ app: AppInfoPresentable, installs: Bool, deletesOriginal: Bool = true, skipsEscapeScan: Bool = false) async -> Result<Signed, Error> {
 		let previous = _tail
+		_queued += 1
 		let job = Task { () -> Result<Signed, Error> in
 			await previous.value
-			return await Self._perform(app, installs: installs, deletesOriginal: deletesOriginal, skipsEscapeScan: skipsEscapeScan)
+			JobActivity.shared.begin(.signing, app.name ?? .localized("Unknown"), remaining: max(_queued, DownloadManager.shared.processingDownloads.count))
+			let result = await Self._perform(app, installs: installs, deletesOriginal: deletesOriginal, skipsEscapeScan: skipsEscapeScan)
+			_queued -= 1
+			// Downloads and imports end it themselves, the next one may still be unpacking
+			if _queued == 0, DownloadManager.shared.processingDownloads.isEmpty {
+				if case .success = result { JobActivity.shared.finish(.signing, .done) } else { JobActivity.shared.finish(.signing, .failed) }
+			}
+			return result
 		}
 
 		_tail = Task { _ = await job.value }

@@ -37,7 +37,7 @@ class Download: Identifiable, @unchecked Sendable {
 		case .queued: return 0
 		case .downloading, .paused: return progress
 		case .importing: return unpackageProgress
-		case .signing, .completed: return 1
+		case .signing, .installing, .completed: return 1
 		}
 	}
 

@@ -16,13 +16,15 @@ enum EscapeScanPresenter {
 
 	/// With `options`, also scans the tweaks that sign injects
 	static func view(for app: AppInfoPresentable, options: Options? = nil, isPushed: Bool = false) -> EscapeScanView {
+		EscapeScanView(model: model(for: app, options: options), title: app.name ?? "", isPushed: isPushed)
+	}
+
+	static func model(for app: AppInfoPresentable, options: Options? = nil) -> EscapeScanModel {
 		let bundle = Storage.shared.getAppDirectory(for: app)
-		let tweaks = options.map(_tweakFiles) ?? []
-		let model = _model(scope: EscapeScanSettings.scope, tweaks: tweaks) {
+		return _model(scope: EscapeScanSettings.scope, tweaks: options.map(_tweakFiles) ?? []) {
 			guard let bundle else { throw SigningFileHandlerError.appNotFound }
 			return bundle
 		}
-		return EscapeScanView(model: model, title: app.name ?? bundle?.lastPathComponent ?? "", isPushed: isPushed)
 	}
 
 	static func scan(_ tweak: ManagedTweak, version: TweakVersion? = nil) {
@@ -32,7 +34,9 @@ enum EscapeScanPresenter {
 	}
 
 	static func confirm(_ report: EscapeReport, title: String) async -> Bool {
-		await withCheckedContinuation { continuation in
+		JobActivity.shared.finish(.signing, .needsReview([title]))
+		DownloadAlert.reportSigning(held: [title])
+		let signs = await withCheckedContinuation { continuation in
 			var resumed = false
 			let decide: (Bool) -> Void = { sign in
 				guard !resumed else { return }
@@ -44,6 +48,8 @@ enum EscapeScanPresenter {
 				decide(false)
 			}
 		}
+		if signs { JobActivity.shared.begin(.signing, title) }
+		return signs
 	}
 
 	private static func _tweakFiles(_ options: Options) -> [URL] {

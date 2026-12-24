@@ -57,9 +57,7 @@ final class FilesModel: ObservableObject {
 	private var _output: URL { canAddFiles ? directory : .documentsDirectory }
 
 	var entries: [StorageEntry]? {
-		_manager.entries[location].map { entries in
-			isRoot ? entries.filter { !StorageManager.internalFiles.contains($0.name) } : entries
-		}
+		_manager.entries[location]
 	}
 
 	func reload() async {

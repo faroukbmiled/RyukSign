@@ -14,7 +14,7 @@ extension DownloadPhase {
 		case .queued: return .secondary
 		case .downloading: return .accentColor
 		case .paused: return .orange
-		case .importing, .signing: return .userTintDeep
+		case .importing, .signing, .installing: return .userTintDeep
 		case .completed: return .green
 		}
 	}
@@ -30,6 +30,7 @@ extension DownloadPhase {
 		case .paused: return .localized("Paused")
 		case .importing: return .localized("Importing")
 		case .signing: return .localized("Signing")
+		case .installing: return .localized("Installing")
 		case .completed: return .localized("Completed")
 		}
 	}
@@ -49,7 +50,7 @@ extension Download {
 	var canCancel: Bool {
 		switch phase {
 		case .queued, .downloading, .paused: return true
-		case .importing, .signing, .completed: return false
+		case .importing, .signing, .installing, .completed: return false
 		}
 	}
 }

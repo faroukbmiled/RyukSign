@@ -101,6 +101,14 @@ final class DownloadHistory: ObservableObject {
 		_write(records, to: _file)
 	}
 
+	/// Signing replaces the library copy, so the record has to follow it
+	func markSigned(_ libraryUUID: String, as signedUUID: String?) {
+		guard let index = records.firstIndex(where: { $0.libraryUUID == libraryUUID }) else { return }
+		records[index].outcome = .signed
+		records[index].libraryUUID = signedUUID
+		_write(records, to: _file)
+	}
+
 	func saveUnfinished(_ unfinished: [DownloadRecord]) {
 		_write(unfinished, to: _unfinishedFile)
 	}

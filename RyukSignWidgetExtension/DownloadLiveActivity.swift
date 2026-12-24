@@ -40,7 +40,7 @@ struct DownloadLiveActivity: Widget {
 				.environment(\.colorScheme, .dark)
 				.activityBackgroundTint(.black.opacity(0.3))
 				.activitySystemActionForegroundColor(.white)
-				.widgetURL(WidgetLink.downloads)
+				.widgetURL(context.attributes.link)
 		} dynamicIsland: { context in
 			let state = context.state
 			let tint = state.accent
@@ -66,7 +66,7 @@ struct DownloadLiveActivity: Widget {
 			} minimal: {
 				DownloadRing(state: state, tint: tint, size: 23, lineWidth: 2.5)
 			}
-			.widgetURL(WidgetLink.downloads)
+			.widgetURL(context.attributes.link)
 			.keylineTint(tint)
 		}
 	}
@@ -108,7 +108,7 @@ private struct DownloadTile: View {
 			WidgetAppIcon(name: "", data: icon, size: 44)
 		} else {
 			// The button already shows the phase once there's no progress
-			Image(systemName: state.showsProgress ? state.resolvedPhase.icon : "app.fill")
+			Image(systemName: state.showsProgress ? state.icon : "app.fill")
 				.font(.system(size: 19, weight: .bold))
 				.foregroundStyle(tint)
 				.frame(width: 44, height: 44)
@@ -122,7 +122,7 @@ private struct DownloadTitle: View {
 	let tint: Color
 
 	private var _status: String {
-		let label = state.resolvedPhase.label
+		let label = state.label
 		return state.totalDownloads > 1 && state.resolvedPhase != .completed ? "\(label) · \(state.currentDownload)/\(state.totalDownloads)" : label
 	}
 
@@ -157,7 +157,7 @@ private struct DownloadControl: View {
 				.fixedSize()
 				.frame(height: 44)
 		} else {
-			_face(state.resolvedPhase.icon)
+			_face(state.icon)
 		}
 	}
 
@@ -227,7 +227,7 @@ private struct DownloadRing: View {
 					.stroke(tint, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
 					.rotationEffect(.degrees(-90))
 			}
-			Image(systemName: state.resolvedPhase.icon)
+			Image(systemName: state.icon)
 				.font(.system(size: size * 0.42, weight: .bold))
 				.foregroundStyle(tint)
 		}
@@ -240,25 +240,48 @@ private struct DownloadShortStatus: View {
 	let state: DownloadActivityAttributes.ContentState
 	let tint: Color
 
+	private var _text: String? {
+		if state.showsProgress { return state.percent }
+		guard state.resolvedPhase == .completed else { return nil }
+		return state.needsReview == true ? String(localized: "Review") : state.label
+	}
+
 	var body: some View {
-		Text(state.showsProgress ? state.percent : state.resolvedPhase.label)
-			.font(.system(size: 14, weight: .semibold, design: .rounded))
-			.foregroundStyle(tint)
-			.monospacedDigit()
-			.lineLimit(1)
-			.minimumScaleFactor(0.7)
-			.frame(maxWidth: 64)
-			.fixedSize(horizontal: state.showsProgress, vertical: false)
+		Group {
+			if let text = _text { Text(text) } else { Image(systemName: "ellipsis") }
+		}
+		.font(.system(size: 14, weight: .semibold, design: .rounded))
+		.foregroundStyle(tint)
+		.monospacedDigit()
+		.lineLimit(1)
+		.minimumScaleFactor(0.7)
+		.frame(maxWidth: 64)
+		.fixedSize(horizontal: true, vertical: false)
 	}
 }
 
 // MARK: - State
+private extension DownloadActivityAttributes {
+	/// Whatever is being signed or installed is already open in the app
+	var link: URL? { isJob == true ? nil : WidgetLink.downloads }
+}
+
 private extension DownloadActivityAttributes.ContentState {
 	var progress: Double { resolvedPhase == .completed ? 1 : min(max(overallProgress, 0), 1) }
 	var percent: String { progress.formatted(.percent.precision(.fractionLength(0))) }
 
-	/// Signing has no progress to show
-	var showsProgress: Bool { resolvedPhase != .signing && resolvedPhase != .completed }
+	var icon: String { needsReview == true ? "exclamationmark.shield.fill" : resolvedPhase.icon }
+	var label: String { needsReview == true ? String(localized: "Needs review") : resolvedPhase.label }
+
+	/// Signing only knows how many apps are done, and imports before it know nothing yet
+	var showsProgress: Bool {
+		switch resolvedPhase {
+		case .importing: overallProgress > 0
+		case .signing: totalDownloads > 1 && currentDownload < totalDownloads
+		case .completed: false
+		default: true
+		}
+	}
 
 	/// When it would have started and will end at the current speed
 	var range: ClosedRange<Date>? {
@@ -292,9 +315,9 @@ private extension DownloadActivityAttributes.ContentState {
 	var accent: Color {
 		switch resolvedPhase {
 		case .queued: .secondary
-		case .downloading, .importing, .signing: _appTint
+		case .downloading, .importing, .signing, .installing: _appTint
 		case .paused: .orange
-		case .completed: .green
+		case .completed: needsReview == true ? .orange : .green
 		}
 	}
 
@@ -315,6 +338,7 @@ private extension DownloadPhase {
 		case .paused: String(localized: "Paused")
 		case .importing: String(localized: "Importing")
 		case .signing: String(localized: "Signing")
+		case .installing: String(localized: "Installing")
 		case .completed: String(localized: "Done")
 		}
 	}

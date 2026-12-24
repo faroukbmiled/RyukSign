@@ -26,6 +26,8 @@ class ServerInstaller: Identifiable, ObservableObject {
 	var app: AppInfoPresentable
 	@ObservedObject var viewModel: InstallerStatusViewModel
 	private var _server: Application?
+	// One read per install, so the host always matches the certificate
+	private(set) lazy var pack = InstallService.pack()
 
 	private var backgroundTaskManager: BackgroundTaskManager?
 

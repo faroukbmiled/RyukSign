@@ -104,8 +104,6 @@ final class StorageManager: ObservableObject {
 	@Published private(set) var report: StorageReport?
 	@Published private(set) var entries: [StorageLocation: [StorageEntry]] = [:]
 
-	nonisolated static let internalFiles: Set<String> = ["server.crt", "server.pem", "commonName.txt"]
-
 	private var _scan: Task<Void, Never>?
 	private var _listings: [StorageLocation: Int] = [:]
 

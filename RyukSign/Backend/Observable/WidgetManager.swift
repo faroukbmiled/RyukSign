@@ -126,7 +126,7 @@ final class WidgetManager {
 			var item = WidgetSnapshot.Download(id: download.id, name: download.fileName, icon: await _icon(at: download.iconURL), state: .running)
 			switch download.phase {
 			case .paused: item.state = .paused
-			case .importing, .signing, .completed: item.state = .processing
+			case .importing, .signing, .installing, .completed: item.state = .processing
 			case .queued, .downloading:
 				let rate = Double(manager.currentDownloadSpeed) / Double(max(running, 1))
 				if rate > 0, download.totalBytes > download.bytesDownloaded {

@@ -60,6 +60,7 @@ struct SourcesView: View {
 	var body: some View {
 		NBNavigationView(.localized("Sources")) {
 			mainContent
+				.background { SourcesReselectSetup() }
 				.navigationDestination(isPresented: $_shouldNavigateToAllRepos) {
 					_apps(_nonExcludedSources)
 				}

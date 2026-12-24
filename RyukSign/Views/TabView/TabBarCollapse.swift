@@ -45,10 +45,19 @@ final class TabBarCollapse: ObservableObject {
 }
 
 struct TabBarFinder: UIViewRepresentable {
-	func makeUIView(context: Context) -> FinderView { FinderView() }
+	func makeUIView(context: Context) -> FinderView { FinderView { TabBarCollapse.shared.watch($0.tabBar) } }
 	func updateUIView(_ view: FinderView, context: Context) {}
 
 	final class FinderView: UIView {
+		private let _found: (UITabBarController) -> Void
+
+		init(found: @escaping (UITabBarController) -> Void) {
+			_found = found
+			super.init(frame: .zero)
+		}
+
+		required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
 		override func didMoveToWindow() {
 			super.didMoveToWindow()
 			isUserInteractionEnabled = false
@@ -58,8 +67,8 @@ struct TabBarFinder: UIViewRepresentable {
 		private func _find() {
 			var responder: UIResponder? = self
 			while let current = responder {
-				if let bar = (current as? UITabBarController ?? (current as? UIViewController)?.tabBarController)?.tabBar {
-					return TabBarCollapse.shared.watch(bar)
+				if let controller = current as? UITabBarController ?? (current as? UIViewController)?.tabBarController {
+					return _found(controller)
 				}
 				responder = current.next
 			}

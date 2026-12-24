@@ -6,18 +6,27 @@
 //
 
 import Foundation
+import UserNotifications
 
 /// System notifications about downloads, imports and signing, only sent from the background
 enum DownloadAlert: String, CaseIterable {
-	case finished, problem
+	case finished, review, problem
 
 	var key: String { "RyukSign.downloadAlert.\(rawValue)" }
 	var isOn: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
-	var mark: String { self == .finished ? "✅" : "❌" }
+
+	private var _mark: String {
+		switch self {
+		case .finished: "✅"
+		case .review: "⚠️"
+		case .problem: "❌"
+		}
+	}
 
 	var title: String {
 		switch self {
 		case .finished: .localized("Finished")
+		case .review: .localized("Needs Review")
 		case .problem: .localized("Failed or Paused")
 		}
 	}
@@ -25,7 +34,32 @@ enum DownloadAlert: String, CaseIterable {
 	var systemImage: String {
 		switch self {
 		case .finished: "checkmark.circle"
+		case .review: "exclamationmark.shield"
 		case .problem: "exclamationmark.triangle"
 		}
+	}
+
+	func send(_ status: String, body: String, id: String) {
+		guard isOn else { return }
+		let content = UNMutableNotificationContent()
+		content.title = "\(_mark) \(status)"
+		content.body = body
+		content.sound = .default
+		content.interruptionLevel = .timeSensitive
+
+		UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
+	}
+
+	static func reportSigning(signed: [String] = [], failed: [String] = [], held: [String] = []) {
+		guard DownloadManager.shared.isAppInBackground else { return }
+		let (alert, status, names): (Self, String, [String]) = if !held.isEmpty {
+			(.review, .localized("Needs Review"), held)
+		} else if !failed.isEmpty {
+			(.problem, .localized("Signing failed"), failed)
+		} else {
+			(.finished, .localized("Signed"), signed)
+		}
+		guard !names.isEmpty else { return }
+		alert.send(status, body: names.joined(separator: ", "), id: "signing_\(alert.rawValue)")
 	}
 }

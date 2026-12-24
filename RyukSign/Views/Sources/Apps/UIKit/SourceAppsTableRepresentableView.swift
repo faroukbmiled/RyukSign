@@ -11,6 +11,8 @@ import CoreData
 
 // MARK: - Representable
 struct SourceAppsTableRepresentableView: UIViewRepresentable {
+    let tabs: SourceTabBarView?
+    let pinnedTitle: PinnedTitle
     let sources: [ASRepository]
     let sourcesVersion: Int
     let insets: UIEdgeInsets
@@ -24,7 +26,11 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
     
     func makeUIView(context: Context) -> UITableView {
         let tableView = TopAnchoredTableView(frame: .zero, style: .plain)
+        if PinnedHeader.isInBar {
+            tableView.onLayout = { [weak coordinator = context.coordinator, pinnedTitle] in coordinator?.updatePinnedTitle(pinnedTitle, in: $0) }
+        }
         configureTableView(tableView, context: context)
+        context.coordinator.news = _news
         setupTableHeader(tableView, context: context)
         setupRefreshControl(tableView, context: context)
         animateTableView(tableView, context: context)
@@ -59,34 +65,20 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
     }
 
     func setupTableHeader(_ tableView: UITableView, context: Context) {
-        let news = _news
-        let hasNews = !news.isEmpty
+        let coordinator = context.coordinator
+        let header = SourceListHeader(tabs: tabs, news: coordinator.news)
+        coordinator.headerHost.rootView = header
 
-        guard hasNews else {
-            tableView.tableHeaderView = nil
-            return
-        }
+        let height = header.height
+        guard coordinator.headerHeight != height else { return }
+        coordinator.headerHeight = height
 
-        let container = UIView()
-        container.backgroundColor = .clear
-
-        let newsHost = UIHostingController(rootView: SourceNewsView(news: news))
-        newsHost.view.translatesAutoresizingMaskIntoConstraints = false
-        newsHost.view.backgroundColor = .clear
-        container.addSubview(newsHost.view)
-
-        let newsHeight: CGFloat = 161
-        NSLayoutConstraint.activate([
-            newsHost.view.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            newsHost.view.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            newsHost.view.topAnchor.constraint(equalTo: container.topAnchor),
-            newsHost.view.heightAnchor.constraint(equalToConstant: newsHeight)
-        ])
-
-        container.frame = CGRect(x: 0, y: 0, width: tableView.bounds.width, height: newsHeight)
-
+        // The table has no width yet while it's being made
         DispatchQueue.main.async {
-            tableView.tableHeaderView = container
+            let view = coordinator.headerHost.view!
+            view.backgroundColor = .clear
+            view.frame = CGRect(x: 0, y: 0, width: tableView.bounds.width, height: height)
+            tableView.tableHeaderView = height > 0 ? view : nil
         }
     }
     
@@ -122,9 +114,8 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
         }
 
         let changes = detectChanges(coordinator: coordinator)
-        if changes.sourcesChanged {
-            setupTableHeader(tableView, context: context)
-        }
+        if changes.sourcesChanged { coordinator.news = _news }
+        setupTableHeader(tableView, context: context)
 
         coordinator.sources = sources
         coordinator.sourcesVersion = sourcesVersion
@@ -197,6 +188,10 @@ extension SourceAppsTableRepresentableView {
         var onUIReady: (() -> Void)?
         var onRefresh: (() async -> Void)?
         var refreshControl: UIRefreshControl?
+
+        var news: [ASRepository.News] = []
+        let headerHost = UIHostingController(rootView: SourceListHeader(tabs: nil, news: []))
+        var headerHeight: CGFloat = 0
 
         var lastScrollToAppId: String?
         weak var uiTableView: UITableView?
@@ -473,8 +468,29 @@ extension SourceAppsTableRepresentableView {
 }
 
 /// Keeps a list that is at the top there when the header above it changes height
+struct SourceListHeader: View {
+    let tabs: SourceTabBarView?
+    let news: [ASRepository.News]
+
+    var height: CGFloat { (tabs == nil ? 0 : SourceTabBarView.height) + (news.isEmpty ? 0 : 161) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            tabs
+            if !news.isEmpty { SourceNewsView(news: news).frame(height: 161) }
+        }
+        .ignoresSafeArea()
+    }
+}
+
 private final class TopAnchoredTableView: UITableView {
+    var onLayout: ((UITableView) -> Void)?
     private var _top: CGFloat = 0
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        onLayout?(self)
+    }
 
     override func adjustedContentInsetDidChange() {
         super.adjustedContentInsetDidChange()

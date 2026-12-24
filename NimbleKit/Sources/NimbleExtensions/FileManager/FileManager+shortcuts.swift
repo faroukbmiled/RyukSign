@@ -48,11 +48,6 @@ extension FileManager {
 		}
 	}
 	
-	static public func forceWrite(content: String, to filename: String) throws {
-		let path = URL.documentsDirectory.appendingPathComponent(filename)
-		try content.write(to: path, atomically: true, encoding: .utf8)
-	}
-	
 	public func decodeAndWrite(base64: String, pathComponent: String) -> URL? {
 		let raw = base64.replacingOccurrences(of: " ", with: "+")
 		guard let data = Data(base64Encoded: raw) else { return nil }

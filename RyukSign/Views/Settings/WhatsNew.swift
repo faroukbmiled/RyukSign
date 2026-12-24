@@ -35,12 +35,16 @@ extension WhatsNewItem {
 		WhatsNewItem(page: .sources, setting: "sourcesLayout", release: "4.8"),
 		WhatsNewItem(page: .sources, setting: "sourcesHome", release: "4.8"),
 		WhatsNewItem(page: .sources, setting: "hiddenApps", release: "4.8"),
+		WhatsNewItem(page: .appUpdates, setting: SourceTabBarView.pinsKey, release: "4.8") {
+			UserDefaults.standard.bool(forKey: "Feather.sourcesShowUpdatesAsTab")
+		},
 		WhatsNewItem(page: .appIcon, release: "4.8"),
 		WhatsNewItem(page: .confirmations, release: "4.8"),
 		WhatsNewItem(page: .downloads, setting: DownloadBubble.sizeKey, release: "4.8") {
 			UserDefaults.standard.string(forKey: DownloadDisplay.key) ?? DownloadDisplay.floating.rawValue == DownloadDisplay.floating.rawValue
 		},
 		WhatsNewItem(page: .notifications, setting: DownloadAlert.finished.key, release: "4.8"),
+		WhatsNewItem(page: .notifications, setting: DownloadAlert.review.key, release: "4.8"),
 		WhatsNewItem(page: .notifications, setting: DownloadAlert.problem.key, release: "4.8"),
 		WhatsNewItem(page: .notifications, setting: "toastColor", release: "4.8"),
 		WhatsNewItem(page: .notifications, setting: "toastShape", release: "4.8"),

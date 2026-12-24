@@ -102,6 +102,28 @@ extension SourceAppsTableRepresentableView.Coordinator {
             return headerView
         }
         
+        func updatePinnedTitle(_ title: PinnedTitle, in tableView: UITableView) {
+            let top = tableView.contentOffset.y + tableView.adjustedContentInset.top
+            let sections = Set((tableView.indexPathsForVisibleRows ?? []).map(\.section))
+            let height = sections.lazy.compactMap { tableView.headerView(forSection: $0)?.bounds.height }.first ?? title.state.height
+            // Sections start with padding of their own, the first row is right below the title
+            let starts = sections.map { (section: $0, y: tableView.rectForRow(at: IndexPath(row: 0, section: $0)).minY - height - top) }
+            let pinned = starts.filter { $0.y < 0 }.max { $0.y < $1.y }?.section
+            let next = starts.filter { $0.y >= 0 }.map(\.y).min() ?? .infinity
+
+            let state = PinnedTitle.State(
+                text: pinned.map(getSectionTitle).flatMap { $0.isEmpty ? nil : $0 },
+                height: height,
+                push: max(0, height - next)
+            )
+            // Whatever the bar draws is hidden in the list, in the same frame
+            let show = {
+                if title.state != state { title.state = state }
+                sections.forEach { tableView.headerView(forSection: $0)?.contentView.alpha = $0 == pinned ? 0 : 1 }
+            }
+            tableView.isDragging || tableView.isDecelerating ? show() : DispatchQueue.main.async(execute: show)
+        }
+
         func sectionIndexTitles(for tableView: UITableView) -> [String]? {
             guard sortOption == .name else { return nil }
             // Only offer letters currently rendered, so an index tap can't hit an unrendered section.

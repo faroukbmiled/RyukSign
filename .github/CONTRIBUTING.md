@@ -32,14 +32,9 @@ Any contributions should follow the [Code of Conduct](./CODE_OF_CONDUCT.md).
     ```
     - `Zsign` and `IDeviceKitten` are submodules — `--recursive` is required.
 
-2. Fetch the local-server SSL pack (used by the on-device install server):
+2. Open with Xcode:
     ```sh
-    cd RyukSign && make deps
-    ```
-
-3. Open with Xcode:
-    ```sh
-    open RyukSign.xcworkspace
+    cd RyukSign && open RyukSign.xcworkspace
     ```
 
 #### Signing for development

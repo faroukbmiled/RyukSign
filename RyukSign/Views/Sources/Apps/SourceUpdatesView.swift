@@ -29,6 +29,7 @@ struct SourceUpdatesView: View {
 	@AppStorage(AppUpdateChecker.updateAllKey) private var _showsUpdateAll = true
 	@State private var _isUpdatingAll = false
 
+	let tabs: SourceTabBarView?
 	let updates: [AppUpdate]
 	let sort: SourceAppsView.SortOption
 	let ascending: Bool
@@ -37,6 +38,11 @@ struct SourceUpdatesView: View {
 
 	var body: some View {
 		NBFlatList(pinsHeaders: true) {
+			if let tabs {
+				tabs
+					.listRowInsets(EdgeInsets())
+					.listRowSeparator(.hidden)
+			}
 			if _showsUpdateAll, updates.count > 1 {
 				_updateAllHeader
 			}
