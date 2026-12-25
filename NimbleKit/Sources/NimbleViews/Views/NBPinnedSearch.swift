@@ -26,24 +26,19 @@ private struct NBPinnedSearch<Accessory: View>: ViewModifier {
 	let accessory: Accessory
 
 	private let _isPad = UIDevice.current.userInterfaceIdiom == .pad
-	@State private var _pull = NBPull()
 
 	func body(content: Content) -> some View {
 		if #available(iOS 26.0, *) {
 			if _isPad {
 				content
-					.safeAreaBar(edge: .top, spacing: 0) { VStack(spacing: 0) { accessory } }
+					.modifier(NBTopBar(hasLargeTitle: hasLargeTitle) { accessory })
 					.searchable(text: $text, prompt: prompt)
 			} else {
 				content
-					.modifier(NBTopEdgeEffect(pull: _pull, hidesAtTop: hasLargeTitle))
-					.safeAreaBar(edge: .top, spacing: 0) {
-						VStack(spacing: 0) {
-							NBSearchBar(text: $text, prompt: prompt).padding(.horizontal, 8)
-							accessory
-						}
-						.modifier(NBPullOffset(pull: _pull))
-					}
+					.modifier(NBTopBar(hasLargeTitle: hasLargeTitle) {
+						NBSearchBar(text: $text, prompt: prompt).padding(.horizontal, 8)
+						accessory
+					})
 					.scrollDismissesKeyboard(.immediately)
 			}
 		} else {
@@ -67,26 +62,69 @@ private struct NBPullOffset: ViewModifier {
 	func body(content: Content) -> some View { content.offset(y: pull.distance) }
 }
 
-/// The blur under the bar also washes out large titles, so it waits for something to scroll below it
 @available(iOS 26.0, *)
-private struct NBTopEdgeEffect: ViewModifier {
-	let pull: NBPull
-	let hidesAtTop: Bool
+private struct NBTopBar<Bar: View>: ViewModifier {
+	let hasLargeTitle: Bool
+	@ViewBuilder let bar: Bar
+	@State private var _pull = NBPull()
 	@State private var _isAtTop = false
 
 	func body(content: Content) -> some View {
-		content
-			.onScrollGeometryChange(for: CGFloat.self) {
-				max(0, -($0.contentOffset.y + $0.contentInsets.top))
-			} action: { _, distance in
-				pull.distance = distance
-			}
-			.onScrollGeometryChange(for: Bool.self) {
-				$0.contentOffset.y + $0.contentInsets.top <= 1
-			} action: { _, isAtTop in
-				_isAtTop = isAtTop
-			}
-			.scrollEdgeEffectHidden(hidesAtTop && _isAtTop, for: .top)
+		if hasLargeTitle {
+			content
+				.onScrollGeometryChange(for: CGFloat.self) {
+					max(0, -($0.contentOffset.y + $0.contentInsets.top))
+				} action: { _, distance in
+					_pull.distance = distance
+				}
+				.onScrollGeometryChange(for: Bool.self) {
+					$0.contentOffset.y + $0.contentInsets.top <= 1
+				} action: { _, isAtTop in
+					_isAtTop = isAtTop
+				}
+				// The blur under the bar also washes out large titles, so it waits for something to scroll below it
+				.scrollEdgeEffectHidden(_isAtTop, for: .top)
+				// safeAreaBar breaks large titles with pull to refresh
+				.safeAreaInset(edge: .top, spacing: 0) {
+					VStack(spacing: 0) { bar }
+						.background(NBTopEdgeBlur(isAtTop: _isAtTop))
+						.modifier(NBPullOffset(pull: _pull))
+				}
+		} else {
+			content.safeAreaBar(edge: .top, spacing: 0) { VStack(spacing: 0) { bar } }
+		}
+	}
+}
+
+@available(iOS 26.0, *)
+private struct NBTopEdgeBlur: UIViewRepresentable {
+	// Unused, its change runs updateUIView once the page is there
+	let isAtTop: Bool
+
+	func makeCoordinator() -> UIScrollEdgeElementContainerInteraction { UIScrollEdgeElementContainerInteraction() }
+
+	func makeUIView(context: Context) -> UIView {
+		// No blur without a label or image inside
+		let shape = UIImageView(image: UIImage())
+		shape.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+		let view = UIView()
+		view.isUserInteractionEnabled = false
+		view.addSubview(shape)
+		context.coordinator.edge = .top
+		view.addInteraction(context.coordinator)
+		return view
+	}
+
+	func updateUIView(_ view: UIView, context: Context) {
+		guard view.window != nil, context.coordinator.scrollView?.window == nil else { return }
+		context.coordinator.scrollView = sequence(first: view, next: \.superview).lazy
+			.compactMap { _scrollView(in: $0, tallerThan: view.bounds.height) }
+			.first
+	}
+
+	private func _scrollView(in view: UIView, tallerThan height: CGFloat) -> UIScrollView? {
+		if let scroll = view as? UIScrollView, scroll.bounds.height > height { return scroll }
+		return view.subviews.lazy.compactMap { _scrollView(in: $0, tallerThan: height) }.first
 	}
 }
 

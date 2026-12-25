@@ -86,8 +86,8 @@ private extension FilesView {
 			}
 		}
 		.allowsHitTesting(_model.busy == nil)
-		.pinnedSearch(text: $_query, prompt: .localized("Search"))
 		.overlay { _empty }
+		.pinnedSearch(text: $_query, prompt: .localized("Search"))
 		.overlay { _busyOverlay }
 		.tabPage(isRoot: _model.isRoot)
 		.toolbar { _toolbar }
