@@ -20,6 +20,8 @@ struct SigningView: View {
 	@State private var _isLogPresenting = false
 	@State private var _postSignAction: (() -> Void)? = nil
 	@State var appIcon: UIImage?
+	@State private var _lastSettings: LastSigningSettings?
+	@State private var _useLastSettings: Bool
 	@AppStorage("RyukSign.autoShowSigningLogs") private var _autoShowLogs: Bool = false
 	@Environment(\.horizontalSizeClass) private var _sizeClass
 
@@ -40,6 +42,9 @@ struct SigningView: View {
 	init(app: AppInfoPresentable) {
 		self.app = app
 		__temporaryCertificate = State(initialValue: UserDefaults.standard.string(forKey: Storage.selectedCertificateKey) ?? "")
+		let last = LastSigningSettingsStore.shared.settings(for: app)
+		__lastSettings = State(initialValue: last)
+		__useLastSettings = State(initialValue: last?.enabled ?? true)
 	}
 		
 	// MARK: Body
@@ -88,6 +93,8 @@ struct SigningView: View {
 					_temporaryOptions = OptionsManager.shared.options
 					_temporaryOptions.resetPerApp(for: app)
 					appIcon = nil
+					_useLastSettings = false
+					LastSigningSettingsStore.shared.setEnabled(false, for: app)
 				}
 				ToolbarItem(placement: .topBarTrailing) {
 					SigningPresetsMenu(options: _temporaryOptions, icon: appIcon) { preset in
@@ -105,7 +112,11 @@ struct SigningView: View {
 					.presentationDragIndicator(.visible)
 			}
 		}
-		.onAppear { _temporaryOptions = _temporaryOptions.resolved(for: app) }
+		.onAppear {
+			_temporaryOptions = _temporaryOptions.resolved(for: app)
+			// Updating an app reuses last time's setup automatically.
+			if _useLastSettings, _lastSettings != nil { _applyLastSettings() }
+		}
 		.onDisappear { UIApplication.shared.endEditing() }
     }
 }
@@ -114,6 +125,7 @@ struct SigningView: View {
 extension SigningView {
 	@ViewBuilder
 	private func _identity() -> some View {
+		_lastSettingsSection()
 		SigningCustomizationView(
 			app: app,
 			options: $_temporaryOptions,
@@ -121,6 +133,59 @@ extension SigningView {
 			identifierSuggestion: Storage.shared.provisionIdentifier(for: _selectedCert(), app: app.identifier)
 		)
 		_cert()
+	}
+
+	@ViewBuilder
+	private func _lastSettingsSection() -> some View {
+		NBSection(.localized("Last Time")) {
+			Toggle(isOn: Binding(
+				get: { _useLastSettings && _lastSettings != nil },
+				set: { on in
+					NBHaptic.tap()
+					withAnimation(.smooth) {
+						_useLastSettings = on
+						LastSigningSettingsStore.shared.setEnabled(on, for: app)
+						if on {
+							_applyLastSettings()
+						} else {
+							_temporaryOptions = OptionsManager.shared.options.resolved(for: app)
+							appIcon = nil
+						}
+					}
+				}
+			)) {
+				Label(.localized("Use same settings as last time"), systemImage: "clock.arrow.circlepath")
+			}
+			.disabled(_lastSettings == nil)
+
+			if let last = _lastSettings {
+				LabeledContent(.localized("Saved"), value: last.savedAt.formatted(date: .abbreviated, time: .shortened))
+				let tweakCount = (last.options.tweakInjections?.count ?? 0) + last.options.injectionFiles.count
+				if tweakCount > 0 {
+					LabeledContent(.localized("Tweaks"), value: "\(tweakCount)")
+				}
+				if let identifier = last.options.appIdentifier {
+					LabeledContent(.localized("Bundle ID"), value: identifier)
+				}
+			}
+		} footer: {
+			Text(.localized(_lastSettings == nil
+				? "After you sign this app once, its certificate, bundle ID, name, icon, tweaks and options are remembered here and reused automatically for new versions."
+				: "Applies the certificate, bundle ID, name, icon, tweaks and options from the last time you signed this app."))
+		}
+	}
+
+	private func _applyLastSettings() {
+		guard let last = LastSigningSettingsStore.shared.settings(for: app) else { return }
+		_lastSettings = last
+		_temporaryOptions = LastSigningSettingsStore.shared.applicableOptions(from: last)
+		if
+			let uuid = last.certificateUUID,
+			certificates.contains(where: { $0.uuid == uuid })
+		{
+			_temporaryCertificate = uuid
+		}
+		appIcon = LastSigningSettingsStore.shared.icon(for: app)
 	}
 
 	private func _advanced(_ proxy: ScrollViewProxy) -> some View {
@@ -241,6 +306,14 @@ extension SigningView {
 					Toast.error(error.localizedDescription, duration: .sticky)
 				}
 			case .success(let signed):
+				// Remember this exact setup for the next version of this app.
+				LastSigningSettingsStore.shared.save(
+					options: _temporaryOptions,
+					certificateUUID: _selectedCert()?.uuid,
+					icon: appIcon,
+					for: app
+				)
+				_lastSettings = LastSigningSettingsStore.shared.settings(for: app)
 				_isSigning = false
 				JobActivity.shared.finish(.signing, .done)
 				DownloadAlert.reportSigning(signed: [name])
