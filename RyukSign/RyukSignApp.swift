@@ -131,6 +131,9 @@ struct RyukSignApp: App {
                 if newPhase == .active, UserDefaults.standard.object(forKey: AppUpdateChecker.launchCheckKey) as? Bool ?? true {
                     Task { await SourcesViewModel.shared.refreshStale(Storage.shared.getSources()) }
                 }
+                if newPhase == .active {
+                    Task { await UpdateNotifications.checkOnOpen() }
+                }
             }
             .onGeometryChange(for: CGSize.self) { $0.size } action: { _ in
                 DuoDisplay.refreshSupportedOrientations()
@@ -577,6 +580,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
 
         WidgetManager.scheduleRefresh()
         let refresh = Task {
+            await UpdateNotifications.check()
             await WidgetManager.shared.refreshInBackground()
             guard !Task.isCancelled else { return }
             task.setTaskCompleted(success: true)
