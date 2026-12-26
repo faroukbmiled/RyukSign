@@ -12,6 +12,7 @@ import NimbleViews
 
 // MARK: - View
 struct SourceNewsCardView: View {
+	@Environment(\.colorScheme) private var _colorScheme
 	var new: ASRepository.News
 	
 	// MARK: Body
@@ -21,7 +22,7 @@ struct SourceNewsCardView: View {
 				Color.gray.opacity(0.2)
 			}()
 			
-			if let iconURL = new.imageURL {
+			if let iconURL = new.bannerURL(dark: _colorScheme == .dark) {
 				LazyImage(url: iconURL) { state in
 					if let image = state.image {
 						image
@@ -52,6 +53,16 @@ struct SourceNewsCardView: View {
 			)
 			.clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 			
+			if new.pinned {
+				Image(systemName: "pin.fill")
+					.font(.caption.bold())
+					.foregroundColor(.white)
+					.padding(6)
+					.background(Color.orange, in: Circle())
+					.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+					.padding(8)
+			}
+
 			Text(new.title)
 				.font(.headline)
 				.foregroundColor(.white)

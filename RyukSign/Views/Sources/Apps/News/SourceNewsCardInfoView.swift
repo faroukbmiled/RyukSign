@@ -24,7 +24,7 @@ struct SourceNewsCardInfoView: View {
 							Color.gray.opacity(0.2)
 						}()
 						
-						if let iconURL = new.imageURL {
+						if let iconURL = new.allImageURLs.first {
 							LazyImage(url: iconURL) { state in
 								if let image = state.image {
 									Color.clear.overlay(
@@ -62,7 +62,38 @@ struct SourceNewsCardInfoView: View {
 								.multilineTextAlignment(.leading)
 						}
 						
-						if let url = new.url {
+						if new.allImageURLs.count > 1 {
+						ScrollView(.horizontal, showsIndicators: false) {
+							LazyHStack(spacing: 10) {
+								ForEach(new.allImageURLs, id: \.self) { imageURL in
+									LazyImage(url: imageURL) { state in
+										if let image = state.image {
+											image
+												.resizable()
+												.aspectRatio(contentMode: .fill)
+												.frame(width: 260, height: 160)
+												.clipped()
+										} else {
+											Color.gray.opacity(0.2)
+												.frame(width: 260, height: 160)
+										}
+									}
+									.clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+								}
+							}
+						}
+					}
+
+					ForEach(new.buttons) { button in
+						Button {
+							UIApplication.shared.open(button.url)
+						} label: {
+							NBSheetButton(title: button.title, systemImage: "arrow.up.right")
+						}
+						.buttonStyle(.plain)
+					}
+
+					if let url = new.url {
 							Button {
 								UIApplication.shared.open(url)
 							} label: {

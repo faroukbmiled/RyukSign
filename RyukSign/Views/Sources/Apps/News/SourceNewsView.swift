@@ -19,17 +19,20 @@ struct SourceNewsView: View {
 	@Namespace private var _namespace
 	
 	var news: [ASRepository.News]?
+
+	private var _visibleNews: [ASRepository.News] {
+		(news ?? [])
+			.filter { $0.isVisible() }
+			.sorted { $0.pinned && !$1.pinned }
+	}
 	
 	// MARK: Body
 	var body: some View {
 		VStack {
-			if
-				let news,
-				!news.isEmpty
-			{
+			if !_visibleNews.isEmpty {
 				ScrollView(.horizontal, showsIndicators: false) {
 					LazyHStack(spacing: 10) {
-						ForEach(news.reversed(), id: \.id) { new in
+						ForEach(_visibleNews, id: \.id) { new in
 							Button {
 								_selectedNewsPresenting = new
 							} label: {
@@ -45,9 +48,9 @@ struct SourceNewsView: View {
 				.transition(.opacity)
 			}
 		}
-		.frame(height: (news?.isEmpty == false) ? 150 : 0)
+		.frame(height: _visibleNews.isEmpty ? 0 : 150)
 		.onAppear {
-			if !hasLoadedInitialData && news?.isEmpty == false {
+			if !hasLoadedInitialData && !_visibleNews.isEmpty {
 				_load()
 				hasLoadedInitialData = true
 			}
