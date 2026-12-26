@@ -255,7 +255,7 @@ struct TabBadges: DynamicProperty {
 	@MainActor
 	func count(for tab: TabEnum, downloads: DownloadStatus.State) -> Int {
 		switch tab {
-		case .sources: _showsUpdates ? _updates.updateCount : 0
+		case .home, .sources: _showsUpdates ? _updates.updateCount : 0
 		case .tweaks: _tweaks.defaultInjectCount
 		case .downloads: downloads.badge
 		case .library, .files, .settings, .certificates: 0
