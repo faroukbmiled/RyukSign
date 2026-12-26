@@ -279,6 +279,7 @@
 			);
 			name = RyukSign;
 			packageProductDependencies = (
+				7E1E6A001000000000000001 /* TDLibKit */,
 				3371F7312DA9ECDD00281AC6 /* Zip */,
 				FADE000100000000000F0002 /* ZIPFoundation */,
 				33CF13382DB5ACFB0021D4C5 /* SWCompression */,
@@ -427,6 +428,7 @@
 				33693A062DC8BF5B00730215 /* XCLocalSwiftPackageReference "AltSourceKit" */,
 				339776052DC9D05C00642FFB /* XCRemoteSwiftPackageReference "LicensePlist" */,
 				3A2F0F0B2E976B67009DE4CE /* XCLocalSwiftPackageReference "IDeviceKitten" */,
+				7E1E6A001000000000000002 /* XCRemoteSwiftPackageReference "TDLibKit" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 3379C1BA2DA869A1004372DA /* Products */;
@@ -1660,6 +1662,14 @@
 				minimumVersion = 1.5.7;
 			};
 		};
+		7E1E6A001000000000000002 /* XCRemoteSwiftPackageReference "TDLibKit" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/Swiftgram/TDLibKit";
+			requirement = {
+				kind = revision;
+				revision = 73744738e652b68b00a74bf0e74b97beffc85115;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -1742,6 +1752,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = FADE0002000000000000C001 /* XCRemoteSwiftPackageReference "swift-certificates" */;
 			productName = X509;
+		};
+		7E1E6A001000000000000001 /* TDLibKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7E1E6A001000000000000002 /* XCRemoteSwiftPackageReference "TDLibKit" */;
+			productName = TDLibKit;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
