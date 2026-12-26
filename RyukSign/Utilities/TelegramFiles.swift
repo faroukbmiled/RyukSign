@@ -71,11 +71,23 @@ struct TelegramCredentials {
 	func clear() { ["apiId", "apiHash", "phone"].forEach { TelegramKeychain.set(nil, for: $0) } }
 }
 
+/// Pause/resume/cancel handle for one Telegram download, driven from the
+/// Downloads tab through DownloadManager's external-download hooks.
+final class TelegramDownloadControl: @unchecked Sendable {
+	enum State { case running, paused, cancelled }
+	private let lock = NSLock()
+	private var _state: State = .running
+	var state: State { lock.lock(); defer { lock.unlock() }; return _state }
+	func pause() { lock.lock(); if _state == .running { _state = .paused }; lock.unlock() }
+	func resume() { lock.lock(); if _state == .paused { _state = .running }; lock.unlock() }
+	func cancel() { lock.lock(); _state = .cancelled; lock.unlock() }
+}
+
 protocol TelegramClientAdapter {
 	func login(credentials: TelegramCredentials, code: String?, password: String?) async throws
 	func channels() async throws -> [TelegramChatSummary]
 	func files(in chatId: Int64) async throws -> [TelegramChatFile]
-	func download(_ file: TelegramChatFile, progress: @escaping (Double) -> Void) async throws -> URL
+	func download(_ file: TelegramChatFile, control: TelegramDownloadControl, progress: @escaping (Int64, Int64) -> Void) async throws -> URL
 	func logout() async
 }
 
@@ -239,13 +251,35 @@ final class LiveTelegramClient: TelegramClientAdapter {
 		return out
 	}
 
-	func download(_ file: TelegramChatFile, progress: @escaping (Double) -> Void) async throws -> URL {
+	func download(_ file: TelegramChatFile, control: TelegramDownloadControl, progress: @escaping (Int64, Int64) -> Void) async throws -> URL {
 		let api = ensureClient()
 		// Async download + polling: synchronous:true gives no progress and a
 		// large IPA looks frozen/dead. Poll getFile until completed.
+		// Pause/cancel come from the Downloads tab via `control`: pausing
+		// stops TDLib (partial bytes stay cached), resuming re-issues
+		// downloadFile and TDLib continues from the cached part.
 		var current = try await api.downloadFile(fileId: file.tdFileId, limit: 0, offset: 0, priority: 32, synchronous: false)
-		let deadline = Date().addingTimeInterval(30 * 60)
+		var tdPaused = false
+		var deadline = Date().addingTimeInterval(30 * 60)
 		while !current.local.isDownloadingCompleted {
+			switch control.state {
+			case .cancelled:
+				_ = try? await api.cancelDownloadFile(fileId: current.id, onlyIfPending: false)
+				throw CancellationError()
+			case .paused:
+				if !tdPaused {
+					_ = try? await api.cancelDownloadFile(fileId: current.id, onlyIfPending: false)
+					tdPaused = true
+				}
+				deadline = deadline.addingTimeInterval(0.5)   // paused time doesn't count
+				try await Task.sleep(nanoseconds: 500_000_000)
+				continue
+			case .running:
+				if tdPaused {
+					tdPaused = false
+					current = try await api.downloadFile(fileId: current.id, limit: 0, offset: 0, priority: 32, synchronous: false)
+				}
+			}
 			if !current.local.isDownloadingActive && current.local.downloadedSize == 0 {
 				// TDLib refused/stopped the download (e.g. file expired): retry once via fresh message scan.
 				if let fresh = try await files(in: file.chatId).first(where: { $0.id == file.id }), fresh.tdFileId != file.tdFileId {
@@ -253,11 +287,11 @@ final class LiveTelegramClient: TelegramClientAdapter {
 				} else { throw TelegramError.downloadFailed }
 			}
 			guard Date() < deadline else { throw TelegramError.downloadFailed }
-			if file.size > 0 { progress(min(1, Double(current.local.downloadedSize) / Double(file.size))) }
+			progress(current.local.downloadedSize, file.size)
 			try await Task.sleep(nanoseconds: 500_000_000)
 			current = try await api.getFile(fileId: current.id)
 		}
-		progress(1)
+		progress(file.size, file.size)
 		guard !current.local.path.isEmpty else { throw TelegramError.downloadFailed }
 		let dest = FileManager.default.temporaryDirectory.appendingPathComponent(file.filename)
 		try? FileManager.default.removeItem(at: dest)
@@ -301,9 +335,19 @@ final class TelegramFilesModel: ObservableObject {
 		errorMessage = nil
 		downloadProgress[file.id] = 0
 		defer { downloadProgress[file.id] = nil }
+		// Show in the Downloads tab like any other download, with working
+		// progress and pause/resume/cancel wired to TDLib.
+		let control = TelegramDownloadControl()
+		let entry = DownloadManager.shared.startExternalDownload(
+			id: "FeatherManualDownload_Telegram_\(file.chatId)_\(file.id)",
+			fileName: file.filename, totalBytes: file.size,
+			pause: { control.pause() }, resume: { control.resume() }, cancel: { control.cancel() })
 		do {
-			let url = try await client.download(file) { [weak self] value in
-				Task { @MainActor in self?.downloadProgress[file.id] = value }
+			let url = try await client.download(file, control: control) { [weak self] downloaded, total in
+				DownloadManager.shared.updateExternalProgress(entry, bytesDownloaded: downloaded, totalBytes: total)
+				Task { @MainActor in
+					self?.downloadProgress[file.id] = total > 0 ? min(1, Double(downloaded) / Double(total)) : 0
+				}
 			}
 			switch file.kind {
 			case .ipa:
@@ -314,13 +358,23 @@ final class TelegramFilesModel: ObservableObject {
 					}
 				}
 				if let importError { throw importError }
+				// Import entry takes over in the Downloads tab; no duplicate history.
+				DownloadManager.shared.finishExternalDownload(entry, recordHistory: false)
 			case .dylib, .deb:
 				guard TweakManager.shared.addTweak(name: url.deletingPathExtension().lastPathComponent, from: url) != nil
 				else { throw TelegramError.downloadFailed }
+				DownloadManager.shared.finishExternalDownload(entry)
 			case nil: throw TelegramError.downloadFailed
 			}
 			return true
-		} catch { errorMessage = telegramErrorMessage(error); return false }
+		} catch is CancellationError {
+			// User cancelled from the Downloads tab; entry already removed there.
+			return false
+		} catch {
+			DownloadManager.shared.finishExternalDownload(entry, error: error)
+			errorMessage = telegramErrorMessage(error)
+			return false
+		}
 	}
 	func open(_ chat: TelegramChatSummary) async {
 		do { files = try await client.files(in: chat.id).filter { $0.kind != nil } }
