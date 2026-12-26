@@ -211,6 +211,32 @@ enum FR {
 			return
 		}
 
+		// GitHub repository URL -> source built from its Releases
+		if let ref = GitHubSource.parse(url) {
+			Task {
+				do {
+					let data = try await GitHubSource.fetch(ref)
+					await MainActor.run {
+						let id = data.id ?? url.absoluteString
+						guard !Storage.shared.sourceExists(id) else {
+							let error = NSError(domain: "Feather", code: 1, userInfo: [NSLocalizedDescriptionKey: String.localized("Repository already added.")])
+							if showAlerts { Toast.error(.localized("Repository already added."), duration: .sticky) }
+							competion(.failure(error)); return
+						}
+						Storage.shared.addSource(url, repository: data, id: id) { _ in
+							competion(.success(data.name ?? ref.slug))
+						}
+					}
+				} catch {
+					await MainActor.run {
+						if showAlerts { Toast.error(error.localizedDescription, duration: .sticky) }
+						competion(.failure(error))
+					}
+				}
+			}
+			return
+		}
+
 		let userAgent = UserAgentSettings.validated(userAgent)
 		let headers = userAgent.map { ["User-Agent": $0] } ?? UserAgentSettings.headers(forSource: nil)
 
@@ -317,6 +343,9 @@ enum FR {
 		return await withTaskGroup(of: (URL, ASRepository?).self) { group in
 			for item in requests {
 				group.addTask {
+					if let ref = GitHubSource.parse(item.url) {
+						return (item.url, try? await GitHubSource.fetch(ref))
+					}
 					let repository: ASRepository? = await withCheckedContinuation { continuation in
 						service.fetch(from: item.request, headers: item.headers) { (result: Result<ASRepository, Error>) in
 							switch result {
