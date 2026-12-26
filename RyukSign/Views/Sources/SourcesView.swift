@@ -197,6 +197,11 @@ struct SourcesView: View {
 
 	@ViewBuilder
 	private var _sections: some View {
+		Section {
+			NavigationLink { TelegramFilesView() } label: {
+				Label(.localized("Telegram"), systemImage: "paperplane.fill")
+			}
+		}
 		if !_filteredSources.isEmpty {
 			Section {
 				if !_isGrid {
