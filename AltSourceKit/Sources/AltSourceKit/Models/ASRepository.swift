@@ -189,23 +189,70 @@ extension ASRepository {
 			public var iPhone: [URL]?
 			public var iPad: [URL]?
 
-			public init(from decoder: any Decoder) throws {
-				// theres a bunch of ways this shit can be formatted
-				// 1. an array of urls (strings)
-				// 2. an array of dictionaries that contain url, width, height.
-				// 3. a mix of 1 and 2, having urls or dictionaries
-				// 4. a dictionary with properties for iphone and ipad, which are arrays of above types
+			/// One screenshot entry: a plain URL string, or an object
+			/// `{imageURL|url, width, height}`.
+			struct Entry: Decodable {
+				var url: URL?
 
-				#warning("implement screenshots decoding")
-
-				self.iPad = []
-				self.iPhone = []
+				init(from decoder: any Decoder) throws {
+					let single = try decoder.singleValueContainer()
+					if let string = try? single.decode(String.self) {
+						url = URL(string: string.trimmingCharacters(in: .whitespacesAndNewlines))
+						return
+					}
+					let keyed = try decoder.container(keyedBy: DynamicKey.self)
+					for key in ["imageURL", "url", "image", "src"] {
+						if let string = try? keyed.decode(String.self, forKey: DynamicKey(key)),
+							let parsed = URL(string: string.trimmingCharacters(in: .whitespacesAndNewlines)) {
+							url = parsed
+							return
+						}
+					}
+					url = nil
+				}
 			}
 
-			public enum CodingKeys: String, CodingKey {
-				case iPhone = "iphone"
-				case iPad = "ipad"
-				case url
+			struct DynamicKey: CodingKey {
+				var stringValue: String
+				var intValue: Int? { nil }
+				init(_ string: String) { stringValue = string }
+				init?(stringValue: String) { self.stringValue = stringValue }
+				init?(intValue: Int) { nil }
+			}
+
+			static func urls(from entries: [Entry]?) -> [URL] {
+				(entries ?? []).compactMap(\.url).filter { $0.scheme != nil }
+			}
+
+			public init(from decoder: any Decoder) throws {
+				// Formats seen in the wild:
+				// 1. ["https://…", …]
+				// 2. [{imageURL, width, height}, …] (or {url, …}), mixed with 1
+				// 3. {"iphone": […], "ipad": […]} with either entry type,
+				//    keys in any case (iphone/iPhone/iPHONE…)
+				let single = try decoder.singleValueContainer()
+				if let entries = try? single.decode([Entry].self) {
+					self.iPhone = Self.urls(from: entries)
+					self.iPad = []
+					return
+				}
+				let keyed = try decoder.container(keyedBy: DynamicKey.self)
+				var phone: [URL] = []
+				var pad: [URL] = []
+				for key in keyed.allKeys {
+					let entries = try? keyed.decode([Entry].self, forKey: key)
+					switch key.stringValue.lowercased() {
+					case "iphone", "phone", "ios":
+						phone += Self.urls(from: entries)
+					case "ipad", "tablet":
+						pad += Self.urls(from: entries)
+					default:
+						// Unknown device bucket: still show its screenshots.
+						phone += Self.urls(from: entries)
+					}
+				}
+				self.iPhone = phone
+				self.iPad = pad
 			}
 		}
 
@@ -290,8 +337,15 @@ extension ASRepository {
 				forKey: .screenshots
 			)
 
-			self.screenshotURLs =
-				try container.decodeIfPresent([URL].self, forKey: .screenshotURLs)
+			// screenshotURLs is usually [String], but some sources put
+			// {imageURL,…} objects or a device dictionary here too.
+			if let urls = try? container.decodeIfPresent([URL].self, forKey: .screenshotURLs) {
+				self.screenshotURLs = urls
+			} else if let shots = try? container.decodeIfPresent(Screenshots.self, forKey: .screenshotURLs) {
+				self.screenshotURLs = (shots.iPhone ?? []) + (shots.iPad ?? [])
+			} else {
+				self.screenshotURLs = nil
+			}
 			
 			if
 				let marketplaceID = try container.decodeIfPresent(String.self, forKey: .marketplaceID),
@@ -384,6 +438,21 @@ extension ASRepository {
 		
 		public var currentDescription: String? {
 			subtitle ?? localizedDescription
+		}
+
+		/// All screenshots from every field/format, de-duplicated,
+		/// iPhone first. This is what the detail page shows.
+		public var currentScreenshotURLs: [URL] {
+			var seen = Set<String>()
+			var result: [URL] = []
+			for url in (screenshotURLs ?? [])
+				+ (screenshots?.iPhone ?? [])
+				+ (screenshots?.iPad ?? []) {
+				if seen.insert(url.absoluteString).inserted {
+					result.append(url)
+				}
+			}
+			return result
 		}
 		
 		// "UNIQUE" hahaha
