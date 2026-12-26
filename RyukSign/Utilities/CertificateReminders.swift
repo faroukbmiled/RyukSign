@@ -67,6 +67,15 @@ enum CertificateReminders {
 			let name = entry.nickname ?? entry.provision.flatMap { CertificateReader($0).decoded?.Name } ?? .localized("Your certificate")
 			let warning = entry.expiration.addingTimeInterval(-_warningLead)
 
+			let earlyWarning = entry.expiration.addingTimeInterval(-7 * 24 * 60 * 60)
+			if earlyWarning > .now {
+				requests.append((earlyWarning, _request(
+					id: entry.uuid + ".week",
+					title: .localized("Certificate Expiring Soon"),
+					body: .localized("%@ expires in 7 days.", arguments: name),
+					date: earlyWarning
+				)))
+			}
 			if warning > .now {
 				requests.append((warning, _request(
 					id: entry.uuid + ".soon",

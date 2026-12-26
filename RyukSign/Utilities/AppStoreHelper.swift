@@ -21,6 +21,8 @@ struct AppStoreHelper {
 		let trackName: String
 		let trackViewUrl: String
 		let bundleId: String
+		let screenshotUrls: [String]?
+		let ipadScreenshotUrls: [String]?
 	}
 
 	// MARK: - Public Methods
@@ -48,6 +50,27 @@ struct AppStoreHelper {
 				}
 			}
 		}
+	}
+
+	private static var _screenshotCache: [String: [URL]] = [:]
+
+	/// App Store screenshots for a bundle ID, used when a source provides
+	/// none of its own. Cached for the session; empty when not listed.
+	static func screenshots(for bundleId: String) async -> [URL] {
+		if let cached = _screenshotCache[bundleId] { return cached }
+		guard
+			let encoded = bundleId.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+			let url = URL(string: "https://itunes.apple.com/lookup?bundleId=\(encoded)")
+		else { return [] }
+		guard
+			let (data, _) = try? await URLSession.shared.data(from: url),
+			let response = try? JSONDecoder().decode(AppStoreResponse.self, from: data),
+			let app = response.results.first
+		else { return [] }
+		let urls = ((app.screenshotUrls ?? []) + (app.ipadScreenshotUrls ?? []))
+			.compactMap { URL(string: $0) }
+		_screenshotCache[bundleId] = urls
+		return urls
 	}
 
 	// MARK: - Private Methods
