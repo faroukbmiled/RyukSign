@@ -11,7 +11,7 @@ import TDLibKit
 ///
 /// Scope (Mustafa): channels and groups that contain files only — no
 /// personal-chat browsing. Files are .ipa/.dylib/.deb documents inside them.
-enum TelegramFileKind: String, CaseIterable {
+enum TelegramFileKind: String, CaseIterable, Hashable {
 	case ipa, dylib, deb
 	static func of(filename: String) -> TelegramFileKind? {
 		TelegramFileKind(rawValue: (filename as NSString).pathExtension.lowercased())
@@ -23,7 +23,7 @@ struct TelegramChatFile: Identifiable, Hashable {
 	let chatId: Int64
 	let filename: String
 	let size: Int64
-	let date: Date
+	let date: Foundation.Date
 	var kind: TelegramFileKind? { .of(filename: filename) }
 }
 
