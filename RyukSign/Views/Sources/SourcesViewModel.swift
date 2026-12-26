@@ -187,6 +187,15 @@ final class SourcesViewModel: ObservableObject {
 					let cacheURL = cacheEnabled ? url : nil
 
 					group.addTask {
+						// GitHub repo sources are built from the Releases API,
+						// not fetched as AltStore JSON from the repo web page.
+						if let ref = GitHubSource.parse(url) {
+							let repo = try? await GitHubSource.fetch(ref)
+							if repo == nil {
+								Logger.misc.error("GitHub source fetch FAILED \(url.absoluteString, privacy: .public)")
+							}
+							return (globalIndex, repo)
+						}
 						let repo: ASRepository? = await withCheckedContinuation { continuation in
 							service.fetch(from: url, headers: headers, onData: { data in
 								if let cacheURL { SourceCache.store(data, for: cacheURL) }
