@@ -7,6 +7,7 @@
 
 import SwiftUI
 import NimbleViews
+import UserNotifications
 
 struct AppUpdatesSettingsView: View {
 	@AppStorage(AppUpdateChecker.newestKey) private var _updateToNewest = false
@@ -19,6 +20,12 @@ struct AppUpdatesSettingsView: View {
 	@AppStorage(SourceTabBarView.pinsKey) private var _pinsTabs = false
 	@AppStorage("Feather.showSourcesUpdateBadge") private var _showsUpdateBadge = true
 	@ObservedObject private var _skipped = SkippedUpdatesManager.shared
+	@AppStorage(UpdateNotifications.enabledKey) private var _notifyEnabled = true
+	@AppStorage(UpdateNotifications.libraryKey) private var _notifyLibrary = true
+	@AppStorage(UpdateNotifications.releasesKey) private var _notifyReleases = true
+	@AppStorage(UpdateNotifications.gitHubKey) private var _notifyGitHub = true
+	@State private var _notifyStatus: UNAuthorizationStatus = .notDetermined
+	@State private var _sourceToggles: [String: Bool] = [:]
 
 	var body: some View {
 		NBList(.localized("App Updates")) {
@@ -60,12 +67,59 @@ struct AppUpdatesSettingsView: View {
 				Text(.localized("Pinned sources and apps found in only one source update right away."))
 			}
 
+			NBSection(.localized("Notifications")) {
+				Toggle(.localized("Update Notifications"), isOn: $_notifyEnabled)
+					.settingsAnchor(.localized("Update Notifications"))
+				if _notifyEnabled {
+					Toggle(.localized("Library App Updates"), isOn: $_notifyLibrary)
+					Toggle(.localized("New Source Releases"), isOn: $_notifyReleases)
+					Toggle(.localized("GitHub Source Releases"), isOn: $_notifyGitHub)
+					if _notifyStatus == .denied {
+						Button(.localized("Allow Notifications in Settings")) {
+							if let url = URL(string: UIApplication.openSettingsURLString) {
+								UIApplication.shared.open(url)
+							}
+						}
+					}
+					Button(.localized("Check Now")) {
+						Task { await UpdateNotifications.check() }
+					}
+				}
+			} footer: {
+				Text(.localized("Checked when you open RyukSign and in the background. Certificate expiry and revocation alerts follow the toggle in Certificates."))
+			}
+
+			if _notifyEnabled, _notifyReleases {
+				NBSection(.localized("Notify Per Source")) {
+					ForEach(Storage.shared.getSources(), id: \.identifier) { source in
+						if let sourceID = source.identifier {
+							Toggle(source.name ?? sourceID, isOn: Binding(
+								get: { _sourceToggles[sourceID] ?? UpdateNotifications.isSourceEnabled(sourceID) },
+								set: { value in
+									_sourceToggles[sourceID] = value
+									UpdateNotifications.setSourceEnabled(value, sourceID: sourceID)
+								}
+							))
+						}
+					}
+				}
+			}
+
 			Section {
 				NavigationLink(destination: IgnoredUpdatesView()) {
 					Text(.localized("Ignored Updates"))
 				}
 				.badge(_skipped.bundleIDs.count)
 				.settingsAnchor(.localized("Ignored Updates"))
+			}
+		}
+		.task { _notifyStatus = await UpdateNotifications.authorizationStatus() }
+		.onChange(of: _notifyEnabled) { enabled in
+			guard enabled else { return }
+			Task {
+				await UpdateNotifications.ensureAuthorization()
+				_notifyStatus = await UpdateNotifications.authorizationStatus()
+				await UpdateNotifications.check()
 			}
 		}
 	}
