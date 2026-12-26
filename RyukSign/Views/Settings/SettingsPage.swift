@@ -97,7 +97,7 @@ enum SettingsPage: CaseIterable {
 		case .about, .confirmations: []
 		case .appearance: ["Dynamic Icons", "Tinted Icons", "Menu Items", "Enable Liquid Glass"]
 		case .appIcon: []
-		case .tabBar: ["Open On Launch", "Show Names", "Files", "Downloads"] + (TabBarPreferences.hasExtra ? ["Floating Tab", "Shrink While Scrolling"] : []) + ["Reset to Default"]
+		case .tabBar: ["Open On Launch", "Update Count Badge", "Show Names", "Home", "Sources", "Library", "Tweaks", "Files", "Downloads", "Settings"] + (TabBarPreferences.hasExtra ? ["Floating Tab", "Shrink While Scrolling"] : []) + ["Reset to Default"]
 		case .notifications: ["Finished", "Needs Review", "Failed or Paused", "Success", "Info", "Errors", "Undo", "Color", "Shape", "Size", "Position", "Icon", "Countdown", "Duration", "When Busy", "Haptics", "History"]
 		case .sources: ["Layout", "Store Cell Appearance", "Default View", "Hidden Apps", "Show App Counts", "News in All Repositories", "User-Agent", "Keep Sources Offline", "Refresh"]
 		case .premium: []

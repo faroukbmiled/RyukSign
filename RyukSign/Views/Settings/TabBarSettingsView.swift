@@ -9,6 +9,7 @@ import NimbleViews
 // MARK: - View
 struct TabBarSettingsView: View {
 	@ObservedObject private var _prefs = TabBarPreferences.shared
+	@AppStorage("Feather.showSourcesUpdateBadge") private var _showsUpdateBadge = true
 
 	var body: some View {
 		NBList(.localized("Tab Bar"), type: .list) {
@@ -39,6 +40,11 @@ struct TabBarSettingsView: View {
 					.tint(.secondary)
 					.settingsAnchor(.localized("Floating Tab"))
 				}
+
+				Toggle(isOn: $_showsUpdateBadge) {
+					_label(.localized("Update Count Badge"), "app.badge.checkmark", "tab.badge")
+				}
+				.settingsAnchor(.localized("Update Count Badge"))
 
 				Toggle(isOn: $_prefs.showsNames) {
 					_label(.localized("Show Names"), "textformat", "tab.names")
