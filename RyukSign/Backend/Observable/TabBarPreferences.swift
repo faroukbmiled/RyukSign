@@ -10,7 +10,7 @@ final class TabBarPreferences: ObservableObject {
 	static let shared = TabBarPreferences()
 
 	/// `settings` excluded so the user can always reach this screen to undo changes.
-	static let hideableTabs: [TabEnum] = [.sources, .library, .tweaks, .files, .downloads]
+	static let hideableTabs: [TabEnum] = [.home, .sources, .library, .tweaks, .files, .downloads]
 	static let hiddenByDefault: Set<TabEnum> = [.files, .downloads]
 
 	/// On iPhone one tab can float above the bar
@@ -110,7 +110,11 @@ final class TabBarPreferences: ObservableObject {
 	var orderedTabs: [TabEnum] {
 		var result = order.filter { TabEnum.defaultTabs.contains($0) }
 		for tab in TabEnum.defaultTabs where !result.contains(tab) {
-			result.insert(tab, at: result.firstIndex(of: .settings) ?? result.endIndex)
+			if tab == .home {
+				result.insert(tab, at: 0)
+			} else {
+				result.insert(tab, at: result.firstIndex(of: .settings) ?? result.endIndex)
+			}
 		}
 		return result
 	}

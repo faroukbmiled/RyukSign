@@ -29,7 +29,7 @@ extension DownloadManager {
 
 	/// Kept on disk, so downloads that were cut off show up as interrupted next time
 	func saveUnfinished() {
-		DownloadHistory.shared.saveUnfinished(downloads.filter { !$0.onlyArchiving }.map { _record(of: $0, outcome: .failed) })
+		DownloadHistory.shared.saveUnfinished(downloads.filter { !$0.onlyArchiving && !$0.isExternal }.map { _record(of: $0, outcome: .failed) })
 	}
 
 	private func _record(of download: Download, outcome: DownloadRecord.Outcome, app: AppInfoPresentable? = nil) -> DownloadRecord {

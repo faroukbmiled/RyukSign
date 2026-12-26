@@ -613,8 +613,71 @@ class DownloadManager: NSObject, ObservableObject {
 		return download
 	}
 	
+	/// A download driven by another engine (Telegram/TDLib) shown in the
+	/// Downloads tab like any other: progress, pause/resume/cancel, Live Activity.
+	@discardableResult
+	func startExternalDownload(
+		id: String, fileName: String, totalBytes: Int64,
+		pause: @escaping () -> Void, resume: @escaping () -> Void, cancel: @escaping () -> Void
+	) -> Download {
+		if let existing = downloads.first(where: { $0.id == id }) { return existing }
+		let download = Download(id: id, url: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(fileName), appName: fileName)
+		download.externalPause = pause
+		download.externalResume = resume
+		download.externalCancel = cancel
+		download.totalBytes = totalBytes
+		download.isActive = true
+		DispatchQueue.main.async {
+			self.objectWillChange.send()
+			self.downloads.append(download)
+			self.startProgressTimer()
+			if self.isAppInBackground { self.ensureKeepAlive() }
+			Task { self.startLiveActivityIfNeeded() }
+		}
+		return download
+	}
+
+	func updateExternalProgress(_ download: Download, bytesDownloaded: Int64, totalBytes: Int64) {
+		DispatchQueue.main.async {
+			download.bytesDownloaded = bytesDownloaded
+			if totalBytes > 0 { download.totalBytes = totalBytes }
+			download.progress = download.totalBytes > 0
+				? min(1, Double(bytesDownloaded) / Double(download.totalBytes)) : 0
+			self.objectWillChange.send()
+		}
+	}
+
+	/// Removes an external download. `recordHistory` false when an import
+	/// entry takes over (IPA), so history is not duplicated.
+	func finishExternalDownload(_ download: Download, error: Error? = nil, recordHistory: Bool = true) {
+		DispatchQueue.main.async {
+			download.isActive = false
+			download.isPaused = false
+			if error == nil { download.progress = 1; download.bytesDownloaded = max(download.bytesDownloaded, download.totalBytes) }
+			if recordHistory {
+				self.record(download, outcome: error == nil ? .imported : .failed, error: error)
+			}
+			self.downloads.removeAll { $0.id == download.id }
+			self.allActivityDownloads.removeValue(forKey: download.id)
+			self.finishedDownloadingIDs.remove(download.id)
+			if self.downloads.isEmpty { self.endLiveActivity() }
+			self.releaseKeepAliveIfIdle()
+		}
+	}
+
 	func resumeDownload(_ download: Download) {
 		download.isPausedByUser = false
+		if download.isExternal {
+			download.externalResume?()
+			download.isPaused = false
+			download.isActive = true
+			DispatchQueue.main.async {
+				self.objectWillChange.send()
+				self.startProgressTimer()
+				if self.isAppInBackground { self.ensureKeepAlive() }
+			}
+			return
+		}
 		if download.resumeData == nil {
 			download.resumeData = loadResumeData(for: download)
 		}
@@ -656,6 +719,13 @@ class DownloadManager: NSObject, ObservableObject {
 	func pauseDownload(_ download: Download, byUser: Bool = true) {
 		guard download.canPause else { return }
 		download.isPausedByUser = byUser
+		if download.isExternal {
+			download.externalPause?()
+			download.isPaused = true
+			download.isActive = false
+			DispatchQueue.main.async { self.objectWillChange.send() }
+			return
+		}
 		download.task?.cancel { resumeData in
 			download.resumeData = resumeData
 			self.saveResumeData(for: download)
@@ -665,6 +735,7 @@ class DownloadManager: NSObject, ObservableObject {
 	}
 	
 	func cancelDownload(_ download: Download) {
+		if download.isExternal { download.externalCancel?() }
 		download.task?.cancel()
 		download.isActive = false
 

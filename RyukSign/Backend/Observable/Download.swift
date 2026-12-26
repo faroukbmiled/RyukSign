@@ -42,6 +42,12 @@ class Download: Identifiable, @unchecked Sendable {
 	}
 
 	var task: URLSessionDownloadTask?
+	/// Downloads driven outside URLSession (e.g. Telegram/TDLib): the owner
+	/// supplies pause/resume/cancel, DownloadManager drives the UI state.
+	var externalPause: (() -> Void)?
+	var externalResume: (() -> Void)?
+	var externalCancel: (() -> Void)?
+	var isExternal: Bool { externalCancel != nil }
 	var resumeData: Data?
 	var pendingFileURL: URL?
 	
