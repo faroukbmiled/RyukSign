@@ -308,9 +308,9 @@ final class TelegramFilesModel: ObservableObject {
 			switch file.kind {
 			case .ipa:
 				// Wait for the actual import so success/failure is real, not assumed.
-				let importError = await withCheckedContinuation { (continuation: CheckedContinuation<(any Error)?, Never>) in
+				let importError = await withCheckedContinuation { (continuation: CheckedContinuation<Swift.Error?, Never>) in
 					_ = DownloadManager.shared.startArchive(from: url, appName: file.filename) { error in
-						continuation.resume(returning: error)
+						continuation.resume(returning: error.map { $0 as Swift.Error })
 					}
 				}
 				if let importError { throw importError }
