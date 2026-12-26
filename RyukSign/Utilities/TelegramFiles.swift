@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import Security
 import TDLibKit
 
@@ -82,7 +83,7 @@ enum TelegramError: LocalizedError {
 		switch self {
 		case .needCode: return "Telegram sent a login code. Enter it above and tap Connect again."
 		case .needPassword: return "Two-step verification is on. Enter your Telegram password above and tap Connect again."
-		case .badCredentials: return "API ID must be a number from my.telegram.org."
+		case .badCredentials: return "Check API ID and API Hash from my.telegram.org (hash is 32 characters)."
 		case .closed: return "Telegram session closed. Tap Connect to sign in again."
 		case .unsupportedState(let s): return "Telegram asks for a step RyukSign can't do yet: \(s)"
 		case .downloadFailed: return "Telegram download did not finish. Try again."
@@ -118,7 +119,12 @@ final class LiveTelegramClient: TelegramClientAdapter {
 	}
 
 	func login(credentials: TelegramCredentials, code: String?, password: String?) async throws {
-		guard let apiId = Int(credentials.apiId) else { throw TelegramError.badCredentials }
+		let apiIdText = credentials.apiId.filter(\.isNumber)
+		let apiHash = credentials.apiHash.trimmingCharacters(in: .whitespacesAndNewlines)
+		var phone = credentials.phone.filter { $0.isNumber || $0 == "+" }
+		if phone.hasPrefix("00") { phone = "+" + phone.dropFirst(2) }
+		if phone.hasPrefix("01"), phone.count == 11 { phone = "+20" + phone.dropFirst() }
+		guard let apiId = Int(apiIdText), apiId > 0, apiHash.count == 32 else { throw TelegramError.badCredentials }
 		let api = ensureClient()
 		for _ in 0..<100 {
 			switch try await api.getAuthorizationState() {
@@ -126,21 +132,21 @@ final class LiveTelegramClient: TelegramClientAdapter {
 				return
 			case .authorizationStateWaitTdlibParameters:
 				let dir = URL.applicationSupportDirectory.appendingPathComponent("Telegram", isDirectory: true)
-				try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+				try FileManager.default.createDirectory(at: dir.appendingPathComponent("files"), withIntermediateDirectories: true)
 				_ = try await api.setTdlibParameters(
-					apiHash: credentials.apiHash, apiId: apiId,
+					apiHash: apiHash, apiId: apiId,
 					applicationVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0",
 					databaseDirectory: dir.path, databaseEncryptionKey: encryptionKey(),
 					deviceModel: "iPhone", filesDirectory: dir.appendingPathComponent("files").path,
 					systemLanguageCode: Locale.current.language.languageCode?.identifier ?? "en",
-					systemVersion: nil, useChatInfoDatabase: true, useFileDatabase: true,
+					systemVersion: UIDevice.current.systemVersion, useChatInfoDatabase: true, useFileDatabase: true,
 					useMessageDatabase: true, useSecretChats: false, useTestDc: false)
 				configured = true
 			case .authorizationStateWaitPhoneNumber:
-				_ = try await api.setAuthenticationPhoneNumber(phoneNumber: credentials.phone, settings: nil)
+				_ = try await api.setAuthenticationPhoneNumber(phoneNumber: phone, settings: nil)
 			case .authorizationStateWaitCode:
 				guard let code, !code.isEmpty else { throw TelegramError.needCode }
-				_ = try await api.checkAuthenticationCode(code: code)
+				_ = try await api.checkAuthenticationCode(code: code.trimmingCharacters(in: .whitespacesAndNewlines))
 			case .authorizationStateWaitPassword:
 				guard let password, !password.isEmpty else { throw TelegramError.needPassword }
 				_ = try await api.checkAuthenticationPassword(password: password)
@@ -221,6 +227,13 @@ final class LiveTelegramClient: TelegramClientAdapter {
 	}
 }
 
+func telegramErrorMessage(_ error: Swift.Error) -> String {
+	if let td = error as? TDLibKit.Error {
+		return td.code == 406 ? "Telegram error 406." : "Telegram error \(td.code): \(td.message)"
+	}
+	return error.localizedDescription
+}
+
 @MainActor
 final class TelegramFilesModel: ObservableObject {
 	static let shared = TelegramFilesModel()
@@ -234,7 +247,7 @@ final class TelegramFilesModel: ObservableObject {
 	func connect(code: String?, password: String? = nil) async {
 		errorMessage = nil
 		do { try await client.login(credentials: credentials, code: code, password: password); isConnected = true; chats = try await client.channels() }
-		catch { errorMessage = error.localizedDescription }
+		catch { errorMessage = telegramErrorMessage(error) }
 	}
 	func downloadAndImport(_ file: TelegramChatFile) async {
 		do {
@@ -244,11 +257,11 @@ final class TelegramFilesModel: ObservableObject {
 			case .dylib, .deb: _ = TweakManager.shared.addTweak(name: url.deletingPathExtension().lastPathComponent, from: url)
 			case nil: break
 			}
-		} catch { errorMessage = error.localizedDescription }
+		} catch { errorMessage = telegramErrorMessage(error) }
 	}
 	func open(_ chat: TelegramChatSummary) async {
 		do { files = try await client.files(in: chat.id).filter { $0.kind != nil } }
-		catch { errorMessage = error.localizedDescription }
+		catch { errorMessage = telegramErrorMessage(error) }
 	}
 	func disconnect() { Task { await client.logout() }; credentials.clear(); isConnected = false; chats = []; files = [] }
 }
