@@ -1,0 +1,52 @@
+# Fastest free escape from GitHub's macOS runner capacity failures
+# (jobs dying un-acquired after 15m on both xcode-27 and macos-26).
+#
+# CircleCI Free: 30,000 credits/month, no credit card. The macOS
+# M4 Pro Medium class (6 CPU / 28 GB) burns 200 credits/min, so the
+# free allowance is ~150 macOS minutes/month -- plenty for this app,
+# and a much faster machine than GitHub's or Codemagic's free M2.
+# Unsigned build only: no Apple Developer account, no signing.
+# All app features kept; Xcode 27 image, same as upstream.
+version: 2.1
+
+jobs:
+  build-unsigned-ipa:
+    macos:
+      xcode: 27.3.0
+    resource_class: m4pro.medium
+    environment:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+    steps:
+      - checkout
+      - run:
+          name: Init submodules (Zsign, IDeviceKitten)
+          command: git submodule update --init --recursive
+      # SwiftPM cache holds the ~300MB TDLib binary download; restoring
+      # it skips the slowest network step on repeat builds.
+      - restore_cache:
+          keys:
+            - spm-v1-{{ checksum "RyukSign.xcworkspace/xcshareddata/swiftpm/Package.resolved" }}
+            - spm-v1-
+      - run:
+          name: Build unsigned IPA (make)
+          command: |
+            xcodebuild -version
+            make TMPDIR="$PWD/.build-tmp"
+            ls -lh packages/
+          no_output_timeout: 30m
+      - save_cache:
+          key: spm-v1-{{ checksum "RyukSign.xcworkspace/xcshareddata/swiftpm/Package.resolved" }}
+          paths:
+            - ~/Library/Caches/org.swift.swiftpm
+      - store_artifacts:
+          path: packages/RyukSign.ipa
+          destination: RyukSign-unsigned-ipa
+
+workflows:
+  build:
+    jobs:
+      - build-unsigned-ipa:
+          # main only, so stray pushes don't burn the free credits.
+          filters:
+            branches:
+              only: main
