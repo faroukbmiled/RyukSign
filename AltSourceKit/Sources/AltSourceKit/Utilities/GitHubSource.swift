@@ -46,6 +46,7 @@ public enum GitHubSource {
 
 	// MARK: - GitHub API models
 	struct APIRepo: Decodable {
+		var defaultBranch: String?
 		var name: String?
 		var fullName: String?
 		var description: String?
@@ -75,12 +76,20 @@ public enum GitHubSource {
 	public static func repository(
 		ref: RepoRef,
 		repoData: Data?,
-		releasesData: Data
+		releasesData: Data,
+		readme: String? = nil
 	) throws -> ASRepository {
 		let decoder = JSONDecoder()
 		decoder.keyDecodingStrategy = .convertFromSnakeCase
 		let releases = try decoder.decode([APIRelease].self, from: releasesData)
 		let info = repoData.flatMap { try? decoder.decode(APIRepo.self, from: $0) }
+		let branch = info?.defaultBranch ?? "main"
+		let images = readmeImages(readme ?? "", ref: ref, branch: branch)
+		let socialPreview = URL(string:
+			"https://opengraph.githubassets.com/1/\(ref.slug)")!
+		let screenshots = images.screenshots.isEmpty
+			? [socialPreview] : images.screenshots
+		let icon = images.icon ?? info?.owner?.avatarUrl
 
 		// Group IPA assets across releases by normalised asset name,
 		// so each app carries its full version history.
@@ -102,6 +111,7 @@ public enum GitHubSource {
 					"caption": String((release.body ?? "").prefix(280)),
 					"date": release.publishedAt ?? "",
 					"url": release.htmlUrl?.absoluteString ?? ref.webURL.absoluteString,
+					"imageURL": screenshots.first?.absoluteString ?? "",
 					"notify": release.prerelease != true,
 				])
 			}
@@ -142,7 +152,8 @@ public enum GitHubSource {
 				"developerName": info?.owner?.login ?? ref.owner,
 				"subtitle": "GitHub · \(ref.slug)",
 				"localizedDescription": info?.description ?? "",
-				"iconURL": info?.owner?.avatarUrl?.absoluteString ?? "",
+				"iconURL": icon?.absoluteString ?? "",
+				"screenshotURLs": screenshots.map(\.absoluteString),
 				"beta": entry.beta,
 				"versions": entry.versions,
 			]
@@ -154,12 +165,101 @@ public enum GitHubSource {
 			"subtitle": "GitHub Releases · \(ref.slug)",
 			"description": info?.description ?? "",
 			"website": ref.webURL.absoluteString,
-			"iconURL": info?.owner?.avatarUrl?.absoluteString ?? "",
+			"iconURL": icon?.absoluteString ?? "",
 			"apps": apps,
 			"news": news,
 		]
 		let data = try JSONSerialization.data(withJSONObject: json)
 		return try JSONDecoder().decode(ASRepository.self, from: data)
+	}
+
+	/// Extracts project images from README markdown/HTML: screenshots
+	/// for the app detail page plus an icon/logo candidate. Badges,
+	/// download buttons and counters are filtered out; relative paths
+	/// resolve against raw.githubusercontent.com.
+	public static func readmeImages(
+		_ markdown: String, ref: RepoRef, branch: String
+	) -> (icon: URL?, screenshots: [URL]) {
+		var candidates: [(alt: String, raw: String, loc: Int)] = []
+		func collect(_ pattern: String, altGroup: Int, urlGroup: Int) {
+			guard let regex = try? NSRegularExpression(
+				pattern: pattern, options: [.caseInsensitive]) else { return }
+			let range = NSRange(markdown.startIndex..., in: markdown)
+			for match in regex.matches(in: markdown, range: range) {
+				func group(_ i: Int) -> String {
+					guard i < match.numberOfRanges,
+						  let r = Range(match.range(at: i), in: markdown)
+					else { return "" }
+					return String(markdown[r])
+				}
+				candidates.append((group(altGroup), group(urlGroup), match.range.location))
+			}
+		}
+		// ![alt](url "title") and ![alt](<url>)
+		collect(#"!\[([^\]]*)\]\(\s*<?([^\s)>]+)>?(?:\s+"[^"]*")?\s*\)"#, altGroup: 1, urlGroup: 2)
+		// <img src="url" alt="..."> / alt before src
+		collect(#"<img[^>]+src=["']([^"']+)["'][^>]*?(?:alt=["']([^"']*)["'])?"#, altGroup: 2, urlGroup: 1)
+		collect(#"<img[^>]+alt=["']([^"']*)["'][^>]+src=["']([^"']+)["']"#, altGroup: 1, urlGroup: 2)
+		// Reference style: ![alt][id] with [id]: url
+		var refs: [String: String] = [:]
+		collect(#"(?m)^\[([^\]]+)\]:\s*<?([^\s>]+)>?"#, altGroup: 1, urlGroup: 2)
+		for c in candidates where !c.alt.isEmpty { refs[c.alt.lowercased()] = c.raw }
+		var refImages: [(alt: String, raw: String, loc: Int)] = []
+		if let regex = try? NSRegularExpression(pattern: #"!\[([^\]]*)\]\[([^\]]+)\]"#) {
+			let range = NSRange(markdown.startIndex..., in: markdown)
+			for match in regex.matches(in: markdown, range: range) {
+				let alt = Range(match.range(at: 1), in: markdown).map { String(markdown[$0]) } ?? ""
+				let id = Range(match.range(at: 2), in: markdown).map { String(markdown[$0]) } ?? ""
+				if let raw = refs[id.lowercased()] { refImages.append((alt, raw, match.range.location)) }
+			}
+		}
+		candidates = (candidates + refImages).sorted { $0.loc < $1.loc }
+
+		let base = URL(string:
+			"https://raw.githubusercontent.com/\(ref.slug)/\(branch)/")!
+		var icon: URL?
+		var screenshots: [URL] = []
+		var seen = Set<String>()
+		for candidate in candidates {
+			var raw = candidate.raw.trimmingCharacters(
+				in: CharacterSet(charactersIn: " \t\"'<>"))
+			guard !raw.isEmpty, !raw.hasPrefix("data:") else { continue }
+			// github.com/.../blob/<branch>/<path> -> raw
+			if raw.contains("github.com/"), raw.contains("/blob/") {
+				raw = raw.replacingOccurrences(
+					of: "https://github.com/", with: "https://raw.githubusercontent.com/")
+					.replacingOccurrences(of: "/blob/", with: "/")
+			}
+			guard let url = URL(string: raw, relativeTo: base)?.absoluteURL,
+				  url.scheme == "https" || url.scheme == "http"
+			else { continue }
+			let lower = url.absoluteString.lowercased()
+			let alt = candidate.alt.lowercased()
+			let file = url.lastPathComponent.lowercased()
+			let ext = url.pathExtension.lowercased()
+			// Filter badges, counters, download/store buttons, sponsors.
+			let badgeHosts = ["img.shields.io", "shields.io", "badgen.net",
+				"codecov.io", "coveralls.io", "badge.fury.io",
+				"api.codacy.com", "sonarcloud.io", "hits.seeyoufarm.com",
+				"visitor-badge", "star-history.com", "opencollective.com"]
+			if badgeHosts.contains(where: { lower.contains($0) }) { continue }
+			if lower.contains("/badge") || file.contains("badge")
+				|| lower.contains("actions/workflows") { continue }
+			if lower.contains("/download/") || alt.hasPrefix("get it")
+				|| alt.hasPrefix("download") || alt.contains("add to altstore")
+				|| alt.contains("install with") { continue }
+			guard ["png", "jpg", "jpeg", "webp", "gif", "avif"].contains(ext)
+			else { continue }
+			guard seen.insert(lower).inserted else { continue }
+			let isIcon = file.contains("icon") || file.contains("logo")
+				|| alt.contains("icon") || alt.contains("logo")
+			if isIcon {
+				if icon == nil { icon = url }
+				continue
+			}
+			if screenshots.count < 12 { screenshots.append(url) }
+		}
+		return (icon, screenshots)
 	}
 
 	/// Fetches repo info + releases (up to 100) from the public
@@ -184,7 +284,26 @@ public enum GitHubSource {
 		}
 		async let repoData = try? await get("/repos/\(ref.slug)")
 		let releasesData = try await get("/repos/\(ref.slug)/releases?per_page=100")
-		return try repository(ref: ref, repoData: await repoData,
-							  releasesData: releasesData)
+		let repo = await repoData
+		let branch: String = {
+			guard let repo else { return "main" }
+			let decoder = JSONDecoder()
+			decoder.keyDecodingStrategy = .convertFromSnakeCase
+			return (try? decoder.decode(APIRepo.self, from: repo))?
+				.defaultBranch ?? "main"
+		}()
+		// README via raw host: no extra GitHub API quota.
+		var readme: String?
+		for name in ["README.md", "readme.md", "README.markdown", "README"] {
+			let url = URL(string:
+				"https://raw.githubusercontent.com/\(ref.slug)/\(branch)/\(name)")!
+			if let (data, response) = try? await URLSession.shared.data(from: url),
+			   (response as? HTTPURLResponse)?.statusCode == 200,
+			   let text = String(data: data, encoding: .utf8) {
+				readme = text; break
+			}
+		}
+		return try repository(ref: ref, repoData: repo,
+							  releasesData: releasesData, readme: readme)
 	}
 }
