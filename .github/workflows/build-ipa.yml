@@ -5,19 +5,40 @@ on:
   push:
     branches: [main]
 
+# A newer push supersedes a queued/running build instead of stacking behind it.
+concurrency:
+  group: build-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
+    # Upstream requires Xcode 27.1 (iOS 27 availability annotations in code),
+    # so the xcode-27 image stays; speed comes from caching below.
     runs-on: xcode-27
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: 'true'
+          fetch-depth: 1
       - name: Use Xcode 27.1
         run: sudo xcode-select -s /Applications/Xcode_27.1.app/Contents/Developer
+      # Cache DerivedData (incl. SPM checkouts + downloaded TDLib binary) and
+      # the SwiftPM cache so repeat builds skip package resolution/downloads
+      # and recompile only changed files. Makefile puts DerivedData under
+      # $(TMPDIR)/RyukSign, redirected into the workspace via make variable.
+      - name: Cache DerivedData + SwiftPM
+        uses: actions/cache@v4
+        with:
+          path: |
+            .build-tmp/RyukSign
+            ~/Library/Caches/org.swift.swiftpm
+          key: ryuksign-dd-${{ hashFiles('RyukSign.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'RyukSign.xcodeproj/project.pbxproj') }}
+          restore-keys: |
+            ryuksign-dd-
       - name: Compile RyukSign (unsigned)
         run: |
-          make
+          make TMPDIR="$GITHUB_WORKSPACE/.build-tmp"
           mkdir -p upload
           mv packages/* upload/ || true
           ls -la upload packages || true
@@ -26,3 +47,5 @@ jobs:
           name: RyukSign-unsigned-ipa
           path: upload/*.ipa
           if-no-files-found: error
+          # IPA is already a zip; re-compressing it wastes minutes.
+          compression-level: 0
