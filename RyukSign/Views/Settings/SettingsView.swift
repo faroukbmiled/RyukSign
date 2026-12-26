@@ -154,6 +154,9 @@ extension SettingsView {
         }
 
         NBSection(.localized("Sources & Updates")) {
+            NavigationLink { TelegramFilesView() } label: {
+                Label(.localized("IPAs from Telegram"), systemImage: "paperplane")
+            }
             _link(.sources)
             _link(.appUpdates)
             _link(.downloads)
