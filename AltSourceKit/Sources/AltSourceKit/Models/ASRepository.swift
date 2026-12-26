@@ -518,6 +518,12 @@ extension ASRepository {
 
 extension ASRepository {
 	public struct News: Sendable, Decodable, Hashable, Identifiable {
+		public struct Button: Sendable, Decodable, Hashable, Identifiable {
+			public var title: String
+			public var url: URL
+			public var id: String { title + url.absoluteString }
+		}
+
 		public var id: String
 		public var title: String
 		public var caption: String
@@ -527,6 +533,29 @@ extension ASRepository {
 		public var appID: App.ID?
 		public var date: DateParsed?
 		public var notify: Bool
+		// Rich news (FlareStore-style expanded fields, all optional)
+		public var darkImageURL: URL?
+		public var imageURLs: [URL]
+		public var buttons: [Button]
+		public var pinned: Bool
+		public var startDate: DateParsed?
+		public var endDate: DateParsed?
+
+		/// Banner first, then gallery images, de-duplicated. GIF URLs included.
+		public var allImageURLs: [URL] {
+			var seen: Set<URL> = []
+			return ([imageURL].compactMap { $0 } + imageURLs).filter { seen.insert($0).inserted }
+		}
+
+		public func bannerURL(dark: Bool) -> URL? {
+			(dark ? darkImageURL : nil) ?? allImageURLs.first
+		}
+
+		public func isVisible(at now: Date = .now) -> Bool {
+			if let startDate, now < startDate.date { return false }
+			if let endDate, now > endDate.date { return false }
+			return true
+		}
 
 		public init(from decoder: any Decoder) throws {
 			let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -543,11 +572,24 @@ extension ASRepository {
 			self.date = try container.decodeIfPresent(DateParsed.self, forKey: .date)
 			self.notify =
 				try container.decodeIfPresent(Bool.self, forKey: .notify) ?? false
+			self.darkImageURL = try? container.decodeIfPresent(URL.self, forKey: .darkImageURL)
+			let gallery = (try? container.decodeIfPresent([URL].self, forKey: .imageURLs)) ?? nil
+			let images = (try? container.decodeIfPresent([URL].self, forKey: .images)) ?? nil
+			let galleryAlt = (try? container.decodeIfPresent([URL].self, forKey: .gallery)) ?? nil
+			self.imageURLs = gallery ?? images ?? galleryAlt ?? []
+			self.buttons = ((try? container.decodeIfPresent([Button].self, forKey: .buttons)) ?? nil) ?? []
+			self.pinned = ((try? container.decodeIfPresent(Bool.self, forKey: .pinned)) ?? nil) ?? false
+			self.startDate = (try? container.decodeIfPresent(DateParsed.self, forKey: .startDate))
+				?? (try? container.decodeIfPresent(DateParsed.self, forKey: .showFrom)) ?? nil
+			self.endDate = (try? container.decodeIfPresent(DateParsed.self, forKey: .endDate))
+				?? (try? container.decodeIfPresent(DateParsed.self, forKey: .showUntil)) ?? nil
 		}
 
 		public enum CodingKeys: String, CodingKey {
 			case id = "identifier"
 			case title, caption, tintColor, imageURL, url, appID, date, notify
+			case darkImageURL, imageURLs, images, gallery, buttons, pinned
+			case startDate, endDate, showFrom, showUntil
 		}
 	}
 }
