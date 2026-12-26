@@ -12,17 +12,21 @@ concurrency:
 
 jobs:
   build:
-    # Upstream requires Xcode 27.1 (iOS 27 availability annotations in code),
-    # so the xcode-27 image stays; speed comes from caching below.
-    runs-on: xcode-27
+    # macos-26 (GA pool, far more runners than the xcode-27 preview image,
+    # whose jobs kept dying un-acquired after 15m). No feature is removed:
+    # the iOS 27 on-device pairing code uses only pre-27 SDK APIs (dnssd,
+    # UserNotifications, IDevice FFI) behind @available(iOS 27.0) runtime
+    # guards, so it compiles with the iOS 26 SDK and still activates on
+    # iOS 27 devices. Liquid Glass APIs are iOS 26, present in Xcode 26.6.
+    runs-on: macos-26
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: 'true'
           fetch-depth: 1
-      - name: Use Xcode 27.1
-        run: sudo xcode-select -s /Applications/Xcode_27.1.app/Contents/Developer
+      - name: Use Xcode 26.6
+        run: sudo xcode-select -s /Applications/Xcode_26.6.app/Contents/Developer
       # Cache DerivedData (incl. SPM checkouts + downloaded TDLib binary) and
       # the SwiftPM cache so repeat builds skip package resolution/downloads
       # and recompile only changed files. Makefile puts DerivedData under
