@@ -27,6 +27,7 @@ $(SCHEMES):
 	    ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES=NO \
 	    SUPPORTS_MACCATALYST=NO \
 	    COMPILER_INDEX_STORE_ENABLE=NO \
+	    SWIFT_COMPILATION_MODE=incremental \
 	    DEBUG_INFORMATION_FORMAT=dwarf
 
 	rm -rf Payload
@@ -42,7 +43,7 @@ $(SCHEMES):
 	ln -sf "$(STAGE)/Payload" Payload
 	
 	mkdir -p packages
-	zip -r9 "packages/$@.ipa" Payload
+	zip -r1 "packages/$@.ipa" Payload
 
 maccatalyst:
 	xcodebuild \
