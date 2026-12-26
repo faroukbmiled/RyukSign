@@ -37,6 +37,8 @@ struct DownloadRecord: Codable, Identifiable, Hashable {
 
 	var canRetry: Bool { failed && canRestart }
 
+	var sourceAppID: String { DownloadManager.sourceAppID(of: downloadID, url: url) }
+
 	/// Only the app that was picked from a source can be shown there again
 	var isFromSource: Bool { !onlyArchiving && origin?.source != nil }
 }

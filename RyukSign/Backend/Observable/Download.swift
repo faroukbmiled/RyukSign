@@ -43,7 +43,6 @@ class Download: Identifiable, @unchecked Sendable {
 
 	var task: URLSessionDownloadTask?
 	var resumeData: Data?
-	var pendingFileURL: URL?
 	
 	let id: String
 	let url: URL
@@ -61,6 +60,8 @@ class Download: Identifiable, @unchecked Sendable {
 	var isManual: Bool {
 		id.contains("FeatherManualDownload")
 	}
+
+	var sourceAppID: String { DownloadManager.sourceAppID(of: id, url: url) }
 
 	var libraryOrigin: AppOrigin? {
 		guard !onlyArchiving, !url.isFileURL else { return origin }
@@ -91,7 +92,6 @@ class Download: Identifiable, @unchecked Sendable {
 
 	func endImport() {
 		isImporting = false
-		pendingFileURL = nil
 	}
 
 	func pause() {

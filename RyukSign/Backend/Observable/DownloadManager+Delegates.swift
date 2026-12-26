@@ -15,7 +15,7 @@ import ActivityKit
 extension DownloadManager: URLSessionDownloadDelegate {
 	
 	func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
-		guard let download = getDownloadTask(by: downloadTask) else { return }
+		guard let download = getDownloadTask(by: downloadTask) ?? adopt(downloadTask) else { return }
 
 		if let status = (downloadTask.response as? HTTPURLResponse)?.statusCode, !(200..<300).contains(status) {
 			let reason = HTTPURLResponse.localizedString(forStatusCode: status)
@@ -34,7 +34,8 @@ extension DownloadManager: URLSessionDownloadDelegate {
 			}
 		}
 		
-		let customTempDir = FileManager.default.downloadStaging
+		// Its own folder, different apps can be served under the same file name
+		let customTempDir = FileManager.default.downloadStaging.appendingPathComponent(UUID().uuidString)
 		
 		do {
 			try FileManager.default.createDirectoryIfNeeded(at: customTempDir)
@@ -107,13 +108,8 @@ extension DownloadManager: URLSessionDownloadDelegate {
 	}
 	
 	func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-		guard
-			let error = error,
-			let downloadTask = task as? URLSessionDownloadTask,
-			let download = getDownloadTask(by: downloadTask)
-		else {
-			return
-		}
+		guard let error, let downloadTask = task as? URLSessionDownloadTask else { return }
+		guard let download = getDownloadTask(by: downloadTask) else { return keepResumeData(of: downloadTask, from: error) }
 
 		let nsError = error as NSError
 
@@ -192,6 +188,7 @@ extension DownloadManager: URLSessionDownloadDelegate {
 				self.downloads.remove(at: index)
 			}
 			self.record(download, outcome: .failed, error: error)
+			self.finishBackgroundEvents()
 
 			let remainingActiveDownloads = self.downloads.filter {
 				($0.progress > 0 && $0.progress < 1.0 && !$0.isPaused) ||
@@ -201,17 +198,17 @@ extension DownloadManager: URLSessionDownloadDelegate {
 			if !remainingActiveDownloads.isEmpty && self.downloadActivity != nil {
 				self.forceNextProgressUpdate()
 				self.updateLiveActivity(activeDownloads: remainingActiveDownloads)
-			} else {
+			} else if !self.hasUnfinishedWork {
 				self.dismissLiveActivityImmediately()
 			}
 		}
 	}
 	
 	func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
-		DispatchQueue.main.async {
-			self.backgroundCompletionHandler?()
-			self.backgroundCompletionHandler = nil
-		}
+		hasDeliveredBackgroundEvents = true
+		// The import starts one turn later, and iOS doesn't wait much longer than this
+		DispatchQueue.main.async { self.finishBackgroundEvents() }
+		DispatchQueue.main.asyncAfter(deadline: .now() + 25) { self.finishBackgroundEvents(force: true) }
 	}
 }
 

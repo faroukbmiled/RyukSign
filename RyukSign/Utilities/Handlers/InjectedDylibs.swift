@@ -53,6 +53,7 @@ struct InjectedDylibs {
 		([app] + AppExtensionEnumerator.appexBundles(in: app)).compactMap { bundle in
 			(NSDictionary(contentsOf: bundle.appendingPathComponent("Info.plist"))?["CFBundleExecutable"] as? String)
 				.map { bundle.appendingPathComponent($0) }
+				.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
 		}
 	}
 }

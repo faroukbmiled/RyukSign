@@ -16,6 +16,7 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
     let sources: [ASRepository]
     let sourcesVersion: Int
     let insets: UIEdgeInsets
+    let isCovered: Bool
     @Binding var searchText: String
     @Binding var sortOption: SourceAppsView.SortOption
     @Binding var sortAscending: Bool
@@ -108,6 +109,7 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
         coordinator.uiTableView = tableView
         coordinator.onUIReady = onUIReady
         coordinator.onRefresh = onRefresh
+        (tableView as? TopAnchoredTableView)?.isCovered = isCovered
         if tableView.contentInset != insets {
             tableView.contentInset = insets
             tableView.verticalScrollIndicatorInsets = insets
@@ -143,7 +145,6 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
 
         if let scrollId = scrollToAppId {
             coordinator.scrollToApp(withId: scrollId)
-            coordinator.lastScrollToAppId = scrollId
 
             DispatchQueue.main.async {
                 self.scrollToAppId = nil
@@ -160,7 +161,7 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
         let needsReload = sourcesChanged || sortOptionChanged || sortDirectionChanged
         let hasChanges = needsReload || searchChanged
 
-        return (hasChanges, searchChanged, needsReload, sourcesChanged, needsReload)
+        return (hasChanges, searchChanged, needsReload, sourcesChanged, sortOptionChanged || sortDirectionChanged)
     }
     
     func makeCoordinator() -> Coordinator {
@@ -193,10 +194,10 @@ extension SourceAppsTableRepresentableView {
         let headerHost = UIHostingController(rootView: SourceListHeader(tabs: nil, news: []))
         var headerHeight: CGFloat = 0
 
-        var lastScrollToAppId: String?
         weak var uiTableView: UITableView?
         
         struct Cache {
+            var sortOption = SourceAppsView.SortOption.default
             var allApps: [(source: ASRepository, app: ASRepository.App)] = []
             var sortedApps: [(source: ASRepository, app: ASRepository.App)] = []
             var searchableApps: [(app: (source: ASRepository, app: ASRepository.App), searchString: String)] = []
@@ -226,9 +227,9 @@ extension SourceAppsTableRepresentableView {
         var cache = Cache()
         var highlightState = HighlightState()
         var searchWorkItem: DispatchWorkItem?
-        // True while the cache rebuilds off-main. Stops duplicate builds and keeps
-        // `numberOfSections` from forcing a synchronous build on first mount (~1s freeze).
-        var isBuilding = false
+        var generation = 0
+        var hasBuilt = false
+        var needsBase = true
 
         // Incremental render window for the flat (.default) list: render a page,
         // grow on scroll — keeps reloadData/tab-switches cheap on huge sources.
@@ -302,65 +303,14 @@ extension SourceAppsTableRepresentableView {
         
         // MARK: - Computed Properties
         
-        var allAppsWithSource: [(source: ASRepository, app: ASRepository.App)] {
-            if !cache.allApps.isEmpty {
-                return cache.allApps
-            }
-            
-            cache.allApps = sources.flatMap { source in
-                source.apps.map { (source: source, app: $0) }
-            }
-            
-            cache.searchableApps = cache.allApps.map { entry in
-                let searchComponents = [
-                    entry.app.name,
-                    entry.app.description,
-                    entry.app.subtitle,
-                    entry.app.localizedDescription,
-                    entry.app.id // bundle identifier
-                ].compactMap { $0?.lowercased() }
-                
-                return (app: entry, searchString: searchComponents.joined(separator: " "))
-            }
-            
-            return cache.allApps
-        }
-        
         var sortedApps: [(source: ASRepository, app: ASRepository.App)] {
             // Never build synchronously on main — the flatten+sort over 100k+ apps is
             // the tab-open freeze. If cold, schedule off-main and return what we have;
             // the build reloads the table when it lands.
-            if cache.sortedApps.isEmpty {
-                scheduleSortedAppsBuild()
-            }
+            scheduleSortedAppsBuild()
             return cache.sortedApps
         }
 
-        /// Builds the sorted/base cache off-main, then reloads on main. No-op if already building or empty.
-        func scheduleSortedAppsBuild() {
-            guard !isBuilding, !sources.isEmpty else { return }
-            isBuilding = true
-
-            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                guard let self = self else { return }
-                let newSorted = self.calculateSortedApps()
-
-                DispatchQueue.main.async { [weak self] in
-                    guard let self = self else { return }
-                    self.cache.sortedApps = newSorted
-                    self.rebuildSectionMetrics()
-                    self.isBuilding = false
-
-                    guard let tableView = self.uiTableView, tableView.window != nil else {
-                        self.onUIReady?()
-                        return
-                    }
-                    tableView.reloadData()
-                    self.onUIReady?()
-                }
-            }
-        }
-        
         // MARK: - Search Handling
 
         func updateSearchText(_ newSearchText: String) {
@@ -485,11 +435,26 @@ struct SourceListHeader: View {
 
 private final class TopAnchoredTableView: UITableView {
     var onLayout: ((UITableView) -> Void)?
+    var isCovered = false { didSet { if isCovered != oldValue { _connectToPage() } } }
     private var _top: CGFloat = 0
 
     override func layoutSubviews() {
         super.layoutSubviews()
         onLayout?(self)
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        DispatchQueue.main.async { [weak self] in self?._connectToPage() }
+    }
+
+    /// The tab bar only shrinks for a list its page knows, SwiftUI doesn't find UIKit ones
+    private func _connectToPage() {
+        guard window != nil else { return }
+        let page = sequence(first: self as UIResponder, next: \.next).lazy
+            .compactMap { $0 as? UIViewController }
+            .first { $0.parent is UINavigationController }
+        page?.setContentScrollView(isCovered ? nil : self, for: .bottom)
     }
 
     override func adjustedContentInsetDidChange() {

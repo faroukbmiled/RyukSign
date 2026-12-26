@@ -53,7 +53,7 @@
 }
 
 - (UIImage *)_iconNamed:(NSString *)name dark:(BOOL)dark idiom:(NSInteger)idiom {
-	CUINamedImage *icon = [_catalog iconImageWithName:name
+	__attribute__((objc_precise_lifetime)) CUINamedImage *icon = [_catalog iconImageWithName:name
 										  scaleFactor:1
 										  deviceIdiom:idiom
 										deviceSubtype:0

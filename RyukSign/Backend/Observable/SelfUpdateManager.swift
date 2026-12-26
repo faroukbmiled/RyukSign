@@ -68,7 +68,6 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 	private enum Keys {
 		static let autoCheck = "Feather.selfUpdateAutoCheck"
 		static let ignored = "Feather.selfUpdateIgnored"
-		static let lastCheck = "Feather.selfUpdateLastCheck"
 		static let method = "Feather.selfUpdateMethod"
 	}
 
@@ -159,7 +158,6 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 			let releases = try await fetchReleases(page: 1)
 			latest = releases.first { !$0.isPrerelease } ?? releases.first
 			latestSemver = releases.first { $0.isSemver && !$0.isPrerelease }
-			UserDefaults.standard.set(Date(), forKey: Keys.lastCheck)
 			recomputeAvailable()
 		} catch {
 			Logger.misc.error("Self-update check failed: \(error.localizedDescription)")

@@ -50,7 +50,8 @@ extension WhatsNewItem {
 		WhatsNewItem(page: .notifications, setting: "toastShape", release: "4.8"),
 		WhatsNewItem(page: .notifications, setting: "toastIcon", release: "4.8"),
 		WhatsNewItem(page: .signingOptions, setting: "removeExtensions", release: "4.8"),
-		WhatsNewItem(page: .storage, setting: "offload", release: "4.8")
+		WhatsNewItem(page: .storage, setting: "offload", release: "4.8"),
+		WhatsNewItem(page: .appIcon, release: "4.9")
 	]
 }
 

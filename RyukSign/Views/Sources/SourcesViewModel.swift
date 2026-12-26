@@ -50,9 +50,18 @@ final class SourcesViewModel: ObservableObject {
 	@MainActor
 	func refreshStale(_ sources: [AltSource]) async {
 		if currentFetchTask == nil {
+			guard !_isFresh(sources) else { return }
 			lastLoadedKey = nil
 		}
 		await fetchSources(sources)
+	}
+
+	@MainActor
+	private func _isFresh(_ sources: [AltSource]) -> Bool {
+		SourceCache.isEnabled && lastLoadedKey == key(for: sources) && sources.allSatisfy { source in
+			guard self.sources[source] != nil, let url = source.sourceURL else { return false }
+			return SourceCache.date(for: RyukSignAPI.catalogURL(for: url)).map { !SourceCache.isStale($0) } ?? false
+		}
 	}
 
 	/// Loads every source's repository. Concurrent calls are serialized and coalesced.
@@ -140,10 +149,12 @@ final class SourcesViewModel: ObservableObject {
 
 		if cacheEnabled {
 			// Small sources shouldn't wait on huge catalogs.
-			await withTaskGroup(of: (index: Int, date: Date, repo: ASRepository)?.self) { group in
+			await withTaskGroup(of: (index: Int, date: Date, repo: ASRepository?)?.self) { group in
 				for (index, item) in items.enumerated() {
 					let url = item.url
+					let isLoaded = working[item.source] != nil
 					group.addTask(priority: .userInitiated) {
+						if isLoaded { return SourceCache.date(for: url).map { (index, $0, nil) } }
 						guard
 							let hit = SourceCache.data(for: url),
 							let repo = try? JSONDecoder().decode(ASRepository.self, from: hit.data)
@@ -158,8 +169,8 @@ final class SourcesViewModel: ObservableObject {
 					guard let hit else { continue }
 					let source = items[hit.index].source
 					items[hit.index].cachedAt = hit.date
-					if working[source] == nil {
-						working[source] = hit.repo
+					if let repo = hit.repo {
+						working[source] = repo
 						sources = working
 					}
 				}

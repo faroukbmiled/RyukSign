@@ -136,7 +136,9 @@ struct SourceAppsView: View {
             } else if _sources == nil || isLoading || !viewModel.isFinished {
                 // Loading or a load in flight — show skeleton, never the empty/error
                 // state, so the mid-load window can't flash "Couldn't load apps".
-                NBSkeletonList()
+                // Without a scroll view a pushed page draws under its search bar
+                ScrollView { NBSkeletonList() }
+                    .scrollDisabled(true)
                     .padding(.top, 16)
             } else {
                 // Load finished and genuinely empty (e.g. premium auth rejected) — actionable empty state, not an infinite spinner.
@@ -254,6 +256,7 @@ struct SourceAppsView: View {
             sources: sources,
             sourcesVersion: _sourcesVersion,
             insets: UIEdgeInsets(top: insets.top, left: 0, bottom: insets.bottom, right: 0),
+            isCovered: _showsUpdates,
             searchText: $_searchText,
             sortOption: $_sortOption,
             sortAscending: $_sortAscending,
@@ -322,6 +325,8 @@ struct SourceAppsView: View {
         guard appNavigationManager.pendingRoute == .updates, showsEverything else { return }
         guard !_updates.isEmpty else { return _finishWithoutUpdates() }
         appNavigationManager.finish(.updates)
+        _selectedRoute = nil
+        _updateRoute = nil
         if _sourcesShowUpdatesAsTab { _selectedTab = .updates } else { showUpdatesOnly = true }
     }
     

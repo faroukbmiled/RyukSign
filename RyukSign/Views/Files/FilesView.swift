@@ -18,25 +18,44 @@ struct FilesView: View {
 	@State private var _query = ""
 	@State private var _isEditing = false
 	@State private var _selection: Set<String> = []
+	@State private var _revealed: String?
 
 	private let _name: String?
 
-	init(directory: URL = .documentsDirectory, name: String? = nil) {
+	init(directory: URL = .documentsDirectory, name: String? = nil, revealing revealed: String? = nil) {
 		__model = StateObject(wrappedValue: FilesModel(directory: directory))
+		__revealed = State(initialValue: revealed)
 		_name = name
 	}
 
 	private var _sort: ItemSortOption { ItemSortOption(rawValue: _sortRaw) ?? .nameAZ }
 	private var _all: [StorageEntry] { _model.entries ?? [] }
 
+	private var _trimmedQuery: String { _query.trimmingCharacters(in: .whitespaces) }
+
 	private var _entries: [StorageEntry] {
-		let query = _query.trimmingCharacters(in: .whitespaces)
-		let matched = query.isEmpty ? _all : _all.filter { $0.name.localizedCaseInsensitiveContains(query) }
-		let sorted = matched.sorted(by: _sort.comparator())
+		let query = _trimmedQuery
+		return _sorted(query.isEmpty ? _all : _all.filter { $0.name.localizedCaseInsensitiveContains(query) })
+	}
+
+	private var _nested: [StorageEntry] { _model.search?.levels.flatMap(_sorted) ?? [] }
+
+	private var _picked: [StorageEntry] {
+		(_all + _nested).filter { _selection.contains($0.id) && !_isInsidePicked($0) }
+	}
+
+	private func _sorted(_ entries: [StorageEntry]) -> [StorageEntry] {
+		let sorted = entries.sorted(by: _sort.comparator())
 		return sorted.filter(\.isDirectory) + sorted.filter { !$0.isDirectory }
 	}
 
-	private var _picked: [StorageEntry] { _all.filter { _selection.contains($0.id) } }
+	private func _isInsidePicked(_ entry: StorageEntry) -> Bool {
+		var folder = entry.url
+		return entry.folders.contains { _ in
+			folder.deleteLastPathComponent()
+			return _selection.contains(folder.path)
+		}
+	}
 
 	private var _title: String {
 		if _isEditing { return .localized("%lld Selected", arguments: _selection.count) }
@@ -56,39 +75,57 @@ struct FilesView: View {
 // MARK: - View extension: content
 private extension FilesView {
 	var _content: some View {
-		Group {
-			if _isGrid {
-				ScrollView {
-					VStack(alignment: .leading, spacing: 8) {
-						_summary
-							.font(.footnote)
-							.foregroundStyle(.secondary)
-							.padding(.horizontal, 20)
-						LazyVGrid(columns: [GridItem(.adaptive(minimum: 92, maximum: 120), spacing: 8, alignment: .top)], spacing: 6) {
-							ForEach(_entries) { entry in
-								_gridCell(entry)
+		ScrollViewReader { proxy in
+			Group {
+				if _isGrid {
+					ScrollView {
+						VStack(alignment: .leading, spacing: 8) {
+							_gridHeader { _summary }
+							_grid(_entries)
+							if let search = _visibleSearch {
+								_gridHeader { _nestedHeader(search) }
+									.padding(.top, 8)
+								_grid(_nested)
 							}
 						}
-						.padding(.horizontal, 12)
 					}
-				}
-				.navigationTitle(_title)
-			} else {
-				NBList(_title, type: .list) {
-					Section {
-						ForEach(_entries) { entry in
-							_row(entry)
+					.navigationTitle(_title)
+				} else {
+					NBList(_title, type: .list) {
+						Section {
+							ForEach(_entries) { entry in
+								_row(entry)
+							}
+						} header: {
+							_summary
 						}
-					} header: {
-						_summary
+						if let search = _visibleSearch {
+							Section {
+								ForEach(_nested) { entry in
+									_row(entry)
+								}
+							} header: {
+								_nestedHeader(search)
+							}
+						}
 					}
 				}
 			}
+			.task(id: _model.entries == nil) { await _scrollToRevealed(proxy) }
 		}
 		.allowsHitTesting(_model.busy == nil)
-		.overlay { _empty }
+		.overlay(alignment: .top) { _empty }
 		.pinnedSearch(text: $_query, prompt: .localized("Search"))
 		.overlay { _busyOverlay }
+		.onChange(of: _trimmedQuery) { query in
+			_selection.formIntersection(_all.map(\.id))
+			_model.find(query)
+		}
+		.navigationDestination(isPresented: Binding(get: { _model.revealed != nil }, set: { if !$0 { _model.revealed = nil } })) {
+			if let entry = _model.revealed {
+				FilesView(directory: entry.url.deletingLastPathComponent(), name: entry.folders.last, revealing: entry.id)
+			}
+		}
 		.tabPage(isRoot: _model.isRoot)
 		.toolbar { _toolbar }
 		.selectionActionBar(isActive: _isEditing && !_selection.isEmpty, actions: _selectionActions)
@@ -130,7 +167,7 @@ private extension FilesView {
 
 	@ViewBuilder
 	var _empty: some View {
-		if _entries.isEmpty {
+		if _entries.isEmpty, _visibleSearch == nil {
 			if _model.entries == nil {
 				NBSkeletonList()
 			} else {
@@ -141,6 +178,48 @@ private extension FilesView {
 				)
 			}
 		}
+	}
+
+	var _visibleSearch: FileSearch? {
+		_model.search.flatMap { $0.isRunning || $0.count > 0 ? $0 : nil }
+	}
+
+	func _nestedHeader(_ search: FileSearch) -> some View {
+		HStack {
+			Text(.localized("In Subfolders"))
+			Spacer()
+			if search.isRunning {
+				ProgressView().controlSize(.small)
+			} else {
+				Text(verbatim: search.count < FileSearch.limit ? "\(search.count)" : "\(FileSearch.limit)+")
+					.monospacedDigit()
+			}
+		}
+	}
+
+	func _gridHeader<Header: View>(@ViewBuilder _ header: () -> Header) -> some View {
+		header()
+			.font(.footnote)
+			.foregroundStyle(.secondary)
+			.padding(.horizontal, 20)
+	}
+
+	func _grid(_ entries: [StorageEntry]) -> some View {
+		LazyVGrid(columns: [GridItem(.adaptive(minimum: 92, maximum: 120), spacing: 8, alignment: .top)], spacing: 6) {
+			ForEach(entries) { entry in
+				_gridCell(entry)
+			}
+		}
+		.padding(.horizontal, 12)
+	}
+
+	func _scrollToRevealed(_ proxy: ScrollViewProxy) async {
+		guard let revealed = _revealed, _model.entries != nil else { return }
+		// The list needs a moment to lay out its rows
+		try? await Task.sleep(nanoseconds: 100_000_000)
+		proxy.scrollTo(revealed, anchor: .center)
+		try? await Task.sleep(nanoseconds: 1_500_000_000)
+		withAnimation(.easeOut(duration: 0.4)) { _revealed = nil }
 	}
 
 	@ViewBuilder
@@ -183,6 +262,7 @@ private extension FilesView {
 				_label(entry)
 			}
 		}
+		.listRowBackground(entry.id == _revealed ? Color(.secondarySystemGroupedBackground).overlay(Color.accentColor.opacity(0.3)) : nil)
 		.swipeActions(edge: .trailing) {
 			if !_isEditing {
 				if !entry.isProtected {
@@ -211,16 +291,19 @@ private extension FilesView {
 					.font(.caption.weight(.medium))
 					.lineLimit(2)
 					.multilineTextAlignment(.center)
-				Text(entry.version ?? (entry.isDirectory ? .localized("%lld items", arguments: entry.childCount) : (entry.isMeasured ? entry.size.formattedFileSize : "")))
+				Text(entry.location ?? entry.version ?? (entry.isDirectory ? .localized("%lld items", arguments: entry.childCount) : (entry.isMeasured ? entry.size.formattedFileSize : "")))
 					.font(.caption2)
 					.foregroundStyle(.secondary)
+					.lineLimit(2)
+					.truncationMode(.middle)
+					.multilineTextAlignment(.center)
 			}
 			.frame(maxWidth: .infinity, alignment: .top)
 			.padding(.vertical, 10)
 			.padding(.horizontal, 4)
 			.background(
 				RoundedRectangle(cornerRadius: 16, style: .continuous)
-					.fill(_selection.contains(entry.id) ? Color.accentColor.opacity(0.14) : Color.clear)
+					.fill(_selection.contains(entry.id) || entry.id == _revealed ? Color.accentColor.opacity(0.14) : Color.clear)
 			)
 			.contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
 		}
@@ -263,7 +346,7 @@ private extension FilesView {
 
 	@ViewBuilder
 	var _summary: some View {
-		if !_all.isEmpty {
+		if !_all.isEmpty, !_entries.isEmpty || _visibleSearch == nil {
 			Text(verbatim: _all.allSatisfy(\.isMeasured)
 				? .localized("%lld items · %@", arguments: _all.count, _all.reduce(0) { $0 + $1.size }.formattedFileSize)
 				: .localized("%lld items", arguments: _all.count))
@@ -274,7 +357,7 @@ private extension FilesView {
 	var _toolbar: some ToolbarContent {
 		if _isEditing {
 			ToolbarItem(placement: .topBarLeading) {
-				let all = Set(_entries.map(\.id))
+				let all = Set((_entries + _nested).map(\.id))
 				Button(_selection == all ? .localized("Deselect All") : .localized("Select All")) {
 					_selection = _selection == all ? [] : all
 				}

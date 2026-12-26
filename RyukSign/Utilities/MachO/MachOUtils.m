@@ -30,8 +30,10 @@ NSString *LCPatchMachOFixupARM64eSlice(const char *path) {
 		// Find arm64e slice without CPU_SUBTYPE_LIB64
 		struct fat_header *header = (struct fat_header *)map;
 		struct fat_arch *arch = (struct fat_arch *)(map + sizeof(struct fat_header));
-		for(int i = 0; i < OSSwapInt32(header->nfat_arch); i++) {
+		for(uint32_t i = 0; i < OSSwapInt32(header->nfat_arch); i++) {
+			if((void *)(arch + 1) > map + s.st_size) break;
 			if(OSSwapInt32(arch->cputype) == CPU_TYPE_ARM64 && OSSwapInt32(arch->cpusubtype) == CPU_SUBTYPE_ARM64E) {
+				if((off_t)OSSwapInt32(arch->offset) + (off_t)sizeof(struct mach_header_64) > s.st_size) break;
 				struct mach_header_64 *header = (struct mach_header_64 *)(map + OSSwapInt32(arch->offset));
 				header->cpusubtype |= CPU_SUBTYPE_LIB64;
 				arch->cpusubtype = htonl(header->cpusubtype);

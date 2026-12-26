@@ -73,7 +73,8 @@ struct StorageDetailView: View {
 			}
 		}
 		.searchable(text: $_query)
-		.overlay { _empty }
+		.onChange(of: _query) { _ in _selection.formIntersection(_selectableIds) }
+		.overlay(alignment: .top) { _empty }
 		.toolbar { _toolbar }
 		.safeAreaInset(edge: .bottom) { _deleteBar }
 		.animation(.snappy, value: _isEditing)
@@ -97,7 +98,7 @@ private extension StorageDetailView {
 	}
 
 	var _selectableIds: Set<String> {
-		Set(_all.filter { !$0.isProtected }.map(\.id))
+		Set(_entries.filter { !$0.isProtected }.map(\.id))
 	}
 
 	@ViewBuilder
@@ -229,6 +230,8 @@ struct StorageEntryLabel: View {
 					Text(subtitle)
 						.font(.caption)
 						.foregroundStyle(.secondary)
+						.lineLimit(1)
+						.truncationMode(.middle)
 				}
 			}
 
@@ -240,15 +243,18 @@ struct StorageEntryLabel: View {
 					.foregroundStyle(.secondary)
 			}
 
-			Text(entry.isMeasured ? entry.size.formattedFileSize : "000 KB")
-				.font(.subheadline)
-				.foregroundStyle(.secondary)
-				.redacted(reason: entry.isMeasured ? [] : .placeholder)
-				.animation(.easeOut(duration: 0.2), value: entry.isMeasured)
+			if entry.isMeasured || entry.folders.isEmpty {
+				Text(entry.isMeasured ? entry.size.formattedFileSize : "000 KB")
+					.font(.subheadline)
+					.foregroundStyle(.secondary)
+					.redacted(reason: entry.isMeasured ? [] : .placeholder)
+					.animation(.easeOut(duration: 0.2), value: entry.isMeasured)
+			}
 		}
 	}
 
 	private var _subtitle: String? {
+		if let location = entry.location { return location }
 		var parts: [String] = []
 		if let version = entry.version { parts.append(version) }
 		if entry.isDirectory, entry.childCount > 0 {

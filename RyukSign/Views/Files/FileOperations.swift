@@ -104,7 +104,13 @@ enum FileOperations {
 
 		do {
 			if url.pathExtension.lowercased() == "deb" {
-				_ = try await DebArchive.extractData(from: url, into: destination)
+				let workDir = _fm.uniqueTemporaryDirectory("DebExtract")
+				defer { try? _fm.removeItem(at: workDir) }
+				let roots = try await DebArchive.extractData(from: url, into: workDir)
+				guard !roots.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+				for item in try roots.flatMap({ try _fm.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil) }) {
+					try _fm.moveItem(at: item, to: destination.appendingPathComponent(item.lastPathComponent))
+				}
 			} else {
 				try await Task.detached(priority: .userInitiated) {
 					try ZipListing.requireSafe(url)

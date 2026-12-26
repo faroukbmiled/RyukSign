@@ -18,9 +18,13 @@ struct FileActions: View {
 			if !entry.isProtected {
 				Button(.localized("Rename"), systemImage: "pencil") { model.rename(entry) }
 			}
-			if model.canAddFiles {
+			if StorageManager.canHoldFiles(entry.url.deletingLastPathComponent()) {
 				Button(.localized("Duplicate"), systemImage: "plus.square.on.square") { model.duplicate(entry) }
 			}
+		}
+
+		if !entry.folders.isEmpty {
+			Button(.localized("Show in Folder"), systemImage: "folder") { model.reveal(entry) }
 		}
 
 		Section {

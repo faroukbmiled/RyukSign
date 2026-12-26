@@ -125,7 +125,7 @@ extension SourceAppsTableRepresentableView.Coordinator {
         }
 
         func sectionIndexTitles(for tableView: UITableView) -> [String]? {
-            guard sortOption == .name else { return nil }
+            guard cache.sortOption == .name else { return nil }
             // Only offer letters currently rendered, so an index tap can't hit an unrendered section.
             let sections = visibleWindow().sections
             return sections > 0 ? Array(cache.sectionTitles.prefix(sections)) : nil
@@ -158,10 +158,15 @@ extension SourceAppsTableRepresentableView.Coordinator {
                     image: UIImage(systemName: isFavorite ? "star.slash" : "star")
                 ) { _ in collections.toggleFavorite(app, in: entry.source) }
             ]
-            if let uuid = SourceAppActions.libraryUUID(of: app) {
-                top.insert(UIAction(title: .localized("View in Library"), image: UIImage(systemName: "square.grid.2x2")) { _ in
-                    TabSelectionObserver.shared.navigateToLibraryWithHighlight(uuid: uuid)
-                }, at: 0)
+            if let copy = SourceAppActions.libraryCopy(of: app) {
+                top.insert(contentsOf: [
+                    UIAction(title: copy.downloadTitle, image: UIImage(systemName: "arrow.down.circle")) { _ in
+                        SourceAppActions.download(app, from: sourceID, version: nil)
+                    },
+                    UIAction(title: .localized("View in Library"), image: UIImage(systemName: "square.grid.2x2")) { _ in
+                        TabSelectionObserver.shared.navigateToLibraryWithHighlight(uuid: copy.uuid)
+                    }
+                ], at: 0)
             }
             if let bundleID = app.id {
                 top.append(UIAction(title: .localized("View on App Store"), image: UIImage(systemName: "bag")) { _ in
@@ -215,7 +220,7 @@ extension SourceAppsTableRepresentableView.Coordinator {
         }
 
         func getEntry(at indexPath: IndexPath) -> (source: ASRepository, app: ASRepository.App)? {
-            switch sortOption {
+            switch cache.sortOption {
             case .default:
                 return sortedApps[safe: indexPath.row]
             case .name:
@@ -228,7 +233,7 @@ extension SourceAppsTableRepresentableView.Coordinator {
         }
         
         func getSectionTitle(for section: Int) -> String {
-            switch sortOption {
+            switch cache.sortOption {
             case .default:
                 return .localized("%lld Apps", arguments: sortedApps.count)
             case .name, .date: 

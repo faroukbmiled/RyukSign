@@ -218,11 +218,12 @@ extension WebManagerServer {
 	}
 
 	private static func _stream(_ req: Request, file: URL, onCompleted: @escaping @Sendable () -> Void) -> Response {
-		activity.countDownload(1)
 		let response = req.fileio.streamFile(at: file.path) { _ in
 			activity.countDownload(-1)
 			onCompleted()
 		}
+		// Vapor only reports the end of files it really sends
+		if [.ok, .partialContent].contains(response.status) { activity.countDownload(1) } else { onCompleted() }
 		let name = file.lastPathComponent.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "download"
 		response.headers.replaceOrAdd(name: .contentDisposition, value: "attachment; filename*=UTF-8''\(name)")
 		return response

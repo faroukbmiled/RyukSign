@@ -17,39 +17,21 @@ struct DownloadButtonView: View {
 	@ObservedObject private var downloadManager = DownloadManager.shared
 	@ObservedObject private var _updateChecker = AppUpdateChecker.shared
 
-	@State private var installedApp: InstalledAppInfo? = nil
-	@State private var isCheckingInstalled = true
-	@State private var hasAppeared = false
+	@State private var _copy: LibraryCopy?
+	@State private var _hasChecked = false
+	@State private var _hasAppeared = false
 
 	private let tabSelection = TabSelectionObserver.shared
-	
+
 	@FetchRequest(
 		entity: Signed.entity(),
 		sortDescriptors: []
 	) private var signedApps: FetchedResults<Signed>
-	
+
 	@FetchRequest(
 		entity: Imported.entity(),
 		sortDescriptors: []
 	) private var importedApps: FetchedResults<Imported>
-	
-	struct InstalledAppInfo {
-		let uuid: String
-		let name: String
-		let version: String?
-		let type: AppType
-		let sourceApp: ASRepository.App
-
-		enum AppType {
-			case signed
-			case imported
-		}
-
-		var isDowngrade: Bool {
-			guard let version, let sourceVersion = sourceApp.currentVersion else { return false }
-			return AppUpdateChecker.isNewerVersion(version, than: sourceVersion)
-		}
-	}
 
 	private var _hasUpdate: Bool {
 		_updateChecker.updates.contains { update in
@@ -58,40 +40,113 @@ struct DownloadButtonView: View {
 	}
 
 	var body: some View {
+		let download = downloadManager.download(of: app)
 		ZStack {
-			if let currentDownload = downloadManager.getDownload(by: app.currentUniqueId) {
-				DownloadProgressButton(download: currentDownload)
+			if let download {
+				DownloadProgressButton(download: download)
 					.transition(.scale.combined(with: .opacity))
-			} else if let installedApp = installedApp {
+			} else if let copy = _copy {
 				if _hasUpdate {
 					UpdateCapsuleButton(action: _download)
 						.transition(.scale.combined(with: .opacity))
-				} else if installedApp.isDowngrade {
+				} else if AppUpdateChecker.isNewerVersion(copy.version, than: app.currentVersion ?? copy.version) {
 					_pill(.localized("Get"), systemImage: "clock.arrow.circlepath", style: .quiet, action: _download)
 				} else {
-					_pill(.localized(installedApp.type == .imported ? "Imported" : "Signed"), style: .quiet) {
-						tabSelection.navigateToLibraryWithHighlight(uuid: installedApp.uuid)
-					}
+					_libraryPill(copy)
 				}
-			} else if !isCheckingInstalled {
+			} else if _hasChecked {
 				_pill(.localized("Get"), systemImage: "arrow.down.circle", action: _download)
 			}
 		}
 		.onAppear {
-			checkIfInstalled()
+			_findCopy()
 			// Delay setting hasAppeared to prevent initial animation
 			DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-				hasAppeared = true
+				_hasAppeared = true
 			}
 		}
-		.onChange(of: signedApps.count) { _ in
-			checkIfInstalled()
+		.onChange(of: signedApps.count) { _ in _findCopy() }
+		.onChange(of: importedApps.count) { _ in _findCopy() }
+		.onReceive(NotificationCenter.default.publisher(for: AppOrigins.didChange).receive(on: DispatchQueue.main)) { _ in _findCopy() }
+		.animation(_hasAppeared ? .easeInOut(duration: 0.25) : nil, value: download != nil)
+		.animation(_hasAppeared ? .easeInOut(duration: 0.25) : nil, value: _copy)
+	}
+
+	private func _libraryPill(_ copy: LibraryCopy) -> some View {
+		HStack(spacing: 0) {
+			Menu {
+				_libraryActions(copy)
+			} label: {
+				Text(.localized(copy.isSigned ? "Signed" : "Imported"))
+					.font(.headline.bold())
+					.fixedSize()
+					.foregroundStyle(.secondary)
+					.padding(.leading, 14)
+					.padding(.trailing, 10)
+					.padding(.vertical, 6)
+					.contentShape(Rectangle())
+			} primaryAction: {
+				NBHaptic.tap()
+				tabSelection.navigateToLibraryWithHighlight(uuid: copy.uuid)
+			}
+
+			Capsule()
+				.fill(Color(.separator))
+				.frame(width: 1, height: 16)
+
+			Menu {
+				_libraryActions(copy)
+			} label: {
+				Image(systemName: "chevron.down")
+					.font(.footnote.bold())
+					.foregroundStyle(.secondary)
+					.padding(.leading, 9)
+					.padding(.trailing, 12)
+					.frame(maxHeight: .infinity)
+					.contentShape(Rectangle())
+					.accessibilityLabel(String.localized("Options"))
+			}
 		}
-		.onChange(of: importedApps.count) { _ in
-			checkIfInstalled()
+		.fixedSize()
+		.background(Color(.quaternarySystemFill), in: Capsule())
+		.buttonStyle(.plain)
+		.transition(.scale.combined(with: .opacity))
+	}
+
+	@ViewBuilder
+	private func _libraryActions(_ copy: LibraryCopy) -> some View {
+		Button(copy.downloadTitle, systemImage: "arrow.down.circle", action: _download)
+		if let versions = app.versions, versions.count > 1 {
+			Menu {
+				ForEach(Array(versions.enumerated()), id: \.offset) { _, version in
+					Button(version.version, systemImage: "arrow.down") { _download(version) }
+				}
+			} label: {
+				Label(.localized("Previous Versions"), systemImage: "square.and.arrow.down.on.square")
+			}
 		}
-		.animation(hasAppeared ? .easeInOut(duration: 0.25) : nil, value: downloadManager.getDownload(by: app.currentUniqueId) != nil)
-		.animation(hasAppeared ? .easeInOut(duration: 0.25) : nil, value: installedApp != nil)
+
+		Section {
+			if copy.isSigned {
+				Button(.localized("Open"), systemImage: "app.badge.checkmark") {
+					copy.app?.identifier.map(UIApplication.openApp(with:))
+				}
+			}
+			if !copy.isOffloaded {
+				Button(.localized("Install"), systemImage: "square.and.arrow.down") {
+					copy.app.map { InstallQueue.shared.enqueue($0) }
+				}
+				Button(.localized(copy.isSigned ? "Re-sign" : "Sign"), systemImage: "signature") {
+					copy.app.map(SourceAppActions.sign)
+				}
+			}
+		}
+
+		Section {
+			Button(.localized("View in Library"), systemImage: "square.grid.2x2") {
+				tabSelection.navigateToLibraryWithHighlight(uuid: copy.uuid)
+			}
+		}
 	}
 
 	private func _pill(_ title: String, systemImage: String? = nil, style: RowPill.Style = .plain, action: @escaping () -> Void) -> some View {
@@ -105,70 +160,16 @@ struct DownloadButtonView: View {
 		.transition(.scale.combined(with: .opacity))
 	}
 
-	private func _download() {
-		downloadManager.startDownload(for: app, from: SourcesViewModel.shared.sourceID(for: source))
+	private func _download() { _download(nil) }
+
+	private func _download(_ version: ASRepository.App.Version?) {
+		SourceAppActions.download(app, from: SourcesViewModel.shared.sourceID(for: source), version: version)
 	}
 
-	private func checkIfInstalled() {
-        isCheckingInstalled = true
-
-        let appBundleId = app.id ?? ""
-        let appNameLower = app.currentName.lowercased()
-
-        func compareVersions(_ lhs: String?, _ rhs: String?) -> Bool {
-            guard let l = lhs, let r = rhs else { return false }
-            let lParts = l.split(separator: ".").compactMap { Int($0) }
-            let rParts = r.split(separator: ".").compactMap { Int($0) }
-            for i in 0..<max(lParts.count, rParts.count) {
-                let lv = i < lParts.count ? lParts[i] : 0
-                let rv = i < rParts.count ? rParts[i] : 0
-                if lv != rv { return lv > rv }
-            }
-            return false
-        }
-
-        func identifiersMatch(_ sourceId: String, _ storedId: String?, _ originalId: String?) -> Bool {
-            if let originalId = originalId, sourceId == originalId { return true }
-            if let storedId = storedId, sourceId == storedId { return true }
-            return false
-        }
-
-        var candidates: [(uuid: String, name: String, version: String?, type: InstalledAppInfo.AppType)] = []
-
-        for s in signedApps {
-            let identifierMatch = !appBundleId.isEmpty &&
-                identifiersMatch(appBundleId, s.identifier, s.originalIdentifier)
-            let nameMatch = (s.name ?? "").lowercased() == appNameLower
-
-            if identifierMatch || nameMatch {
-                candidates.append((s.uuid ?? "", s.name ?? "", s.version, .signed))
-            }
-        }
-
-        for i in importedApps {
-            let identifierMatch = !appBundleId.isEmpty &&
-                identifiersMatch(appBundleId, i.identifier, i.originalIdentifier)
-            let nameMatch = (i.name ?? "").lowercased() == appNameLower
-
-            if identifierMatch || nameMatch {
-                candidates.append((i.uuid ?? "", i.name ?? "", i.version, .imported))
-            }
-        }
-
-        if let best = candidates.max(by: { !compareVersions($0.version, $1.version) }) {
-            installedApp = InstalledAppInfo(
-                uuid: best.uuid,
-                name: best.name,
-                version: best.version,
-                type: best.type,
-                sourceApp: app
-            )
-        } else {
-            installedApp = nil
-        }
-
-        isCheckingInstalled = false
-    }
+	private func _findCopy() {
+		_copy = SourceAppActions.libraryCopy(of: app)
+		_hasChecked = true
+	}
 }
 
 struct DownloadProgressButton: View {

@@ -748,6 +748,7 @@ async function send(files) {
   if (current === 'files') reload(); else poll();
 }
 function sendOne(file, target) {
+  if (target === null && destination(file.name) === t('Files')) target = '';
   return new Promise(resolve => {
     const place = target === null ? destination(file.name) : (target ? folderName(target) : t('Files'));
     const task = job(file.name, t('Uploading to %@', place)), request = new XMLHttpRequest();

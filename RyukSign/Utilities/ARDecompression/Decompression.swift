@@ -27,6 +27,7 @@ func extractFile(at fileURL: inout URL) throws {
 		try fileManager.createDirectory(at: extractionDirectory, withIntermediateDirectories: true)
 
 		let tarContainer = try TarContainer.open(container: data)
+		guard !tarContainer.contains(where: { $0.info.name.split(separator: "/").contains("..") }) else { throw ZipListing.Unsafe() }
 		for entry in tarContainer {
 			let entryPath = extractionDirectory.appendingPathComponent(entry.info.name)
 			if entry.info.type == .directory {

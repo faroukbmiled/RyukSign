@@ -32,7 +32,6 @@ struct LibraryView: View {
     @AppStorage("RyukSign.librarySort") private var _sortRaw = ""
     @State private var _sizes: [String: Int64] = [:]
 
-    @State private var scrollProxy: ScrollViewProxy?
     
     @Namespace private var _namespace
     
@@ -59,7 +58,7 @@ struct LibraryView: View {
     }
 
     private var _canReorder: Bool {
-        _searchText.isEmpty && _sortRaw.isEmpty
+        _searchText.isEmpty && _sortRaw.isEmpty && _selectedScope != .updates
     }
 
     private func _matches(_ app: AppInfoPresentable) -> Bool {
@@ -81,7 +80,13 @@ struct LibraryView: View {
     }
     
     private var hasNoContent: Bool {
-        filteredSignedApps.isEmpty && filteredImportedApps.isEmpty
+        (!shouldShowSignedSection || filteredSignedApps.isEmpty) && (!shouldShowImportedSection || filteredImportedApps.isEmpty)
+    }
+
+    // The pinned search bar has no scopes of its own
+    private var _showsScopeBar: Bool {
+        guard #available(iOS 26.0, *), UIDevice.current.userInterfaceIdiom != .pad else { return false }
+        return !_searchText.isEmpty
     }
 
     // MARK: Body
@@ -215,7 +220,18 @@ struct LibraryView: View {
                     appsListContent
                 }
             }
-            .searchable(text: $_searchText, placement: .platform())
+            .pinnedSearch(text: $_searchText, prompt: .localized("Search")) {
+                if _showsScopeBar {
+                    Picker(.localized("Show"), selection: $_selectedScope) {
+                        ForEach(Scope.allCases, id: \.displayName) { scope in
+                            Text(scope.displayName).tag(scope)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal)
+                    .padding(.bottom, 8)
+                }
+            }
             .compatSearchScopes($_selectedScope) {
                 ForEach(Scope.allCases, id: \.displayName) { scope in
                     Text(scope.displayName).tag(scope)
@@ -223,7 +239,8 @@ struct LibraryView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .onAppear {
-                scrollProxy = proxy
+                guard let uuid = tabSelection.highlightedAppUUID else { return }
+                DispatchQueue.main.async { proxy.scrollTo(uuid, anchor: .center) }
             }
             .onChange(of: tabSelection.highlightedAppUUID) { newUUID in
                 if let uuid = newUUID {
@@ -280,7 +297,7 @@ struct LibraryView: View {
         }.count
 
         let sectionTitle = _editMode.isEditing && selectedSignedCount > 0
-            ? "\(selectedSignedCount) selected"
+            ? .localized("%lld selected", arguments: selectedSignedCount)
             : filteredSignedApps.count.description
 
         NBSection(
@@ -305,7 +322,7 @@ struct LibraryView: View {
         }.count
 
         let sectionTitle = _editMode.isEditing && selectedImportedCount > 0
-            ? "\(selectedImportedCount) selected"
+            ? .localized("%lld selected", arguments: selectedImportedCount)
             : filteredImportedApps.count.description
 
         NBSection(

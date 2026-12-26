@@ -8,6 +8,7 @@
 import Foundation
 
 extension StorageEntry {
+	var location: String? { folders.isEmpty ? nil : folders.joined(separator: " › ") }
 	var fileExtension: String { url.pathExtension.lowercased() }
 
 	var isAppBundle: Bool { isDirectory && fileExtension == "app" }

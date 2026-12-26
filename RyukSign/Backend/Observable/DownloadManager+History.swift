@@ -61,6 +61,67 @@ extension DownloadManager {
 		}
 	}
 
+	// MARK: Background downloads
+
+	func adoptBackgroundTasks() {
+		_backgroundSession.getAllTasks { tasks in
+			DispatchQueue.main.async {
+				for case let task as URLSessionDownloadTask in tasks where task.state == .running { self.adopt(task) }
+			}
+		}
+	}
+
+	@discardableResult
+	func adopt(_ task: URLSessionDownloadTask) -> Download? {
+		guard let record = _interruptedRecord(of: task), getDownloadIndex(by: record.downloadID) == nil else { return nil }
+
+		let download = Download(id: record.downloadID, url: record.url, appName: record.fileName, appDescription: record.appDescription)
+		download.origin = record.origin
+		download.action = record.action
+		download.iconURL = record.iconURL
+		download.task = task
+		download.isActive = true
+
+		recent.removeAll { $0.downloadID == record.downloadID }
+		DownloadHistory.shared.settle(record.downloadID)
+		objectWillChange.send()
+		downloads.append(download)
+		startProgressTimer()
+		return download
+	}
+
+	/// Force quitting cancels them, Retry can still continue from there
+	func keepResumeData(of task: URLSessionDownloadTask, from error: Error) {
+		guard
+			let record = _interruptedRecord(of: task), getDownloadIndex(by: record.downloadID) == nil,
+			let data = (error as NSError).userInfo[NSURLSessionDownloadTaskResumeData] as? Data
+		else { return }
+		try? data.write(to: Self.resumeDataURL(for: record.downloadID))
+	}
+
+	private func _interruptedRecord(of task: URLSessionDownloadTask) -> DownloadRecord? {
+		task.taskDescription.flatMap { id in _interrupted.first { $0.downloadID == id } }
+	}
+
+	private var _interrupted: [DownloadRecord] {
+		let left = Set(DownloadHistory.shared.records.map(\.id))
+		return DownloadHistory.shared.interrupted.filter { left.contains($0.id) }
+	}
+
+	/// iOS suspends the app after this, so imports have to be done first
+	func finishBackgroundEvents(force: Bool = false) {
+		guard hasDeliveredBackgroundEvents, force || processingDownloads.isEmpty else { return }
+		hasDeliveredBackgroundEvents = false
+		backgroundCompletionHandler?()
+		backgroundCompletionHandler = nil
+	}
+
+	/// The app may have been closed while everything was paused
+	func resumeFromLiveActivity() {
+		if downloads.isEmpty { _interrupted.filter(\.canRetry).forEach(restart) }
+		resumeAllDownloads()
+	}
+
 	/// Only failed downloads can still continue
 	func removeUnusedResumeData() {
 		let used = Set(DownloadHistory.shared.records.filter(\.failed).map { Self.resumeDataURL(for: $0.downloadID).lastPathComponent })

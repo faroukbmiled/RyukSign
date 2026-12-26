@@ -16,7 +16,7 @@ class AR: NSObject {
 	}
 	
 	func extract() async throws -> [ARFileModel] {
-		if [UInt8](_data.subdata(in: Range(0...7))) != [0x21, 0x3c, 0x61, 0x72, 0x63, 0x68, 0x3e, 0x0a] {
+		guard _data.starts(with: [0x21, 0x3c, 0x61, 0x72, 0x63, 0x68, 0x3e, 0x0a]) else {
 			throw ARError.badArchive("Invalid magic")
 		}
 		
@@ -34,22 +34,29 @@ class AR: NSObject {
 	}
 	
 	private func _getFileInfo(_ data: Data, _ offset: Int) throws -> ARFileModel {
-		let size = Int(_removePadding(String(data: data.subdata(in: offset+48..<offset+48+10), encoding: .ascii) ?? "0"))!
-		if size < 1 {
+		guard offset + 60 <= data.count else {
+			throw ARError.badArchive("Invalid header")
+		}
+
+		func field(_ start: Int, _ length: Int) -> String {
+			_removePadding(String(data: data.subdata(in: offset+start..<offset+start+length), encoding: .ascii) ?? "")
+		}
+
+		guard let size = Int(field(48, 10)), size > 0, offset + 60 + size <= data.count else {
 			throw ARError.badArchive("Invalid size")
 		}
 		
-		let name = _removePadding(String(data: data.subdata(in: offset..<offset+16), encoding: .ascii) ?? "")
+		let name = field(0, 16)
 		guard name != "" else {
 			throw ARError.badArchive("Invalid name")
 		}
 		
 		return ARFileModel(
 			name: name,
-			modificationDate: NSDate(timeIntervalSince1970: Double(_removePadding(String(data: data.subdata(in: offset+16..<offset+16+12), encoding: .ascii) ?? "0"))!) as Date,
-			ownerId: Int(_removePadding(String(data: data.subdata(in: offset+28..<offset+28+6), encoding: .ascii) ?? "0"))!,
-			groupId: Int(_removePadding(String(data: data.subdata(in: offset+34..<offset+34+6), encoding: .ascii) ?? "0"))!,
-			mode: Int(_removePadding(String(data: data.subdata(in: offset+40..<offset+40+8), encoding: .ascii) ?? "0"))!,
+			modificationDate: Date(timeIntervalSince1970: Double(field(16, 12)) ?? 0),
+			ownerId: Int(field(28, 6)) ?? 0,
+			groupId: Int(field(34, 6)) ?? 0,
+			mode: Int(field(40, 8)) ?? 0,
 			size: size,
 			content: data.subdata(in: offset+60..<offset+60+size)
 		)

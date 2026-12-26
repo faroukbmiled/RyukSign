@@ -175,8 +175,11 @@ class ServerInstaller: Identifiable, ObservableObject {
 		guard _needsShutdown else { return }
 		
 		_needsShutdown = false
-		_server?.server.shutdown()
-		_server?.shutdown()
+		// Waits for a running transfer to stop
+		DispatchQueue.global(qos: .utility).async { [_server] in
+			_server?.server.shutdown()
+			_server?.shutdown()
+		}
 	}
 	
 	private func _updateStatus(_ newStatus: InstallerStatusViewModel.InstallerStatus) {

@@ -53,8 +53,6 @@ final class BuiltInTunnel: ObservableObject {
 		FileManager.default.fileExists(atPath: app.appendingPathComponent(_path).path)
 	}
 
-	nonisolated static var isBundled: Bool { _extension != nil }
-
 	// Signing can strip the embedded profile, so the signatures are the only reliable source
 	nonisolated static let isAllowed: Bool = [Bundle.main, _extension].allSatisfy { bundle in
 		let entitlements = bundle?.executableURL.flatMap(MachOEntitlements.read(forExecutableAt:))
@@ -103,7 +101,8 @@ final class BuiltInTunnel: ObservableObject {
 	@discardableResult
 	func prepare() async throws -> NETunnelProviderManager {
 		guard Self.isAllowed, let identifier = Self._extension?.bundleIdentifier else { throw Failure.notAllowed }
-		if _manager == nil { try await _load() }
+		// Another VPN or the Settings app may have changed it
+		try await _load()
 
 		let manager = _manager ?? NETunnelProviderManager()
 		let device = HeartbeatManager.shared.ipAddress
@@ -136,7 +135,7 @@ final class BuiltInTunnel: ObservableObject {
 
 	/// The running tunnel keeps the settings it started with, so changes need a restart
 	func applyChanges() async {
-		guard _manager != nil else { return }
+		guard _manager != nil, Self.isEnabled else { return }
 		let wasConnected = status == .connected
 		if wasConnected {
 			await stopAndWait()

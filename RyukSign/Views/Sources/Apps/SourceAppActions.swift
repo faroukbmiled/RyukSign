@@ -8,6 +8,17 @@
 import SwiftUI
 import AltSourceKit
 
+struct LibraryCopy: Equatable {
+	let uuid: String
+	let isSigned: Bool
+	let isOffloaded: Bool
+	let version: String
+	let isSameFile: Bool
+
+	@MainActor var app: AppInfoPresentable? { Storage.shared.app(withUuid: uuid) }
+	var downloadTitle: String { .localized(isSameFile ? "Download Again" : "Download") }
+}
+
 @MainActor
 enum SourceAppActions {
 	static func versions(of app: ASRepository.App) -> [ASRepository.App.Version?] {
@@ -32,9 +43,38 @@ enum SourceAppActions {
 		}
 	}
 
-	static func libraryUUID(of app: ASRepository.App) -> String? {
-		guard let id = app.id else { return nil }
-		return Storage.shared.getAllApps().first { $0.originalIdentifier == id || $0.identifier == id }?.uuid
+	static func libraryCopy(of app: ASRepository.App) -> LibraryCopy? {
+		let origins = AppOrigins.shared.all
+		let name = app.currentName.lowercased()
+
+		let copies = Storage.shared.getAllApps().compactMap { item -> LibraryCopy? in
+			guard let uuid = item.uuid else { return nil }
+			let origin = origins[uuid]
+			let isSameFile = origin?.downloadURL != nil && origin?.downloadURL == app.currentDownloadUrl
+			let isSameApp = app.id.map { !$0.isEmpty && ($0 == item.originalIdentifier || $0 == item.identifier) } ?? false
+			guard isSameFile || isSameApp || item.name?.lowercased() == name else { return nil }
+			return LibraryCopy(
+				uuid: uuid,
+				isSigned: item.isSigned,
+				isOffloaded: AppOffload.shared.contains(item),
+				version: origin?.version ?? item.version ?? "",
+				isSameFile: isSameFile
+			)
+		}
+		return copies.max { lhs, rhs in
+			if lhs.isSameFile != rhs.isSameFile { return rhs.isSameFile }
+			if AppUpdateChecker.isNewerVersion(rhs.version, than: lhs.version) { return true }
+			if AppUpdateChecker.isNewerVersion(lhs.version, than: rhs.version) { return false }
+			return !lhs.isSigned && rhs.isSigned
+		}
+	}
+
+	static func sign(_ app: AppInfoPresentable) {
+		Presentation.afterDismiss {
+			let host = UIHostingController(rootView: SigningView(app: app).environment(\.managedObjectContext, Storage.shared.context))
+			host.modalPresentationStyle = .fullScreen
+			UIApplication.topViewController()?.present(host, animated: true)
+		}
 	}
 
 	static func hide(_ app: ASRepository.App, in repository: ASRepository?) {
@@ -55,9 +95,12 @@ struct SourceAppMenu: View {
 	var updateKey: String?
 
 	var body: some View {
-		if let uuid = SourceAppActions.libraryUUID(of: app) {
+		if let copy = SourceAppActions.libraryCopy(of: app) {
+			Button(copy.downloadTitle, systemImage: "arrow.down.circle") {
+				SourceAppActions.download(app, from: sourceID, version: nil)
+			}
 			Button(.localized("View in Library"), systemImage: "square.grid.2x2") {
-				TabSelectionObserver.shared.navigateToLibraryWithHighlight(uuid: uuid)
+				TabSelectionObserver.shared.navigateToLibraryWithHighlight(uuid: copy.uuid)
 			}
 		}
 

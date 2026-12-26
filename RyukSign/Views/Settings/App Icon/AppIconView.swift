@@ -42,8 +42,14 @@ struct AppIconView: View {
 			AltIcon(displayName: "RyukSign White", author: "Ryuk", key: "RyukSignWhite"),
 			AltIcon(displayName: "RyukSign Black", author: "Ryuk", key: "RyukSignBlack"),
 			AltIcon(displayName: "RyukSign V2", author: "Ryuk", key: "RyukSignV2"),
-			AltIcon(displayName: "RyukSign Classic", author: "Ryuk", key: "RyukSignClassic"),
-			AltIcon(displayName: "RyukSign OG", author: "Ryuk", key: "RyukSignOG")
+			AltIcon(displayName: "RyukSign Classic", author: "Ryuk", key: "RyukSignClassic")
+		]),
+		("RyukSign OG", [
+			AltIcon(displayName: "RyukSign OG", author: "Ryuk", key: "RyukSignOG"),
+			AltIcon(displayName: "OG White", author: "Ryuk", key: "RyukSignOGWhite"),
+			AltIcon(displayName: "OG Black", author: "Ryuk", key: "RyukSignOGBlack"),
+			AltIcon(displayName: "OG Teal", author: "Ryuk", key: "RyukSignOGTeal"),
+			AltIcon(displayName: "OG Lavender", author: "Ryuk", key: "RyukSignOGLavender")
 		]),
 		("Feather", [
 			AltIcon(displayName: "Feather", author: "claration", key: "Feather"),

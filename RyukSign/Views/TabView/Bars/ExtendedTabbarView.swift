@@ -152,16 +152,19 @@ struct ExtendedTabbarView: View {
             selectedTab = _selection(for: tabSelection.selectedTab)
         }
         .onChange(of: _tabPrefs.barTabs) { _, tabs in _show(tabs) }
-        .onChange(of: tabSelection.selectedTab) { _, newValue in
-            guard _tab(of: selectedTab) != newValue else { return }
-            withAnimation(.easeInOut(duration: 0.3)) {
-                selectedTab = _selection(for: newValue)
-            }
-        }
+        .onChange(of: tabSelection.selectedTab) { _, newValue in _follow(newValue) }
+        .onReceive(tabSelection.opened, perform: _follow)
         .onChange(of: selectedTab) { _, newValue in
             if let tab = _tab(of: newValue), tabSelection.selectedTab != tab {
                 tabSelection.selectedTab = tab
             }
+        }
+    }
+
+    private func _follow(_ tab: TabEnum) {
+        guard _tab(of: selectedTab) != tab else { return }
+        withAnimation(.easeInOut(duration: 0.3)) {
+            selectedTab = _selection(for: tab)
         }
     }
 

@@ -38,7 +38,7 @@ final class HexDocument: ObservableObject {
 	}
 
 	func bytes(at offset: Int, count: Int) -> [UInt8] {
-		guard let data else { return [] }
+		guard let data, offset < data.count else { return [] }
 		return (offset..<min(offset + count, data.count)).map { edits[$0] ?? data[data.startIndex + $0] }
 	}
 

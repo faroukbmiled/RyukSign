@@ -6,7 +6,6 @@
 //
 
 import SwiftUI
-import Combine
 import AltSourceKit
 import NimbleViews
 import NukeUI
@@ -17,13 +16,11 @@ struct SourceAppsDetailView: View {
 	@ObservedObject private var appNavigationManager = AppNavigationManager.shared
 	@ObservedObject private var _collections = SourceCollections.shared
     @Environment(\.dismiss) private var dismiss
-	@State private var _downloadProgress: Double = 0
-	@State var cancellable: AnyCancellable? // Combine
 	@State private var _isScreenshotPreviewPresented: Bool = false
 	@State private var _selectedScreenshotIndex: Int = 0
 	
 	var currentDownload: Download? {
-		downloadManager.getDownload(by: app.currentUniqueId)
+		downloadManager.download(of: app)
 	}
 	
 	var source: ASRepository

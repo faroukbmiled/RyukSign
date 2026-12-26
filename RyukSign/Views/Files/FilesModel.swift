@@ -34,6 +34,16 @@ struct FilePrompt: Identifiable {
 	var text = ""
 }
 
+struct FileSearch {
+	static let limit = 300
+
+	let query: String
+	var levels: [[StorageEntry]] = []
+	var isRunning = true
+
+	var count: Int { levels.reduce(0) { $0 + $1.count } }
+}
+
 @MainActor
 final class FilesModel: ObservableObject {
 	let directory: URL
@@ -44,8 +54,11 @@ final class FilesModel: ObservableObject {
 	@Published var transfer: FileTransfer?
 	@Published var compression: FileSelection?
 	@Published var prompt: FilePrompt?
+	@Published var revealed: StorageEntry?
+	@Published private(set) var search: FileSearch?
 
 	private let _manager = StorageManager.shared
+	private var _walk: Task<Void, Never>?
 
 	init(directory: URL = .documentsDirectory) {
 		self.directory = directory
@@ -54,14 +67,44 @@ final class FilesModel: ObservableObject {
 
 	var location: StorageLocation { .directory(directory) }
 	var canAddFiles: Bool { StorageManager.canHoldFiles(directory) }
-	private var _output: URL { canAddFiles ? directory : .documentsDirectory }
 
 	var entries: [StorageEntry]? {
 		_manager.entries[location]
 	}
 
 	func reload() async {
+		if let search { _find(search.query, quietly: !search.isRunning) }
 		await _manager.refreshEntries(at: location)
+	}
+
+	// MARK: Searching
+
+	func find(_ query: String) {
+		_walk?.cancel()
+		search = query.isEmpty ? nil : FileSearch(query: query)
+		if !query.isEmpty { _find(query) }
+	}
+
+	func reveal(_ entry: StorageEntry) {
+		Presentation.afterDismiss { self.revealed = entry }
+	}
+
+	private func _find(_ query: String, quietly: Bool = false) {
+		_walk?.cancel()
+		_walk = Task {
+			if !quietly { try? await Task.sleep(nanoseconds: 250_000_000) }
+			guard !Task.isCancelled else { return }
+
+			var found = FileSearch(query: query)
+			for await level in _manager.search(query, below: directory, limit: FileSearch.limit) {
+				guard !Task.isCancelled else { return }
+				found.levels.append(level)
+				if !quietly { search = found }
+			}
+			guard !Task.isCancelled else { return }
+			found.isRunning = false
+			search = found
+		}
 	}
 
 	// MARK: Opening
@@ -85,14 +128,14 @@ final class FilesModel: ObservableObject {
 			return
 		}
 		_run(.localized("Extracting…")) { progress in
-			let url = try await FileOperations.extract(entry.url, into: self._output, password: password, progress: progress)
+			let url = try await FileOperations.extract(entry.url, into: self._output(for: [entry.url]), password: password, progress: progress)
 			return .localized("Extracted to %@", arguments: url.lastPathComponent)
 		}
 	}
 
 	func package(_ entry: StorageEntry) {
 		_run(.localized("Packaging…")) { _ in
-			let url = try await FileOperations.packageIPA(appDirectory: entry.url, into: self._output)
+			let url = try await FileOperations.packageIPA(appDirectory: entry.url, into: self._output(for: [entry.url]))
 			return .localized("Created %@", arguments: url.lastPathComponent)
 		}
 	}
@@ -103,7 +146,7 @@ final class FilesModel: ObservableObject {
 
 	func compress(_ request: FileCompression) {
 		_run(.localized("Compressing…")) { progress in
-			let url = try await FileOperations.compress(request, into: self._output, progress: progress)
+			let url = try await FileOperations.compress(request, into: self._output(for: request.urls), progress: progress)
 			return .localized("Created %@", arguments: url.lastPathComponent)
 		}
 	}
@@ -131,7 +174,7 @@ final class FilesModel: ObservableObject {
 		}
 
 		let wanted = isKey ? "mobileprovision" : "p12"
-		let siblings = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+		let siblings = (try? FileManager.default.contentsOfDirectory(at: entry.url.deletingLastPathComponent(), includingPropertiesForKeys: nil)) ?? []
 		let matches = siblings.filter { $0.pathExtension.lowercased() == wanted }
 		if matches.count == 1 {
 			pair(matches[0])
@@ -193,6 +236,10 @@ final class FilesModel: ObservableObject {
 			message: deletable.allSatisfy(\.isMeasured) ? deletable.reduce(0) { $0 + $1.size }.formattedFileSize : ""
 		) {
 			let trash = Trash(deletable.map(\.url))
+			let deleted = Set(deletable.map(\.id))
+			if let levels = self.search?.levels {
+				self.search?.levels = levels.map { $0.filter { !deleted.contains($0.id) } }
+			}
 			let message: String = deletable.count == 1
 				? .localized("Deleted %@", arguments: deletable[0].name)
 				: .localized("Deleted %lld items", arguments: deletable.count)
@@ -240,6 +287,12 @@ final class FilesModel: ObservableObject {
 	}
 
 	// MARK: Helpers
+
+	private func _output(for urls: [URL]) -> URL {
+		let folders = Set(urls.map { $0.deletingLastPathComponent() })
+		let folder = folders.count == 1 ? folders.first ?? directory : directory
+		return StorageManager.canHoldFiles(folder) ? folder : .documentsDirectory
+	}
 
 	private func _ask(_ kind: FilePrompt.Kind, text: String = "") {
 		Presentation.afterDismiss { self.prompt = FilePrompt(kind: kind, text: text) }

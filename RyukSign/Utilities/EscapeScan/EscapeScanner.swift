@@ -41,6 +41,7 @@ enum EscapeScanner {
 		trusted: Set<EscapeFingerprint> = [],
 		progress: @escaping @Sendable (Progress) -> Void = { _ in }
 	) throws -> EscapeReport {
+		guard targets.allSatisfy({ FileManager.default.fileExists(atPath: $0.url.path) }) else { throw CocoaError(.fileNoSuchFile) }
 		let binaries = targets.flatMap { target in
 			_binaries(under: target.url).compactMap { url -> (URL, String, EscapeBinaryReport.Kind)? in
 				let kind = _kind(of: url)
@@ -173,7 +174,7 @@ enum EscapeScanner {
 					details[match.rule, default: []].append(line)
 				}
 				// Slices share code, one summary is enough
-				if rawSyscalls, Set(details.keys).isDisjoint(with: [.sandboxSyscalls, .hiddenSyscalls, .rawSyscalls]) {
+				if rawSyscalls, !image.encrypted, Set(details.keys).isDisjoint(with: [.sandboxSyscalls, .hiddenSyscalls, .rawSyscalls]) {
 					for (rule, summary) in _syscalls(in: image, bytes: bytes) { details[rule] = [summary] }
 				}
 			}

@@ -97,10 +97,9 @@ enum WebManagerRouter {
 				if url.pathExtension.lowercased() == "zip" {
 					_routeZip(url)
 				} else {
-					_ = TweakManager.shared.addTweak(
-						name: url.deletingPathExtension().lastPathComponent,
-						from: url
-					)
+					guard TweakManager.shared.addTweak(name: url.deletingPathExtension().lastPathComponent, from: url) != nil else {
+						return Toast.error(.localized("Couldn't import tweak"))
+					}
 					try? FileManager.default.removeItem(at: url)
 				}
 			case .inbox:
@@ -113,6 +112,7 @@ enum WebManagerRouter {
 		FR.handlePackageFile(url) { result in
 			if case .failure(let error) = result {
 				Logger.misc.error("Transfer import failed: \(error.localizedDescription)")
+				DispatchQueue.main.async { Toast.error(error.localizedDescription) }
 			}
 			try? FileManager.default.removeItem(at: url)
 		}
@@ -143,10 +143,12 @@ enum WebManagerRouter {
 						Logger.misc.info("Imported \(added) tweak(s) from \(url.lastPathComponent)")
 					} else {
 						Logger.misc.info("No tweaks found in \(url.lastPathComponent); left in inbox")
+						Toast.error(.localized("Couldn't import tweak"))
 					}
 				}
 			} catch {
 				Logger.misc.error("Zip tweak import failed: \(error.localizedDescription)")
+				await MainActor.run { Toast.error(error.localizedDescription) }
 			}
 		}
 	}

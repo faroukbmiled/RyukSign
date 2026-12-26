@@ -55,9 +55,9 @@ final class InstallQueue: ObservableObject {
 	func enqueue(_ app: AppInfoPresentable, exporting: Bool = false) {
 		guard !AppOffload.shared.contains(app) else { return Toast.error(OffloadedError().localizedDescription) }
 		let entry = AnyApp(base: app, archive: exporting)
-		guard !apps.contains(where: { $0.id == entry.id }) else { return }
-
 		if isFinished { _reset() }
+		guard !apps.dropFirst(index).contains(where: { $0.id == entry.id }) else { return }
+
 		apps.append(entry)
 		JobActivity.shared.extendInstall(remaining: apps.count - index)
 

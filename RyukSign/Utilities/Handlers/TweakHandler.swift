@@ -19,6 +19,7 @@ class TweakHandler {
 	private var _urls: [URL]
 	/// Placed this sign, so same-named tweaks get numbered instead of replaced
 	private var _placedNames: Set<String> = []
+	private var _failedNames: Set<String> = []
 
 	private enum _Replace {
 		case keep, sameName
@@ -66,9 +67,12 @@ class TweakHandler {
 		return url
 	}
 
-	private func _stage(_ bundled: URL, in directory: URL) throws -> URL {
-		let staged = directory.appendingPathComponent(bundled.lastPathComponent)
-		try _fileManager.copyItem(at: bundled, to: staged)
+	/// Jobs move their files, the originals have to stay
+	private func _stage(_ file: URL, in directory: URL) throws -> URL {
+		let folder = directory.appendingPathComponent(UUID().uuidString)
+		try _fileManager.createDirectoryIfNeeded(at: folder)
+		let staged = folder.appendingPathComponent(file.lastPathComponent)
+		try _fileManager.copyItem(at: file, to: staged)
 		return staged
 	}
 
@@ -148,28 +152,29 @@ class TweakHandler {
 
 		let baseTmpDir = _fileManager.uniqueTemporaryDirectory("FeatherTweak")
 		try _fileManager.createDirectoryIfNeeded(at: baseTmpDir)
+		defer { try? _fileManager.removeItem(at: baseTmpDir) }
 
 		if let filePickerFix {
 			let names = try await _runJob(
 				urls: [try _stage(filePickerFix, in: baseTmpDir)],
 				baseTmpDir: baseTmpDir,
-				path: _options.injectPath,
-				folder: _options.injectFolder,
+				path: .executable_path,
+				folder: .frameworks,
 				replace: .bundled
 			)
 			_injectIntoTargets(
 				dylibNames: names,
 				targeting: _options.injectIntoExtensions ? .all : .mainOnly,
-				path: _options.injectPath,
-				folder: _options.injectFolder
+				path: .executable_path,
+				folder: .frameworks
 			)
-			SigningLog.shared.info(.localized("Injected %@", arguments: filePickerFix.lastPathComponent), category: "inject")
+			_logInjected(names, as: .localized("Injected %@", arguments: filePickerFix.lastPathComponent))
 		}
 
 		// Legacy job: injectionFiles + ellekit, extensions only when injectIntoExtensions.
 		if !_urls.isEmpty {
 			let names = try await _runJob(
-				urls: _urls,
+				urls: try _urls.map { try _stage($0, in: baseTmpDir) },
 				baseTmpDir: baseTmpDir,
 				path: _options.injectPath,
 				folder: _options.injectFolder,
@@ -182,7 +187,7 @@ class TweakHandler {
 				folder: _options.injectFolder
 			)
 			for name in names {
-				SigningLog.shared.info(.localized("Injected %@", arguments: name), category: "inject")
+				_logInjected([name], as: .localized("Injected %@", arguments: name))
 			}
 		}
 
@@ -191,12 +196,12 @@ class TweakHandler {
 			let names = try await _runJob(
 				urls: [try _stage(sandboxEscapeBlock, in: baseTmpDir)],
 				baseTmpDir: baseTmpDir,
-				path: _options.injectPath,
-				folder: _options.injectFolder,
+				path: .executable_path,
+				folder: .frameworks,
 				replace: .bundled
 			)
-			_injectIntoTargets(dylibNames: names, targeting: .all, path: _options.injectPath, folder: _options.injectFolder)
-			SigningLog.shared.info(.localized("Injected the sandbox escape guard"), category: "inject")
+			_injectIntoTargets(dylibNames: names, targeting: .all, path: .executable_path, folder: .frameworks)
+			_logInjected(names, as: .localized("Injected the sandbox escape guard"))
 		}
 
 		// Managed specs: each file carries its own config + targeting, processed
@@ -218,11 +223,7 @@ class TweakHandler {
 		let path = file.config.resolvedPath(global: _options.injectPath)
 		let folder = file.config.resolvedFolder(global: _options.injectFolder)
 
-		// Copy into temp first so the persistent library file isn't moved away.
-		let staged = baseTmpDir.appendingPathComponent(UUID().uuidString)
-		try _fileManager.createDirectoryIfNeeded(at: staged)
-		let stagedFile = staged.appendingPathComponent(file.fileURL.lastPathComponent)
-		try _fileManager.copyItem(at: file.fileURL, to: stagedFile)
+		let stagedFile = try _stage(file.fileURL, in: baseTmpDir)
 
 		// App extensions are placed in PlugIns/ and signed with the app, not injected.
 		if file.fileType == .appex || stagedFile.pathExtension.lowercased() == "appex" {
@@ -233,7 +234,12 @@ class TweakHandler {
 
 		let names = try await _runJob(urls: [stagedFile], baseTmpDir: baseTmpDir, path: path, folder: folder, replace: _tweakReplace)
 		_injectIntoTargets(dylibNames: names, targeting: file.config.targeting, path: path, folder: folder)
-		SigningLog.shared.info(.localized("Injected %@", arguments: file.fileName), category: "inject")
+		_logInjected(names, as: .localized("Injected %@", arguments: file.fileName))
+	}
+
+	private func _logInjected(_ names: [String], as message: String) {
+		guard _failedNames.isDisjoint(with: names) else { return }
+		SigningLog.shared.info(message, category: "inject")
 	}
 
 	// MARK: - App extensions (.appex)
@@ -371,10 +377,13 @@ class TweakHandler {
 			with: "@rpath/CydiaSubstrate.framework/CydiaSubstrate"
 		)
 		// inject if there's a valid app main executable
-		_ = Zsign.injectDyLib(
+		if !Zsign.injectDyLib(
 			appExecutable: appexe.path,
 			with: "\(path.rawValue)\(injectFolder.rawValue)\(destinationURL.lastPathComponent)"
-		)
+		) {
+			_failedNames.insert(destinationURL.lastPathComponent)
+			SigningLog.shared.error(.localized("Failed to inject %@", arguments: destinationURL.lastPathComponent), category: "inject")
+		}
 
 		return destinationURL.lastPathComponent
 	}
@@ -611,7 +620,4 @@ extension TweakHandler {
 
 enum TweakHandlerError: Error {
 	case unsupportedFileExtension(String)
-	case decompressionFailed(String)
-	case missingFile(String)
-	case noAccess
 }

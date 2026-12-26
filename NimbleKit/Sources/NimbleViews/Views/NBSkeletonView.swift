@@ -33,6 +33,7 @@ public struct NBSkeletonRow: View {
 	}
 }
 
+/// Goes over a list with `overlay(alignment: .top)`, a second scroll view there would take over the large title
 public struct NBSkeletonList: View {
 	private let rows: Int
 	@State private var _pulse = false
@@ -42,17 +43,14 @@ public struct NBSkeletonList: View {
 	}
 
 	public var body: some View {
-		// Needs a scroll view, without one a pushed page draws under its search bar
-		ScrollView {
-			VStack(spacing: 12) {
-				ForEach(0..<rows, id: \.self) { _ in
-					NBSkeletonRow()
-				}
+		VStack(spacing: 12) {
+			ForEach(0..<rows, id: \.self) { _ in
+				NBSkeletonRow()
 			}
-			.padding(.horizontal)
-			.padding(.top, 8)
 		}
-		.scrollDisabled(true)
+		.padding(.horizontal)
+		.padding(.top, 8)
+		.frame(maxHeight: .infinity, alignment: .top)
 		.redacted(reason: .placeholder)
 		// Masked so the endless animation can't pick up layout changes and drift the rows
 		.mask {

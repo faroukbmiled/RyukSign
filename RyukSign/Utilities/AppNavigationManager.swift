@@ -91,9 +91,4 @@ class AppNavigationManager: ObservableObject {
         navigationTimer?.invalidate()
         navigationTimer = nil
     }
-    
-    func forceNavigateToApp(appId: String, appName: String, sourceIdentifier: String? = nil) {
-        clearPendingNavigation()
-        navigateToApp(appId: appId, appName: appName, sourceIdentifier: sourceIdentifier)
-    }
 }

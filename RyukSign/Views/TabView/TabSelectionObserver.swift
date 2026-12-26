@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import Combine
 
 final class TabSelectionObserver: ObservableObject {
 	static let shared = TabSelectionObserver()
@@ -15,6 +16,8 @@ final class TabSelectionObserver: ObservableObject {
 	@Published var presentedTab: TabEnum?
 	@Published var highlightedAppUUID: String?
 	@Published var sourcesRetapped = false
+	/// Sidebar pages don't change `selectedTab`, so opening the same tab again needs its own signal
+	let opened = PassthroughSubject<TabEnum, Never>()
 
 	/// A sheet asked for while a menu was open never shows but stays set
 	var isSheetVisible = false
@@ -25,6 +28,7 @@ final class TabSelectionObserver: ObservableObject {
 		if TabBarPreferences.shared.barTabs.contains(tab) {
 			presentedTab = nil
 			selectedTab = tab
+			opened.send(tab)
 		} else if isSheetVisible {
 			presentedTab = tab
 		} else {

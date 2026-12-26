@@ -84,11 +84,12 @@ struct StorageEntry: Identifiable, SortableItem {
 	let childCount: Int
 	let isProtected: Bool
 	let appUuid: String?
+	var folders: [String] = []
 
 	var isMeasured: Bool { size >= 0 }
 
 	func withSize(_ size: Int64) -> StorageEntry {
-		StorageEntry(id: id, name: name, version: version, size: size, date: date, url: url, isDirectory: isDirectory, childCount: childCount, isProtected: isProtected, appUuid: appUuid)
+		StorageEntry(id: id, name: name, version: version, size: size, date: date, url: url, isDirectory: isDirectory, childCount: childCount, isProtected: isProtected, appUuid: appUuid, folders: folders)
 	}
 
 	var sortName: String { name }
@@ -144,6 +145,17 @@ final class StorageManager: ObservableObject {
 		return await Task.detached(priority: .userInitiated) {
 			StorageScanner.entries(at: .directory(directory), library, measuring: false)
 		}.value
+	}
+
+	func search(_ query: String, below directory: URL, limit: Int) -> AsyncStream<[StorageEntry]> {
+		let library = _librarySnapshot()
+		return AsyncStream { continuation in
+			let walk = Task.detached(priority: .userInitiated) {
+				StorageScanner.search(query, below: directory, library, limit: limit) { continuation.yield($0) }
+				continuation.finish()
+			}
+			continuation.onTermination = { _ in walk.cancel() }
+		}
 	}
 
 	func isProtected(_ url: URL) -> Bool {
@@ -236,7 +248,8 @@ extension StorageManager {
 		StorageScanner.purge(contentsOf: FileManager.default.temporaryDirectory)
 	}
 
-	nonisolated static func purgeStaleTemporary() {
+	/// Newer files may belong to a running job
+	nonisolated static func purgeStaleTemporary(olderThan age: TimeInterval = 0) {
 		let fm = FileManager.default
 		guard let items = try? fm.contentsOfDirectory(
 			at: fm.temporaryDirectory,
@@ -254,7 +267,7 @@ extension StorageManager {
 			} else if item.lastPathComponent.hasPrefix("CFNetworkDownload_"), StorageScanner.isNewer(item, than: day) {
 				// Interrupted downloads continue from their partial file
 				continue
-			} else {
+			} else if !StorageScanner.isNewer(item, than: age) {
 				try? fm.removeItem(at: item)
 			}
 		}
@@ -323,7 +336,7 @@ private enum StorageScanner {
 		let imported = partition(fm.unsigned) { library.owns($0, signed: false) }
 		let certificates = partition(fm.certificates) { library.certificates.contains($0) }
 
-		let inbox = contents(of: fm.webManagerInbox)
+		let inbox = failedTransfers()
 		let leftoverSize = signed.orphanSize + imported.orphanSize + certificates.orphanSize
 			+ inbox.reduce(0) { $0 + fm.allocatedSize(at: $1) }
 		let leftoverCount = signed.orphans.count + imported.orphans.count + certificates.orphans.count + inbox.count
@@ -361,6 +374,39 @@ private enum StorageScanner {
 		}
 	}
 
+	static func search(_ query: String, below directory: URL, _ library: LibrarySnapshot, limit: Int, onLevel: ([StorageEntry]) -> Void) {
+		let titled = Set([fm.signed, fm.unsigned, fm.certificates].map(\.standardizedFileURL.path))
+		var level: [(url: URL, folders: [String])] = [(directory, [])]
+		var remaining = limit
+
+		while !level.isEmpty {
+			var matches: [StorageEntry] = []
+			var next: [(url: URL, folders: [String])] = []
+
+			for (folder, folders) in level {
+				guard !Task.isCancelled else { return }
+				autoreleasepool {
+					let isTitled = titled.contains(folder.standardizedFileURL.path)
+					for url in contents(of: folder, keys: [.isDirectoryKey]) where remaining > 0 {
+						let name = (isTitled ? library.descriptor(for: url)?.name : nil) ?? url.lastPathComponent
+						if (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+							next.append((url, folders + [name]))
+						}
+						guard !folders.isEmpty, name.localizedCaseInsensitiveContains(query) else { continue }
+						var match = entry(url, library, measuring: false)
+						match.folders = folders
+						matches.append(match)
+						remaining -= 1
+					}
+				}
+			}
+
+			if !matches.isEmpty { onLevel(matches) }
+			guard remaining > 0 else { return }
+			level = next
+		}
+	}
+
 	static func clear(_ category: StorageCategory, _ library: LibrarySnapshot) {
 		switch category {
 		case .caches:
@@ -368,7 +414,7 @@ private enum StorageScanner {
 		case .logs:
 			FileLogger.clear()
 		case .temporary:
-			purge(contentsOf: fm.temporaryDirectory)
+			StorageManager.purgeStaleTemporary(olderThan: 60 * 60)
 		case .leftovers:
 			for url in leftovers(library) { try? fm.removeItem(at: url) }
 		case .archives:
@@ -436,6 +482,7 @@ private enum StorageScanner {
 		)
 
 		return contents(of: URL.documentsDirectory).filter { !claimed.contains($0.lastPathComponent) }
+			+ contents(of: fm.webManagerInbox).filter { WebManagerRouter.destination(for: $0) == .inbox }
 			+ contents(of: libraryDirectory).filter { $0.lastPathComponent != cachesDirectory.lastPathComponent }
 	}
 
@@ -462,7 +509,12 @@ private enum StorageScanner {
 		partition(fm.signed) { library.owns($0, signed: true) }.orphans
 		+ partition(fm.unsigned) { library.owns($0, signed: false) }.orphans
 		+ partition(fm.certificates) { library.certificates.contains($0) }.orphans
-		+ contents(of: fm.webManagerInbox)
+		+ failedTransfers()
+	}
+
+	/// Other files in the inbox were put there to keep
+	private static func failedTransfers() -> [URL] {
+		contents(of: fm.webManagerInbox).filter { WebManagerRouter.destination(for: $0) != .inbox }
 	}
 
 	// MARK: Measuring
@@ -484,8 +536,8 @@ private enum StorageScanner {
 		return partition
 	}
 
-	private static func contents(of directory: URL) -> [URL] {
-		(try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+	private static func contents(of directory: URL, keys: [URLResourceKey]? = nil) -> [URL] {
+		(try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: keys)) ?? []
 	}
 
 	private static func measure(_ category: StorageCategory, _ directory: URL) -> StorageUsage {

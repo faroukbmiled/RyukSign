@@ -101,7 +101,7 @@ struct ActiveDownloadRow: View {
 		}
 		if !download.isManual, !download.onlyArchiving {
 			Button(.localized("Show in Sources"), systemImage: TabEnum.sources.icon) {
-				leave { AppNavigationManager.shared.navigateToApp(appId: download.id, appName: download.fileName, sourceIdentifier: download.origin?.source) }
+				leave { AppNavigationManager.shared.navigateToApp(appId: download.sourceAppID, appName: download.fileName, sourceIdentifier: download.origin?.source) }
 			}
 		}
 		if let onSelect {
@@ -218,7 +218,7 @@ struct DownloadHistoryRow: View {
 		}
 		if record.isFromSource {
 			Button(.localized("Show in Sources"), systemImage: TabEnum.sources.icon) {
-				leave { AppNavigationManager.shared.navigateToApp(appId: record.downloadID, appName: record.fileName, sourceIdentifier: record.origin?.source) }
+				leave { AppNavigationManager.shared.navigateToApp(appId: record.sourceAppID, appName: record.fileName, sourceIdentifier: record.origin?.source) }
 			}
 		}
 		if !record.url.isFileURL {

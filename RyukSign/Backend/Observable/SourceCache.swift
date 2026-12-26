@@ -44,14 +44,12 @@ enum SourceCache {
 	static let directory = URL.cachesDirectory.appendingPathComponent("Sources", isDirectory: true)
 
 	static func data(for url: URL) -> (data: Data, date: Date)? {
-		let file = _file(for: url)
-		guard
-			let data = try? Data(contentsOf: file),
-			let date = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
-		else {
-			return nil
-		}
+		guard let data = try? Data(contentsOf: _file(for: url)), let date = date(for: url) else { return nil }
 		return (data, date)
+	}
+
+	static func date(for url: URL) -> Date? {
+		try? _file(for: url).resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
 	}
 
 	static func isStale(_ date: Date) -> Bool {
