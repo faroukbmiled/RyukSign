@@ -21,6 +21,13 @@ struct SourceAppsDetailView: View {
 	@State var cancellable: AnyCancellable? // Combine
 	@State private var _isScreenshotPreviewPresented: Bool = false
 	@State private var _selectedScreenshotIndex: Int = 0
+	@State private var _appStoreScreenshots: [URL] = []
+
+	/// Source screenshots, falling back to the App Store listing's.
+	private var _displayScreenshotURLs: [URL] {
+		let own = app.currentScreenshotURLs
+		return own.isEmpty ? _appStoreScreenshots : own
+	}
 	
 	var currentDownload: Download? {
 		downloadManager.getDownload(by: app.currentUniqueId)
@@ -36,6 +43,11 @@ struct SourceAppsDetailView: View {
 			if #available(iOS 18, *) {
 				_header().flexibleHeaderContent()
 			}
+			Color.clear.frame(height: 0)
+				.task {
+					guard app.currentScreenshotURLs.isEmpty, let bundleId = app.id else { return }
+					_appStoreScreenshots = await AppStoreHelper.screenshots(for: bundleId)
+				}
 			
 			VStack(alignment: .leading, spacing: 10) {
 				HStack(spacing: 10) {
@@ -119,7 +131,7 @@ struct SourceAppsDetailView: View {
 				_infoPills(app: app)
 				Divider()
                 
-                let screenshotURLs = app.currentScreenshotURLs
+                let screenshotURLs = _displayScreenshotURLs
                 if !screenshotURLs.isEmpty {
                     NBSection(.localized("Screenshots")) {
                         _screenshots(screenshotURLs: screenshotURLs)
@@ -315,7 +327,7 @@ struct SourceAppsDetailView: View {
 			}
 		}
 		.fullScreenCover(isPresented: $_isScreenshotPreviewPresented) {
-			let screenshotURLs = app.currentScreenshotURLs
+			let screenshotURLs = _displayScreenshotURLs
 			if !screenshotURLs.isEmpty {
 				ScreenshotPreviewView(
 					screenshotURLs: screenshotURLs,
