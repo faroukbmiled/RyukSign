@@ -29,7 +29,7 @@ struct TelegramChatFile: Identifiable, Hashable {
 	var kind: TelegramFileKind? { .of(filename: filename) }
 }
 
-struct TelegramChatSummary: Identifiable, Hashable {
+struct TelegramChatSummary: Identifiable, Hashable, Codable {
 	let id: Int64
 	let title: String
 	let isChannel: Bool
@@ -68,7 +68,20 @@ struct TelegramCredentials {
 	var apiHash: String { get { TelegramKeychain.get("apiHash") ?? "" } set { TelegramKeychain.set(newValue, for: "apiHash") } }
 	var phone: String { get { TelegramKeychain.get("phone") ?? "" } set { TelegramKeychain.set(newValue, for: "phone") } }
 	var isConfigured: Bool { !apiId.isEmpty && !apiHash.isEmpty && !phone.isEmpty }
-	func clear() { ["apiId", "apiHash", "phone"].forEach { TelegramKeychain.set(nil, for: $0) } }
+	/// Set after a successful login so the next launch restores silently
+	/// instead of showing the Connect card again.
+	var hasSavedSession: Bool {
+		get {
+			guard isConfigured else { return false }
+			if TelegramKeychain.get("sessionReady") == "1" { return true }
+			// Sessions created before this flag existed: TDLib database on disk.
+			let dir = URL.applicationSupportDirectory.appendingPathComponent("Telegram", isDirectory: true)
+			let contents = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
+			return !contents.isEmpty
+		}
+		set { TelegramKeychain.set(newValue ? "1" : nil, for: "sessionReady") }
+	}
+	func clear() { ["apiId", "apiHash", "phone", "sessionReady"].forEach { TelegramKeychain.set(nil, for: $0) } }
 }
 
 /// Pause/resume/cancel handle for one Telegram download, driven from the
@@ -321,14 +334,74 @@ final class TelegramFilesModel: ObservableObject {
 	@Published var files: [TelegramChatFile] = []
 	@Published var errorMessage: String?
 	@Published var isConnected = false
+	@Published var isRestoring = false
+	/// True only when Telegram actually asks for a fresh code/password;
+	/// the Connect card stays hidden while a saved session restores.
+	@Published var needsLogin = false
+	var hasSavedSession: Bool { credentials.hasSavedSession }
+	private var restoreTask: Task<Void, Never>?
 	@Published var downloadProgress: [Int64: Double] = [:]   // message id -> 0...1
 	var credentials = TelegramCredentials()
 	private let client: TelegramClientAdapter = LiveTelegramClient()
 
+	private init() {
+		// Show last known channels instantly, then restore the session.
+		if credentials.hasSavedSession { chats = Self.loadCachedChats() }
+		restoreSessionIfNeeded()
+	}
+
+	private static var chatCacheURL: URL {
+		URL.applicationSupportDirectory.appendingPathComponent("TelegramChatsCache.json")
+	}
+	private static func loadCachedChats() -> [TelegramChatSummary] {
+		guard let data = try? Data(contentsOf: chatCacheURL),
+		      let decoded = try? JSONDecoder().decode([TelegramChatSummary].self, from: data)
+		else { return [] }
+		return decoded
+	}
+	private func cacheChats() {
+		if let data = try? JSONEncoder().encode(chats) {
+			try? data.write(to: Self.chatCacheURL, options: .atomic)
+		}
+	}
+
+	/// Silent auto-reconnect from the saved TDLib session + Keychain
+	/// credentials. No code/password: if Telegram wants a fresh login,
+	/// needsLogin flips on and only then does the Connect card appear.
+	func restoreSessionIfNeeded() {
+		guard !isConnected, restoreTask == nil, credentials.hasSavedSession else { return }
+		isRestoring = true
+		restoreTask = Task { [weak self] in
+			guard let self else { return }
+			defer { self.isRestoring = false; self.restoreTask = nil }
+			do {
+				try await self.client.login(credentials: self.credentials, code: nil, password: nil)
+				self.credentials.hasSavedSession = true
+				self.isConnected = true
+				self.needsLogin = false
+				self.chats = try await self.client.channels()
+				self.cacheChats()
+			} catch TelegramError.needCode, TelegramError.needPassword, TelegramError.closed {
+				self.needsLogin = true
+			} catch {
+				// Transient failure: keep cached channels, retry next open.
+				self.errorMessage = telegramErrorMessage(error)
+			}
+		}
+	}
+
 	func connect(code: String?, password: String? = nil) async {
 		errorMessage = nil
-		do { try await client.login(credentials: credentials, code: code, password: password); isConnected = true; chats = try await client.channels() }
-		catch { errorMessage = telegramErrorMessage(error) }
+		do {
+			try await client.login(credentials: credentials, code: code, password: password)
+			credentials.hasSavedSession = true
+			isConnected = true; needsLogin = false
+			chats = try await client.channels(); cacheChats()
+		} catch {
+			if case TelegramError.needCode = error { needsLogin = true }
+			if case TelegramError.needPassword = error { needsLogin = true }
+			errorMessage = telegramErrorMessage(error)
+		}
 	}
 	@discardableResult
 	func downloadAndImport(_ file: TelegramChatFile) async -> Bool {
@@ -380,5 +453,9 @@ final class TelegramFilesModel: ObservableObject {
 		do { files = try await client.files(in: chat.id).filter { $0.kind != nil } }
 		catch { errorMessage = telegramErrorMessage(error) }
 	}
-	func disconnect() { Task { await client.logout() }; credentials.clear(); isConnected = false; chats = []; files = [] }
+	func disconnect() {
+		Task { await client.logout() }
+		credentials.clear(); isConnected = false; needsLogin = false; chats = []; files = []
+		try? FileManager.default.removeItem(at: Self.chatCacheURL)
+	}
 }

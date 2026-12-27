@@ -12,7 +12,7 @@ struct TelegramFilesView: View {
 	@State private var password = ""
 	@State private var search = ""
 	@State private var sort: ChannelSort = .files
-	@State private var showAccount = true
+	@State private var showAccount = false
 	@State private var isRefreshing = false
 	@State private var appeared = false
 	@AppStorage("telegramPinnedChatIds") private var pinnedIdsRaw = ""
@@ -51,7 +51,10 @@ struct TelegramFilesView: View {
 	var body: some View {
 		List {
 			header.telegramRow()
-			if showAccount || !model.isConnected { accountCard.telegramRow() }
+			// Connect card only for first login / expired session / manual toggle.
+			if model.needsLogin || (!model.hasSavedSession && !model.isConnected) || (showAccount && model.isConnected) {
+				accountCard.telegramRow()
+			}
 				if let error = model.errorMessage {
 					Label(error, systemImage: "exclamationmark.triangle.fill")
 						.font(.footnote).foregroundStyle(.orange)
@@ -93,7 +96,7 @@ struct TelegramFilesView: View {
 					.animation(.spring(response: 0.5, dampingFraction: 0.82), value: pinnedIdsRaw)
 					.animation(.spring(response: 0.45, dampingFraction: 0.85), value: channels.map(\.id))
 					.animation(.spring(response: 0.4, dampingFraction: 0.85), value: search)
-				} else if model.isConnected && (isRefreshing || !appeared) {
+				} else if model.isRestoring || (model.isConnected && (isRefreshing || !appeared)) {
 					TelegramSkeletonRows().telegramRow()
 				} else if model.isConnected {
 					ContentUnavailableViewCompat(title: "No channels with files",
@@ -110,11 +113,12 @@ struct TelegramFilesView: View {
 			apiId = model.credentials.apiId
 			apiHash = model.credentials.apiHash
 			phone = model.credentials.phone
-			showAccount = !model.isConnected
+			showAccount = false
+			model.restoreSessionIfNeeded()
 			withAnimation { appeared = true }
 		}
 		.onChange(of: model.isConnected) { connected in
-			withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { showAccount = !connected }
+			if connected { withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { showAccount = false } }
 		}
 	}
 
@@ -160,7 +164,8 @@ struct TelegramFilesView: View {
 	}
 
 	private func refreshChannels() async {
-		guard model.isConnected, !isRefreshing else { return }
+		guard !isRefreshing else { return }
+		if !model.isConnected { model.restoreSessionIfNeeded(); return }
 		isRefreshing = true
 		TelegramHaptics.tap()
 		await model.connect(code: nil)
@@ -180,7 +185,7 @@ struct TelegramFilesView: View {
 			.animation(.spring(response: 0.45, dampingFraction: 0.7), value: model.isConnected)
 			VStack(alignment: .leading, spacing: 2) {
 				Text("Telegram Files").font(.title2.bold())
-				Text(model.isConnected ? "\(model.chats.count) channels & groups" : "Your channels, your files")
+				Text(model.isConnected ? "\(model.chats.count) channels & groups" : model.isRestoring ? "Restoring your session…" : "Your channels, your files")
 					.font(.subheadline).foregroundStyle(.secondary)
 			}
 			Spacer()

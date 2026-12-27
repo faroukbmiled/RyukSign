@@ -79,6 +79,22 @@ public enum GitHubSource {
 		releasesData: Data,
 		readme: String? = nil
 	) throws -> ASRepository {
+		try JSONDecoder().decode(ASRepository.self, from: repositoryData(
+			ref: ref, repoData: repoData,
+			releasesData: releasesData, readme: readme))
+	}
+
+	/// Same conversion as `repository(...)`, returning the source JSON
+	/// so callers can cache it like any other source. Without caching,
+	/// every launch burned 2 unauthenticated GitHub API calls per
+	/// GitHub source until the 60/hour limit ran out and the sources
+	/// silently showed empty.
+	public static func repositoryData(
+		ref: RepoRef,
+		repoData: Data?,
+		releasesData: Data,
+		readme: String? = nil
+	) throws -> Data {
 		let decoder = JSONDecoder()
 		decoder.keyDecodingStrategy = .convertFromSnakeCase
 		let releases = try decoder.decode([APIRelease].self, from: releasesData)
@@ -169,8 +185,7 @@ public enum GitHubSource {
 			"apps": apps,
 			"news": news,
 		]
-		let data = try JSONSerialization.data(withJSONObject: json)
-		return try JSONDecoder().decode(ASRepository.self, from: data)
+		return try JSONSerialization.data(withJSONObject: json)
 	}
 
 	/// Extracts project images from README markdown/HTML: screenshots
@@ -266,6 +281,13 @@ public enum GitHubSource {
 	/// GitHub API and converts them to a source. No token needed
 	/// for public repos; rate limits apply unauthenticated.
 	public static func fetch(_ ref: RepoRef) async throws -> ASRepository {
+		try await fetchWithData(ref).repository
+	}
+
+	/// Fetch plus the cacheable source JSON (see `repositoryData`).
+	public static func fetchWithData(
+		_ ref: RepoRef
+	) async throws -> (repository: ASRepository, data: Data) {
 		func get(_ path: String) async throws -> Data {
 			var request = URLRequest(
 				url: URL(string: "https://api.github.com\(path)")!)
@@ -278,7 +300,9 @@ public enum GitHubSource {
 							  userInfo: [NSLocalizedDescriptionKey:
 								http.statusCode == 404
 									? "GitHub repository \(ref.slug) not found (or private)."
-									: "GitHub API error \(http.statusCode) for \(ref.slug)."])
+									: http.statusCode == 403 || http.statusCode == 429
+										? "GitHub API rate limit reached for \(ref.slug). Try again in a while."
+										: "GitHub API error \(http.statusCode) for \(ref.slug)."])
 			}
 			return data
 		}
@@ -303,7 +327,8 @@ public enum GitHubSource {
 				readme = text; break
 			}
 		}
-		return try repository(ref: ref, repoData: repo,
-							  releasesData: releasesData, readme: readme)
+		let data = try repositoryData(ref: ref, repoData: repo,
+									  releasesData: releasesData, readme: readme)
+		return (try JSONDecoder().decode(ASRepository.self, from: data), data)
 	}
 }

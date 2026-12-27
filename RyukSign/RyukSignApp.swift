@@ -435,6 +435,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
 		InstallService.removeLegacyFiles()
 		InstallService.refreshIfStale()
 		_registerBackgroundTasks()
+		WidgetManager.scheduleRefresh()
 
 		// Idempotent, no-op after first run.
 		RyukSignAPI.migrateIfNeeded()
@@ -511,6 +512,13 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
         ) { task in
             self._handleBackgroundRefresh(task: task as! BGAppRefreshTask)
         }
+
+        BGTaskScheduler.shared.register(
+            forTaskWithIdentifier: WidgetManager.processingTask,
+            using: nil
+        ) { task in
+            self._handleBackgroundProcessing(task: task as! BGProcessingTask)
+        }
     }
 	
 	#if !targetEnvironment(macCatalyst)
@@ -576,21 +584,47 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
     }
 	
 	private func _handleBackgroundRefresh(task: BGAppRefreshTask) {
-        // Schedule a processing task if downloads are still pending.
+        _runBackgroundUpdateCheck(task)
+    }
+
+	private func _handleBackgroundProcessing(task: BGProcessingTask) {
+        _runBackgroundUpdateCheck(task)
+    }
+
+	/// Re-arms both one-shot requests first, so the next wake is queued
+	/// even if this one expires mid-check.
+	private func _runBackgroundUpdateCheck(_ task: BGTask) {
         if !DownloadManager.shared.downloads.isEmpty {
             _scheduleBackgroundDownloadTask()
         }
-
         WidgetManager.scheduleRefresh()
-        let refresh = Task {
-            await UpdateNotifications.check()
+
+        final class Completion: @unchecked Sendable {
+            private let lock = NSLock()
+            private var finished = false
+            func run(_ body: () -> Void) {
+                lock.lock()
+                defer { lock.unlock() }
+                guard !finished else { return }
+                finished = true
+                body()
+            }
+        }
+        let completion = Completion()
+        func complete(_ success: Bool) {
+            completion.run { task.setTaskCompleted(success: success) }
+        }
+
+        let work = Task {
+            if UpdateNotifications.backgroundChecksEnabled {
+                await UpdateNotifications.check(background: true)
+            }
             await WidgetManager.shared.refreshInBackground()
-            guard !Task.isCancelled else { return }
-            task.setTaskCompleted(success: true)
+            complete(!Task.isCancelled)
         }
         task.expirationHandler = {
-            refresh.cancel()
-            task.setTaskCompleted(success: false)
+            work.cancel()
+            complete(false)
         }
     }
 

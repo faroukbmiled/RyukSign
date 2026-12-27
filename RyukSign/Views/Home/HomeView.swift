@@ -15,139 +15,174 @@ import NukeUI
 struct HomeView: View {
 	@ObservedObject private var _sourcesVM = SourcesViewModel.shared
 	@ObservedObject private var _updates = AppUpdateChecker.shared
-	@ObservedObject private var _downloads = DownloadManager.shared
 	@ObservedObject private var _telegram = TelegramFilesModel.shared
 	@AppStorage("telegramPinnedChatIds") private var _pinnedRaw = ""
 
 	@FetchRequest(
 		entity: AltSource.entity(),
-		sortDescriptors: [NSSortDescriptor(keyPath: \AltSource.name, ascending: true)],
-		animation: .snappy
+		sortDescriptors: [NSSortDescriptor(keyPath: \AltSource.name, ascending: true)]
 	) private var _sources: FetchedResults<AltSource>
 
 	@State private var _category: String?
 	@State private var _heroIndex = 0
-	@State private var _appeared = false
 	@State private var _search = ""
 	@State private var _filter = "For You"
 
 	// MARK: - Real data, derived
 
-	private struct Entry: Identifiable {
+	private struct Entry: Identifiable, Sendable {
 		let source: ASRepository
 		let app: ASRepository.App
 		let isGitHub: Bool
-		var id: String { (source.id ?? source.name ?? "") + "/" + app.currentUniqueId }
-		var date: Date { app.currentDate?.date ?? .distantPast }
+		let id: String
+		let date: Date
+		let hasScreenshots: Bool
+		let isFeatured: Bool
+		let nameLower: String
+		let sourceLower: String
+		let name: String
+		let subtitle: String
+		let version: String?
+		let dateText: String?
 	}
 
-	private var _entries: [Entry] {
-		_sourcesVM.sources.flatMap { alt, repo in
-			let gh = alt.sourceURL.flatMap { GitHubSource.parse($0) } != nil
-			return repo.apps.map { Entry(source: repo, app: $0, isGitHub: gh) }
-		}
-	}
-
-	/// Featured apps the sources themselves picked, else newest with artwork.
-	private var _hero: [Entry] {
-		let featured = _entries.filter { entry in
-			(entry.source.featuredApps ?? []).contains { $0 == entry.app.id }
-		}
-		let pool = featured.isEmpty
-			? _entries.filter { !$0.app.currentScreenshotURLs.isEmpty }
-			: featured
-		return Array(pool.sorted { $0.date > $1.date }.prefix(8))
-	}
-
-	/// Suggested = featured by sources + newest with screenshots. Sources
-	/// carry no download counts, so no "most downloaded" numbers invented.
-	private var _suggested: [Entry] {
-		var seen = Set<String>(); var out: [Entry] = []
-		for e in _hero + _entries.filter({ !$0.app.currentScreenshotURLs.isEmpty }).sorted(by: { $0.date > $1.date }) {
-			if seen.insert(e.id).inserted { out.append(e) }
-			if out.count >= 12 { break }
-		}
-		return out
-	}
-	private var _searchResults: [Entry] {
-		let q = _search.trimmingCharacters(in: .whitespaces).lowercased()
-		guard !q.isEmpty else { return [] }
-		return Array(_entries.filter { $0.app.currentName.lowercased().contains(q) || ($0.source.name ?? "").lowercased().contains(q) }.prefix(20))
-	}
-	private var _news: [(source: ASRepository, item: ASRepository.News)] {
-		_sourcesVM.sources.values
-			.flatMap { repo in (repo.news ?? []).map { (repo, $0) } }
-			.filter { $0.1.endDate.map { $0.date > .now } ?? true }
-			.sorted {
-				if $0.1.pinned != $1.1.pinned { return $0.1.pinned }
-				return ($0.1.date?.date ?? .distantPast) > ($1.1.date?.date ?? .distantPast)
-			}
-			.prefix(6)
-			.map { $0 }
-	}
-
-	private var _gitHubReleases: [Entry] {
-		Array(_entries.filter(\.isGitHub).sorted { $0.date > $1.date }.prefix(10))
-	}
-
-	/// Recently Added: newest apps across every source, real dates only.
-	private var _recentlyAdded: [Entry] {
-		Array(_entries.filter { $0.date != .distantPast }
-			.sorted { $0.date > $1.date }.prefix(12))
-	}
-
-	/// Newest from your top sources: sources ranked by how many apps they
-	/// carry (then latest activity), each with its own newest-apps row.
-	private struct SourceRow: Identifiable {
+	/// One top source with its newest apps (App Store-style 3-row
+	/// horizontal scroll on Home).
+	private struct SourceRow: Identifiable, Sendable {
 		let source: ASRepository
 		let apps: [Entry]
 		var id: String { source.id ?? source.name ?? apps.first?.id ?? "" }
 	}
 
-	private var _topSourceRows: [SourceRow] {
-		var bySource: [String: [Entry]] = [:]
-		for entry in _entries {
-			bySource[entry.source.id ?? entry.source.name ?? "", default: []].append(entry)
-		}
-		return bySource.values
-			.filter { !$0.isEmpty }
-			.sorted {
-				if $0.count != $1.count { return $0.count > $1.count }
-				return ($0.map(\.date).max() ?? .distantPast) > ($1.map(\.date).max() ?? .distantPast)
-			}
-			.prefix(5)
-			.map { entries in
-				SourceRow(source: entries[0].source,
-						  apps: Array(entries.sorted { $0.date > $1.date }.prefix(10)))
-			}
+	// Sections are computed ONCE per sources change, off the main thread,
+	// and cached. Body must never sort/filter every app: with big sources
+	// that was re-run on every render (and every download progress tick),
+	// which froze Home on open.
+	private struct Sections: Sendable {
+		var entries: [Entry] = []
+		var hero: [Entry] = []
+		var suggested: [Entry] = []
+		var news: [(source: ASRepository, item: ASRepository.News)] = []
+		var gitHub: [Entry] = []
+		var recent: [Entry] = []
+		var topRows: [SourceRow] = []
+		var categories: [(name: String, count: Int)] = []
+		var topByCategory: [String: [Entry]] = [:]
+		var topAll: [Entry] = []
 	}
+	@State private var _sections = Sections()
+	@State private var _searchResults: [Entry] = []
 
-	private var _categories: [(name: String, count: Int)] {
-		var counts: [String: Int] = [:]
-		for entry in _entries {
-			if let category = entry.app.category?.trimmingCharacters(in: .whitespaces),
-			   !category.isEmpty {
-				counts[category, default: 0] += 1
-			}
-		}
-		return counts.sorted { $0.value > $1.value }.prefix(12).map { ($0.key, $0.value) }
-	}
-
+	private var _entries: [Entry] { _sections.entries }
+	private var _hero: [Entry] { _sections.hero }
+	private var _suggested: [Entry] { _sections.suggested }
+	private var _news: [(source: ASRepository, item: ASRepository.News)] { _sections.news }
+	private var _gitHubReleases: [Entry] { _sections.gitHub }
+	private var _recentlyAdded: [Entry] { _sections.recent }
+	private var _topSourceRows: [SourceRow] { _sections.topRows }
+	private var _categories: [(name: String, count: Int)] { _sections.categories }
 	private var _topApps: [Entry] {
-		let pool = _category.map { cat in
-			_entries.filter { $0.app.category?.caseInsensitiveCompare(cat) == .orderedSame }
-		} ?? _entries
-		// Newest first; sources carry no ratings/downloads, so nothing invented.
-		return Array(pool.sorted { $0.date > $1.date }.prefix(15))
+		_category.flatMap { _sections.topByCategory[$0] } ?? _sections.topAll
 	}
 
-	private var _activeDownloads: [Download] {
-		_downloads.downloads.filter { $0.phase != .completed }
+	private var _sourcesKey: Int {
+		var hasher = Hasher()
+		for (alt, repo) in _sourcesVM.sources {
+			hasher.combine(alt.sourceURL)
+			hasher.combine(repo.apps.count)
+			hasher.combine(repo.news?.count ?? 0)
+			hasher.combine(repo.apps.first?.currentVersion)
+		}
+		return hasher.finalize()
+	}
+
+	private func _rebuildSections() async {
+		let pairs: [(repo: ASRepository, isGitHub: Bool)] = _sourcesVM.sources.map { alt, repo in
+			(repo, alt.sourceURL.flatMap { GitHubSource.parse($0) } != nil)
+		}
+		let built = await Task.detached(priority: .userInitiated) { () -> Sections in
+			var out = Sections()
+			var entries: [Entry] = []
+			entries.reserveCapacity(pairs.reduce(0) { $0 + $1.repo.apps.count })
+			for (repo, gh) in pairs {
+				let featured = Set(repo.featuredApps ?? [])
+				let sourceLower = (repo.name ?? "").lowercased()
+				for app in repo.apps {
+					entries.append(Entry(
+						source: repo, app: app, isGitHub: gh,
+						id: (repo.id ?? repo.name ?? "") + "/" + app.currentUniqueId,
+						date: app.currentDate?.date ?? .distantPast,
+						hasScreenshots: !app.currentScreenshotURLs.isEmpty,
+						isFeatured: app.id.map { featured.contains($0) } ?? false,
+						nameLower: app.currentName.lowercased(),
+						sourceLower: sourceLower,
+						name: app.currentName,
+						subtitle: app.currentDescription ?? repo.name ?? "",
+						version: app.currentVersion,
+						dateText: app.currentDate?.date.formatted(.relative(presentation: .named))))
+				}
+			}
+			out.entries = entries
+			let byDate = entries.sorted { $0.date > $1.date }
+			let featured = byDate.filter(\.isFeatured)
+			out.hero = Array((featured.isEmpty ? byDate.filter(\.hasScreenshots) : featured).prefix(5))
+			var seen = Set<String>()
+			for e in out.hero + byDate where e.hasScreenshots {
+				if seen.insert(e.id).inserted { out.suggested.append(e) }
+				if out.suggested.count >= 12 { break }
+			}
+			out.gitHub = Array(byDate.filter(\.isGitHub).prefix(10))
+			out.recent = Array(byDate.filter { $0.date != .distantPast }.prefix(12))
+			out.topAll = Array(byDate.prefix(15))
+			var bySource: [String: [Entry]] = [:]
+			var counts: [String: Int] = [:]
+			for e in byDate {
+				bySource[e.source.id ?? e.source.name ?? "", default: []].append(e)
+				if let c = e.app.category?.trimmingCharacters(in: .whitespaces), !c.isEmpty {
+					counts[c, default: 0] += 1
+					if out.topByCategory[c, default: []].count < 15 {
+						out.topByCategory[c, default: []].append(e)
+					}
+				}
+			}
+			out.categories = counts.sorted { $0.value > $1.value }.prefix(12).map { ($0.key, $0.value) }
+			out.topRows = bySource.values.filter { !$0.isEmpty }
+				.sorted {
+					if $0.count != $1.count { return $0.count > $1.count }
+					return ($0.first?.date ?? .distantPast) > ($1.first?.date ?? .distantPast)
+				}
+				.prefix(5)
+				.map { SourceRow(source: $0[0].source, apps: Array($0.prefix(12))) }
+			out.news = pairs.flatMap { pair in (pair.repo.news ?? []).map { (pair.repo, $0) } }
+				.filter { $0.1.endDate.map { $0.date > .now } ?? true }
+				.sorted {
+					if $0.1.pinned != $1.1.pinned { return $0.1.pinned }
+					return ($0.1.date?.date ?? .distantPast) > ($1.1.date?.date ?? .distantPast)
+				}
+				.prefix(6).map { $0 }
+			return out
+		}.value
+		guard !Task.isCancelled else { return }
+		_sections = built
+		_runSearch()
+	}
+
+	private func _runSearch() {
+		let q = _search.trimmingCharacters(in: .whitespaces).lowercased()
+		guard !q.isEmpty else { _searchResults = []; return }
+		var out: [Entry] = []
+		for e in _sections.entries where e.nameLower.contains(q) || e.sourceLower.contains(q) {
+			out.append(e)
+			if out.count >= 20 { break }
+		}
+		_searchResults = out
 	}
 
 	private var _pinnedChannels: [TelegramChatSummary] {
 		let ids = _pinnedRaw.split(separator: ",").compactMap { Int64($0) }
-		return ids.compactMap { id in _telegram.chats.first { $0.id == id } }
+		guard !ids.isEmpty else { return [] }
+		let byId = Dictionary(_telegram.chats.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+		return ids.compactMap { byId[$0] }
 	}
 
 	// MARK: - Body
@@ -163,7 +198,7 @@ struct HomeView: View {
 					if !_hero.isEmpty && _filter == "For You" { _heroCarousel }
 					if !_suggested.isEmpty && _filter == "For You" { _suggestedSection }
 					_certificateRing
-					if !_activeDownloads.isEmpty { _downloadingRow }
+					HomeDownloadingSection()
 					if !_updates.updates.isEmpty && (_filter == "For You" || _filter == "Updates") { _updatesSection }
 					if !_news.isEmpty && _filter == "For You" { _todaySection }
 					if !_recentlyAdded.isEmpty && _filter == "For You" { _recentlyAddedSection }
@@ -176,8 +211,6 @@ struct HomeView: View {
 				}
 				.padding(.horizontal, 16)
 				.padding(.bottom, 28)
-				.opacity(_appeared ? 1 : 0)
-				.offset(y: _appeared ? 0 : 14)
 			}
 			.refreshable {
 				TelegramHaptics.tap()
@@ -186,9 +219,8 @@ struct HomeView: View {
 			}
 			.navigationBarHidden(true)
 			.task { await _sourcesVM.fetchSources(Array(_sources)) }
-			.onAppear {
-				withAnimation(.spring(response: 0.55, dampingFraction: 0.85)) { _appeared = true }
-			}
+			.task(id: _sourcesKey) { await _rebuildSections() }
+			.onChange(of: _search) { _ in _runSearch() }
 		}
 	}
 
@@ -257,18 +289,18 @@ struct HomeView: View {
 			}
 		}
 		.padding(.horizontal, 14).padding(.vertical, 12)
-		.telegramGlass(corner: 16)
+		.homeGlass(corner: 16)
 	}
 	private var _filterChips: some View {
 		ScrollView(.horizontal, showsIndicators: false) {
 			HStack(spacing: 9) {
 				ForEach(["For You", "Updates", "GitHub", "Telegram"], id: \.self) { f in
-					Button { withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { _filter = f }; TelegramHaptics.tap() } label: {
+					Button { _filter = f; TelegramHaptics.tap() } label: {
 						Text(.localized(f)).font(.subheadline.weight(.semibold))
 							.padding(.horizontal, 16).padding(.vertical, 9)
 							.background(_filter == f ? Color.primary : Color.clear, in: Capsule())
 							.foregroundStyle(_filter == f ? Color(uiColor: .systemBackground) : .primary)
-							.telegramGlass(corner: 20)
+							.homeGlass(corner: 20)
 					}.buttonStyle(PressableStyle(scale: 0.94))
 				}
 			}.padding(.vertical, 4)
@@ -276,19 +308,19 @@ struct HomeView: View {
 	}
 	private var _searchSection: some View {
 		_section(title: .localized("Results"), subtitle: nil) {
-			VStack(spacing: 10) { ForEach(_searchResults) { _appRow($0) } }
+			LazyVStack(spacing: 10) { ForEach(_searchResults) { _appRow($0) } }
 		}
 	}
 	private var _suggestedSection: some View {
 		_section(title: .localized("Suggested for You"), subtitle: .localized("Featured and newest from your sources")) {
 			ScrollView(.horizontal, showsIndicators: false) {
-				HStack(spacing: 12) {
+				LazyHStack(spacing: 12) {
 					ForEach(_suggested) { entry in
 						NavigationLink { SourceAppsDetailView(source: entry.source, app: entry.app) } label: {
 							VStack(alignment: .leading, spacing: 8) {
 								_icon(entry.app.iconURL, size: 54)
-								Text(entry.app.currentName).font(.headline).lineLimit(1)
-								Text(entry.app.currentDescription ?? entry.source.name ?? "")
+								Text(entry.name).font(.headline).lineLimit(1)
+								Text(entry.subtitle)
 									.font(.caption).foregroundStyle(.secondary).lineLimit(2)
 								Text(.localized("GET")).font(.caption.weight(.bold))
 									.padding(.horizontal, 14).padding(.vertical, 5)
@@ -296,7 +328,7 @@ struct HomeView: View {
 									.foregroundStyle(Color.accentColor)
 							}
 							.frame(width: 150, alignment: .leading).padding(14)
-							.telegramGlass(corner: 22)
+							.homeGlass(corner: 22)
 						}.buttonStyle(PressableStyle())
 					}
 				}.padding(.vertical, 4)
@@ -306,7 +338,7 @@ struct HomeView: View {
 	private var _certificateRing: some View {
 		let cert = Storage.shared.selectedCertificate
 		let days = cert?.expiration.map { Calendar.current.dateComponents([.day], from: .now, to: $0).day ?? 0 }
-		return Button { TabSelectionObserver.shared.selectedTab = .settings } label: {
+		return Button { TabSelectionObserver.shared.open(.certificates) } label: {
 			HStack(spacing: 16) {
 				ZStack {
 					Circle().stroke(Color.secondary.opacity(0.2), lineWidth: 8)
@@ -326,28 +358,9 @@ struct HomeView: View {
 				}
 				Spacer()
 				Image(systemName: "chevron.right").foregroundStyle(.secondary)
-			}.padding(16).telegramGlass(corner: 24)
+			}.padding(16).homeGlass(corner: 24)
 		}.buttonStyle(PressableStyle())
 	}
-	private var _downloadingRow: some View {
-		_section(title: .localized("Downloading"), subtitle: nil) {
-			VStack(spacing: 10) {
-				ForEach(_activeDownloads) { d in
-					Button { TabSelectionObserver.shared.selectedTab = .downloads } label: {
-						HStack(spacing: 12) {
-							Image(systemName: "arrow.down.circle.fill").font(.title).foregroundStyle(Color.accentColor)
-							VStack(alignment: .leading, spacing: 4) {
-								Text(d.fileName).font(.headline).lineLimit(1)
-								ProgressView(value: d.phaseProgress).tint(Color.accentColor)
-							}
-							Text("\(Int(d.phaseProgress * 100))%").font(.subheadline.weight(.bold)).foregroundStyle(Color.accentColor)
-						}.padding(14).telegramGlass(corner: 20)
-					}.buttonStyle(PressableStyle())
-				}
-			}
-		}
-	}
-
 	// MARK: - Hero carousel
 
 	private var _heroCarousel: some View {
@@ -357,7 +370,7 @@ struct HomeView: View {
 					NavigationLink {
 						SourceAppsDetailView(source: entry.source, app: entry.app)
 					} label: {
-						_heroCard(entry)
+						_heroCard(entry, loadImage: abs(index - _heroIndex) <= 1)
 					}
 					.buttonStyle(PressableStyle(scale: 0.98))
 					.tag(index)
@@ -378,9 +391,9 @@ struct HomeView: View {
 		}
 	}
 
-	private func _heroCard(_ entry: Entry) -> some View {
+	private func _heroCard(_ entry: Entry, loadImage: Bool) -> some View {
 		ZStack(alignment: .bottomLeading) {
-			if let shot = entry.app.currentScreenshotURLs.first {
+			if loadImage, let shot = entry.app.currentScreenshotURLs.first {
 				LazyImage(url: shot) { state in
 					if let image = state.image {
 						image.resizable().scaledToFill()
@@ -389,6 +402,7 @@ struct HomeView: View {
 									   startPoint: .topLeading, endPoint: .bottomTrailing)
 					}
 				}
+				.processors([.resize(width: 900)])
 			} else {
 				LinearGradient(colors: [.accentColor.opacity(0.7), .purple.opacity(0.7)],
 							   startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -402,11 +416,11 @@ struct HomeView: View {
 					Text(entry.source.name ?? "")
 						.font(.caption.weight(.semibold))
 						.foregroundStyle(.white.opacity(0.8))
-					Text(entry.app.currentName)
+					Text(entry.name)
 						.font(.title3.weight(.bold))
 						.foregroundStyle(.white)
 						.lineLimit(1)
-					if let subtitle = entry.app.currentDescription {
+					if !entry.subtitle.isEmpty { let subtitle = entry.subtitle
 						Text(subtitle)
 							.font(.subheadline)
 							.foregroundStyle(.white.opacity(0.85))
@@ -414,96 +428,18 @@ struct HomeView: View {
 					}
 				}
 				Spacer()
-				if let version = entry.app.currentVersion {
+				if let version = entry.version {
 					Text("v\(version)")
 						.font(.caption.weight(.bold))
 						.padding(.horizontal, 10).padding(.vertical, 5)
-						.telegramGlass(corner: 20)
+						.homeGlass(corner: 20)
 				}
 			}
 			.padding(16)
 		}
 		.frame(height: 300)
 		.clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-		.shadow(color: .black.opacity(0.18), radius: 16, y: 8)
-	}
-
-	// MARK: - Status row (certificate + downloads)
-
-	private var _statusRow: some View {
-		HStack(spacing: 12) {
-			_certificateCard
-			_downloadsCard
-		}
-	}
-
-	private var _certificateCard: some View {
-		let cert = Storage.shared.selectedCertificate
-		return Button {
-			TabSelectionObserver.shared.selectedTab = .settings
-		} label: {
-			VStack(alignment: .leading, spacing: 6) {
-				Label(.localized("Certificate"), systemImage: "person.text.rectangle.fill")
-					.font(.caption.weight(.semibold))
-					.foregroundStyle(.secondary)
-				if let cert {
-					Text(cert.nickname ?? .localized("Selected"))
-						.font(.headline).lineLimit(1)
-					if cert.revoked {
-						Label(.localized("Revoked"), systemImage: "xmark.seal.fill")
-							.font(.subheadline.weight(.semibold)).foregroundStyle(.red)
-					} else if let expiration = cert.expiration {
-						let days = Calendar.current.dateComponents([.day], from: .now, to: expiration).day ?? 0
-						Label(days >= 0
-							  ? String(format: .localized("%d days left"), days)
-							  : .localized("Expired"),
-							  systemImage: days > 7 ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
-							.font(.subheadline.weight(.semibold))
-							.foregroundStyle(days > 7 ? .green : .orange)
-					}
-				} else {
-					Text(.localized("None selected"))
-						.font(.headline)
-					Text(.localized("Tap to set up"))
-						.font(.subheadline).foregroundStyle(.secondary)
-				}
-			}
-			.frame(maxWidth: .infinity, alignment: .leading)
-			.padding(14)
-			.telegramGlass(corner: 20)
-		}
-		.buttonStyle(PressableStyle())
-	}
-
-	private var _downloadsCard: some View {
-		Button {
-			TabSelectionObserver.shared.selectedTab = .downloads
-		} label: {
-			VStack(alignment: .leading, spacing: 6) {
-				Label(.localized("Downloads"), systemImage: "arrow.down.circle.fill")
-					.font(.caption.weight(.semibold))
-					.foregroundStyle(.secondary)
-				if _activeDownloads.isEmpty {
-					Text(.localized("Nothing downloading"))
-						.font(.headline)
-					Text(.localized("Tap to open"))
-						.font(.subheadline).foregroundStyle(.secondary)
-				} else {
-					Text(String(format: .localized("%d active"), _activeDownloads.count))
-						.font(.headline)
-					if let first = _activeDownloads.first {
-						ProgressView(value: first.phaseProgress)
-							.tint(Color.accentColor)
-						Text(first.fileName)
-							.font(.caption).foregroundStyle(.secondary).lineLimit(1)
-					}
-				}
-			}
-			.frame(maxWidth: .infinity, alignment: .leading)
-			.padding(14)
-			.telegramGlass(corner: 20)
-		}
-		.buttonStyle(PressableStyle())
+		.shadow(color: .black.opacity(0.14), radius: 8, y: 4)
 	}
 
 	// MARK: - Updates
@@ -514,7 +450,7 @@ struct HomeView: View {
 			subtitle: String(format: .localized("%d apps"), _updates.updates.count)
 		) {
 			ScrollView(.horizontal, showsIndicators: false) {
-				HStack(spacing: 12) {
+				LazyHStack(spacing: 12) {
 					ForEach(_updates.updates) { update in
 						NavigationLink {
 							SourceAppsDetailView(source: update.best.repository, app: update.best.app)
@@ -530,7 +466,7 @@ struct HomeView: View {
 							}
 							.frame(width: 150, alignment: .leading)
 							.padding(14)
-							.telegramGlass(corner: 20)
+							.homeGlass(corner: 20)
 						}
 						.buttonStyle(PressableStyle())
 					}
@@ -544,7 +480,7 @@ struct HomeView: View {
 
 	private var _todaySection: some View {
 		_section(title: .localized("Today"), subtitle: .localized("From your sources")) {
-			VStack(spacing: 12) {
+			LazyVStack(spacing: 12) {
 				ForEach(Array(_news.enumerated()), id: \.offset) { _, pair in
 					_todayCard(source: pair.source, item: pair.item)
 				}
@@ -563,6 +499,7 @@ struct HomeView: View {
 						Color.secondary.opacity(0.15)
 					}
 				}
+				.processors([.resize(width: 800)])
 				.frame(height: 170)
 				.clipped()
 			}
@@ -587,7 +524,7 @@ struct HomeView: View {
 			}
 			.padding(16)
 		}
-		.telegramGlass(corner: 24)
+		.homeGlass(corner: 24)
 		.clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
 
 		if let appID = item.appID,
@@ -608,29 +545,59 @@ struct HomeView: View {
 
 	private var _recentlyAddedSection: some View {
 		_section(title: .localized("Recently Added"), subtitle: .localized("Newest across your sources")) {
+			// App Store style, same as top sources: 3 rows stacked,
+			// scrolling sideways, next column peeking.
 			ScrollView(.horizontal, showsIndicators: false) {
-				HStack(spacing: 12) {
+				LazyHGrid(rows: [GridItem(.fixed(68), spacing: 0),
+								 GridItem(.fixed(68), spacing: 0),
+								 GridItem(.fixed(68), spacing: 0)],
+						  spacing: 18) {
 					ForEach(_recentlyAdded) { entry in
-						NavigationLink { SourceAppsDetailView(source: entry.source, app: entry.app) } label: {
-							VStack(alignment: .leading, spacing: 8) {
-								_icon(entry.app.iconURL, size: 54)
-								Text(entry.app.currentName).font(.headline).lineLimit(1)
-								Text(entry.source.name ?? "")
-									.font(.caption).foregroundStyle(.secondary).lineLimit(1)
-								Text(entry.date.formatted(.relative(presentation: .named)))
-									.font(.caption.weight(.semibold))
-									.foregroundStyle(Color.accentColor)
-							}
-							.frame(width: 150, alignment: .leading).padding(14)
-							.telegramGlass(corner: 22)
-						}.buttonStyle(PressableStyle())
+						_appStoreRow(entry)
 					}
-				}.padding(.vertical, 4)
+				}
+				.padding(.vertical, 2)
 			}
 		}
 	}
 
 	// MARK: - Newest from your top sources
+
+	private func _tileMeta(_ entry: Entry) -> String {
+		var parts: [String] = []
+		if let version = entry.version { parts.append("v\(version)") }
+		if entry.date != .distantPast, let dateText = entry.dateText { parts.append(dateText) }
+		return parts.isEmpty ? " " : parts.joined(separator: " · ")
+	}
+
+	/// Small App Store-style row: icon, name, version/date, GET pill.
+	/// Plain (no per-row glass) so 3 rows x 5 sources stay light to scroll.
+	private func _appStoreRow(_ entry: Entry) -> some View {
+		NavigationLink { SourceAppsDetailView(source: entry.source, app: entry.app) } label: {
+			VStack(spacing: 0) {
+				HStack(spacing: 12) {
+					_icon(entry.app.iconURL, size: 52)
+					VStack(alignment: .leading, spacing: 2) {
+						Text(entry.name)
+							.font(.subheadline.weight(.semibold))
+							.lineLimit(1)
+						Text(_tileMeta(entry))
+							.font(.caption).foregroundStyle(.secondary)
+							.lineLimit(1)
+					}
+					Spacer(minLength: 8)
+					Text(.localized("GET")).font(.caption.weight(.bold))
+						.padding(.horizontal, 16).padding(.vertical, 6)
+						.background(Color.accentColor.opacity(0.16), in: Capsule())
+						.foregroundStyle(Color.accentColor)
+				}
+				.frame(height: 67)
+				Divider().opacity(0.5)
+			}
+			.frame(width: 300)
+			.contentShape(Rectangle())
+		}.buttonStyle(PressableStyle())
+	}
 
 	private var _topSourcesSection: some View {
 		_section(title: .localized("Newest From Your Top Sources"),
@@ -645,26 +612,18 @@ struct HomeView: View {
 							Text(String(format: .localized("%d apps"), row.source.apps.count))
 								.font(.caption).foregroundStyle(.secondary)
 						}
+						// App Store style: 3 rows stacked, scrolling
+						// sideways per source, next column peeking.
 						ScrollView(.horizontal, showsIndicators: false) {
-							HStack(spacing: 12) {
+							LazyHGrid(rows: [GridItem(.fixed(68), spacing: 0),
+											 GridItem(.fixed(68), spacing: 0),
+											 GridItem(.fixed(68), spacing: 0)],
+									  spacing: 18) {
 								ForEach(row.apps) { entry in
-									NavigationLink { SourceAppsDetailView(source: entry.source, app: entry.app) } label: {
-										VStack(alignment: .leading, spacing: 8) {
-											_icon(entry.app.iconURL, size: 50)
-											Text(entry.app.currentName).font(.subheadline.weight(.semibold)).lineLimit(1)
-											HStack(spacing: 6) {
-												if let version = entry.app.currentVersion { Text("v\(version)") }
-												if entry.date != .distantPast {
-													Text(entry.date.formatted(.relative(presentation: .named)))
-												}
-											}
-											.font(.caption).foregroundStyle(.secondary)
-										}
-										.frame(width: 138, alignment: .leading).padding(13)
-										.telegramGlass(corner: 20)
-									}.buttonStyle(PressableStyle())
+									_appStoreRow(entry)
 								}
-							}.padding(.vertical, 2)
+							}
+							.padding(.vertical, 2)
 						}
 					}
 				}
@@ -676,7 +635,7 @@ struct HomeView: View {
 
 	private var _gitHubSection: some View {
 		_section(title: .localized("GitHub Releases"), subtitle: .localized("Newest first")) {
-			VStack(spacing: 10) {
+			LazyVStack(spacing: 10) {
 				ForEach(_gitHubReleases) { entry in
 					_appRow(entry, badge: entry.app.beta == true ? "BETA" : nil)
 				}
@@ -706,12 +665,12 @@ struct HomeView: View {
 						Image(systemName: "chevron.right").foregroundStyle(.secondary)
 					}
 					.padding(16)
-					.telegramGlass(corner: 20)
+					.homeGlass(corner: 20)
 				}
 				.buttonStyle(PressableStyle())
 			} else {
 				ScrollView(.horizontal, showsIndicators: false) {
-					HStack(spacing: 14) {
+					LazyHStack(spacing: 14) {
 						ForEach(_pinnedChannels) { chat in
 							NavigationLink {
 								TelegramFilesView()
@@ -726,7 +685,7 @@ struct HomeView: View {
 										.font(.caption2).foregroundStyle(.secondary)
 								}
 								.padding(12)
-								.telegramGlass(corner: 20)
+								.homeGlass(corner: 20)
 							}
 							.buttonStyle(PressableStyle())
 						}
@@ -760,7 +719,7 @@ struct HomeView: View {
 	private var _categoriesSection: some View {
 		_section(title: .localized("Categories"), subtitle: nil) {
 			ScrollView(.horizontal, showsIndicators: false) {
-				HStack(spacing: 10) {
+				LazyHStack(spacing: 10) {
 					_chip(title: .localized("All"), count: _entries.count, selected: _category == nil) {
 						_category = nil
 					}
@@ -772,7 +731,6 @@ struct HomeView: View {
 					}
 				}
 				.padding(.vertical, 4)
-				.animation(.spring(response: 0.35, dampingFraction: 0.8), value: _category)
 			}
 		}
 	}
@@ -789,7 +747,7 @@ struct HomeView: View {
 			.padding(.horizontal, 14).padding(.vertical, 9)
 			.background(selected ? Color.accentColor : Color.clear,
 						in: Capsule())
-			.telegramGlass(corner: 20)
+			.homeGlass(corner: 20)
 			.foregroundStyle(selected ? .white : .primary)
 		}
 		.buttonStyle(PressableStyle(scale: 0.94))
@@ -800,12 +758,12 @@ struct HomeView: View {
 			title: _category ?? .localized("Top Apps"),
 			subtitle: .localized("Newest from your sources")
 		) {
-			VStack(spacing: 10) {
+			LazyVStack(spacing: 10) {
 				ForEach(Array(_topApps.enumerated()), id: \.element.id) { index, entry in
 					_appRow(entry, rank: index + 1)
 				}
 			}
-			.animation(.spring(response: 0.45, dampingFraction: 0.85), value: _category)
+			.animation(.easeInOut(duration: 0.25), value: _category)
 		}
 	}
 
@@ -825,7 +783,7 @@ struct HomeView: View {
 				_icon(entry.app.iconURL, size: 54)
 				VStack(alignment: .leading, spacing: 2) {
 					HStack(spacing: 6) {
-						Text(entry.app.currentName).font(.headline).lineLimit(1)
+						Text(entry.name).font(.headline).lineLimit(1)
 						if let badge {
 							Text(badge)
 								.font(.caption2.weight(.bold))
@@ -834,14 +792,14 @@ struct HomeView: View {
 								.foregroundStyle(.orange)
 						}
 					}
-					Text(entry.app.currentDescription ?? entry.source.name ?? "")
+					Text(entry.subtitle)
 						.font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
 					HStack(spacing: 8) {
-						if let version = entry.app.currentVersion {
+						if let version = entry.version {
 							Text("v\(version)")
 						}
 						if entry.date != .distantPast {
-							Text(entry.date.formatted(.relative(presentation: .named)))
+							Text(entry.dateText ?? "")
 						}
 						if let category = entry.app.category {
 							Text(category)
@@ -855,7 +813,7 @@ struct HomeView: View {
 					.foregroundStyle(.tertiary)
 			}
 			.padding(12)
-			.telegramGlass(corner: 20)
+			.homeGlass(corner: 20)
 		}
 		.buttonStyle(PressableStyle())
 	}
@@ -870,6 +828,7 @@ struct HomeView: View {
 					_iconPlaceholder(size: size)
 				}
 			}
+			.processors([.resize(width: size * 3)])
 			.frame(width: size, height: size)
 			.clipShape(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
 		} else {
@@ -915,7 +874,7 @@ struct HomeView: View {
 		}
 		.frame(maxWidth: .infinity)
 		.padding(28)
-		.telegramGlass(corner: 24)
+		.homeGlass(corner: 24)
 	}
 }
 
@@ -926,7 +885,6 @@ struct HomeView: View {
 /// picked when more than one source offers the update.
 struct HomeUpdatesView: View {
 	@ObservedObject private var _checker = AppUpdateChecker.shared
-	@ObservedObject private var _downloads = DownloadManager.shared
 	@State private var _appeared = false
 
 	var body: some View {
@@ -966,7 +924,7 @@ struct HomeUpdatesView: View {
 		}
 		.frame(maxWidth: .infinity)
 		.padding(28)
-		.telegramGlass(corner: 24)
+		.homeGlass(corner: 24)
 	}
 
 	private func _row(_ update: AppUpdate) -> some View {
@@ -1023,6 +981,57 @@ struct HomeUpdatesView: View {
 			}
 		}
 		.padding(14)
-		.telegramGlass(corner: 22)
+		.homeGlass(corner: 22)
 	}
+}
+
+// Isolated so download progress ticks re-render only this row,
+// never the whole Home page.
+private struct HomeDownloadingSection: View {
+	@ObservedObject private var _downloads = DownloadManager.shared
+	var body: some View {
+		let active = _downloads.downloads.filter { $0.phase != .completed }
+		if !active.isEmpty {
+			VStack(alignment: .leading, spacing: 12) {
+				Text(.localized("Downloading")).font(.title2.weight(.bold))
+				ForEach(active) { d in
+					Button { TabSelectionObserver.shared.selectedTab = .downloads } label: {
+						HStack(spacing: 12) {
+							Image(systemName: "arrow.down.circle.fill").font(.title).foregroundStyle(Color.accentColor)
+							VStack(alignment: .leading, spacing: 4) {
+								Text(d.fileName).font(.headline).lineLimit(1)
+								ProgressView(value: d.phaseProgress).tint(Color.accentColor)
+							}
+							Text("\(Int(d.phaseProgress * 100))%").font(.subheadline.weight(.bold)).foregroundStyle(Color.accentColor)
+						}.padding(14).homeGlass(corner: 20)
+					}.buttonStyle(PressableStyle())
+				}
+			}
+		}
+	}
+}
+
+
+// Same glass look as telegramGlass, minus the per-card shadow: Home has
+// dozens of cards on screen and shadow rendering was a scroll cost.
+private struct HomeGlass: ViewModifier {
+	let corner: CGFloat
+	func body(content: Content) -> some View {
+		#if compiler(>=6.2)
+		if #available(iOS 26.0, *) {
+			content.glassEffect(.regular, in: .rect(cornerRadius: corner))
+		} else { material(content) }
+		#else
+		material(content)
+		#endif
+	}
+	private func material(_ content: Content) -> some View {
+		content
+			.background(.thinMaterial, in: RoundedRectangle(cornerRadius: corner, style: .continuous))
+			.overlay(RoundedRectangle(cornerRadius: corner, style: .continuous)
+				.strokeBorder(.white.opacity(0.16), lineWidth: 0.7))
+	}
+}
+private extension View {
+	func homeGlass(corner: CGFloat) -> some View { modifier(HomeGlass(corner: corner)) }
 }

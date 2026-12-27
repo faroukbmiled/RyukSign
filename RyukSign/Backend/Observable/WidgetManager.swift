@@ -16,6 +16,7 @@ final class WidgetManager {
 	static let shared = WidgetManager()
 
 	nonisolated static let refreshTask = "ryuk.app.Feather.background.refresh"
+	nonisolated static let processingTask = "ryuk.app.Feather.background.maintenance"
 
 	private static let _maxUpdates = 8
 	private static let _maxDownloads = 4
@@ -177,13 +178,38 @@ final class WidgetManager {
 
 	// MARK: Background refresh
 
-	/// Repositories are only checked in the background for widgets that show updates
+	/// Background refresh runs for widgets that show updates and/or for
+	/// background update notifications, whichever the user left enabled.
+	/// Turning both off cancels any already-scheduled refresh.
+	/// Strongest no-server setup iOS allows: two independent one-shot
+	/// requests. BGAppRefresh gets short opportunistic wakes; BGProcessing
+	/// gets longer idle/charging windows. earliestBeginDate is only a
+	/// not-before floor — iOS alone decides whether/when either runs, and
+	/// force-quitting the app stops both until it is opened again.
 	nonisolated static func scheduleRefresh() {
 		WidgetCenter.shared.getCurrentConfigurations { result in
-			guard let widgets = try? result.get(), widgets.contains(where: { _updateKinds.contains($0.kind) }) else { return }
-			let request = BGAppRefreshTaskRequest(identifier: refreshTask)
-			request.earliestBeginDate = Date(timeIntervalSinceNow: _refreshInterval)
-			try? BGTaskScheduler.shared.submit(request)
+			let hasUpdateWidget = (try? result.get())?.contains { _updateKinds.contains($0.kind) } ?? false
+			let wantsBackgroundNotifications = UpdateNotifications.backgroundChecksEnabled
+			guard hasUpdateWidget || wantsBackgroundNotifications else {
+				BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: refreshTask)
+				BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: processingTask)
+				return
+			}
+			let refresh = BGAppRefreshTaskRequest(identifier: refreshTask)
+			refresh.earliestBeginDate = Date(
+				timeIntervalSinceNow: wantsBackgroundNotifications ? 15 * 60 : _refreshInterval
+			)
+			try? BGTaskScheduler.shared.submit(refresh)
+
+			guard wantsBackgroundNotifications else {
+				BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: processingTask)
+				return
+			}
+			let processing = BGProcessingTaskRequest(identifier: processingTask)
+			processing.requiresNetworkConnectivity = true
+			processing.requiresExternalPower = false
+			processing.earliestBeginDate = Date(timeIntervalSinceNow: 30 * 60)
+			try? BGTaskScheduler.shared.submit(processing)
 		}
 	}
 

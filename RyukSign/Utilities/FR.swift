@@ -218,7 +218,9 @@ enum FR {
 		if let ref = GitHubSource.parse(url) {
 			Task {
 				do {
-					let data = try await GitHubSource.fetch(ref)
+					let fetched = try await GitHubSource.fetchWithData(ref)
+					let data = fetched.repository
+					SourceCache.store(fetched.data, for: url)
 					await MainActor.run {
 						let id = data.id ?? url.absoluteString
 						guard !Storage.shared.sourceExists(id) else {
@@ -347,7 +349,10 @@ enum FR {
 			for item in requests {
 				group.addTask {
 					if let ref = GitHubSource.parse(item.url) {
-						return (item.url, try? await GitHubSource.fetch(ref))
+						guard let fetched = try? await GitHubSource.fetchWithData(ref)
+						else { return (item.url, nil) }
+						SourceCache.store(fetched.data, for: item.url)
+						return (item.url, fetched.repository)
 					}
 					let repository: ASRepository? = await withCheckedContinuation { continuation in
 						service.fetch(from: item.request, headers: item.headers) { (result: Result<ASRepository, Error>) in

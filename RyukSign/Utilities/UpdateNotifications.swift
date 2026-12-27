@@ -16,6 +16,7 @@ enum UpdateNotifications {
 	static let libraryKey = "RyukSign.updateNotifications.library"
 	static let releasesKey = "RyukSign.updateNotifications.releases"
 	static let gitHubKey = "RyukSign.updateNotifications.github"
+	static let backgroundKey = "RyukSign.updateNotifications.background"
 
 	private static let _perSourceKey = "RyukSign.updateNotifications.perSource"
 	private static let _knownReleasesKey = "RyukSign.updateNotifications.knownReleases"
@@ -27,8 +28,19 @@ enum UpdateNotifications {
 
 	private static var _isChecking = false
 
-	static var isEnabled: Bool {
+	nonisolated static var isEnabled: Bool {
 		UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true
+	}
+
+	/// Whether update checks may also run in the background (BGAppRefresh),
+	/// not only when RyukSign is opened.
+	nonisolated static var backgroundEnabled: Bool {
+		UserDefaults.standard.object(forKey: backgroundKey) as? Bool ?? true
+	}
+
+	/// Background checks need both the master toggle and the background toggle.
+	nonisolated static var backgroundChecksEnabled: Bool {
+		isEnabled && backgroundEnabled
 	}
 
 	static var libraryEnabled: Bool {
@@ -85,7 +97,9 @@ enum UpdateNotifications {
 
 	/// Full check: refresh sources, then diff library updates, source
 	/// releases (GitHub included) and certificate revocation.
-	static func check() async {
+	/// Background wakes get ~30s (refresh) to a few minutes (processing),
+	/// so they only refetch stale sources instead of forcing every catalog.
+	static func check(background: Bool = false) async {
 		guard isEnabled, !_isChecking else { return }
 		_isChecking = true
 		defer { _isChecking = false }
@@ -93,7 +107,11 @@ enum UpdateNotifications {
 
 		guard await ensureAuthorization() else { return }
 
-		await SourcesViewModel.shared.fetchSources(Storage.shared.getSources(), refresh: true)
+		if background {
+			await SourcesViewModel.shared.refreshStale(Storage.shared.getSources())
+		} else {
+			await SourcesViewModel.shared.fetchSources(Storage.shared.getSources(), refresh: true)
+		}
 		await AppUpdateChecker.shared.recompute()
 
 		if libraryEnabled { _notifyLibraryUpdates() }

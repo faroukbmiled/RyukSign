@@ -17,6 +17,7 @@ struct CertificatesView: View {
 	@State private var _isAddingPresenting = false
 	@State private var _isRenamingPresenting = false
 	@State private var _isSelectedInfoPresenting: CertificatePair?
+	@State private var _healthCert: CertificatePair?
 	@State private var _certToRename: CertificatePair?
 	@State private var _newNickname: String = ""
 	@State private var _searchText = ""
@@ -69,6 +70,7 @@ struct CertificatesView: View {
 						_cellButton(for: cert, isSelected: cert == selected)
 					}
 					if _bindingSelectedCert == nil, !_certificates.isEmpty, _searchText.isEmpty {
+						_healthButton(selected: selected)
 						_remindersToggle()
 					}
 				}
@@ -122,6 +124,9 @@ struct CertificatesView: View {
 		}
 		.sheet(item: $_isSelectedInfoPresenting) { cert in
 			CertificatesInfoView(cert: cert)
+		}
+		.sheet(item: $_healthCert) { cert in
+			CertificateHealthView(cert: cert)
 		}
 		.sheet(isPresented: $_isAddingPresenting) {
 			CertificatesAddView()
@@ -183,6 +188,34 @@ extension CertificatesView {
 	}
 
 	@ViewBuilder
+	private func _healthButton(selected: CertificatePair?) -> some View {
+		VStack(alignment: .leading, spacing: 8) {
+			Button {
+				_healthCert = selected
+			} label: {
+				HStack(spacing: 10) {
+					Image(systemName: "stethoscope")
+					Text(.localized("Check Certificate Health"))
+						.font(.headline)
+					Spacer()
+					Image(systemName: "chevron.right").foregroundStyle(.secondary)
+				}
+				.padding()
+				.background(
+					RoundedRectangle(cornerRadius: NBRadius.large)
+						.fill(Color(uiColor: .quaternarySystemFill))
+				)
+			}
+			.buttonStyle(.plain)
+			.disabled(selected == nil)
+			Text(.localized("Expiry, revocation (OCSP), team and entitlements of the selected certificate."))
+				.font(.footnote)
+				.foregroundStyle(.secondary)
+				.padding(.horizontal)
+		}
+	}
+
+	@ViewBuilder
 	private func _remindersToggle() -> some View {
 		VStack(alignment: .leading, spacing: 8) {
 			Toggle(.localized("Expiry Reminders"), isOn: $_remindersEnabled)
@@ -239,6 +272,9 @@ extension CertificatesView {
 	private func _contextActions(for cert: CertificatePair) -> some View {
 		Button(.localized("Get Info"), systemImage: "info.circle") {
 			Presentation.afterDismiss { _isSelectedInfoPresenting = cert }
+		}
+		Button(.localized("Check Certificate Health"), systemImage: "stethoscope") {
+			Presentation.afterDismiss { _healthCert = cert }
 		}
 		Button(.localized("Change Nickname"), systemImage: "pencil") {
 			_newNickname = cert.nickname ?? ""
