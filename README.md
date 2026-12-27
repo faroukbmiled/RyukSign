@@ -50,9 +50,10 @@ apps onto a new certificate after a revoke.
   hidden apps, pinned channels and update pins), tweaks, and — in a
   password-encrypted backup only — your GitHub token and Telegram sign-in and
   session, all in one file.
-- **Languages:** follows your device language, with localizations for English,
-  German, French, Russian, Spanish, Vietnamese, Turkish, Indonesian, Polish,
-  Italian, Simplified Chinese and Japanese.
+- **Languages:** in-app language setting, English by default, with full
+  Egyptian Arabic (RTL) one tap away in Settings. Also localized: German,
+  French, Russian, Spanish, Vietnamese, Turkish, Indonesian, Polish, Italian,
+  Simplified Chinese and Japanese.
 
 ## Everything from upstream RyukSign
 

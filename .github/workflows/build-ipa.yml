@@ -4,6 +4,10 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+    paths-ignore:
+      - 'README.md'
+      - '.github/images/**'
+      - 'branding/**'
 
 # A newer push supersedes a queued/running build instead of stacking behind it.
 concurrency:
