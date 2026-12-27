@@ -153,13 +153,32 @@ struct HomeView: View {
 				}
 				.prefix(5)
 				.map { SourceRow(source: $0[0].source, apps: Array($0.prefix(12))) }
+			// Today news, kept useful: deduped (same card from several
+			// sources shows once), one per source, no far-future dates
+			// ("in 24 years" filler), nothing stale, capped at 3.
+			let newsNow = Date.now
+			var seenNews = Set<String>()
+			var newsSources = Set<String>()
 			out.news = pairs.flatMap { pair in (pair.repo.news ?? []).map { (pair.repo, $0) } }
-				.filter { $0.1.endDate.map { $0.date > .now } ?? true }
+				.filter { pair in
+					if let end = pair.1.endDate?.date, end <= newsNow { return false }
+					if let date = pair.1.date?.date {
+						if date > newsNow.addingTimeInterval(7 * 24 * 3600) { return false }
+						if date < newsNow.addingTimeInterval(-90 * 24 * 3600) { return false }
+					}
+					return true
+				}
 				.sorted {
 					if $0.1.pinned != $1.1.pinned { return $0.1.pinned }
 					return ($0.1.date?.date ?? .distantPast) > ($1.1.date?.date ?? .distantPast)
 				}
-				.prefix(6).map { $0 }
+				.filter { pair in
+					let key = pair.1.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+						+ "|" + pair.1.caption.prefix(60).lowercased()
+					let sourceKey = pair.0.id ?? pair.0.name ?? ""
+					return seenNews.insert(key).inserted && newsSources.insert(sourceKey).inserted
+				}
+				.prefix(3).map { $0 }
 			return out
 		}.value
 		guard !Task.isCancelled else { return }
@@ -178,11 +197,19 @@ struct HomeView: View {
 		_searchResults = out
 	}
 
-	private var _pinnedChannels: [TelegramChatSummary] {
-		let ids = _pinnedRaw.split(separator: ",").compactMap { Int64($0) }
-		guard !ids.isEmpty else { return [] }
+	private var _pinnedIds: [Int64] {
+		_pinnedRaw.split(separator: ",").compactMap { Int64($0) }
+	}
+
+	/// Important channels: pinned first (in pin order), then the rest
+	/// by most files. Capped so Home stays light.
+	private var _importantChannels: [TelegramChatSummary] {
 		let byId = Dictionary(_telegram.chats.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-		return ids.compactMap { byId[$0] }
+		let pinned = _pinnedIds.compactMap { byId[$0] }
+		let rest = _telegram.chats
+			.filter { !_pinnedIds.contains($0.id) }
+			.sorted { $0.fileCount > $1.fileCount }
+		return Array((pinned + rest).prefix(10))
 	}
 
 	// MARK: - Body
@@ -191,22 +218,28 @@ struct HomeView: View {
 		NavigationStack {
 			ScrollView {
 				LazyVStack(alignment: .leading, spacing: 26) {
+					// Order, top to bottom: header/search, certificate +
+					// downloading, updates, hero/suggested, Recently Added,
+					// Top Sources, GitHub releases, important Telegram
+					// channels, capped Today news, categories/top apps.
 					_header
 					_searchBar
 					_filterChips
 					if !_searchResults.isEmpty { _searchSection }
+					if _filter == "For You" {
+						_certificateRing
+						HomeDownloadingSection()
+					}
+					if !_updates.updates.isEmpty && (_filter == "For You" || _filter == "Updates") { _updatesSection }
 					if !_hero.isEmpty && _filter == "For You" { _heroCarousel }
 					if !_suggested.isEmpty && _filter == "For You" { _suggestedSection }
-					_certificateRing
-					HomeDownloadingSection()
-					if !_updates.updates.isEmpty && (_filter == "For You" || _filter == "Updates") { _updatesSection }
-					if !_news.isEmpty && _filter == "For You" { _todaySection }
 					if !_recentlyAdded.isEmpty && _filter == "For You" { _recentlyAddedSection }
 					if !_topSourceRows.isEmpty && _filter == "For You" { _topSourcesSection }
 					if !_gitHubReleases.isEmpty && (_filter == "For You" || _filter == "GitHub") { _gitHubSection }
 					if _filter == "For You" || _filter == "Telegram" { _telegramSection }
-					if !_categories.isEmpty { _categoriesSection }
-					if !_topApps.isEmpty { _topSection }
+					if !_news.isEmpty && _filter == "For You" { _todaySection }
+					if !_categories.isEmpty && _filter == "For You" { _categoriesSection }
+					if !_topApps.isEmpty && _filter == "For You" { _topSection }
 					if _entries.isEmpty && _sourcesVM.isFinished { _emptyState }
 				}
 				.padding(.horizontal, 16)
@@ -646,8 +679,8 @@ struct HomeView: View {
 	// MARK: - Telegram pinned channels
 
 	private var _telegramSection: some View {
-		_section(title: .localized("Telegram"), subtitle: .localized("Pinned channels")) {
-			if _pinnedChannels.isEmpty {
+		_section(title: .localized("Telegram"), subtitle: .localized("Important channels — pinned first")) {
+			if _importantChannels.isEmpty {
 				NavigationLink {
 					TelegramFilesView()
 				} label: {
@@ -671,12 +704,22 @@ struct HomeView: View {
 			} else {
 				ScrollView(.horizontal, showsIndicators: false) {
 					LazyHStack(spacing: 14) {
-						ForEach(_pinnedChannels) { chat in
+						ForEach(_importantChannels) { chat in
 							NavigationLink {
 								TelegramFilesView()
 							} label: {
 								VStack(spacing: 8) {
-									_channelPhoto(chat)
+									ZStack(alignment: .topTrailing) {
+										_channelPhoto(chat)
+										if _pinnedIds.contains(chat.id) {
+											Image(systemName: "pin.fill")
+												.font(.caption2.weight(.bold))
+												.foregroundStyle(.white)
+												.padding(4)
+												.background(Color.orange, in: Circle())
+												.offset(x: 4, y: -4)
+										}
+									}
 									Text(chat.title)
 										.font(.caption.weight(.semibold))
 										.lineLimit(1)

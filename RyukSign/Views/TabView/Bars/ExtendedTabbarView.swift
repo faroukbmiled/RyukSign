@@ -73,7 +73,7 @@ struct ExtendedTabbarView: View {
                 Tab(value: TabSelection.main(placed.tab)) {
                     placed.tab.barPage(extra: _tabPrefs.extraTab, sizeClass: horizontalSizeClass)
                 } label: {
-                    TabLabel(tab: placed.tab, status: _downloads.state, showsName: _tabPrefs.showsNames)
+                    TabLabel(tab: placed.tab, status: _downloads.state, showsName: _tabPrefs.effectiveShowsNames)
                 }
                 .badge(_badges.count(for: placed.tab, downloads: _downloads.state))
                 .hidden(!_visibleDefaultTabs.contains(placed.tab))

@@ -9,6 +9,7 @@ import NimbleViews
 
 enum TabEnum: String, CaseIterable, Hashable, Codable, Identifiable {
 	case home
+	case search
 	case sources
 	case library
 	case tweaks
@@ -22,6 +23,7 @@ enum TabEnum: String, CaseIterable, Hashable, Codable, Identifiable {
 	var title: String {
 		switch self {
 		case .home:        	return .localized("Home")
+		case .search:      	return .localized("Search")
 		case .sources:     	return .localized("Sources")
 		case .library: 		return .localized("Library")
 		case .tweaks: 		return .localized("Tweaks")
@@ -35,6 +37,7 @@ enum TabEnum: String, CaseIterable, Hashable, Codable, Identifiable {
 	var icon: String {
 		switch self {
 		case .home: 		return "house.fill"
+		case .search: 		return "magnifyingglass"
 		case .sources: 		return "square.stack.3d.up"
 		case .library: 		return "square.grid.2x2"
 		case .tweaks: 		return "wrench.and.screwdriver"
@@ -52,6 +55,7 @@ enum TabEnum: String, CaseIterable, Hashable, Codable, Identifiable {
 	static func view(for tab: TabEnum) -> some View {
 		switch tab {
 		case .home: HomeView()
+		case .search: SearchTabView()
 		case .sources: SourcesView()
 		case .library: LibraryView()
 		case .tweaks: TweaksView()
@@ -65,6 +69,7 @@ enum TabEnum: String, CaseIterable, Hashable, Codable, Identifiable {
 	static var defaultTabs: [TabEnum] {
 		return [
 			.home,
+			.search,
 			.sources,
 			.library,
 			.tweaks,

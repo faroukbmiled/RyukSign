@@ -39,7 +39,7 @@ struct TabbarView: View {
                 placed.tab.barPage(extra: _tabPrefs.extraTab, sizeClass: _sizeClass)
                     .environmentObject(tabSelection)
                     .tabItem {
-                        TabLabel(tab: placed.tab, status: _downloads.state, showsName: _tabPrefs.showsNames)
+                        TabLabel(tab: placed.tab, status: _downloads.state, showsName: _tabPrefs.effectiveShowsNames)
                     }
                     .badge(_badges.count(for: placed.tab, downloads: _downloads.state))
                     .tag(placed.tab)

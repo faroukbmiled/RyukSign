@@ -41,6 +41,14 @@ struct TabBarSettingsView: View {
 					.settingsAnchor(.localized("Floating Tab"))
 				}
 
+				Toggle(isOn: Binding(
+					get: { !_prefs.isHidden(.search) },
+					set: { _prefs.setHidden(.search, !$0) }
+				)) {
+					_label(.localized("Search Tab"), "magnifyingglass", "tab.search")
+				}
+				.settingsAnchor(.localized("Search Tab"))
+
 				Toggle(isOn: $_showsUpdateBadge) {
 					_label(.localized("Update Count Badge"), "app.badge.checkmark", "tab.badge")
 				}
@@ -70,7 +78,7 @@ struct TabBarSettingsView: View {
 					_prefs.move(from: source, to: destination)
 				}
 			} footer: {
-				Text(.localized("Hold a tab and drag to reorder. Settings can't be hidden."))
+				Text(.localized("Hold a tab and drag to reorder. Settings can't be hidden. Past five tabs the bar switches to icons only so it stays wide and comfortable."))
 			}
 
 			Section {

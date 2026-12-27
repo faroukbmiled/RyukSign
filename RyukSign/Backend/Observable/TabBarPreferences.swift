@@ -10,8 +10,9 @@ final class TabBarPreferences: ObservableObject {
 	static let shared = TabBarPreferences()
 
 	/// `settings` excluded so the user can always reach this screen to undo changes.
-	static let hideableTabs: [TabEnum] = [.home, .sources, .library, .tweaks, .files, .downloads]
-	static let hiddenByDefault: Set<TabEnum> = [.files, .downloads]
+	static let hideableTabs: [TabEnum] = [.home, .search, .sources, .library, .tweaks, .files, .downloads]
+	/// Search is opt-in: hidden until enabled in Tab Bar settings.
+	static let hiddenByDefault: Set<TabEnum> = [.search, .files, .downloads]
 
 	/// On iPhone one tab can float above the bar
 	static let hasExtra = UIDevice.current.userInterfaceIdiom == .phone
@@ -112,6 +113,8 @@ final class TabBarPreferences: ObservableObject {
 		for tab in TabEnum.defaultTabs where !result.contains(tab) {
 			if tab == .home {
 				result.insert(tab, at: 0)
+			} else if tab == .search {
+				result.insert(tab, at: min(1, result.endIndex))
 			} else {
 				result.insert(tab, at: result.firstIndex(of: .settings) ?? result.endIndex)
 			}
@@ -146,6 +149,11 @@ final class TabBarPreferences: ObservableObject {
 
 	/// An iPhone tab bar moves everything after the fourth tab into More once there are more than five
 	static func isCrowded(_ tabs: Int) -> Bool { hasExtra && tabs > 5 }
+
+	/// Room to breathe: past five tabs the bar goes icon-only so every
+	/// tab gets full width instead of squeezed, truncated labels.
+	/// The regular-width bar (crowdedTabBar) already stretches it wide.
+	var effectiveShowsNames: Bool { showsNames && barTabs.count <= 5 }
 
 	/// Every tab with a stable id, so showing or hiding one leaves the others where they were
 	var placedTabs: [PlacedTab] {

@@ -258,7 +258,7 @@ struct TabBadges: DynamicProperty {
 		case .home, .sources: _showsUpdates ? _updates.updateCount : 0
 		case .tweaks: _tweaks.defaultInjectCount
 		case .downloads: downloads.badge
-		case .library, .files, .settings, .certificates: 0
+		case .search, .library, .files, .settings, .certificates: 0
 		}
 	}
 }

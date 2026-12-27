@@ -27,7 +27,7 @@ struct AppPreview<Header: View, Overlay: View>: View {
 		}
 		.frame(height: 262, alignment: .top)
 		.overlay(alignment: .bottom) {
-			SampleTabBar(tabs: _bar, selected: _selected, showsNames: prefs.showsNames, downloads: downloads)
+			SampleTabBar(tabs: _bar, selected: _selected, showsNames: prefs.showsNames && _bar.count <= 5, downloads: downloads)
 				.frame(height: AppPreviewMetrics.barHeight, alignment: _isFloating ? .center : .top)
 				.background { if !_isFloating { Rectangle().fill(.bar) } }
 				.overlay(alignment: .topTrailing) {
