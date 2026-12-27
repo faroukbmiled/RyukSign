@@ -885,6 +885,7 @@ struct HomeView: View {
 /// picked when more than one source offers the update.
 struct HomeUpdatesView: View {
 	@ObservedObject private var _checker = AppUpdateChecker.shared
+	@ObservedObject private var _downloads = DownloadManager.shared
 	@State private var _appeared = false
 
 	var body: some View {
