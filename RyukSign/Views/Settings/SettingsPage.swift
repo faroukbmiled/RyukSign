@@ -99,7 +99,7 @@ enum SettingsPage: CaseIterable {
 		case .appIcon: []
 		case .tabBar: ["Open On Launch", "Update Count Badge", "Show Names", "Home", "Sources", "Library", "Tweaks", "Files", "Downloads", "Settings"] + (TabBarPreferences.hasExtra ? ["Floating Tab", "Shrink While Scrolling"] : []) + ["Reset to Default"]
 		case .notifications: ["Finished", "Needs Review", "Failed or Paused", "Success", "Info", "Errors", "Undo", "Color", "Shape", "Size", "Position", "Icon", "Countdown", "Duration", "When Busy", "Haptics", "History"]
-		case .sources: ["Layout", "Store Cell Appearance", "Default View", "Hidden Apps", "Show App Counts", "News in All Repositories", "User-Agent", "Keep Sources Offline", "Refresh"]
+		case .sources: ["Layout", "Store Cell Appearance", "Default View", "Hidden Apps", "Show App Counts", "News in All Repositories", "GitHub Token", "User-Agent", "Keep Sources Offline", "Refresh"]
 		case .premium: []
 		case .downloads: ["Show Progress", "Icon Size", "Menu Color", "Fit Menu to Downloads", "Starts As", "Show in Sources Tab", "Downloads Tab", "Keep Recent Downloads"]
 		case .selfUpdates: ["All Versions", "Automatic Update Checks", "Install Method", "Signing Certificate"]

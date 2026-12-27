@@ -446,5 +446,9 @@
 			</dict>
 		</dict>
 	</array>
+	<key>RyukSignBuildCommit</key>
+	<string>$(RYUKSIGN_BUILD_COMMIT)</string>
+	<key>RyukSignBuildDate</key>
+	<string>$(RYUKSIGN_BUILD_DATE)</string>
 </dict>
 </plist>

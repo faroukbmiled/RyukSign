@@ -66,6 +66,18 @@ struct SourcesSettingsView: View {
 			}
 
 			NBSection(.localized("Network")) {
+				NavigationLink {
+					GitHubTokenView()
+				} label: {
+					LabeledContent {
+						Text(GitHubTokenStore.isConfigured
+							? .localized("Saved") : .localized("Optional"))
+							.foregroundColor(.secondary)
+					} label: {
+						Text(.localized("GitHub Token"))
+					}
+				}
+				.settingsAnchor(.localized("GitHub Token"))
 				NavigationLink(.localized("User-Agent")) {
 					UserAgentView()
 				}

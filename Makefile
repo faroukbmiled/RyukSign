@@ -28,7 +28,9 @@ $(SCHEMES):
 	    SUPPORTS_MACCATALYST=NO \
 	    COMPILER_INDEX_STORE_ENABLE=NO \
 	    SWIFT_COMPILATION_MODE=incremental \
-	    DEBUG_INFORMATION_FORMAT=dwarf
+	    DEBUG_INFORMATION_FORMAT=dwarf \
+	    RYUKSIGN_BUILD_COMMIT="$$(git rev-parse --short=7 HEAD 2>/dev/null || echo unknown)" \
+	    RYUKSIGN_BUILD_DATE="$$(date -u +%Y%m%d%H%M)"
 
 	rm -rf Payload
 	rm -rf $(STAGE)/

@@ -11,6 +11,7 @@ import CoreData
 import UIKit
 import IDeviceSwift
 import OSLog
+import UserNotifications
 
 enum SelfUpdateMethod: Int {
 	case server = 0
@@ -25,14 +26,19 @@ struct SelfUpdateRelease: Identifiable, Equatable {
 	let notes: String
 	let publishedAt: Date?
 	let downloadURL: URL?
+	let releaseURL: URL?
 	let isPrerelease: Bool
+	let assetSize: Int64
 	let isSemver: Bool
 
 	enum Change {
 		case update, reinstall, downgrade
 	}
 
+	var isBuild: Bool { tag.hasPrefix("build-") }
+
 	var change: Change {
+		if isBuild { return .update }
 		switch SelfUpdateManager.compare(version, Bundle.main.version) {
 		case .orderedDescending: .update
 		case .orderedSame: .reinstall
@@ -48,6 +54,7 @@ enum SelfUpdatePhase: Equatable {
 	case signing
 	case installing
 	case done
+	case signedReady
 	case failed(String)
 }
 
@@ -62,7 +69,7 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 	@Published var installProgress: Double = 0
 	@Published var prompted: SelfUpdateRelease?
 
-	private let _repo = "faroukbmiled/RyukSign"
+	private let _repo = "MustafaMohammed12/RyukSign"
 	private let _perPage = 30
 
 	private enum Keys {
@@ -70,12 +77,16 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		static let ignored = "Feather.selfUpdateIgnored"
 		static let lastCheck = "Feather.selfUpdateLastCheck"
 		static let method = "Feather.selfUpdateMethod"
+		static let baselineTag = "RyukSign.selfUpdateBaselineTag"
+		static let notifiedTag = "RyukSign.selfUpdateNotifiedTag"
 	}
 
 	private var _downloadContinuation: CheckedContinuation<URL, Error>?
 	private var _progressHandler: ((Double) -> Void)?
 	private var _flow: Task<Void, Never>?
 	private var _isShown = false
+	private var _downloadEntry: Download?
+	private var _downloadTask: URLSessionDownloadTask?
 
 	private override init() {
 		super.init()
@@ -149,6 +160,27 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		prompted = available
 	}
 
+	/// Background wake: same fork-release check, but the local
+	/// notification only fires when update notifications are enabled
+	/// (the caller already gates on the background toggle).
+	@MainActor
+	func checkInBackground() async {
+		guard isAutoCheckEnabled else { return }
+		await check()
+		guard let available, UpdateNotifications.isEnabled else { return }
+		let defaults = UserDefaults.standard
+		guard defaults.string(forKey: Keys.notifiedTag) != available.tag else { return }
+		defaults.set(available.tag, forKey: Keys.notifiedTag)
+		let content = UNMutableNotificationContent()
+		content.title = .localized("RyukSign Update Available")
+		let date = available.publishedAt?.formatted(date: .abbreviated, time: .shortened) ?? ""
+		content.body = .localized("%@ is available (%@). Open RyukSign to update.", arguments: available.version, date)
+		content.sound = .default
+		content.threadIdentifier = "ryuksign-updates"
+		try? await UNUserNotificationCenter.current().add(
+			UNNotificationRequest(identifier: "ryuksign-update.\(available.tag)", content: content, trigger: nil))
+	}
+
 	@MainActor
 	func check() async {
 		guard !isChecking else { return }
@@ -157,7 +189,7 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 
 		do {
 			let releases = try await fetchReleases(page: 1)
-			latest = releases.first { !$0.isPrerelease } ?? releases.first
+			latest = releases.first { $0.downloadURL != nil } ?? releases.first
 			latestSemver = releases.first { $0.isSemver && !$0.isPrerelease }
 			UserDefaults.standard.set(Date(), forKey: Keys.lastCheck)
 			recomputeAvailable()
@@ -167,9 +199,53 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 	}
 
 	private func recomputeAvailable() {
-		guard let candidate = latestSemver, Self.isSemver(Bundle.main.version) else { available = nil; return }
+		guard let candidate = latest, candidate.downloadURL != nil,
+		      !ignoredVersions.contains(candidate.tag),
+		      !ignoredVersions.contains(candidate.version)
+		else { available = nil; return }
+
+		if candidate.isBuild {
+			// Fork builds are tagged build-YYYYMMDD-HHMM-<sha>, not
+			// semver, so "newer" is decided by build identity/date.
+			let defaults = UserDefaults.standard
+			let embeddedCommit = Bundle.main.object(forInfoDictionaryKey: "RyukSignBuildCommit") as? String
+			let embeddedDate = (Bundle.main.object(forInfoDictionaryKey: "RyukSignBuildDate") as? String)
+				.flatMap(Self.parseBuildDate)
+			if let embeddedCommit, !embeddedCommit.isEmpty,
+			   candidate.tag.hasSuffix("-" + embeddedCommit) {
+				defaults.set(candidate.tag, forKey: Keys.baselineTag)
+				available = nil
+				return
+			}
+			if let embeddedDate, let published = candidate.publishedAt {
+				// Same-commit release is handled above; any other
+				// release published after this build started is newer.
+				available = published > embeddedDate ? candidate : nil
+				return
+			}
+			// Builds installed before build identity was embedded:
+			// seed the baseline once instead of false-prompting for
+			// the build already installed; the next release prompts.
+			guard let baseline = defaults.string(forKey: Keys.baselineTag) else {
+				defaults.set(candidate.tag, forKey: Keys.baselineTag)
+				available = nil
+				return
+			}
+			available = candidate.tag > baseline ? candidate : nil
+			return
+		}
+
+		guard Self.isSemver(Bundle.main.version) else { available = nil; return }
 		let isNewer = SelfUpdateManager.compare(candidate.version, Bundle.main.version) == .orderedDescending
-		available = (isNewer && !ignoredVersions.contains(candidate.version)) ? candidate : nil
+		available = isNewer ? candidate : nil
+	}
+
+	static func parseBuildDate(_ raw: String) -> Date? {
+		let f = DateFormatter()
+		f.locale = Locale(identifier: "en_US_POSIX")
+		f.timeZone = TimeZone(secondsFromGMT: 0)
+		f.dateFormat = "yyyyMMddHHmm"
+		return f.date(from: raw)
 	}
 
 	// MARK: - Releases fetch (paginated)
@@ -182,6 +258,9 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		]
 		var request = URLRequest(url: comps.url!)
 		request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+		if let token = GitHubTokenStore.token {
+			request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+		}
 
 		let (data, response) = try await URLSession.shared.data(for: request)
 		guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
@@ -200,11 +279,13 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		else { return nil }
 
 		let version = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
-		guard version.first?.isNumber == true else { return nil }
+		guard version.first?.isNumber == true || tag.hasPrefix("build-") else { return nil }
+		guard (json["draft"] as? Bool) != true else { return nil }
 
 		let assets = json["assets"] as? [[String: Any]] ?? []
 		let ipa = assets.first { ($0["name"] as? String)?.lowercased().hasSuffix(".ipa") == true }
 		let downloadURL = (ipa?["browser_download_url"] as? String).flatMap(URL.init)
+		let assetSize = (ipa?["size"] as? NSNumber)?.int64Value ?? 0
 
 		var published: Date?
 		if let str = json["published_at"] as? String {
@@ -219,7 +300,9 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 			notes: (json["body"] as? String) ?? "",
 			publishedAt: published,
 			downloadURL: downloadURL,
+			releaseURL: (json["html_url"] as? String).flatMap(URL.init),
 			isPrerelease: (json["prerelease"] as? Bool) ?? false,
+			assetSize: assetSize,
 			isSemver: Self.isSemver(version)
 		)
 	}
@@ -275,13 +358,6 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 
 	@MainActor
 	func performUpdate(to release: SelfUpdateRelease) async {
-		guard canSelfInstall else {
-			let message: String = method == .server
-				? .localized("The updater server isn't available in this build.")
-				: .localized("IDevice updates need a pairing file. Set it up in Installation settings, or switch to Server.")
-			phase = .failed(message)
-			return
-		}
 		guard let certificate = resolvedCertificate() else {
 			phase = .failed(.localized("No signing certificate selected. Choose one in Update settings."))
 			return
@@ -299,15 +375,18 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		defer { keepAlive.stop() }
 
 		do {
-			switch method {
-			case .server:
+			if method == .server, isServerConfigured {
 				let installed = try await installViaServer(release: release, certificate: certificate)
 				guard !Task.isCancelled else { return }
 				_finish(installed ? .done : .idle)
-			case .idevice:
-				try await installViaIDevice(release: release, certificate: certificate)
+			} else {
+				// Local flow: download (visible in Downloads) -> Library ->
+				// sign with remembered certificate/settings -> install.
+				// Without pairing iOS cannot install in place, so the
+				// signed build stays in the Library ready to install.
+				let installed = try await installLocally(release: release, fallbackCertificate: certificate)
 				guard !Task.isCancelled else { return }
-				_finish(.done)
+				_finish(installed ? .done : .signedReady)
 			}
 		} catch {
 			// Whoever cancelled already reset the phase, maybe for the next run
@@ -368,40 +447,79 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		if installProgress != value { installProgress = value }
 	}
 
+	/// Full in-app flow. Returns true when iOS installation was handed
+	/// off; false when the signed build is ready in the Library but
+	/// installation needs pairing setup first (iOS never lets an app
+	/// silently replace itself).
 	@MainActor
-	private func installViaIDevice(release: SelfUpdateRelease, certificate: CertificatePair) async throws {
+	private func installLocally(release: SelfUpdateRelease, fallbackCertificate: CertificatePair) async throws -> Bool {
 		guard let url = release.downloadURL else {
 			throw NSError(domain: "SelfUpdate", code: -1,
 						  userInfo: [NSLocalizedDescriptionKey: String.localized("This release has no downloadable IPA.")])
 		}
 
 		phase = .downloading(0)
-		let ipa = try await download(from: url)
+		let entry = DownloadManager.shared.startExternalDownload(
+			id: "selfupdate-\(release.tag)",
+			fileName: "RyukSign-\(release.version).ipa",
+			totalBytes: release.assetSize,
+			pause: { [weak self] in self?._downloadTask?.suspend() },
+			resume: { [weak self] in self?._downloadTask?.resume() },
+			cancel: { [weak self] in self?.endFlow() }
+		)
+		_downloadEntry = entry
+		let ipa: URL
+		do {
+			ipa = try await download(from: url)
+		} catch {
+			DownloadManager.shared.finishExternalDownload(entry, error: error)
+			_downloadEntry = nil
+			throw error
+		}
+		DownloadManager.shared.finishExternalDownload(entry, recordHistory: false)
+		_downloadEntry = nil
+		try Task.checkCancellation()
 
+		// Import into the Library and keep it there: the update is a
+		// normal library app the user can see, sign and install.
 		phase = .importing
 		let imported = try await withCheckedThrowingContinuation { (c: CheckedContinuation<AppInfoPresentable, Error>) in
 			FR.handlePackageFile(ipa) { c.resume(with: $0) }
 		}
 		try? FileManager.default.removeItem(at: ipa)
-
-		// A self-update must not leave its temp import/signed entries in the Library, whatever the outcome.
-		var scratch: [AppInfoPresentable] = [imported]
-		defer { scratch.forEach { Storage.shared.deleteApp(for: $0) } }
 		try Task.checkCancellation()
 
-		phase = .signing
-		var options = OptionsManager.shared.options
+		// Remembered certificate/settings for RyukSign itself win over
+		// the global selection, so the update installs in place.
+		let store = LastSigningSettingsStore.shared
+		let certificate = Storage.shared.certificate(for: store.certificateUUID(for: imported))
+			?? fallbackCertificate
+		var options: Options
+		if let saved = store.settings(for: imported), saved.enabled {
+			options = store.applicableOptions(from: saved)
+		} else {
+			options = OptionsManager.shared.options
+		}
 		options.appIdentifier = Bundle.main.bundleIdentifier
-		options.appVersion = release.version
+		options.appVersion = release.isBuild ? Bundle.main.version : release.version
 		options.escapeScan = false
 		options.removeExtensions = false
+
+		phase = .signing
 		let signed = try await withCheckedThrowingContinuation { (c: CheckedContinuation<Signed, Error>) in
 			FR.signPackageFile(imported, using: options, icon: nil, certificate: certificate) { result in
 				c.resume(with: result)
 			}
 		}
-		scratch.append(signed)
+		store.save(options: options, certificateUUID: certificate.uuid, icon: nil, for: imported)
 		try Task.checkCancellation()
+
+		guard hasPairing else {
+			// Signed build stays in the Library; installing needs the
+			// pairing/local-install setup, then one tap there.
+			FileLogger.log("Update \(release.version) signed and ready in Library (no pairing)", category: "update")
+			return false
+		}
 
 		phase = .installing
 		let viewModel = InstallerStatusViewModel(isIdevice: true)
@@ -413,9 +531,6 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		try await handler.move()
 		let package = try await handler.archive()
 
-		scratch.forEach { Storage.shared.deleteApp(for: $0) }
-		scratch.removeAll()
-
 		if InstallConnection.current == .direct {
 			try await InstallConnection.connectDirectly()
 		} else if LoopbackVPN.shouldAutoConnect, !(await LoopbackVPN.ensureConnected()) {
@@ -425,6 +540,7 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		try await BuiltInTunnel.shared.keepingAwake {
 			try await InstallationProxy(viewModel: viewModel).install(at: package, suspend: true)
 		}
+		return true
 	}
 
 	// MARK: - Server signing
@@ -535,6 +651,7 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		}
 		// Created first, a session that was already cancelled can't make tasks
 		let task = session.downloadTask(with: url)
+		_downloadTask = task
 		return try await withTaskCancellationHandler {
 			try await withCheckedThrowingContinuation { continuation in
 				_downloadContinuation = continuation
@@ -551,6 +668,9 @@ extension SelfUpdateManager: URLSessionDownloadDelegate {
 					didWriteData bytesWritten: Int64, totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
 		guard totalBytesExpectedToWrite > 0 else { return }
 		_progressHandler?(Double(totalBytesWritten) / Double(totalBytesExpectedToWrite))
+		if let entry = _downloadEntry {
+			DownloadManager.shared.updateExternalProgress(entry, bytesDownloaded: totalBytesWritten, totalBytes: totalBytesExpectedToWrite)
+		}
 	}
 
 	func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {

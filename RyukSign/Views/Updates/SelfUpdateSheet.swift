@@ -17,7 +17,7 @@ struct SelfUpdateSheet: View {
 
 	private var _isWorking: Bool {
 		switch _manager.phase {
-		case .downloading, .importing, .signing, .installing, .done: true
+		case .downloading, .importing, .signing, .installing, .done, .signedReady: true
 		case .idle, .failed: false
 		}
 	}
@@ -134,8 +134,26 @@ struct SelfUpdateSheet: View {
 
 	private var _footer: some View {
 		VStack(spacing: 10) {
+			if _manager.phase == .signedReady {
+				Label(
+					.localized("Downloaded and signed with your remembered certificate. It's ready in the Library — set up pairing in Installation settings, then tap Install there. iOS doesn't allow silent self-replacement."),
+					systemImage: "checkmark.circle.fill"
+				)
+				.font(.footnote)
+				.foregroundStyle(.green)
+				.frame(maxWidth: .infinity, alignment: .leading)
+			}
+			if let cert = _manager.resolvedCertificate() {
+				Label(
+					.localized("Signing certificate: %@", arguments: cert.nickname ?? .localized("Selected certificate")),
+					systemImage: "checkmark.seal"
+				)
+				.font(.footnote)
+				.foregroundStyle(.secondary)
+				.frame(maxWidth: .infinity, alignment: .leading)
+			}
 			Label(
-				_failure ?? .localized("Sign with the certificate you first installed RyukSign with, or iOS won't update it in place."),
+				_failure ?? .localized("Downloads into Downloads/Library, signs with your remembered certificate and settings, then installs. iOS may ask you to confirm."),
 				systemImage: _failure == nil ? "info.circle" : "exclamationmark.triangle.fill"
 			)
 			.font(.footnote)
@@ -147,6 +165,20 @@ struct SelfUpdateSheet: View {
 					.buttonStyle(.bordered)
 			}
 
+			HStack(spacing: 10) {
+				if let url = release.downloadURL {
+					Link(destination: url) {
+						Text(.localized("Download IPA")).frame(maxWidth: .infinity)
+					}
+				}
+				if let url = release.releaseURL {
+					Link(destination: url) {
+						Text(.localized("Open Release")).frame(maxWidth: .infinity)
+					}
+				}
+			}
+			.buttonStyle(.bordered)
+
 			_button(_failure == nil ? _actionTitle : .localized("Try Again")) {
 				_manager.beginUpdate(to: release)
 			}
@@ -156,7 +188,7 @@ struct SelfUpdateSheet: View {
 				HStack(spacing: 10) {
 					_button(.localized("Remind Me Later")) { dismiss() }
 					_button(.localized("Ignore This Version"), role: .destructive) {
-						_manager.ignore(release.version)
+						_manager.ignore(release.tag)
 						dismiss()
 					}
 				}

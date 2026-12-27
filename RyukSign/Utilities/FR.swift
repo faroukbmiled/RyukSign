@@ -218,7 +218,7 @@ enum FR {
 		if let ref = GitHubSource.parse(url) {
 			Task {
 				do {
-					let fetched = try await GitHubSource.fetchWithData(ref)
+					let fetched = try await GitHubSource.fetchWithData(ref, token: GitHubTokenStore.token)
 					let data = fetched.repository
 					SourceCache.store(fetched.data, for: url)
 					await MainActor.run {
@@ -349,7 +349,7 @@ enum FR {
 			for item in requests {
 				group.addTask {
 					if let ref = GitHubSource.parse(item.url) {
-						guard let fetched = try? await GitHubSource.fetchWithData(ref)
+						guard let fetched = try? await GitHubSource.fetchWithData(ref, token: GitHubTokenStore.token)
 						else { return (item.url, nil) }
 						SourceCache.store(fetched.data, for: item.url)
 						return (item.url, fetched.repository)

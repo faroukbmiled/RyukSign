@@ -191,7 +191,7 @@ final class SourcesViewModel: ObservableObject {
 						// not fetched as AltStore JSON from the repo web page.
 						if let ref = GitHubSource.parse(url) {
 							do {
-								let fetched = try await GitHubSource.fetchWithData(ref)
+								let fetched = try await GitHubSource.fetchWithData(ref, token: GitHubTokenStore.token)
 								// Cache like every other source: without this,
 								// each launch/refresh burned GitHub API quota
 								// (60/hour unauthenticated) until GitHub

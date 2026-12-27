@@ -10,6 +10,9 @@ concurrency:
   group: build-ipa-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: write
+
 jobs:
   build:
     # macos-26-intel: separate Intel pool, escaping the arm64 capacity
@@ -54,3 +57,23 @@ jobs:
           if-no-files-found: error
           # IPA is already a zip; re-compressing it wastes minutes.
           compression-level: 0
+      # Every successful build is published to Releases automatically so the
+      # IPA is always downloadable from the repo, not only from expiring
+      # Actions artifacts.
+      - name: Publish IPA to GitHub Releases
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="build-$(date -u +%Y%m%d-%H%M)-${GITHUB_SHA::7}"
+          IPA=$(ls upload/*.ipa | head -1)
+          NOTES="Automated unsigned IPA build.
+
+          - Commit: ${GITHUB_SHA}
+          - Built: $(date -u +'%Y-%m-%d %H:%M UTC')
+          - Workflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          gh release create "$TAG" "$IPA" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "RyukSign $TAG" \
+            --notes "$NOTES" \
+            --target "$GITHUB_SHA"

@@ -19,11 +19,25 @@ public enum GitHubSource {
 		public var webURL: URL { URL(string: "https://github.com/\(slug)")! }
 	}
 
-	/// Recognises github.com/owner/repo URLs (with or without scheme,
-	/// trailing .git, /releases, query or fragment). Returns nil for
-	/// anything else, including raw file / AltStore JSON links.
+	/// Recognises a GitHub repository as a source: a full
+	/// github.com/owner/repo URL (with or without scheme), any repo
+	/// subpage (releases, tree/<branch>, issues, ...), or the bare
+	/// "owner/repo" shortcut (shortcut + subpage acceptance adapted
+	/// from PPSign, GPL-3.0). Direct release-asset download links
+	/// (.../releases/download/<tag>/<file>) and file links are NOT
+	/// sources and return nil, as do non-GitHub hosts.
 	public static func parse(_ urlString: String) -> RepoRef? {
 		var s = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard !s.isEmpty else { return nil }
+		// Bare owner/repo shortcut (optionally owner/repo/subpage).
+		if !s.contains("://"), !s.lowercased().hasPrefix("github.com/"),
+		   !s.lowercased().hasPrefix("www.github.com/") {
+			let parts = s.split(separator: "/").map(String.init)
+			guard parts.count >= 2, _isValidSlugPart(parts[0]),
+				  _isValidSlugPart(parts[1]) else { return nil }
+			return _ref(owner: parts[0], repo: parts[1],
+						rest: Array(parts.dropFirst(2)))
+		}
 		if !s.contains("://") { s = "https://" + s }
 		guard let url = URL(string: s),
 			  let host = url.host?.lowercased(),
@@ -31,15 +45,36 @@ public enum GitHubSource {
 		else { return nil }
 		let parts = url.pathComponents.filter { $0 != "/" && !$0.isEmpty }
 		guard parts.count >= 2 else { return nil }
-		// Only repo root or its releases pages count as a repo source;
-		// deeper links (blob/raw/issues/...) keep their old behaviour.
-		if parts.count > 2 {
-			guard parts[2] == "releases" else { return nil }
-		}
-		var repo = parts[1]
+		return _ref(owner: parts[0], repo: parts[1],
+					rest: Array(parts.dropFirst(2)))
+	}
+
+	private static func _isValidSlugPart(_ part: String) -> Bool {
+		!part.isEmpty && part.range(
+			of: #"^[A-Za-z0-9][A-Za-z0-9_.-]*$"#, options: .regularExpression) != nil
+	}
+
+	private static func _ref(owner: String, repo rawRepo: String,
+							 rest: [String]) -> RepoRef? {
+		// GitHub's own top-level pages are not repositories.
+		let reserved: Set<String> = ["settings", "login", "join",
+			"marketplace", "explore", "notifications", "search", "orgs",
+			"users", "sponsors", "topics", "trending", "collections",
+			"events", "features", "pricing", "about", "apps", "codespaces"]
+		guard !reserved.contains(owner.lowercased()),
+			  _isValidSlugPart(owner) else { return nil }
+		var repo = rawRepo
 		if repo.hasSuffix(".git") { repo = String(repo.dropLast(4)) }
-		guard !parts[0].isEmpty, !repo.isEmpty else { return nil }
-		return RepoRef(owner: parts[0], repo: repo)
+		guard _isValidSlugPart(repo) else { return nil }
+		// Direct asset downloads and file views are not sources:
+		// .../releases/download/<tag>/<file>, .../blob/..., .../raw/...
+		if rest.count >= 2, rest[0] == "releases", rest[1] == "download" {
+			return nil
+		}
+		if let first = rest.first, first == "blob" || first == "raw" {
+			return nil
+		}
+		return RepoRef(owner: owner, repo: repo)
 	}
 
 	public static func parse(_ url: URL) -> RepoRef? { parse(url.absoluteString) }
@@ -280,29 +315,51 @@ public enum GitHubSource {
 	/// Fetches repo info + releases (up to 100) from the public
 	/// GitHub API and converts them to a source. No token needed
 	/// for public repos; rate limits apply unauthenticated.
-	public static func fetch(_ ref: RepoRef) async throws -> ASRepository {
-		try await fetchWithData(ref).repository
+	public static func fetch(_ ref: RepoRef,
+							 token: String? = nil) async throws -> ASRepository {
+		try await fetchWithData(ref, token: token).repository
 	}
 
 	/// Fetch plus the cacheable source JSON (see `repositoryData`).
+	/// `token` is the user's optional GitHub token (Keychain, set in
+	/// Settings > Sources > GitHub Token): it lifts the API limit
+	/// from 60 to 5,000 requests/hour and unlocks private repos.
 	public static func fetchWithData(
-		_ ref: RepoRef
+		_ ref: RepoRef, token: String? = nil
 	) async throws -> (repository: ASRepository, data: Data) {
-		func get(_ path: String) async throws -> Data {
+		func get(_ path: String, accept: String = "application/vnd.github+json")
+			async throws -> Data {
 			var request = URLRequest(
 				url: URL(string: "https://api.github.com\(path)")!)
-			request.setValue("application/vnd.github+json",
-							 forHTTPHeaderField: "Accept")
+			request.setValue(accept, forHTTPHeaderField: "Accept")
+			if let token, !token.isEmpty {
+				request.setValue("Bearer \(token)",
+								 forHTTPHeaderField: "Authorization")
+			}
 			request.setValue("RyukSign", forHTTPHeaderField: "User-Agent")
 			let (data, response) = try await URLSession.shared.data(for: request)
 			if let http = response as? HTTPURLResponse, http.statusCode != 200 {
+				let hasToken = token?.isEmpty == false
+				let message: String
+				switch http.statusCode {
+				case 401:
+					message = "GitHub rejected your token for \(ref.slug). "
+						+ "Check it in Settings > Sources > GitHub Token "
+						+ "(it may have expired), then save a new one."
+				case 403, 429:
+					message = hasToken
+						? "GitHub API rate limit reached for \(ref.slug) even with your token. Try again in a while."
+						: "GitHub API rate limit reached for \(ref.slug) (60/hour without a token). "
+							+ "Add a token in Settings > Sources > GitHub Token to raise it to 5,000/hour, or try again later."
+				case 404:
+					message = hasToken
+						? "GitHub repository \(ref.slug) not found, or your token has no access to it. Check the name and the token's repository access."
+						: "GitHub repository \(ref.slug) not found. If it is private, add a token with access to it in Settings > Sources > GitHub Token."
+				default:
+					message = "GitHub API error \(http.statusCode) for \(ref.slug)."
+				}
 				throw NSError(domain: "GitHubSource", code: http.statusCode,
-							  userInfo: [NSLocalizedDescriptionKey:
-								http.statusCode == 404
-									? "GitHub repository \(ref.slug) not found (or private)."
-									: http.statusCode == 403 || http.statusCode == 429
-										? "GitHub API rate limit reached for \(ref.slug). Try again in a while."
-										: "GitHub API error \(http.statusCode) for \(ref.slug)."])
+							  userInfo: [NSLocalizedDescriptionKey: message])
 			}
 			return data
 		}
@@ -316,9 +373,16 @@ public enum GitHubSource {
 			return (try? decoder.decode(APIRepo.self, from: repo))?
 				.defaultBranch ?? "main"
 		}()
-		// README via raw host: no extra GitHub API quota.
+		// README via raw host: no extra GitHub API quota. With a
+		// token, the API README endpoint also covers private repos.
 		var readme: String?
-		for name in ["README.md", "readme.md", "README.markdown", "README"] {
+		if token?.isEmpty == false,
+		   let data = try? await get("/repos/\(ref.slug)/readme",
+				accept: "application/vnd.github.raw+json") {
+			readme = String(data: data, encoding: .utf8)
+		}
+		for name in ["README.md", "readme.md", "README.markdown", "README"]
+		where readme == nil {
 			let url = URL(string:
 				"https://raw.githubusercontent.com/\(ref.slug)/\(branch)/\(name)")!
 			if let (data, response) = try? await URLSession.shared.data(from: url),

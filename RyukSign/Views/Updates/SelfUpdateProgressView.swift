@@ -26,7 +26,7 @@ struct SelfUpdateProgressView: View {
 	}
 
 	private var _steps: [Step] {
-		_manager.method == .server ? [.sign, .install] : [.download, .prepare, .sign, .install]
+		(_manager.method == .server && _manager.isServerConfigured) ? [.sign, .install] : [.download, .prepare, .sign, .install]
 	}
 
 	private var _current: Int {
@@ -84,8 +84,9 @@ struct SelfUpdateProgressView: View {
 	}
 
 	private var _hint: String? {
-		guard case .installing = _manager.phase else { return nil }
-		return _manager.method == .server && _manager.installProgress == 0
+		guard _manager.phase == .installing || _manager.phase == .signedReady else { return nil }
+		return _manager.phase == .signedReady ? .localized("Signed and ready in the Library.")
+			: _manager.method == .server && _manager.isServerConfigured && _manager.installProgress == 0
 			? .localized("Tap Install when iOS asks.")
 			: .localized("RyukSign closes when it's done.")
 	}

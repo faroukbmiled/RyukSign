@@ -114,6 +114,12 @@ enum UpdateNotifications {
 		}
 		await AppUpdateChecker.shared.recompute()
 
+		// RyukSign's own fork releases ride the same check/settings.
+		if background {
+			await SelfUpdateManager.shared.checkInBackground()
+		} else if SelfUpdateManager.shared.isAutoCheckEnabled {
+			await SelfUpdateManager.shared.check()
+		}
 		if libraryEnabled { _notifyLibraryUpdates() }
 		if releasesEnabled { _notifyNewReleases() }
 		_checkCertificates()

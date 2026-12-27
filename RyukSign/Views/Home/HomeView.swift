@@ -16,6 +16,8 @@ struct HomeView: View {
 	@ObservedObject private var _sourcesVM = SourcesViewModel.shared
 	@ObservedObject private var _updates = AppUpdateChecker.shared
 	@ObservedObject private var _telegram = TelegramFilesModel.shared
+	@ObservedObject private var _selfUpdate = SelfUpdateManager.shared
+	@State private var _showSelfUpdate = false
 	@AppStorage("telegramPinnedChatIds") private var _pinnedRaw = ""
 
 	@FetchRequest(
@@ -223,6 +225,7 @@ struct HomeView: View {
 					// Top Sources, GitHub releases, important Telegram
 					// channels, capped Today news, categories/top apps.
 					_header
+					if let update = _selfUpdate.available { _selfUpdateBanner(update) }
 					_searchBar
 					_filterChips
 					if !_searchResults.isEmpty { _searchSection }
@@ -251,10 +254,40 @@ struct HomeView: View {
 				TelegramHaptics.success()
 			}
 			.navigationBarHidden(true)
+			.sheet(isPresented: $_showSelfUpdate) {
+				if let update = _selfUpdate.available { SelfUpdateSheet(release: update) }
+			}
 			.task { await _sourcesVM.fetchSources(Array(_sources)) }
 			.task(id: _sourcesKey) { await _rebuildSections() }
 			.onChange(of: _search) { _ in _runSearch() }
 		}
+	}
+
+	// MARK: - RyukSign update banner
+
+	private func _selfUpdateBanner(_ update: SelfUpdateRelease) -> some View {
+		Button { _showSelfUpdate = true } label: {
+			HStack(spacing: 12) {
+				Image(systemName: "arrow.up.circle.fill")
+					.font(.title2)
+					.foregroundStyle(.tint)
+				VStack(alignment: .leading, spacing: 2) {
+					Text(.localized("RyukSign Update Available"))
+						.font(.subheadline.bold())
+						.foregroundStyle(.primary)
+					Text(update.version + (update.publishedAt.map { " · " + $0.formatted(date: .abbreviated, time: .shortened) } ?? ""))
+						.font(.caption)
+						.foregroundStyle(.secondary)
+						.lineLimit(1)
+				}
+				Spacer()
+				Text(.localized("View"))
+					.font(.subheadline.bold())
+			}
+			.padding(14)
+			.background(.thinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+		}
+		.buttonStyle(.plain)
 	}
 
 	// MARK: - Header
