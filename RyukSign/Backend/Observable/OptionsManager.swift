@@ -7,6 +7,7 @@
 
 import Foundation
 import UIKit
+import NimbleExtensions
 
 // MARK: - OptionsManager
 class OptionsManager: ObservableObject {
@@ -335,7 +336,7 @@ protocol LocalizedDescribable {
 
 extension LocalizedDescribable where Self: RawRepresentable, RawValue == String {
 	var localizedDescription: String {
-		let localized = NSLocalizedString(self.rawValue, comment: "")
+		let localized = String.localized(self.rawValue)
 		return localized == self.rawValue ? self.rawValue : localized
 	}
 }

@@ -236,35 +236,12 @@ struct SourcesAddView: View {
 				}
 				.buttonStyle(PlainButtonStyle())
 				.disabled(_premium.isWorking)
-
-				Button(action: {
-					UIApplication.shared.open(RyukSignAPI.shopURL)
-				}) {
-					HStack {
-						Image(systemName: "cart.fill")
-							.foregroundColor(.blue)
-						VStack(alignment: .leading, spacing: 2) {
-							Text("Get a Key")
-								.font(.headline)
-								.foregroundColor(.primary)
-							Text("$7 a year · one key per device")
-								.font(.caption)
-								.foregroundColor(.secondary)
-						}
-						Spacer()
-						Image(systemName: "arrow.up.right")
-							.foregroundColor(.secondary)
-							.font(.caption)
-					}
-					.contentShape(Rectangle())
-				}
-				.buttonStyle(PlainButtonStyle())
 			}
 		} footer: {
 			if _premium.isActive {
 				Text("Tap to manage premium options, or swipe left to reset.")
 			} else {
-				Text("One key per device. Changing phones? Reset your key on the dashboard.")
+				Text("Already have a key? Redeem it above to add its repositories.")
 			}
 		}
 	}

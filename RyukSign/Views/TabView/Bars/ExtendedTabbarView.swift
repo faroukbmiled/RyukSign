@@ -73,7 +73,7 @@ struct ExtendedTabbarView: View {
                 Tab(value: TabSelection.main(placed.tab)) {
                     placed.tab.barPage(extra: _tabPrefs.extraTab, sizeClass: horizontalSizeClass)
                 } label: {
-                    TabLabel(tab: placed.tab, status: _downloads.state, showsName: _tabPrefs.effectiveShowsNames)
+                    TabLabel(tab: placed.tab, status: _downloads.state, showsName: _tabPrefs.showsNames)
                 }
                 .badge(_badges.count(for: placed.tab, downloads: _downloads.state))
                 .hidden(!_visibleDefaultTabs.contains(placed.tab))
@@ -143,7 +143,6 @@ struct ExtendedTabbarView: View {
         .tabViewStyle(.sidebarAdaptable)
         .tabViewCustomization($customization)
         .collapsesTabBar(_tabPrefs.collapses)
-        .crowdedTabBar(TabBarPreferences.isCrowded(max(_tabPrefs.barTabs.count, _visibleDefaultTabs.count)), sizeClass: horizontalSizeClass)
         .sheet(isPresented: $_isAddingPresenting) {
             SourcesAddView()
                 .adaptiveSheetSizing(phone: [.medium])

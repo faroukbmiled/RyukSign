@@ -15,8 +15,11 @@ struct BackupComponents: OptionSet, Hashable, Codable {
 	static let sources = BackupComponents(rawValue: 1 << 1)
 	static let settings = BackupComponents(rawValue: 1 << 2)
 	static let tweaks = BackupComponents(rawValue: 1 << 3)
+	/// GitHub token + Telegram credentials/session. Secrets, so this
+	/// component is only written into a password-encrypted backup.
+	static let accounts = BackupComponents(rawValue: 1 << 4)
 
-	static let ordered: [BackupComponents] = [.certificates, .sources, .settings, .tweaks]
+	static let ordered: [BackupComponents] = [.certificates, .sources, .settings, .tweaks, .accounts]
 
 	init(rawValue: Int) { self.rawValue = rawValue }
 
@@ -35,6 +38,7 @@ struct BackupComponents: OptionSet, Hashable, Codable {
 		case .sources: .localized("Sources")
 		case .settings: .localized("Settings")
 		case .tweaks: .localized("Tweaks")
+		case .accounts: .localized("Accounts & Tokens")
 		default: ""
 		}
 	}
@@ -45,6 +49,7 @@ struct BackupComponents: OptionSet, Hashable, Codable {
 		case .sources: TabEnum.sources.icon
 		case .settings: "gear"
 		case .tweaks: TabEnum.tweaks.icon
+		case .accounts: "key.fill"
 		default: "questionmark"
 		}
 	}
@@ -56,6 +61,7 @@ struct BackupManifest: Codable {
 	var appVersion: String
 	var contents: BackupComponents?
 	var includesTweaks: Bool?
+	var includesAccounts: Bool?
 	var counts: [String: Int]?
 	var selectedCertUUID: String?
 	var certificates: [Cert]
@@ -82,6 +88,7 @@ struct BackupManifest: Codable {
 		if !certificates.isEmpty { inferred.insert(.certificates) }
 		if !sources.isEmpty { inferred.insert(.sources) }
 		if includesTweaks == true { inferred.insert(.tweaks) }
+		if includesAccounts == true { inferred.insert(.accounts) }
 		return inferred
 	}
 
@@ -143,10 +150,44 @@ final class BackupManager {
 
 	enum Failure: LocalizedError {
 		case empty
+		case accountsNeedPassword
 
 		var errorDescription: String? {
-			String.localized("Nothing to back up.")
+			switch self {
+			case .empty: String.localized("Nothing to back up.")
+			case .accountsNeedPassword: String.localized("Accounts & Tokens can only be included in a password-encrypted backup. Set a password and try again.")
+			}
 		}
+	}
+
+	/// Secrets payload of the accounts component. Only ever written inside
+	/// the password-sealed archive (AES-GCM, PBKDF2), never in the clear.
+	private struct AccountSecrets: Codable {
+		var githubToken: String?
+		var telegramApiId: String?
+		var telegramApiHash: String?
+		var telegramPhone: String?
+		var telegramDbKey: String?
+		var telegramPinnedChatIds: String?
+	}
+
+	private static var _telegramDirectory: URL {
+		URL.applicationSupportDirectory.appendingPathComponent("Telegram", isDirectory: true)
+	}
+
+	private static var _telegramChatsCache: URL {
+		URL.applicationSupportDirectory.appendingPathComponent("TelegramChatsCache.json")
+	}
+
+	/// File-backed settings the defaults plist cannot carry: per-app and
+	/// preset icons, and where each library app came from.
+	private static var _settingsExtras: [(archiveName: String, source: URL)] {
+		let support = URL.applicationSupportDirectory
+		return [
+			("lastSigningIcons", support.appendingPathComponent("LastSigningIcons", isDirectory: true)),
+			("presetIcons", support.appendingPathComponent("PresetIcons", isDirectory: true)),
+			("AppOrigins.json", support.appendingPathComponent("AppOrigins.json")),
+		]
 	}
 
 	/// Any key in the app's namespaces except device specific ones
@@ -162,7 +203,13 @@ final class BackupManager {
 		"Feather.downloadBubblePositionY",
 	]
 
+	/// Keys outside the app prefixes that are still ours to restore.
+	private static let _settingAllowlist: Set<String> = [
+		"telegramPinnedChatIds", // pinned Telegram channels/groups
+	]
+
 	static func isBackupableSettingKey(_ key: String) -> Bool {
+		if _settingAllowlist.contains(key) { return true }
 		guard _settingPrefixes.contains(where: { key.hasPrefix($0) }) else { return false }
 		if _settingDenylist.contains(key) { return false }
 		if key.hasPrefix("Feather.certHash.") { return false }
@@ -175,6 +222,8 @@ final class BackupManager {
 			.sources: Storage.shared.getSources().count,
 			.tweaks: TweakManager.shared.tweaks.count,
 			.settings: UserDefaults.standard.dictionaryRepresentation().keys.filter(Self.isBackupableSettingKey).count,
+			.accounts: (GitHubTokenStore.token != nil ? 1 : 0)
+				+ (TelegramCredentials().isConfigured ? 1 : 0),
 		]
 		var components: BackupComponents = []
 		for (component, count) in counts where count > 0 { components.insert(component) }
@@ -240,12 +289,60 @@ final class BackupManager {
 				counts[String(BackupComponents.settings.rawValue)] = settings.count
 				written.insert(.settings)
 			}
+
+			for extra in Self._settingsExtras where _fm.fileExists(atPath: extra.source.path) {
+				try _fm.copyItem(at: extra.source, to: staging.appendingPathComponent(extra.archiveName))
+				written.insert(.settings)
+			}
 		}
 
 		if components.contains(.tweaks), _fm.fileExists(atPath: _fm.tweaksLibrary.path) {
 			try _fm.copyItem(at: _fm.tweaksLibrary, to: staging.appendingPathComponent("tweaks"))
 			counts[String(BackupComponents.tweaks.rawValue)] = TweakManager.shared.tweaks.count
 			written.insert(.tweaks)
+		}
+
+		if components.contains(.accounts) {
+			// Tokens and the Telegram session key must never land in an
+			// unencrypted (plainMagic) backup.
+			guard !password.isEmpty else { throw Failure.accountsNeedPassword }
+
+			let secrets = AccountSecrets(
+				githubToken: GitHubTokenStore.token,
+				telegramApiId: TelegramKeychain.get("apiId"),
+				telegramApiHash: TelegramKeychain.get("apiHash"),
+				telegramPhone: TelegramKeychain.get("phone"),
+				telegramDbKey: TelegramKeychain.get("dbKey"),
+				telegramPinnedChatIds: UserDefaults.standard.string(forKey: "telegramPinnedChatIds")
+			)
+			let hasTelegram = secrets.telegramApiId != nil || secrets.telegramApiHash != nil
+			if secrets.githubToken != nil || hasTelegram {
+				let accountsDir = staging.appendingPathComponent("accounts")
+				try _fm.createDirectory(at: accountsDir, withIntermediateDirectories: true)
+				try JSONEncoder().encode(secrets)
+					.write(to: accountsDir.appendingPathComponent("secrets.json"))
+
+				if hasTelegram, _fm.fileExists(atPath: Self._telegramDirectory.path) {
+					// Session database only: the files/ subfolder holds
+					// downloaded documents, which Telegram can fetch again.
+					try _copyDirectory(
+						Self._telegramDirectory,
+						to: accountsDir.appendingPathComponent("telegram"),
+						skippingTopLevel: ["files"]
+					)
+				}
+				if hasTelegram, let data = try? Data(contentsOf: Self._telegramChatsCache),
+				   var chats = try? JSONDecoder().decode([TelegramChatSummary].self, from: data) {
+					// Cached avatar paths point at this install's container.
+					for index in chats.indices { chats[index].photoPath = nil }
+					try? JSONEncoder().encode(chats)
+						.write(to: accountsDir.appendingPathComponent("TelegramChatsCache.json"))
+				}
+
+				counts[String(BackupComponents.accounts.rawValue)] =
+					(secrets.githubToken != nil ? 1 : 0) + (hasTelegram ? 1 : 0)
+				written.insert(.accounts)
+			}
 		}
 
 		guard !written.isEmpty else { throw Failure.empty }
@@ -256,6 +353,7 @@ final class BackupManager {
 			appVersion: Bundle.main.version,
 			contents: written,
 			includesTweaks: written.contains(.tweaks),
+			includesAccounts: written.contains(.accounts),
 			counts: counts,
 			selectedCertUUID: selectedUUID,
 			certificates: certEntries,
@@ -370,6 +468,57 @@ final class BackupManager {
 			summary.record(.settings, added: added, skipped: 0)
 		}
 
+		if wanted.contains(.settings) {
+			for extra in Self._settingsExtras {
+				let src = root.appendingPathComponent(extra.archiveName)
+				guard _fm.fileExists(atPath: src.path) else { continue }
+				_mergeCopy(from: src, to: extra.source)
+			}
+		}
+
+		if wanted.contains(.accounts) {
+			let accountsDir = root.appendingPathComponent("accounts")
+			var added = 0
+			if let data = try? Data(contentsOf: accountsDir.appendingPathComponent("secrets.json")),
+			   let secrets = try? JSONDecoder().decode(AccountSecrets.self, from: data) {
+				if let token = secrets.githubToken {
+					GitHubTokenStore.token = token
+					added += 1
+				}
+				if secrets.telegramApiId != nil || secrets.telegramApiHash != nil {
+					TelegramKeychain.set(secrets.telegramApiId, for: "apiId")
+					TelegramKeychain.set(secrets.telegramApiHash, for: "apiHash")
+					TelegramKeychain.set(secrets.telegramPhone, for: "phone")
+					TelegramKeychain.set(secrets.telegramDbKey, for: "dbKey")
+					if let pinned = secrets.telegramPinnedChatIds {
+						UserDefaults.standard.set(pinned, forKey: "telegramPinnedChatIds")
+					}
+
+					let sessionSrc = accountsDir.appendingPathComponent("telegram")
+					if _fm.fileExists(atPath: sessionSrc.path) {
+						// Replace wholesale: a half-merged TDLib database
+						// would not open. Restart (prompted after restore)
+						// lets Telegram pick the session up cleanly.
+						try? _fm.removeItem(at: Self._telegramDirectory)
+						try? _fm.copyItem(at: sessionSrc, to: Self._telegramDirectory)
+						TelegramKeychain.set("1", for: "sessionReady")
+					} else {
+						// Credentials without a session: sign in fresh
+						// instead of claiming a saved session exists.
+						TelegramKeychain.set(nil, for: "sessionReady")
+					}
+
+					let cacheSrc = accountsDir.appendingPathComponent("TelegramChatsCache.json")
+					if _fm.fileExists(atPath: cacheSrc.path) {
+						try? _fm.removeItem(at: Self._telegramChatsCache)
+						try? _fm.copyItem(at: cacheSrc, to: Self._telegramChatsCache)
+					}
+					added += 1
+				}
+			}
+			summary.record(.accounts, added: added, skipped: 0)
+		}
+
 		let tweaksDir = root.appendingPathComponent("tweaks")
 		if wanted.contains(.tweaks), _fm.fileExists(atPath: tweaksDir.path) {
 			let added = TweakManager.shared.mergeFromBackup(tweaksDir: tweaksDir)
@@ -377,6 +526,37 @@ final class BackupManager {
 		}
 
 		return summary
+	}
+
+	/// Recursive copy that can leave top-level subfolders behind.
+	private func _copyDirectory(_ src: URL, to dst: URL, skippingTopLevel: Set<String>) throws {
+		try _fm.createDirectory(at: dst, withIntermediateDirectories: true)
+		for item in try _fm.contentsOfDirectory(at: src, includingPropertiesForKeys: nil) {
+			if skippingTopLevel.contains(item.lastPathComponent) { continue }
+			let target = dst.appendingPathComponent(item.lastPathComponent)
+			var isDirectory: ObjCBool = false
+			if _fm.fileExists(atPath: item.path, isDirectory: &isDirectory), isDirectory.boolValue {
+				try _copyDirectory(item, to: target, skippingTopLevel: [])
+			} else {
+				try _fm.copyItem(at: item, to: target)
+			}
+		}
+	}
+
+	/// Copies a file or merges a directory over whatever is already here.
+	private func _mergeCopy(from src: URL, to dst: URL) {
+		var isDirectory: ObjCBool = false
+		guard _fm.fileExists(atPath: src.path, isDirectory: &isDirectory) else { return }
+		if isDirectory.boolValue {
+			try? _fm.createDirectory(at: dst, withIntermediateDirectories: true)
+			for item in (try? _fm.contentsOfDirectory(at: src, includingPropertiesForKeys: nil)) ?? [] {
+				_mergeCopy(from: item, to: dst.appendingPathComponent(item.lastPathComponent))
+			}
+		} else {
+			try? _fm.createDirectory(at: dst.deletingLastPathComponent(), withIntermediateDirectories: true)
+			try? _fm.removeItem(at: dst)
+			try? _fm.copyItem(at: src, to: dst)
+		}
 	}
 
 	private func _findRoot(in dir: URL) -> URL? {

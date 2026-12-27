@@ -110,12 +110,11 @@ private struct TabPageSetup: UIViewRepresentable {
 			_updateRoom()
 		}
 
-		/// `crowdedTabBar` makes the bar regular too, which would put the names next to the icons
+		/// The bar is the stock system bar again; clear any size-class
+		/// override an older build left on it.
 		private func _updateBar() {
-			guard #available(iOS 17.0, *), let bar = _container?.tabBarController?.tabBar, let window = bar.window else { return }
-			if window.traitCollection.horizontalSizeClass == .compact, TabBarPreferences.isCrowded(TabBarPreferences.shared.barTabs.count) {
-				bar.traitOverrides.horizontalSizeClass = .compact
-			} else if window.traitCollection.horizontalSizeClass == .regular, bar.traitOverrides.contains(UITraitHorizontalSizeClass.self) {
+			guard #available(iOS 17.0, *), let bar = _container?.tabBarController?.tabBar else { return }
+			if bar.traitOverrides.contains(UITraitHorizontalSizeClass.self) {
 				bar.traitOverrides.remove(UITraitHorizontalSizeClass.self)
 			}
 		}
@@ -248,14 +247,17 @@ struct FloatingSurface: ViewModifier {
 }
 
 struct TabBadges: DynamicProperty {
-	@ObservedObject private var _updates = AppUpdateChecker.shared
+	@ObservedObject private var _updates = GeneralUpdatesModel.shared
+	// Observed so the badge re-reads the moment installed updates change,
+	// not only when the general model finishes recomputing.
+	@ObservedObject private var _installed = AppUpdateChecker.shared
 	@ObservedObject private var _tweaks = TweakManager.shared
 	@AppStorage("Feather.showSourcesUpdateBadge") private var _showsUpdates = true
 
 	@MainActor
 	func count(for tab: TabEnum, downloads: DownloadStatus.State) -> Int {
 		switch tab {
-		case .home, .sources: _showsUpdates ? _updates.updateCount : 0
+		case .home, .sources: _showsUpdates ? _installed.updates.count + _updates.unseenKeys.count : 0
 		case .tweaks: _tweaks.defaultInjectCount
 		case .downloads: downloads.badge
 		case .search, .library, .files, .settings, .certificates: 0
@@ -264,11 +266,6 @@ struct TabBadges: DynamicProperty {
 }
 
 extension View {
-	/// Only a regular width bar takes more than five tabs, `barPage` gives pages their own size class back
-	func crowdedTabBar(_ isCrowded: Bool, sizeClass: UserInterfaceSizeClass?) -> some View {
-		environment(\.horizontalSizeClass, isCrowded ? .regular : sizeClass)
-	}
-
 	@ViewBuilder
 	func collapsesTabBar(_ collapses: Bool) -> some View {
 		#if compiler(>=6.2)

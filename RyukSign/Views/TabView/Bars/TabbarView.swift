@@ -39,13 +39,12 @@ struct TabbarView: View {
                 placed.tab.barPage(extra: _tabPrefs.extraTab, sizeClass: _sizeClass)
                     .environmentObject(tabSelection)
                     .tabItem {
-                        TabLabel(tab: placed.tab, status: _downloads.state, showsName: _tabPrefs.effectiveShowsNames)
+                        TabLabel(tab: placed.tab, status: _downloads.state, showsName: _tabPrefs.showsNames)
                     }
                     .badge(_badges.count(for: placed.tab, downloads: _downloads.state))
                     .tag(placed.tab)
             }
         }
-        .crowdedTabBar(TabBarPreferences.isCrowded(_tabs.count), sizeClass: _sizeClass)
         .onChange(of: tabSelection.selectedTab) { _ in _heldTabs = _tabPrefs.placedBarTabs }
     }
 }

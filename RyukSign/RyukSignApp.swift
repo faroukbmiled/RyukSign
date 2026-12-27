@@ -23,7 +23,10 @@ struct RyukSignApp: App {
     @StateObject private var selfUpdate = SelfUpdateManager.shared
     @StateObject private var _downloads = DownloadsNavigator.shared
     @AppStorage(DownloadDisplay.key) private var _downloadDisplay = DownloadDisplay.floating
+    @AppStorage(AppLanguage.storageKey) private var _appLanguage = AppLanguage.english.rawValue
     let storage = Storage.shared
+
+    private var _language: AppLanguage { AppLanguage(rawValue: _appLanguage) ?? .english }
 
     private var activeManualDownloads: [Download] {
         downloadManager.manualDownloads.filter { 
@@ -42,6 +45,9 @@ struct RyukSignApp: App {
     }
     
     init() {
+        // Before anything writes defaults or builds UI: English on first
+        // launch, existing users keep their language.
+        AppLanguage.prepareAtLaunch()
         UserDefaults.standard.register(defaults: [
             "Feather.serverMethod": 0, // Fully Local signing
             "Feather.backgroundDownloadHeaderStartState": "collapsed",
@@ -91,6 +97,12 @@ struct RyukSignApp: App {
             .animation(.spring(response: 0.4, dampingFraction: 0.8), value: hasActiveDownloads)
             .animation(.spring(response: 0.4, dampingFraction: 0.8), value: downloadManager.failedDownloads.isEmpty)
             .animation(.spring(response: 0.4, dampingFraction: 0.8), value: _downloads.isPageVisible)
+            // Live language switch: SwiftUI strings resolve against this
+            // locale, layout flips for Arabic, and the id rebuilds the tree
+            // so String.localized values computed in bodies refresh too.
+            .environment(\.locale, _language.locale)
+            .environment(\.layoutDirection, _language.layoutDirection)
+            .id(_appLanguage)
             .overlay {
                 if _downloadDisplay == .floating {
                     DownloadBubbleOverlay()
@@ -102,7 +114,7 @@ struct RyukSignApp: App {
             .onReceive(NotificationCenter.default.publisher(for: .heartbeatInvalidHost)) { _ in
                 DispatchQueue.main.async {
                     UIAlertController.showAlertWithOk(
-                        title: "InvalidHostID",
+                        title: .localized("Invalid Pairing File"),
                         message: .localized("Your pairing file is invalid and is incompatible with your device, please import a valid pairing file.")
                     )
                 }
@@ -619,6 +631,11 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
             if UpdateNotifications.backgroundChecksEnabled {
                 await UpdateNotifications.check(background: true)
             }
+            // Pinned-channel alerts have their own toggle, independent of the
+            // update-notifications master switch gating check() above, so run
+            // them unconditionally here. Throttled (15 min) and baseline-diffed,
+            // so this second call right after check() cannot re-notify.
+            await TelegramFilesModel.shared.checkPinnedChannelsForNewFiles()
             await WidgetManager.shared.refreshInBackground()
             complete(!Task.isCancelled)
         }

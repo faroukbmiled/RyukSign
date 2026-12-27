@@ -128,6 +128,7 @@ extension SettingsView {
 
         NBSection(.localized("General")) {
             _link(.appearance)
+            _link(.language)
             _link(.appIcon)
             _link(.tabBar)
             _link(.notifications)
@@ -143,6 +144,7 @@ extension SettingsView {
                     .foregroundColor(.secondary)
             }
             _link(.certificates)
+            _link(.reSignApps)
         } footer: {
             Text(.localized("Add and manage certificates used for signing applications."))
         }

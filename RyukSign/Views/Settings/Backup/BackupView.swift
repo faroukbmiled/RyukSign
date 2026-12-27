@@ -64,8 +64,8 @@ struct BackupView: View {
 				confirmTitle: .localized("Create"),
 				available: available.components,
 				counts: available.counts,
-				footer: .localized("Choose what to include in this backup."),
-				passwordFooter: .localized("Leave it empty for an unencrypted backup."),
+				footer: .localized("Choose what to include in this backup. Accounts & Tokens covers your GitHub token and Telegram sign-in and session."),
+				passwordFooter: .localized("Leave it empty for an unencrypted backup. Accounts & Tokens needs a password, so tokens and your Telegram session are never stored in the clear."),
 				onConfirm: { _pendingExport = ($0, $1) }
 			)
 		}
@@ -163,7 +163,7 @@ struct BackupView: View {
 		guard let summary = _pendingSummary else { return }
 		_pendingSummary = nil
 
-		let needsRestart = !summary.restored.intersection([.settings, .certificates]).isEmpty
+		let needsRestart = !summary.restored.intersection([.settings, .certificates, .accounts]).isEmpty
 		let message = needsRestart
 			? summary.lines.joined(separator: "\n") + "\n\n" + .localized("RyukSign will restart to apply the backup.")
 			: summary.lines.joined(separator: "\n")

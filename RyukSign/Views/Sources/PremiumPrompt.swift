@@ -57,9 +57,6 @@ enum PremiumPrompt {
 			actions.append(UIAlertAction(title: .localized("Find My Key"), style: .default) { _ in
 				UIApplication.shared.open(RyukSignAPI.findKeyURL)
 			})
-			actions.append(UIAlertAction(title: .localized("Get a Key"), style: .default) { _ in
-				UIApplication.shared.open(RyukSignAPI.shopURL)
-			})
 		}
 		actions.append(UIAlertAction(title: .localized("OK"), style: .cancel))
 

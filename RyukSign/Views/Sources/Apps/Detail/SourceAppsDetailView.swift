@@ -16,12 +16,24 @@ struct SourceAppsDetailView: View {
 	@ObservedObject var downloadManager = DownloadManager.shared
 	@ObservedObject private var appNavigationManager = AppNavigationManager.shared
 	@ObservedObject private var _collections = SourceCollections.shared
+	@ObservedObject private var _watchlist = WatchlistManager.shared
     @Environment(\.dismiss) private var dismiss
 	@State private var _downloadProgress: Double = 0
 	@State var cancellable: AnyCancellable? // Combine
 	@State private var _isScreenshotPreviewPresented: Bool = false
 	@State private var _selectedScreenshotIndex: Int = 0
 	@State private var _appStoreScreenshots: [URL] = []
+	@State private var _metadata = AppMetadataLookup.Metadata()
+	@State private var _moreFromSource: [ASRepository.App] = []
+	@State private var _moreFromDeveloper: [RelatedApp] = []
+	@State private var _watchNotificationsDenied = false
+
+	/// An app from another (or the same) source, for "More by …" rows.
+	struct RelatedApp: Identifiable, Sendable {
+		let source: ASRepository
+		let app: ASRepository.App
+		var id: String { (source.id ?? source.name ?? "") + "/" + app.currentUniqueId }
+	}
 
 	/// Source screenshots, falling back to the App Store listing's.
 	private var _displayScreenshotURLs: [URL] {
@@ -130,6 +142,8 @@ struct SourceAppsDetailView: View {
 				Divider()
 				_infoPills(app: app)
 				Divider()
+				_watchRow
+				Divider()
                 
                 let screenshotURLs = _displayScreenshotURLs
                 if !screenshotURLs.isEmpty {
@@ -219,6 +233,23 @@ struct SourceAppsDetailView: View {
 							_infoRow(title: .localized("Updated"), value: DateFormatter.localizedString(from: date, dateStyle: .medium, timeStyle: .none))
 						}
 
+						_infoRow(
+							title: .localized("Minimum iOS"),
+							value: _minimumOSVersion.map { "iOS \($0)" } ?? .localized("Not specified")
+						)
+
+						_compatibilityRow
+
+						if !_languageNames.isEmpty {
+							VStack(alignment: .leading, spacing: 4) {
+								Text(.localized("Languages"))
+									.foregroundStyle(.secondary)
+								Text(_languageNames.joined(separator: ", "))
+							}
+							.frame(maxWidth: .infinity, alignment: .leading)
+							Divider()
+						}
+
 						if let bundleId = app.id {
 							_infoRow(title: .localized("Identifier"), value: bundleId)
 						}
@@ -259,6 +290,20 @@ struct SourceAppsDetailView: View {
 					}
                 }
 				
+				if !_moreFromDeveloper.isEmpty, let developer = app.developer {
+					NBSection(.localized("More by %@", arguments: developer)) {
+						_relatedRow(_moreFromDeveloper)
+					}
+					Divider()
+				}
+
+				if !_moreFromSource.isEmpty {
+					NBSection(.localized("More from %@", arguments: source.name ?? .localized("this source"))) {
+						_relatedRow(_moreFromSource.map { RelatedApp(source: source, app: $0) })
+					}
+					Divider()
+				}
+
 				if let appPermissions = app.appPermissions {
 					NBSection(.localized("Permissions")) {
 						Group {
@@ -335,6 +380,9 @@ struct SourceAppsDetailView: View {
 				)
 			}
 		}
+		.task(id: app.currentUniqueId) {
+			await _loadRelatedAndMetadata()
+		}
 		.onChange(of: appNavigationManager.pendingAppNavigation) { pending in
             // if a new navigation is waiting, pop back so SourceAppsView can handle it
             if pending != nil {
@@ -409,11 +457,219 @@ extension SourceAppsDetailView {
 		}
 	}
 	
+	// MARK: Watchlist
+
+	@ViewBuilder
+	private var _watchRow: some View {
+		let watching = _watchlist.isWatching(app, in: source)
+		VStack(alignment: .leading, spacing: 4) {
+			Button {
+				Task {
+					let authorized = await _watchlist.toggle(app, in: source)
+					_watchNotificationsDenied = authorized == false
+				}
+			} label: {
+				HStack(spacing: 12) {
+					Image(systemName: watching ? "bell.fill" : "bell")
+						.foregroundStyle(Color.accentColor)
+						.frame(width: 36, height: 36)
+						.background(Color.accentColor.opacity(0.15),
+									in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+					VStack(alignment: .leading, spacing: 2) {
+						Text(.localized("Notify me when this app updates"))
+							.font(.headline)
+							.foregroundColor(.primary)
+						Text(watching
+							? .localized("You'll get a notification when a newer version lands.")
+							: .localized("Get a notification when a newer version lands in this source."))
+							.font(.caption)
+							.foregroundStyle(.secondary)
+					}
+					Spacer()
+					if watching {
+						Image(systemName: "checkmark.circle.fill")
+							.foregroundStyle(.green)
+					}
+				}
+				.contentShape(Rectangle())
+			}
+			.buttonStyle(.plain)
+
+			if watching && _watchNotificationsDenied {
+				Label(.localized("Notifications are off for RyukSign — turn them on in iOS Settings to get the alert."),
+					  systemImage: "exclamationmark.triangle.fill")
+					.font(.caption)
+					.foregroundStyle(.orange)
+			} else if watching && !UpdateNotifications.isEnabled {
+				Label(.localized("Update notifications are turned off in Settings, so this watch won't alert you yet."),
+					  systemImage: "exclamationmark.triangle.fill")
+					.font(.caption)
+					.foregroundStyle(.orange)
+			}
+		}
+	}
+
+	// MARK: Minimum iOS / compatibility / languages
+
+	/// Source-declared minimum iOS, falling back to the App Store listing.
+	private var _minimumOSVersion: String? {
+		if let min = app.currentAppVersion?.minOSVersion {
+			return min.patchVersion == 0
+				? "\(min.majorVersion).\(min.minorVersion)"
+				: min.description
+		}
+		return _metadata.minimumOSVersion
+	}
+
+	private var _languageNames: [String] {
+		AppMetadataLookup.languageNames(for: _metadata.languages)
+	}
+
+	@ViewBuilder
+	private var _compatibilityRow: some View {
+		let deviceVersion = UIDevice.current.systemVersion
+		HStack {
+			Text(.localized("Compatibility"))
+				.foregroundStyle(.secondary)
+			Spacer()
+			if let minimum = _minimumOSVersion {
+				if Self._version(deviceVersion, isAtLeast: minimum) {
+					Label(.localized("Works on this device (iOS %@)", arguments: deviceVersion),
+						  systemImage: "checkmark.circle.fill")
+						.foregroundStyle(.green)
+				} else {
+					Label(.localized("Needs iOS %@ — this device is on iOS %@", arguments: minimum, deviceVersion),
+						  systemImage: "exclamationmark.triangle.fill")
+						.foregroundStyle(.orange)
+				}
+			} else {
+				Label(.localized("Unknown — the source doesn't say"),
+					  systemImage: "questionmark.circle")
+					.foregroundStyle(.secondary)
+			}
+		}
+		.font(.subheadline)
+		Divider()
+	}
+
+	private static func _version(_ version: String, isAtLeast minimum: String) -> Bool {
+		let lhs = version.split(separator: ".").compactMap { Int($0) }
+		let rhs = minimum.split(separator: ".").compactMap { Int($0) }
+		for i in 0..<max(lhs.count, rhs.count) {
+			let a = i < lhs.count ? lhs[i] : 0
+			let b = i < rhs.count ? rhs[i] : 0
+			if a != b { return a > b }
+		}
+		return true
+	}
+
+	// MARK: Related apps
+
+	@ViewBuilder
+	private func _relatedRow(_ related: [RelatedApp]) -> some View {
+		ScrollView(.horizontal, showsIndicators: false) {
+			HStack(alignment: .top, spacing: 14) {
+				ForEach(related) { item in
+					NavigationLink {
+						SourceAppsDetailView(source: item.source, app: item.app)
+					} label: {
+						VStack(spacing: 6) {
+							if let iconURL = item.app.iconURL {
+								LazyImage(url: iconURL) { state in
+									if let image = state.image {
+										image.appIconStyle(size: 64, isCircle: false)
+									} else {
+										Image("App_Unknown").appIconStyle(size: 64, isCircle: false)
+									}
+								}
+							} else {
+								Image("App_Unknown").appIconStyle(size: 64, isCircle: false)
+							}
+							Text(item.app.currentName)
+								.font(.caption.weight(.semibold))
+								.foregroundColor(.primary)
+								.lineLimit(2)
+								.multilineTextAlignment(.center)
+							if let version = item.app.currentVersion {
+								Text("v\(version)")
+									.font(.caption2)
+									.foregroundStyle(.secondary)
+							}
+						}
+						.frame(width: 84)
+					}
+					.buttonStyle(.plain)
+				}
+			}
+			.padding(.horizontal)
+			.compatScrollTargetLayout()
+		}
+		.compatScrollTargetBehavior()
+		.padding(.horizontal, -16)
+	}
+
+	private func _loadRelatedAndMetadata() async {
+		// More from this source: same category first, then newest.
+		let ownID = app.currentUniqueId
+		let ownCategory = app.category?.lowercased()
+		_moreFromSource = Array(
+			source.apps
+				.filter { $0.currentUniqueId != ownID }
+				.sorted {
+					let aSame = $0.category?.lowercased() == ownCategory && ownCategory != nil
+					let bSame = $1.category?.lowercased() == ownCategory && ownCategory != nil
+					if aSame != bSame { return aSame }
+					return ($0.currentDate?.date ?? .distantPast) > ($1.currentDate?.date ?? .distantPast)
+				}
+				.prefix(15)
+		)
+
+		// More by this developer across every loaded source. Scanned once
+		// per app page off the main thread — catalogs can be huge.
+		if let developer = app.developer?.trimmingCharacters(in: .whitespaces), !developer.isEmpty {
+			let repos = Array(SourcesViewModel.shared.sources.values)
+			let ownSourceID = source.id
+			let ownSourceName = source.name
+			_moreFromDeveloper = await Task.detached(priority: .utility) {
+				var seen = Set<String>()
+				var out: [RelatedApp] = []
+				for repo in repos {
+					for candidate in repo.apps
+					where candidate.developer?.caseInsensitiveCompare(developer) == .orderedSame {
+						// Skip this very app in this very source; the same
+						// app from another source is still a useful row.
+						if candidate.currentUniqueId == ownID,
+						   repo.id == ownSourceID, repo.name == ownSourceName {
+							continue
+						}
+						let key = (repo.id ?? repo.name ?? "") + "/" + candidate.currentUniqueId
+						guard seen.insert(key).inserted else { continue }
+						out.append(RelatedApp(source: repo, app: candidate))
+					}
+				}
+				return Array(
+					out.sorted {
+						($0.app.currentDate?.date ?? .distantPast) > ($1.app.currentDate?.date ?? .distantPast)
+					}
+					.prefix(15)
+				)
+			}.value
+		}
+
+		if let bundleID = app.id {
+			_metadata = await AppMetadataLookup.metadata(for: bundleID)
+		}
+	}
+
 	private func _buildPills(from app: ASRepository.App) -> [NBPillItem] {
 		var pills: [NBPillItem] = []
-		
+
 		if let version = app.currentVersion {
 			pills.append(NBPillItem(title: version, icon: "tag", color: Color.accentColor))
+		}
+
+		if let minimum = _minimumOSVersion {
+			pills.append(NBPillItem(title: "iOS \(minimum)+", icon: "iphone", color: .secondary))
 		}
 		
 		if let size = app.size {

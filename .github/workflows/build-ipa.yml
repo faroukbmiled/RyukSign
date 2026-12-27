@@ -67,13 +67,15 @@ jobs:
         run: |
           TAG="build-$(date -u +%Y%m%d-%H%M)-${GITHUB_SHA::7}"
           IPA=$(ls upload/*.ipa | head -1)
-          NOTES="Automated unsigned IPA build.
+          NOTES="RyukSign v5.0 — automated unsigned IPA build.
+
+          - Version: 5.0
 
           - Commit: ${GITHUB_SHA}
           - Built: $(date -u +'%Y-%m-%d %H:%M UTC')
           - Workflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           gh release create "$TAG" "$IPA" \
             --repo "$GITHUB_REPOSITORY" \
-            --title "RyukSign $TAG" \
+            --title "RyukSign v5.0 ($TAG)" \
             --notes "$NOTES" \
             --target "$GITHUB_SHA"

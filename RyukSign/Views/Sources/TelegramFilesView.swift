@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import NimbleExtensions
 
 /// Settings → IPAs from Telegram, and the Telegram entry in Sources.
 /// Modern glass design: original channel photos, search, sort, file filters.
@@ -16,6 +17,7 @@ struct TelegramFilesView: View {
 	@State private var isRefreshing = false
 	@State private var appeared = false
 	@AppStorage("telegramPinnedChatIds") private var pinnedIdsRaw = ""
+	@AppStorage(TelegramFilesModel.pinnedNotificationsKey) private var pinnedNotifications = false
 
 	enum ChannelSort: String, CaseIterable { case files = "Most files", name = "Name" }
 
@@ -31,12 +33,15 @@ struct TelegramFilesView: View {
 	}
 	private func togglePin(_ chat: TelegramChatSummary) {
 		TelegramHaptics.tap()
+		let willPin = !pinnedIds.contains(chat.id)
 		withAnimation(.spring(response: 0.5, dampingFraction: 0.82)) {
 			var ids = pinnedIds
 			if let i = ids.firstIndex(of: chat.id) { ids.remove(at: i) }
 			else { ids.insert(chat.id, at: 0) }
 			pinnedIdsRaw = ids.map(String.init).joined(separator: ",")
 		}
+		// Baseline the newest file now so pinning never alerts for old files.
+		if willPin { Task { await model.seedPinnedBaseline(chatId: chat.id) } }
 	}
 
 	private var channels: [TelegramChatSummary] {
@@ -55,6 +60,21 @@ struct TelegramFilesView: View {
 			if model.needsLogin || (!model.hasSavedSession && !model.isConnected) || (showAccount && model.isConnected) {
 				accountCard.telegramRow()
 			}
+			if model.isConnected {
+				HStack(spacing: 10) {
+					NavigationLink { TelegramGlobalSearchView() } label: {
+						actionCard(icon: "magnifyingglass",
+						           title: String.localized("Search all channels"),
+						           subtitle: String.localized("Files across every channel"))
+					}.buttonStyle(PressableStyle())
+					NavigationLink { TelegramJoinChannelView() } label: {
+						actionCard(icon: "person.badge.plus.fill",
+						           title: String.localized("Join channel"),
+						           subtitle: String.localized("Invite link or @username"))
+					}.buttonStyle(PressableStyle())
+				}.telegramRow()
+				pinnedNotificationsCard.telegramRow()
+			}
 				if let error = model.errorMessage {
 					Label(error, systemImage: "exclamationmark.triangle.fill")
 						.font(.footnote).foregroundStyle(.orange)
@@ -71,10 +91,10 @@ struct TelegramFilesView: View {
 						Spacer()
 						Menu {
 							Picker("Sort", selection: $sort) {
-								ForEach(ChannelSort.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+								ForEach(ChannelSort.allCases, id: \.self) { Text(String.localized($0.rawValue)).tag($0) }
 							}
 						} label: {
-							Label(sort.rawValue, systemImage: "arrow.up.arrow.down")
+							Label(String.localized(sort.rawValue), systemImage: "arrow.up.arrow.down")
 								.font(.subheadline.weight(.semibold))
 						}
 					}.telegramRow()
@@ -99,8 +119,8 @@ struct TelegramFilesView: View {
 				} else if model.isRestoring || (model.isConnected && (isRefreshing || !appeared)) {
 					TelegramSkeletonRows().telegramRow()
 				} else if model.isConnected {
-					ContentUnavailableViewCompat(title: "No channels with files",
-						systemImage: "paperplane", message: "Channels and groups containing IPA, dylib or deb files will appear here.").telegramRow()
+					ContentUnavailableViewCompat(title: String.localized("No channels with files"),
+						systemImage: "paperplane", message: String.localized("Channels and groups containing IPA, dylib or deb files will appear here.")).telegramRow()
 				}
 		}
 		.listStyle(.plain)
@@ -115,7 +135,21 @@ struct TelegramFilesView: View {
 			phone = model.credentials.phone
 			showAccount = false
 			model.restoreSessionIfNeeded()
+			Task { await model.checkPinnedChannelsForNewFiles() }
 			withAnimation { appeared = true }
+		}
+		.onChange(of: pinnedNotifications) { enabled in
+			guard enabled else { return }
+			Task {
+				// Ask once, seed baselines so old files don't alert, then check.
+				if await UpdateNotifications.ensureAuthorization() {
+					await model.seedAllPinnedBaselines()
+					await model.checkPinnedChannelsForNewFiles(force: true)
+				} else {
+					pinnedNotifications = false
+					model.errorMessage = String.localized("Notifications are off for RyukSign in iOS Settings, so pinned-channel alerts can't be delivered.")
+				}
+			}
 		}
 		.onChange(of: model.isConnected) { connected in
 			if connected { withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { showAccount = false } }
@@ -130,7 +164,7 @@ struct TelegramFilesView: View {
 		.buttonStyle(PressableStyle())
 		.swipeActions(edge: .leading, allowsFullSwipe: true) {
 			Button { togglePin(chat) } label: {
-				Label(isPinned(chat) ? "Unpin" : "Pin",
+				Label(isPinned(chat) ? String.localized("Unpin") : String.localized("Pin"),
 				      systemImage: isPinned(chat) ? "pin.slash.fill" : "pin.fill")
 			}.tint(.orange)
 		}
@@ -144,7 +178,7 @@ struct TelegramFilesView: View {
 		}
 		.contextMenu {
 			Button { togglePin(chat) } label: {
-				Label(isPinned(chat) ? "Unpin from top" : "Pin to top",
+				Label(isPinned(chat) ? String.localized("Unpin from top") : String.localized("Pin to top"),
 				      systemImage: isPinned(chat) ? "pin.slash.fill" : "pin.fill")
 			}
 			Label(chat.isChannel ? "Channel" : "Group", systemImage: chat.isChannel ? "megaphone.fill" : "person.2.fill")
@@ -161,6 +195,39 @@ struct TelegramFilesView: View {
 		.transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.94)).combined(with: .move(edge: .bottom)),
 		                        removal: .opacity.combined(with: .scale(scale: 0.96))))
 		.telegramRow()
+	}
+
+	private func actionCard(icon: String, title: String, subtitle: String) -> some View {
+		HStack(spacing: 10) {
+			Image(systemName: icon).font(.title3).foregroundStyle(Color.accentColor)
+			VStack(alignment: .leading, spacing: 2) {
+				Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+					.lineLimit(1).minimumScaleFactor(0.8)
+				Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+			}
+			Spacer(minLength: 0)
+		}
+		.padding(13).frame(maxWidth: .infinity, alignment: .leading)
+		.telegramGlass(corner: 20)
+		.contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+	}
+
+	/// Local alerts for new files in pinned channels. Timing is stated
+	/// honestly: checks run on open and in background refresh when iOS
+	/// allows it — iOS decides when, so alerts can be delayed.
+	private var pinnedNotificationsCard: some View {
+		VStack(alignment: .leading, spacing: 6) {
+			Toggle(isOn: $pinnedNotifications) {
+				Label(String.localized("New-file alerts for pinned channels"), systemImage: "bell.badge.fill")
+					.font(.subheadline.weight(.semibold))
+			}
+			.disabled(pinnedIds.isEmpty)
+			Text(pinnedIds.isEmpty
+			     ? String.localized("Pin a channel first (swipe it right), then turn this on.")
+			     : String.localized("Checked when RyukSign opens and during background refresh when iOS allows it. iOS decides the timing, so alerts may be delayed."))
+				.font(.caption).foregroundStyle(.secondary)
+		}
+		.padding(14).telegramGlass(corner: 20)
 	}
 
 	private func refreshChannels() async {
@@ -185,7 +252,7 @@ struct TelegramFilesView: View {
 			.animation(.spring(response: 0.45, dampingFraction: 0.7), value: model.isConnected)
 			VStack(alignment: .leading, spacing: 2) {
 				Text("Telegram Files").font(.title2.bold())
-				Text(model.isConnected ? "\(model.chats.count) channels & groups" : model.isRestoring ? "Restoring your session…" : "Your channels, your files")
+				Text(model.isConnected ? String.localized("%lld channels & groups", arguments: model.chats.count) : model.isRestoring ? String.localized("Restoring your session…") : String.localized("Your channels, your files"))
 					.font(.subheadline).foregroundStyle(.secondary)
 			}
 			Spacer()
@@ -200,11 +267,11 @@ struct TelegramFilesView: View {
 
 	private var accountCard: some View {
 		VStack(spacing: 12) {
-			TelegramField(icon: "number", title: "API ID (my.telegram.org)", text: $apiId, keyboard: .numberPad)
-			TelegramField(icon: "key.fill", title: "API Hash", text: $apiHash, secure: true)
-			TelegramField(icon: "phone.fill", title: "Phone number (+20…)", text: $phone, keyboard: .phonePad)
-			TelegramField(icon: "lock.shield.fill", title: "Login code (when asked)", text: $code, keyboard: .numberPad)
-			TelegramField(icon: "lock.fill", title: "Two-step password (if asked)", text: $password, secure: true)
+			TelegramField(icon: "number", title: String.localized("API ID (my.telegram.org)"), text: $apiId, keyboard: .numberPad)
+			TelegramField(icon: "key.fill", title: String.localized("API Hash"), text: $apiHash, secure: true)
+			TelegramField(icon: "phone.fill", title: String.localized("Phone number (+20…)"), text: $phone, keyboard: .phonePad)
+			TelegramField(icon: "lock.shield.fill", title: String.localized("Login code (when asked)"), text: $code, keyboard: .numberPad)
+			TelegramField(icon: "lock.fill", title: String.localized("Two-step password (if asked)"), text: $password, secure: true)
 			Button {
 				TelegramHaptics.tap()
 				model.credentials.apiId = apiId
@@ -212,7 +279,7 @@ struct TelegramFilesView: View {
 				model.credentials.phone = phone
 				Task { await model.connect(code: code.isEmpty ? nil : code, password: password.isEmpty ? nil : password) }
 			} label: {
-				Label(model.isConnected ? "Connected" : "Connect Telegram",
+				Label(model.isConnected ? String.localized("Connected") : String.localized("Connect Telegram"),
 				      systemImage: model.isConnected ? "checkmark.circle.fill" : "paperplane.fill")
 					.font(.headline).frame(maxWidth: .infinity).padding(.vertical, 13)
 			}
@@ -327,7 +394,7 @@ struct TelegramChatFilesView: View {
 					Spacer()
 					Menu {
 						Picker("Sort", selection: $sort) {
-							ForEach(FileSort.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+							ForEach(FileSort.allCases, id: \.self) { Text(String.localized($0.rawValue)).tag($0) }
 						}
 					} label: { Image(systemName: "arrow.up.arrow.down.circle.fill").font(.title2) }
 				}.telegramRow()
@@ -346,8 +413,8 @@ struct TelegramChatFilesView: View {
 				if files.isEmpty && (isRefreshing || !appeared) {
 					TelegramSkeletonRows().telegramRow()
 				} else if files.isEmpty {
-					ContentUnavailableViewCompat(title: "No files", systemImage: "doc.badge.plus",
-						message: "No IPA, dylib or deb files match here.").telegramRow()
+					ContentUnavailableViewCompat(title: String.localized("No files"), systemImage: "doc.badge.plus",
+						message: String.localized("No IPA, dylib or deb files match here.")).telegramRow()
 				} else {
 						ForEach(Array(files.enumerated()), id: \.element.id) { index, file in
 							fileRow(file)

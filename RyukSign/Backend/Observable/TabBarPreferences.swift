@@ -147,13 +147,9 @@ final class TabBarPreferences: ObservableObject {
 		return .localized("The tab bar changes when you leave Settings.")
 	}
 
-	/// An iPhone tab bar moves everything after the fourth tab into More once there are more than five
-	static func isCrowded(_ tabs: Int) -> Bool { hasExtra && tabs > 5 }
-
-	/// Room to breathe: past five tabs the bar goes icon-only so every
-	/// tab gets full width instead of squeezed, truncated labels.
-	/// The regular-width bar (crowdedTabBar) already stretches it wide.
-	var effectiveShowsNames: Bool { showsNames && barTabs.count <= 5 }
+	// The bar keeps its original system look and size at any tab
+	// count: no wide regular-width layout, no forced icon-only mode.
+	// Past five tabs iOS itself moves the overflow into More.
 
 	/// Every tab with a stable id, so showing or hiding one leaves the others where they were
 	var placedTabs: [PlacedTab] {

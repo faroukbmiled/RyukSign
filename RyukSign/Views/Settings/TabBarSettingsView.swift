@@ -78,7 +78,7 @@ struct TabBarSettingsView: View {
 					_prefs.move(from: source, to: destination)
 				}
 			} footer: {
-				Text(.localized("Hold a tab and drag to reorder. Settings can't be hidden. Past five tabs the bar switches to icons only so it stays wide and comfortable."))
+				Text(.localized("Hold a tab and drag to reorder. Settings can't be hidden. The bar keeps its original size; past five tabs iOS moves the rest into More."))
 			}
 
 			Section {

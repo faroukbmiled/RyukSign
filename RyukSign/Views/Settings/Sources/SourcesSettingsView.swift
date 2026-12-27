@@ -67,6 +67,15 @@ struct SourcesSettingsView: View {
 
 			NBSection(.localized("Network")) {
 				NavigationLink {
+					SourceHealthView()
+				} label: {
+					HStack(spacing: 8) {
+						Text(.localized("Source Health"))
+						NewTag(setting: "sourceHealth")
+					}
+				}
+				.settingsAnchor(.localized("Source Health"))
+				NavigationLink {
 					GitHubTokenView()
 				} label: {
 					LabeledContent {

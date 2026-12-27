@@ -98,16 +98,6 @@ struct PremiumSettingsView: View {
 				Label(.localized("Redeem Key"), systemImage: "key.fill")
 			}
 			.disabled(_premium.isWorking)
-
-			Button {
-				UIApplication.shared.open(RyukSignAPI.shopURL)
-			} label: {
-				Label {
-					NBTitleWithSubtitleView(title: .localized("Get a Key"), subtitle: .localized("$7 a year · one key per device"))
-				} icon: {
-					Image(systemName: "cart")
-				}
-			}
 		} footer: {
 			Text(String.localized("One key per device. Changing phones? Reset your key on the dashboard."))
 		}

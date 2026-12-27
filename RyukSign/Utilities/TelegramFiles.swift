@@ -1,6 +1,8 @@
 import Foundation
 import UIKit
 import Security
+import UserNotifications
+import NimbleExtensions
 import TDLibKit
 
 /// Mango-style "IPAs from Telegram": the user's own Telegram account appears
@@ -26,7 +28,92 @@ struct TelegramChatFile: Identifiable, Hashable {
 	let filename: String
 	let size: Int64
 	let date: Foundation.Date
+	/// Channel/group the file lives in; filled by global search (message ids
+	/// repeat across chats, so rows key on chatId + id, never id alone).
+	var chatTitle: String = ""
 	var kind: TelegramFileKind? { .of(filename: filename) }
+	var uniqueKey: String { "\(chatId)-\(id)" }
+}
+
+/// One page of global (all channels + groups) file search. A nil offset
+/// means that chat type is exhausted; "" means "start from the newest".
+struct TelegramGlobalSearchPage {
+	let files: [TelegramChatFile]
+	let channelOffset: String?
+	let groupOffset: String?
+	var hasMore: Bool { channelOffset != nil || groupOffset != nil }
+}
+
+/// What the user pasted into "Join channel": a private invite link or a
+/// public username. Parsing is pure so it can be reasoned about offline.
+enum TelegramJoinTarget: Equatable {
+	case inviteLink(String)   // normalized https://t.me/+hash
+	case username(String)     // without @
+
+	static func parse(_ raw: String) -> TelegramJoinTarget? {
+		var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard !text.isEmpty else { return nil }
+		// tg://join?invite=HASH
+		if text.lowercased().hasPrefix("tg://join") {
+			guard let hash = text.split(separator: "=").last.map(String.init), isInviteHash(hash)
+			else { return nil }
+			return .inviteLink("https://t.me/+\(hash)")
+		}
+		if text.hasPrefix("@") { return username(String(text.dropFirst())) }
+		for scheme in ["https://", "http://"] where text.lowercased().hasPrefix(scheme) {
+			text = String(text.dropFirst(scheme.count))
+		}
+		let parts = text.split(separator: "/").map(String.init)
+		let hosts = ["t.me", "telegram.me", "telegram.dog", "www.t.me", "www.telegram.me"]
+		if let host = parts.first?.lowercased(), hosts.contains(host) {
+			let path = Array(parts.dropFirst()).map { $0.split(separator: "?").first.map(String.init) ?? $0 }
+			switch path.count {
+			case 1 where path[0].hasPrefix("+"):
+				let hash = String(path[0].dropFirst())
+				return isInviteHash(hash) ? .inviteLink("https://t.me/+\(hash)") : nil
+			case 2 where path[0].lowercased() == "joinchat":
+				return isInviteHash(path[1]) ? .inviteLink("https://t.me/+\(path[1])") : nil
+			case 2 where path[0].lowercased() == "s":
+				return username(path[1])
+			case 2 where path[1].allSatisfy(\.isNumber):
+				return username(path[0])   // t.me/name/123 post link
+			case 1:
+				return username(path[0])
+			default:
+				return nil
+			}
+		}
+		// Bare username, e.g. "somechannel" (a pasted +hash also lands here).
+		if text.hasPrefix("+"), isInviteHash(String(text.dropFirst())) {
+			return .inviteLink("https://t.me/\(text)")
+		}
+		return username(text)
+	}
+
+	private static func isInviteHash(_ hash: String) -> Bool {
+		hash.count >= 8 && !hash.allSatisfy(\.isNumber)
+			&& hash.allSatisfy { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" }
+	}
+
+	private static func username(_ name: String) -> TelegramJoinTarget? {
+		let reserved = ["joinchat", "share", "addstickers", "addemoji", "proxy", "socks",
+		                "setlanguage", "iv", "login", "confirmphone", "bg", "s"]
+		guard (5...32).contains(name.count), !reserved.contains(name.lowercased()),
+		      name.first?.isLetter == true,
+		      name.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" })
+		else { return nil }
+		return .username(name)
+	}
+}
+
+/// Preview shown before actually joining, so a pasted link never joins
+/// anything sight-unseen.
+struct TelegramJoinPreview {
+	let target: TelegramJoinTarget
+	let title: String
+	let memberCount: Int?
+	let isChannel: Bool?          // nil for invite links (TDLib doesn't say)
+	let createsJoinRequest: Bool  // joining only sends a request for approval
 }
 
 struct TelegramChatSummary: Identifiable, Hashable, Codable {
@@ -100,12 +187,21 @@ protocol TelegramClientAdapter {
 	func login(credentials: TelegramCredentials, code: String?, password: String?) async throws
 	func channels() async throws -> [TelegramChatSummary]
 	func files(in chatId: Int64) async throws -> [TelegramChatFile]
+	/// Newest matching files only, one TDLib page (pinned-channel checks).
+	func newestFiles(in chatId: Int64, limit: Int) async throws -> [TelegramChatFile]
+	/// Global document search across channels and groups (never private
+	/// chats). Nil offset skips that chat type; "" starts from the newest.
+	func searchFiles(query: String, knownTitles: [Int64: String],
+	                 channelOffset: String?, groupOffset: String?) async throws -> TelegramGlobalSearchPage
+	func previewJoin(_ target: TelegramJoinTarget) async throws -> TelegramJoinPreview
+	func join(_ target: TelegramJoinTarget) async throws -> TelegramChatSummary
 	func download(_ file: TelegramChatFile, control: TelegramDownloadControl, progress: @escaping (Int64, Int64) -> Void) async throws -> URL
 	func logout() async
 }
 
 enum TelegramError: LocalizedError {
 	case needCode, needPassword, badCredentials, closed, unsupportedState(String), downloadFailed
+	case invalidJoinLink, notChannelOrGroup, notConnected
 	var errorDescription: String? {
 		switch self {
 		case .needCode: return "Telegram sent a login code. Enter it above and tap Connect again."
@@ -114,6 +210,9 @@ enum TelegramError: LocalizedError {
 		case .closed: return "Telegram session closed. Tap Connect to sign in again."
 		case .unsupportedState(let s): return "Telegram asks for a step RyukSign can't do yet: \(s)"
 		case .downloadFailed: return "Telegram download did not finish. Try again."
+		case .invalidJoinLink: return .localized("That doesn't look like a Telegram channel link or username.")
+		case .notChannelOrGroup: return .localized("That username is not a channel or group.")
+		case .notConnected: return .localized("Connect Telegram first.")
 		}
 	}
 }
@@ -264,6 +363,106 @@ final class LiveTelegramClient: TelegramClientAdapter {
 		return out
 	}
 
+	private func chatFile(from message: Message, chatTitle: String) -> TelegramChatFile? {
+		guard case .messageDocument(let md) = message.content,
+		      TelegramFileKind.of(filename: md.document.fileName) != nil else { return nil }
+		return .init(id: message.id, chatId: message.chatId, tdFileId: md.document.document.id,
+		             filename: md.document.fileName, size: md.document.document.size,
+		             date: Date(timeIntervalSince1970: TimeInterval(message.date)),
+		             chatTitle: chatTitle)
+	}
+
+	func newestFiles(in chatId: Int64, limit: Int) async throws -> [TelegramChatFile] {
+		let page = try await ensureClient().searchChatMessages(
+			chatId: chatId, filter: .searchMessagesFilterDocument, fromMessageId: 0,
+			limit: limit, offset: 0, query: "", senderId: nil, topicId: nil)
+		return page.messages.compactMap { chatFile(from: $0, chatTitle: "") }
+	}
+
+	/// One debounced pair of TDLib searches (channels, then groups) per
+	/// page. Private chats are excluded by the chat-type filter, matching
+	/// the channels/groups-with-files scope. Callers debounce and cancel.
+	func searchFiles(query: String, knownTitles: [Int64: String],
+	                 channelOffset: String?, groupOffset: String?) async throws -> TelegramGlobalSearchPage {
+		let api = ensureClient()
+		var titles = knownTitles
+		var out: [TelegramChatFile] = []
+		var nextChannel: String?
+		var nextGroup: String?
+		// (offset, isChannel) — sequential on purpose: two small calls, no burst.
+		for (offset, isChannel) in [(channelOffset, true), (groupOffset, false)] {
+			guard let offset else { continue }
+			try Task.checkCancellation()
+			let page = try await api.searchMessages(
+				chatList: .chatListMain,
+				chatTypeFilter: isChannel ? .searchMessagesChatTypeFilterChannel
+				                          : .searchMessagesChatTypeFilterGroup,
+				filter: .searchMessagesFilterDocument, limit: 50, maxDate: 0, minDate: 0,
+				offset: offset, query: query)
+			for message in page.messages {
+				if titles[message.chatId] == nil {
+					titles[message.chatId] = (try? await api.getChat(chatId: message.chatId))?.title ?? ""
+				}
+				if let file = chatFile(from: message, chatTitle: titles[message.chatId] ?? "") {
+					out.append(file)
+				}
+			}
+			let next = page.messages.isEmpty || page.nextOffset.isEmpty ? nil : page.nextOffset
+			if isChannel { nextChannel = next } else { nextGroup = next }
+		}
+		out.sort { $0.date > $1.date }
+		return .init(files: out, channelOffset: nextChannel, groupOffset: nextGroup)
+	}
+
+	private func summary(from chat: Chat) async -> TelegramChatSummary {
+		var isChannel = false
+		if case .chatTypeSupergroup(let sg) = chat.type { isChannel = sg.isChannel }
+		var summary = TelegramChatSummary(id: chat.id, title: chat.title, isChannel: isChannel, fileCount: 0)
+		if let photo = chat.photo { summary.photoPath = await cachedPhoto(chatId: chat.id, photo: photo) }
+		return summary
+	}
+
+	/// Channels/groups only: a public username resolving to a user or bot
+	/// is rejected, keeping the no-personal-chats scope.
+	private func publicChannelOrGroup(username: String) async throws -> Chat {
+		let chat = try await ensureClient().searchPublicChat(username: username)
+		switch chat.type {
+		case .chatTypeSupergroup, .chatTypeBasicGroup: return chat
+		default: throw TelegramError.notChannelOrGroup
+		}
+	}
+
+	func previewJoin(_ target: TelegramJoinTarget) async throws -> TelegramJoinPreview {
+		switch target {
+		case .inviteLink(let link):
+			let info = try await ensureClient().checkChatInviteLink(inviteLink: link)
+			return .init(target: target, title: info.title,
+			             memberCount: info.memberCount > 0 ? info.memberCount : nil,
+			             isChannel: nil, createsJoinRequest: info.createsJoinRequest)
+		case .username(let name):
+			let chat = try await publicChannelOrGroup(username: name)
+			var isChannel = false
+			if case .chatTypeSupergroup(let sg) = chat.type { isChannel = sg.isChannel }
+			return .init(target: target, title: chat.title, memberCount: nil,
+			             isChannel: isChannel, createsJoinRequest: false)
+		}
+	}
+
+	func join(_ target: TelegramJoinTarget) async throws -> TelegramChatSummary {
+		switch target {
+		case .inviteLink(let link):
+			return await summary(from: try await ensureClient().joinChatByInviteLink(inviteLink: link))
+		case .username(let name):
+			let chat = try await publicChannelOrGroup(username: name)
+			do {
+				_ = try await ensureClient().joinChat(chatId: chat.id)
+			} catch let error as TDLibKit.Error where error.message.contains("ALREADY") {
+				// Already a member: joining again is a no-op success.
+			}
+			return await summary(from: chat)
+		}
+	}
+
 	func download(_ file: TelegramChatFile, control: TelegramDownloadControl, progress: @escaping (Int64, Int64) -> Void) async throws -> URL {
 		let api = ensureClient()
 		// Async download + polling: synchronous:true gives no progress and a
@@ -322,7 +521,8 @@ final class LiveTelegramClient: TelegramClientAdapter {
 
 func telegramErrorMessage(_ error: Swift.Error) -> String {
 	if let td = error as? TDLibKit.Error {
-		return td.code == 406 ? "Telegram error 406." : "Telegram error \(td.code): \(td.message)"
+		return td.code == 406 ? String.localized("Telegram error 406.")
+			: String.localized("Telegram error %lld: %@", arguments: td.code, td.message)
 	}
 	return error.localizedDescription
 }
@@ -381,6 +581,8 @@ final class TelegramFilesModel: ObservableObject {
 				self.needsLogin = false
 				self.chats = try await self.client.channels()
 				self.cacheChats()
+				// Runs after this task's defer clears isRestoring (MainActor order).
+				Task { await self.checkPinnedChannelsForNewFiles() }
 			} catch TelegramError.needCode, TelegramError.needPassword, TelegramError.closed {
 				self.needsLogin = true
 			} catch {
@@ -397,6 +599,7 @@ final class TelegramFilesModel: ObservableObject {
 			credentials.hasSavedSession = true
 			isConnected = true; needsLogin = false
 			chats = try await client.channels(); cacheChats()
+			Task { await checkPinnedChannelsForNewFiles() }
 		} catch {
 			if case TelegramError.needCode = error { needsLogin = true }
 			if case TelegramError.needPassword = error { needsLogin = true }
@@ -453,9 +656,134 @@ final class TelegramFilesModel: ObservableObject {
 		do { files = try await client.files(in: chat.id).filter { $0.kind != nil } }
 		catch { errorMessage = telegramErrorMessage(error) }
 	}
+
+	// MARK: - Global search & join
+
+	func searchFiles(query: String, channelOffset: String?, groupOffset: String?) async throws -> TelegramGlobalSearchPage {
+		guard isConnected else { throw TelegramError.notConnected }
+		let titles = Dictionary(uniqueKeysWithValues: chats.map { ($0.id, $0.title) })
+		return try await client.searchFiles(query: query, knownTitles: titles,
+		                                    channelOffset: channelOffset, groupOffset: groupOffset)
+	}
+
+	func previewJoin(_ target: TelegramJoinTarget) async throws -> TelegramJoinPreview {
+		guard isConnected else { throw TelegramError.notConnected }
+		return try await client.previewJoin(target)
+	}
+
+	/// Joins, then refreshes the channel list so the new channel appears
+	/// (and is searchable) without a manual pull-to-refresh.
+	func join(_ target: TelegramJoinTarget) async throws -> TelegramChatSummary {
+		guard isConnected else { throw TelegramError.notConnected }
+		let joined = try await client.join(target)
+		if let refreshed = try? await client.channels() {
+			chats = refreshed; cacheChats()
+		} else if !chats.contains(where: { $0.id == joined.id }) {
+			chats.append(joined); cacheChats()
+		}
+		return chats.first { $0.id == joined.id } ?? joined
+	}
+
+	// MARK: - Pinned-channel new-file notifications
+	//
+	// Local notifications only. The check runs when RyukSign opens (session
+	// restore / connect / Telegram screen) and, once the coordinator wires
+	// the one line noted in the batch report, from the existing
+	// BGAppRefresh pass. iOS decides background timing, so an alert can be
+	// delayed — the UI says exactly that, nothing stronger.
+
+	static let pinnedIdsKey = "telegramPinnedChatIds"            // shared with the views/Home
+	static let pinnedNotificationsKey = "telegramPinnedNotifications"
+	private static let _pinnedBaselineKey = "telegramPinnedFileBaseline"
+	private static let _pinnedLastCheckKey = "telegramPinnedFileLastCheck"
+	private var isCheckingPinned = false
+
+	static var pinnedChatIds: [Int64] {
+		(UserDefaults.standard.string(forKey: pinnedIdsKey) ?? "")
+			.split(separator: ",").compactMap { Int64($0) }
+	}
+	var pinnedNotificationsEnabled: Bool {
+		get { UserDefaults.standard.bool(forKey: Self.pinnedNotificationsKey) }
+		set { UserDefaults.standard.set(newValue, forKey: Self.pinnedNotificationsKey) }
+	}
+
+	private func pinnedBaseline() -> [String: Int64] {
+		guard let data = UserDefaults.standard.data(forKey: Self._pinnedBaselineKey),
+		      let decoded = try? JSONDecoder().decode([String: Int64].self, from: data)
+		else { return [:] }
+		return decoded
+	}
+	private func savePinnedBaseline(_ baseline: [String: Int64]) {
+		if let data = try? JSONEncoder().encode(baseline) {
+			UserDefaults.standard.set(data, forKey: Self._pinnedBaselineKey)
+		}
+	}
+
+	/// Records a channel's newest file without notifying, so pinning (or
+	/// enabling notifications) never floods alerts for old files.
+	func seedPinnedBaseline(chatId: Int64) async {
+		guard isConnected, let newest = try? await client.newestFiles(in: chatId, limit: 1).first
+		else { return }
+		var baseline = pinnedBaseline()
+		baseline[String(chatId)] = max(baseline[String(chatId)] ?? 0, newest.id)
+		savePinnedBaseline(baseline)
+	}
+	func seedAllPinnedBaselines() async {
+		for chatId in Self.pinnedChatIds.prefix(10) { await seedPinnedBaseline(chatId: chatId) }
+	}
+
+	/// Diffs each pinned channel's newest files against the baseline and
+	/// posts one local notification per channel with new files. Throttled;
+	/// silent when disconnected, unauthorized, or a fresh login is needed.
+	func checkPinnedChannelsForNewFiles(force: Bool = false) async {
+		guard pinnedNotificationsEnabled, !isCheckingPinned, !isRestoring else { return }
+		let pinned = Array(Self.pinnedChatIds.prefix(10))
+		guard !pinned.isEmpty else { return }
+		let last = UserDefaults.standard.double(forKey: Self._pinnedLastCheckKey)
+		guard force || Date().timeIntervalSince1970 - last > 15 * 60 else { return }
+		let settings = await UNUserNotificationCenter.current().notificationSettings()
+		guard [.authorized, .provisional, .ephemeral].contains(settings.authorizationStatus) else { return }
+		isCheckingPinned = true
+		defer { isCheckingPinned = false }
+		if !isConnected {
+			// Background wake: restore silently; a code/password prompt
+			// can't be answered there, so bail without touching baselines.
+			guard credentials.hasSavedSession,
+			      (try? await client.login(credentials: credentials, code: nil, password: nil)) != nil
+			else { return }
+			isConnected = true; needsLogin = false
+			// No channel-list refresh here: background time is short and
+			// cached titles (loaded in init) are enough for the alert text.
+		}
+		UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: Self._pinnedLastCheckKey)
+		var baseline = pinnedBaseline()
+		for chatId in pinned {
+			guard let found = try? await client.newestFiles(in: chatId, limit: 50),
+			      let newest = found.map(\.id).max() else { continue }
+			let key = String(chatId)
+			defer { baseline[key] = max(baseline[key] ?? 0, newest) }
+			guard let seen = baseline[key] else { continue }   // first sight: seed only
+			let fresh = found.filter { $0.id > seen }.sorted { $0.date > $1.date }
+			guard let first = fresh.first else { continue }
+			let title = chats.first { $0.id == chatId }?.title ?? .localized("Pinned channel")
+			let content = UNMutableNotificationContent()
+			content.title = .localized("New file in %@", arguments: title)
+			content.body = fresh.count == 1
+				? first.filename
+				: .localized("%lld new files, newest: %@", arguments: fresh.count, first.filename)
+			content.sound = .default
+			content.threadIdentifier = "telegram-pinned"
+			UNUserNotificationCenter.current().add(UNNotificationRequest(
+				identifier: "telegram.pinned.\(chatId).\(newest)", content: content, trigger: nil))
+		}
+		savePinnedBaseline(baseline)
+	}
 	func disconnect() {
 		Task { await client.logout() }
 		credentials.clear(); isConnected = false; needsLogin = false; chats = []; files = []
+		pinnedNotificationsEnabled = false
+		UserDefaults.standard.removeObject(forKey: Self._pinnedBaselineKey)
+		UserDefaults.standard.removeObject(forKey: Self._pinnedLastCheckKey)
 		try? FileManager.default.removeItem(at: Self.chatCacheURL)
 	}
 }

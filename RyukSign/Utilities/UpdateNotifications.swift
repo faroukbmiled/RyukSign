@@ -123,6 +123,8 @@ enum UpdateNotifications {
 		if libraryEnabled { _notifyLibraryUpdates() }
 		if releasesEnabled { _notifyNewReleases() }
 		_checkCertificates()
+		await WatchlistManager.shared.checkNow()
+		await TelegramFilesModel.shared.checkPinnedChannelsForNewFiles()
 	}
 
 	// MARK: - Library updates
