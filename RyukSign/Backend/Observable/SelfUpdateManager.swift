@@ -90,7 +90,7 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 
 	private override init() {
 		super.init()
-		UserDefaults.standard.register(defaults: [Keys.autoCheck: true])
+		UserDefaults.standard.register(defaults: [Keys.autoCheck: true, Keys.method: SelfUpdateMethod.idevice.rawValue])
 	}
 
 	// MARK: - Settings
@@ -110,7 +110,12 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 	}
 
 	var method: SelfUpdateMethod {
-		get { SelfUpdateMethod(rawValue: UserDefaults.standard.integer(forKey: Keys.method)) ?? .server }
+		get {
+			// Default is local iDevice; a saved Server preference
+			// stays visible/selectable and falls back to iDevice
+			// at update time until a server is configured.
+			SelfUpdateMethod(rawValue: UserDefaults.standard.integer(forKey: Keys.method)) ?? .idevice
+		}
 		set { UserDefaults.standard.set(newValue.rawValue, forKey: Keys.method); objectWillChange.send() }
 	}
 
@@ -172,9 +177,9 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		guard defaults.string(forKey: Keys.notifiedTag) != available.tag else { return }
 		defaults.set(available.tag, forKey: Keys.notifiedTag)
 		let content = UNMutableNotificationContent()
-		content.title = .localized("RyukSign Update Available")
+		content.title = .localized("Wasm Update Available")
 		let date = available.publishedAt?.formatted(date: .abbreviated, time: .shortened) ?? ""
-		content.body = .localized("%@ is available (%@). Open RyukSign to update.", arguments: available.version, date)
+		content.body = .localized("%@ is available (%@). Open Wasm to update.", arguments: available.version, date)
 		content.sound = .default
 		content.threadIdentifier = "ryuksign-updates"
 		try? await UNUserNotificationCenter.current().add(

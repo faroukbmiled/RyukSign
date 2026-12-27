@@ -199,6 +199,69 @@
 				<key>UIPrerenderedIcon</key>
 				<false/>
 			</dict>
+			<key>RyukSign</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>RyukSign</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
+			<key>RyukSignWhite</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>RyukSignWhite</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
+			<key>RyukSignBlack</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>RyukSignBlack</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
+			<key>RyukSignV2</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>RyukSignV2</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
+			<key>RyukSignClassic</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>RyukSignClassic</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
+			<key>RyukSignOG</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>RyukSignOG</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
+			<key>Feather</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>Feather</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
 		</dict>
 		<key>CFBundlePrimaryIcon</key>
 		<dict>
@@ -309,6 +372,69 @@
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>Wing</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
+			<key>RyukSign</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>RyukSign</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
+			<key>RyukSignWhite</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>RyukSignWhite</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
+			<key>RyukSignBlack</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>RyukSignBlack</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
+			<key>RyukSignV2</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>RyukSignV2</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
+			<key>RyukSignClassic</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>RyukSignClassic</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
+			<key>RyukSignOG</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>RyukSignOG</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
+			<key>Feather</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>Feather</string>
 				</array>
 				<key>UIPrerenderedIcon</key>
 				<false/>

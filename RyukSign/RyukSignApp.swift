@@ -446,6 +446,15 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
 		return true
 	}
 
+	func applicationDidEnterBackground(_ application: UIApplication) {
+		// Re-arm background wakes synchronously on the way out; iOS may
+		// suspend the app before any async scheduling callback runs.
+		// Honest limit: iOS alone decides if/when these run, and
+		// force-quitting the app stops them until it is opened again.
+		WidgetManager.scheduleRefresh()
+		CertificateReminders.reschedule()
+	}
+
 	func application(
 		_ application: UIApplication,
 		configurationForConnecting session: UISceneSession,

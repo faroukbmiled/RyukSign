@@ -61,6 +61,11 @@ final class AppUpdateChecker: ObservableObject {
 	static let updateAllKey = "RyukSign.showsUpdateAll"
 
 	@Published private(set) var updates: [AppUpdate] = []
+	/// True once a recompute ran with sources actually loaded. Until
+	/// then the badge shows the persisted count, never 0.
+	@Published private(set) var hasComputed = false
+	@Published private(set) var cachedUpdateCount: Int =
+		UserDefaults.standard.integer(forKey: "RyukSign.appUpdates.cachedCount")
 	@Published private(set) var pins: [String: AppOrigin]
 
 	/// Published so GET flips to OPEN the moment the library is known.
@@ -74,7 +79,7 @@ final class AppUpdateChecker: ObservableObject {
 
 	private static let _pinsKey = "RyukSign.updatePins"
 
-	var updateCount: Int { updates.count }
+	var updateCount: Int { hasComputed ? updates.count : cachedUpdateCount }
 
 	private init() {
 		pins = UserDefaults.standard.data(forKey: Self._pinsKey)
@@ -168,6 +173,8 @@ final class AppUpdateChecker: ObservableObject {
 			AppOffload.shared.prune(keeping: uuids)
 		}
 
+		let configuredSources = Storage.shared.getSources().count
+		let sourcesReady = configuredSources == 0 || !sources.isEmpty
 		let input = Input(
 			sources: sources,
 			library: library,
@@ -186,7 +193,16 @@ final class AppUpdateChecker: ObservableObject {
 			_byLibraryUUID = result.updates.reduce(into: [:]) { map, update in
 				for uuid in update.libraryUUIDs { map[uuid] = update }
 			}
+			// Sources still loading: keep the persisted count on
+			// screen instead of flashing 0 then counting up.
+			guard sourcesReady else { return }
 			updates = result.updates
+			hasComputed = true
+			cachedUpdateCount = result.updates.count
+			let defaults = UserDefaults.standard
+			defaults.set(cachedUpdateCount, forKey: "RyukSign.appUpdates.cachedCount")
+			let summary = result.updates.map { "\($0.id)|\($0.name)|\($0.installedVersion)|\($0.best.version)" }
+			defaults.set(summary, forKey: "RyukSign.appUpdates.cachedSummary")
 		}
 	}
 

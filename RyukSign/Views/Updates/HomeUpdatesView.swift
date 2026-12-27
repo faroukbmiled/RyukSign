@@ -38,17 +38,30 @@ final class GeneralUpdatesModel: ObservableObject {
 	@Published private(set) var newVersions: [NewVersion] = []
 	@Published private(set) var unseenKeys: Set<String> = []
 
-	/// Last computed badge, persisted so Home shows the count
-	/// instantly on open while the real recompute runs behind it.
+	/// Last computed badge, persisted so Home/tab show the count
+	/// instantly on open. It only changes on a complete recompute
+	/// (sources loaded), never counts up from 0 while loading.
 	@Published private(set) var cachedBadgeCount: Int =
 		UserDefaults.standard.integer(forKey: "RyukSign.generalUpdates.cachedBadge")
-	private var _hasComputed = false
+	@Published private(set) var cachedInstalledCount: Int =
+		UserDefaults.standard.integer(forKey: "RyukSign.generalUpdates.cachedInstalled")
+	@Published private(set) var cachedUnseenCount: Int =
+		UserDefaults.standard.integer(forKey: "RyukSign.generalUpdates.cachedUnseen")
 
-	/// Installed updates plus new versions not yet seen on the page.
-	var badgeCount: Int {
-		_hasComputed
-			? AppUpdateChecker.shared.updates.count + unseenKeys.count
-			: cachedBadgeCount
+	/// Installed updates plus unseen new versions, from cache until
+	/// a complete background refresh replaces it silently.
+	var badgeCount: Int { cachedBadgeCount }
+
+	private func _persistBadge(installed: Int, unseen: Int) {
+		cachedInstalledCount = installed
+		cachedUnseenCount = unseen
+		cachedBadgeCount = installed + unseen
+		let defaults = UserDefaults.standard
+		defaults.set(cachedBadgeCount, forKey: "RyukSign.generalUpdates.cachedBadge")
+		defaults.set(installed, forKey: "RyukSign.generalUpdates.cachedInstalled")
+		defaults.set(unseen, forKey: "RyukSign.generalUpdates.cachedUnseen")
+		defaults.set(newVersions.map(\.key), forKey: "RyukSign.generalUpdates.cachedSummary")
+		defaults.set(Date.now.timeIntervalSince1970, forKey: "RyukSign.generalUpdates.cachedAt")
 	}
 
 	private static let _seenKey = "RyukSign.generalUpdates.seen"
@@ -63,6 +76,7 @@ final class GeneralUpdatesModel: ObservableObject {
 	private init() {
 		Publishers.MergeMany(
 			SourcesViewModel.shared.$sources.map { _ in }.eraseToAnyPublisher(),
+			SourcesViewModel.shared.$isFinished.map { _ in }.eraseToAnyPublisher(),
 			AppUpdateChecker.shared.$updates.map { _ in }.eraseToAnyPublisher(),
 			SourceCollections.shared.$hiddenApps.removeDuplicates().map { _ in }.eraseToAnyPublisher()
 		)
@@ -79,10 +93,7 @@ final class GeneralUpdatesModel: ObservableObject {
 		UserDefaults.standard.set(Array(seen.suffix(500)), forKey: Self._seenKey)
 		UserDefaults.standard.set(true, forKey: Self._seededKey)
 		unseenKeys = []
-		if _hasComputed {
-			cachedBadgeCount = badgeCount
-			UserDefaults.standard.set(cachedBadgeCount, forKey: "RyukSign.generalUpdates.cachedBadge")
-		}
+		_persistBadge(installed: AppUpdateChecker.shared.updateCount, unseen: 0)
 	}
 
 	private struct _Snapshot: Sendable {
@@ -147,11 +158,20 @@ final class GeneralUpdatesModel: ObservableObject {
 				return Array(bestByApp.values.sorted { $0.date > $1.date }.prefix(cap))
 			}.value
 			guard !Task.isCancelled else { return }
+			// Incomplete load (sources still fetching / installed
+			// updates not computed yet): keep showing the cached
+			// badge and list; the finished-load trigger recomputes.
+			let configured = Storage.shared.getSources().count
+			guard configured == 0
+				|| (SourcesViewModel.shared.isFinished && !snapshots.isEmpty
+					&& AppUpdateChecker.shared.hasComputed)
+			else { return }
 			newVersions = built
 			_updateUnseen()
-			_hasComputed = true
-			cachedBadgeCount = badgeCount
-			UserDefaults.standard.set(cachedBadgeCount, forKey: "RyukSign.generalUpdates.cachedBadge")
+			_persistBadge(
+				installed: AppUpdateChecker.shared.updates.count,
+				unseen: unseenKeys.count
+			)
 		}
 	}
 

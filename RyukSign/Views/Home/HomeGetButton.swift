@@ -32,6 +32,7 @@ struct HomeGetButton: View {
 
 	@ObservedObject private var _downloads = DownloadManager.shared
 	@ObservedObject private var _checker = AppUpdateChecker.shared
+	@State private var _openFailed = false
 
 	private var _update: AppUpdate? {
 		guard let bundleID = app.id else { return nil }
@@ -76,6 +77,11 @@ struct HomeGetButton: View {
 			}
 		}
 		.contextMenu { _quickActions }
+		.alert(.localized("Couldn't open that app"), isPresented: $_openFailed) {
+			Button(.localized("OK"), role: .cancel) {}
+		} message: {
+			Text(.localized("It may not be installed anymore. Showing it in your Library instead."))
+		}
 		.accessibilityLabel(_title)
 	}
 
@@ -89,8 +95,8 @@ struct HomeGetButton: View {
 		Text(title)
 			.font(.caption.weight(.bold))
 			.foregroundStyle(style == .onImage ? Color.black : Color.accentColor)
-			.padding(.horizontal, 18)
-			.frame(minWidth: 74, minHeight: 30)
+			.padding(.horizontal, 22)
+			.frame(minWidth: 82, minHeight: 34)
 			.background(
 				style == .onImage ? Color.white : Color(uiColor: .secondarySystemFill),
 				in: Capsule()
@@ -111,14 +117,23 @@ struct HomeGetButton: View {
 	/// OPEN: launch the signed copy when there is one; otherwise show
 	/// the library entry (an imported IPA can't be launched).
 	private func _openInstalled() {
-		guard let bundleID = app.id,
-			  let libraryApp = Storage.shared.getAllApps().first(where: {
-				  $0.originalIdentifier == bundleID || $0.identifier == bundleID
-			  })
-		else { return }
-		if libraryApp.isSigned, let identifier = libraryApp.identifier {
-			UIApplication.openApp(with: identifier)
-		} else if let uuid = libraryApp.uuid {
+		guard let bundleID = app.id else { _openFailed = true; return }
+		let matches = Storage.shared.getAllApps().filter {
+			$0.originalIdentifier == bundleID || $0.identifier == bundleID
+		}
+		// Signed copy first; try every identifier it may be installed
+		// under (signed id, original id, source bundle id).
+		var candidates: [String] = []
+		for entry in matches.sorted(by: { $0.isSigned && !$1.isSigned }) {
+			for id in [entry.identifier, entry.originalIdentifier] {
+				if let id, !id.isEmpty, !candidates.contains(id) { candidates.append(id) }
+			}
+		}
+		if !candidates.contains(bundleID) { candidates.append(bundleID) }
+		for id in candidates where UIApplication.openApp(with: id) { return }
+		// Never fail silently: say so and show the Library entry.
+		_openFailed = true
+		if let uuid = matches.first?.uuid {
 			TabSelectionObserver.shared.navigateToLibraryWithHighlight(uuid: uuid)
 		}
 	}

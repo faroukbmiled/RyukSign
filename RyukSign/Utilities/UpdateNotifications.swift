@@ -24,6 +24,7 @@ enum UpdateNotifications {
 	private static let _notifiedUpdatesKey = "RyukSign.updateNotifications.notifiedUpdates"
 	private static let _notifiedRevokedKey = "RyukSign.updateNotifications.notifiedRevoked"
 	private static let _lastCheckKey = "RyukSign.updateNotifications.lastCheck"
+	private static let _knownNewsKey = "RyukSign.updateNotifications.knownNews"
 	private static let _maxIndividual = 8
 
 	private static var _isChecking = false
@@ -121,7 +122,7 @@ enum UpdateNotifications {
 			await SelfUpdateManager.shared.check()
 		}
 		if libraryEnabled { _notifyLibraryUpdates() }
-		if releasesEnabled { _notifyNewReleases() }
+		if releasesEnabled { _notifyNewReleases(); _notifySourceNews() }
 		_checkCertificates()
 		await WatchlistManager.shared.checkNow()
 		await TelegramFilesModel.shared.checkPinnedChannelsForNewFiles()
@@ -234,6 +235,35 @@ enum UpdateNotifications {
 		defaults.set(true, forKey: _seededKey)
 	}
 
+	// MARK: - Source news
+
+	private static func _notifySourceNews() {
+		var current: [String: String] = [:]
+		for (source, repo) in SourcesViewModel.shared.sources {
+			guard let sourceID = source.identifier, isSourceEnabled(sourceID) else { continue }
+			for item in repo.news ?? [] {
+				let key = sourceID + "|" + item.id
+				current[key] = item.title
+			}
+		}
+		guard !current.isEmpty else { return }
+		let defaults = UserDefaults.standard
+		let known = defaults.dictionary(forKey: _knownNewsKey) as? [String: String]
+		if let known {
+			for (key, title) in current where known[key] == nil {
+				_post(
+					id: "news.\(key)",
+					title: .localized("Source News"),
+					body: title,
+					thread: "source-news"
+				)
+			}
+		}
+		var merged = known ?? [:]
+		for (key, title) in current { merged[key] = title }
+		defaults.set(merged, forKey: _knownNewsKey)
+	}
+
 	// MARK: - Certificates
 
 	private static func _checkCertificates() {
@@ -270,6 +300,7 @@ enum UpdateNotifications {
 		content.body = body
 		content.sound = .default
 		content.threadIdentifier = thread
+		content.badge = NSNumber(value: max(1, AppUpdateChecker.shared.updateCount))
 		UNUserNotificationCenter.current().add(
 			UNNotificationRequest(identifier: id, content: content, trigger: nil)
 		)

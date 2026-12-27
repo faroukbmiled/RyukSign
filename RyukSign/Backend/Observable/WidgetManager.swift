@@ -187,29 +187,32 @@ final class WidgetManager {
 	/// not-before floor — iOS alone decides whether/when either runs, and
 	/// force-quitting the app stops both until it is opened again.
 	nonisolated static func scheduleRefresh() {
-		WidgetCenter.shared.getCurrentConfigurations { result in
-			let hasUpdateWidget = (try? result.get())?.contains { _updateKinds.contains($0.kind) } ?? false
-			let wantsBackgroundNotifications = UpdateNotifications.backgroundChecksEnabled
-			guard hasUpdateWidget || wantsBackgroundNotifications else {
-				BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: refreshTask)
-				BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: processingTask)
-				return
-			}
-			let refresh = BGAppRefreshTaskRequest(identifier: refreshTask)
-			refresh.earliestBeginDate = Date(
-				timeIntervalSinceNow: wantsBackgroundNotifications ? 15 * 60 : _refreshInterval
-			)
-			try? BGTaskScheduler.shared.submit(refresh)
+		// Submit synchronously, before any async lookup: when the app is
+		// entering the background iOS may suspend it before an async
+		// WidgetCenter callback fires, which silently dropped every
+		// scheduled wake (no background notifications at all). The widget
+		// check below only ever cancels when both features are off.
+		let wantsBackgroundNotifications = UpdateNotifications.backgroundChecksEnabled
+		let refresh = BGAppRefreshTaskRequest(identifier: refreshTask)
+		refresh.earliestBeginDate = Date(
+			timeIntervalSinceNow: wantsBackgroundNotifications ? 5 * 60 : _refreshInterval
+		)
+		try? BGTaskScheduler.shared.submit(refresh)
 
-			guard wantsBackgroundNotifications else {
-				BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: processingTask)
-				return
-			}
+		if wantsBackgroundNotifications {
 			let processing = BGProcessingTaskRequest(identifier: processingTask)
 			processing.requiresNetworkConnectivity = true
 			processing.requiresExternalPower = false
-			processing.earliestBeginDate = Date(timeIntervalSinceNow: 30 * 60)
+			processing.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60)
 			try? BGTaskScheduler.shared.submit(processing)
+		} else {
+			BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: processingTask)
+			WidgetCenter.shared.getCurrentConfigurations { result in
+				let hasUpdateWidget = (try? result.get())?.contains { _updateKinds.contains($0.kind) } ?? false
+				if !hasUpdateWidget {
+					BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: refreshTask)
+				}
+			}
 		}
 	}
 

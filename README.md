@@ -1,9 +1,9 @@
 <p align="center"><img alt="وسم Wasm icon" src=".github/images/wasm-icon.jpg" width="128"></p>
 
-<h1 align="center">Wasm</h1>
+<h1 align="center">وسم Wasm</h1>
 
 <p align="center">Sign and install iOS apps on your device, with your own certificate — your mark, your apps.<br>
-<strong>Version 5.1</strong> — personal fork of <a href="https://github.com/faroukbmiled/RyukSign">RyukSign by faroukbmiled</a>.</p>
+<strong>Version 5.2</strong> — personal fork of <a href="https://github.com/faroukbmiled/RyukSign">RyukSign by faroukbmiled</a>.</p>
 
 <p align="center">
   <a href="https://github.com/MustafaMohammed12/RyukSign/releases"><img alt="GitHub Release" src="https://img.shields.io/github/v/release/MustafaMohammed12/RyukSign?include_prereleases"></a>

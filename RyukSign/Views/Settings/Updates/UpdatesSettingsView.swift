@@ -13,14 +13,14 @@ struct UpdatesSettingsView: View {
 	@ObservedObject private var _manager = SelfUpdateManager.shared
 	@AppStorage("Feather.selfUpdateAutoCheck") private var _autoCheck: Bool = true
 	@AppStorage(Storage.selfUpdateCertificateKey) private var _certUUID: String = ""
-	@AppStorage("Feather.selfUpdateMethod") private var _method: Int = 0
+	@AppStorage("Feather.selfUpdateMethod") private var _method: Int = 1
 
 	@State private var _selected: SelfUpdateRelease?
 
 	private let _certificates = Storage.shared.getAllCertificates()
 
 	var body: some View {
-		NBList(.localized("RyukSign Updates")) {
+		NBList(.localized("Wasm Updates")) {
 			_statusSection
 			_optionsSection
 			if !_manager.ignoredVersions.isEmpty { _ignoredSection }
@@ -34,9 +34,7 @@ struct UpdatesSettingsView: View {
 		.sheet(item: $_selected) { release in
 			SelfUpdateSheet(release: release, offersReminders: false)
 		}
-		.task {
-			await _manager.check()
-		}
+		.task { await _manager.check() }
 	}
 
 	// MARK: Status
@@ -96,8 +94,8 @@ struct UpdatesSettingsView: View {
 				Toggle(.localized("Automatic Update Checks"), isOn: $_autoCheck)
 					.settingsAnchor(.localized("Automatic Update Checks"))
 				Picker(.localized("Install Method"), selection: $_method) {
-					Text(.localized("Server")).tag(0)
 					Text(.localized("IDevice")).tag(1)
+					Text(_manager.isServerConfigured ? .localized("Server") : .localized("Server (Unavailable)")).tag(0)
 				}
 				.settingsAnchor(.localized("Install Method"))
 				Picker(.localized("Signing Certificate"), selection: $_certUUID) {
@@ -110,9 +108,11 @@ struct UpdatesSettingsView: View {
 			} footer: {
 				VStack(alignment: .leading, spacing: 6) {
 					Text(_method == 0
-						 ? .localized("Server: your certificate is sent over HTTPS, the update is signed remotely, and iOS installs it. No pairing file needed.")
+						 ? (_manager.isServerConfigured
+							? .localized("Server: your certificate is sent over HTTPS, the update is signed remotely, and iOS installs it. No pairing file needed.")
+							: .localized("Server isn't set up yet, so updates use IDevice locally until a server is configured."))
 						 : .localized("IDevice: the update is signed on-device and installed over a pairing file."))
-					Text(.localized("Sign with the certificate you first installed RyukSign with, or iOS won't update it in place."))
+					Text(.localized("Sign with the certificate you first installed Wasm with, or iOS won't update it in place."))
 				}
 			}
 
@@ -122,7 +122,7 @@ struct UpdatesSettingsView: View {
 						LocalDevVPNRows()
 					}
 					if !_manager.hasPairing {
-						Label(.localized("IDevice updates need a pairing file. Set it up in Installation settings, or switch to Server."), systemImage: "exclamationmark.triangle.fill")
+						Label(.localized("IDevice updates need a pairing file. Set it up in Installation settings; without it the signed update stays ready in the Library."), systemImage: "exclamationmark.triangle.fill")
 							.font(.footnote)
 							.foregroundStyle(.secondary)
 					}
@@ -130,12 +130,6 @@ struct UpdatesSettingsView: View {
 					if InstallConnection.current == .localDevVPN {
 						Text(.localized("IDevice updates need the loopback VPN connected. Enable LocalDevVPN, then update."))
 					}
-				}
-			} else if _method == 0, !_manager.isServerConfigured {
-				Section {
-					Label(.localized("The updater server isn't available in this build."), systemImage: "exclamationmark.triangle.fill")
-						.font(.footnote)
-						.foregroundStyle(.secondary)
 				}
 			}
 		}

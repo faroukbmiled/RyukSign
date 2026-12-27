@@ -6,10 +6,11 @@
 //
 
 import SwiftUI
+import UIKit
 
 extension Image {
 	static var currentAppIcon: Image {
-		Image(uiImage: Bundle.main.iconFileName.flatMap(UIImage.init(named:)) ?? UIImage())
+		Image(uiImage: Bundle.main.iconFileName.flatMap(UIImage.init(named:)) ?? AppIconView.altImage(UIApplication.shared.alternateIconName))
 	}
 
 	static func appIconCornerRadius(_ size: CGFloat) -> CGFloat {

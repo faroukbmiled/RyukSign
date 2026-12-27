@@ -374,21 +374,10 @@ struct HomeView: View {
 		.padding(.top, 8)
 	}
 
+	/// Standard iOS Edit text button, like upstream.
 	private var _editMenu: some View {
-		Menu {
-			Button(.localized("Edit Home"), systemImage: "slider.horizontal.3") {
-				_showEditHome = true
-			}
-			if _prefs.hasHiddenContent || !_prefs.hiddenSections.isEmpty {
-				Button(.localized("Show Hidden Content"), systemImage: "eye") {
-					_showEditHome = true
-				}
-			}
-		} label: {
-			Image(systemName: "ellipsis.circle.fill")
-				.font(.title2)
-				.foregroundStyle(.secondary)
-				.frame(width: 42, height: 42)
+		Button(.localized("Edit")) {
+			_showEditHome = true
 		}
 		.accessibilityLabel(.localized("Edit Home"))
 	}
@@ -512,23 +501,14 @@ struct HomeView: View {
 		VStack(spacing: 10) {
 			TabView(selection: $_heroIndex) {
 				ForEach(Array(_hero.enumerated()), id: \.element.id) { index, entry in
-					ZStack(alignment: .bottomTrailing) {
-						NavigationLink {
-							SourceAppsDetailView(source: entry.source, app: entry.app)
-						} label: {
-							_heroCard(entry, loadImage: abs(index - _heroIndex) <= 1)
-						}
-						.buttonStyle(PressableStyle(scale: 0.98))
-						_getButton(entry, style: .onImage)
-							.padding(16)
-					}
+					_heroCard(entry, loadImage: abs(index - _heroIndex) <= 1)
 					.tag(index)
 					.padding(.horizontal, 2)
 					.contextMenu { _rowMenu(entry) }
 				}
 			}
 			.tabViewStyle(.page(indexDisplayMode: .never))
-			.frame(height: 330)
+			.frame(height: 520)
 
 			HStack(spacing: 6) {
 				ForEach(_hero.indices, id: \.self) { index in
@@ -542,60 +522,63 @@ struct HomeView: View {
 		.padding(.top, 18)
 	}
 
+	/// Official App Store Today hero: eyebrow tab top-left, full-bleed
+	/// artwork, gradient into a solid base, eyebrow + headline +
+	/// subtitle, then the app row with its Get pill.
 	private func _heroCard(_ entry: Entry, loadImage: Bool) -> some View {
-		ZStack(alignment: .bottomLeading) {
-			if loadImage, let shot = entry.app.currentScreenshotURLs.first {
-				Color.clear
-					.overlay {
-						LazyImage(url: shot) { state in
-							if let image = state.image {
-								image.resizable().scaledToFill()
-							} else {
-								LinearGradient(colors: [.accentColor.opacity(0.7), .purple.opacity(0.7)],
-											   startPoint: .topLeading, endPoint: .bottomTrailing)
-							}
-						}
-						.processors([.resize(width: 900)])
+		let base = Color(red: 0.02, green: 0.16, blue: 0.15)
+		return ZStack(alignment: .topLeading) {
+			VStack(spacing: 0) {
+				ZStack(alignment: .bottomLeading) {
+					if loadImage, let shot = entry.app.currentScreenshotURLs.first {
+						Color.clear.overlay {
+							LazyImage(url: shot) { state in
+								if let image = state.image { image.resizable().scaledToFill() }
+								else { LinearGradient(colors: [.teal, .indigo], startPoint: .topLeading, endPoint: .bottomTrailing) }
+							}.processors([.resize(width: 900)])
+						}.clipped()
+					} else {
+						LinearGradient(colors: [.teal, .indigo], startPoint: .topLeading, endPoint: .bottomTrailing)
 					}
-					.clipped()
-			} else {
-				LinearGradient(colors: [.accentColor.opacity(0.7), .purple.opacity(0.7)],
-							   startPoint: .topLeading, endPoint: .bottomTrailing)
-			}
-			LinearGradient(colors: [.black.opacity(0.25), .clear, .black.opacity(0.78)],
-						   startPoint: .top, endPoint: .bottom)
-
-			VStack(alignment: .leading, spacing: 0) {
-				Text(.localized("FEATURED"))
-					.font(.caption.weight(.bold))
-					.foregroundStyle(.white.opacity(0.85))
-					.padding(16)
-				Spacer()
-				HStack(spacing: 12) {
-					HomeAppIcon(url: entry.app.iconURL, size: 56)
-					VStack(alignment: .leading, spacing: 2) {
-						Text(entry.source.name ?? "")
-							.font(.caption.weight(.semibold))
-							.foregroundStyle(.white.opacity(0.8))
+					LinearGradient(colors: [.clear, base], startPoint: .center, endPoint: .bottom)
+					VStack(alignment: .leading, spacing: 6) {
+						Text((entry.source.name ?? "").uppercased())
+							.font(.caption.weight(.bold)).foregroundStyle(.white.opacity(0.75))
 						Text(entry.name)
-							.font(.title3.weight(.bold))
-							.foregroundStyle(.white)
-							.lineLimit(1)
+							.font(.system(size: 30, weight: .bold)).foregroundStyle(.white).lineLimit(2)
 						if !entry.subtitle.isEmpty {
-							Text(entry.subtitle)
-								.font(.subheadline)
-								.foregroundStyle(.white.opacity(0.85))
-								.lineLimit(1)
+							Text(entry.subtitle).font(.body).foregroundStyle(.white.opacity(0.8)).lineLimit(2)
 						}
-					}
-					Spacer(minLength: 84)
+					}.padding(20)
 				}
-				.padding(16)
+				.frame(height: 420)
+				HStack(spacing: 14) {
+					HomeAppIcon(url: entry.app.iconURL, size: 58)
+					VStack(alignment: .leading, spacing: 2) {
+						Text(entry.name).font(.headline).foregroundStyle(.white).lineLimit(1)
+						Text(entry.subtitle.isEmpty ? (entry.source.name ?? "") : entry.subtitle)
+							.font(.subheadline).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+					}
+					Spacer(minLength: 8)
+					_getButton(entry, style: .onImage)
+				}
+				.padding(20)
+				.background(base)
 			}
+			Text(.localized("FEATURED"))
+				.font(.caption.weight(.bold)).foregroundStyle(.white)
+				.padding(.horizontal, 14).padding(.vertical, 8)
+				.background(base, in: UnevenRoundedRectangle(topLeadingRadius: 24, bottomLeadingRadius: 0, bottomTrailingRadius: 16, topTrailingRadius: 0, style: .continuous))
 		}
-		.frame(height: 330)
+		.frame(height: 520)
 		.clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-		.shadow(color: .black.opacity(0.16), radius: 10, y: 5)
+		.shadow(color: .black.opacity(0.2), radius: 12, y: 6)
+		.background {
+			NavigationLink { SourceAppsDetailView(source: entry.source, app: entry.app) } label: { Color.clear }
+				.buttonStyle(.plain)
+				.accessibilityLabel(entry.name)
+		}
+		.contextMenu { _rowMenu(entry) }
 	}
 
 	// MARK: - Updates shelf
@@ -975,60 +958,62 @@ struct HomeView: View {
 
 	@ViewBuilder
 	private func _todayCard(source: ASRepository, item: ASRepository.News) -> some View {
-		let card = VStack(alignment: .leading, spacing: 0) {
-			if let image = item.allImageURLs.first {
-				// App Store Today proportions: full card width, 16:9
-				// artwork. The clear spacer owns the size so a wide
-				// source image can never stretch the card off-screen.
-				Color.clear
-					.aspectRatio(16 / 9, contentMode: .fit)
-					.overlay {
-						LazyImage(url: image) { state in
-							if let img = state.image {
-								img.resizable().scaledToFill()
-							} else {
-								Color.secondary.opacity(0.15)
-							}
+		let base = Color(red: 0.05, green: 0.12, blue: 0.22)
+		let linkedApp = item.appID.flatMap { id in source.apps.first { $0.id == id } }
+		let card = ZStack(alignment: .topLeading) {
+			VStack(spacing: 0) {
+				ZStack(alignment: .bottomLeading) {
+					if let image = item.allImageURLs.first {
+						Color.clear.frame(height: 340).overlay {
+							LazyImage(url: image) { state in
+								if let img = state.image { img.resizable().scaledToFill() }
+								else { LinearGradient(colors: [.blue, .purple], startPoint: .topLeading, endPoint: .bottomTrailing) }
+							}.processors([.resize(width: 900)])
+						}.clipped()
+					} else {
+						LinearGradient(colors: [.blue, .purple], startPoint: .topLeading, endPoint: .bottomTrailing).frame(height: 340)
+					}
+					LinearGradient(colors: [.clear, base], startPoint: .center, endPoint: .bottom)
+					VStack(alignment: .leading, spacing: 6) {
+						Text((source.name ?? "").uppercased())
+							.font(.caption.weight(.bold)).foregroundStyle(.white.opacity(0.75))
+						Text(item.title)
+							.font(.system(size: 28, weight: .bold)).foregroundStyle(.white).lineLimit(3)
+						if !item.caption.isEmpty {
+							Text(item.caption).font(.body).foregroundStyle(.white.opacity(0.8)).lineLimit(2)
 						}
-						.processors([.resize(width: 800)])
+					}.padding(20)
+				}
+				HStack(spacing: 14) {
+					HomeAppIcon(url: linkedApp?.iconURL ?? source.iconURL, size: 58)
+					VStack(alignment: .leading, spacing: 2) {
+						Text(linkedApp?.currentName ?? source.name ?? "").font(.headline).foregroundStyle(.white).lineLimit(1)
+						Text(linkedApp?.subtitle ?? item.date?.date.formatted(.relative(presentation: .named)) ?? "")
+							.font(.subheadline).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
 					}
-					.clipped()
-			}
-			VStack(alignment: .leading, spacing: 4) {
-				HStack(spacing: 6) {
-					if item.pinned {
-						Image(systemName: "pin.fill").foregroundStyle(.orange)
-					}
-					Text((source.name ?? "").uppercased())
-						.font(.caption.weight(.bold))
-						.foregroundStyle(.secondary)
-					Spacer()
-					if let date = item.date?.date {
-						Text(date.formatted(.relative(presentation: .named)))
-							.font(.caption).foregroundStyle(.secondary)
+					Spacer(minLength: 8)
+					if let linkedApp {
+						HomeGetButton(app: linkedApp, source: source, style: .onImage)
 					}
 				}
-				Text(item.title).font(.title3.weight(.bold)).lineLimit(2)
-				Text(item.caption)
-					.font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+				.padding(20).background(base)
 			}
-			.padding(16)
+			Text(item.pinned ? .localized("PINNED") : .localized("HAPPENING NOW"))
+				.font(.caption.weight(.bold)).foregroundStyle(.white)
+				.padding(.horizontal, 14).padding(.vertical, 8)
+				.background(base, in: UnevenRoundedRectangle(topLeadingRadius: 24, bottomLeadingRadius: 0, bottomTrailingRadius: 16, topTrailingRadius: 0, style: .continuous))
 		}
-		.homeGlass(corner: 24)
 		.clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-
-		if let appID = item.appID,
-		   let app = source.apps.first(where: { $0.id == appID }) {
-			NavigationLink {
-				SourceAppsDetailView(source: source, app: app)
-			} label: { card }
-			.buttonStyle(PressableStyle(scale: 0.98))
+		.shadow(color: .black.opacity(0.2), radius: 12, y: 6)
+		// Link sits behind the card so the Get pill stays tappable.
+		if let linkedApp {
+			card.background {
+				NavigationLink { SourceAppsDetailView(source: source, app: linkedApp) } label: { Color.clear }
+					.buttonStyle(.plain)
+			}
 		} else if let url = item.url {
-			Link(destination: url) { card }
-				.buttonStyle(PressableStyle(scale: 0.98))
-		} else {
-			card
-		}
+			card.background { Link(destination: url) { Color.clear } }
+		} else { card }
 	}
 
 	// MARK: - Categories + top apps
@@ -1138,14 +1123,19 @@ struct HomeView: View {
 		ranked: Bool = false,
 		badge: ((Entry) -> String?)? = nil
 	) -> some View {
+		// Official App Store collection card grouping.
 		LazyVStack(spacing: 0) {
 			ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
 				_appRow(entry, rank: ranked ? index + 1 : nil, badge: badge?(entry))
 				if index < entries.count - 1 {
-					Divider().padding(.leading, ranked ? 102 : 74)
+					Divider().padding(.leading, ranked ? 104 : 76)
 				}
 			}
 		}
+		.padding(.horizontal, 18)
+		.padding(.vertical, 8)
+		.background(Color(uiColor: .secondarySystemGroupedBackground),
+					in: RoundedRectangle(cornerRadius: 24, style: .continuous))
 	}
 
 	private func _appRow(_ entry: Entry, rank: Int? = nil, badge: String? = nil) -> some View {
@@ -1160,7 +1150,7 @@ struct HomeView: View {
 							.foregroundStyle(.secondary)
 							.frame(width: 28)
 					}
-					HomeAppIcon(url: entry.app.iconURL, size: 60)
+					HomeAppIcon(url: entry.app.iconURL, size: 62)
 					VStack(alignment: .leading, spacing: 2) {
 						HStack(spacing: 6) {
 							Text(entry.name).font(.headline).lineLimit(1)
@@ -1173,7 +1163,7 @@ struct HomeView: View {
 							}
 						}
 						Text(entry.subtitle)
-							.font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+							.font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
 						HStack(spacing: 8) {
 							if let version = entry.version {
 								Text("v\(version)")
