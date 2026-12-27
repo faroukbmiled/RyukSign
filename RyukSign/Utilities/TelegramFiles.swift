@@ -451,7 +451,13 @@ final class LiveTelegramClient: TelegramClientAdapter {
 	func join(_ target: TelegramJoinTarget) async throws -> TelegramChatSummary {
 		switch target {
 		case .inviteLink(let link):
-			return await summary(from: try await ensureClient().joinChatByInviteLink(inviteLink: link))
+			let api = ensureClient()
+			// joinChatByInviteLink returns a ChatJoinResult, not the Chat;
+			// re-check the link after joining to learn the chat id.
+			_ = try await api.joinChatByInviteLink(inviteLink: link)
+			let info = try await api.checkChatInviteLink(inviteLink: link)
+			guard info.chatId != 0 else { throw TelegramError.invalidJoinLink }
+			return await summary(from: try await api.getChat(chatId: info.chatId))
 		case .username(let name):
 			let chat = try await publicChannelOrGroup(username: name)
 			do {
@@ -773,7 +779,7 @@ final class TelegramFilesModel: ObservableObject {
 				: .localized("%lld new files, newest: %@", arguments: fresh.count, first.filename)
 			content.sound = .default
 			content.threadIdentifier = "telegram-pinned"
-			UNUserNotificationCenter.current().add(UNNotificationRequest(
+			try? await UNUserNotificationCenter.current().add(UNNotificationRequest(
 				identifier: "telegram.pinned.\(chatId).\(newest)", content: content, trigger: nil))
 		}
 		savePinnedBaseline(baseline)
