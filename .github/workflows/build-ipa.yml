@@ -12,13 +12,14 @@ concurrency:
 
 jobs:
   build:
-    # macos-26 (GA pool, far more runners than the xcode-27 preview image,
-    # whose jobs kept dying un-acquired after 15m). No feature is removed:
-    # the iOS 27 on-device pairing code uses only pre-27 SDK APIs (dnssd,
-    # UserNotifications, IDevice FFI) behind @available(iOS 27.0) runtime
-    # guards, so it compiles with the iOS 26 SDK and still activates on
-    # iOS 27 devices. Liquid Glass APIs are iOS 26, present in Xcode 26.6.
-    runs-on: macos-26
+    # macos-26-intel: separate Intel pool, escaping the arm64 capacity
+    # shortage that cancelled jobs un-acquired after 15m since Nov 2026
+    # (GitHub expects arm64 relief Jan-Feb 2027). Same macOS 26 image and
+    # Xcode 26.6 as macos-26, 4 CPU/14 GB standard runner, and the Makefile
+    # pins -arch arm64 so the IPA is identical (cross-compiled). No feature
+    # removed: Liquid Glass iOS 26 APIs are in Xcode 26.6; iOS 27 pairing
+    # code uses pre-27 APIs behind @available(iOS 27.0) runtime guards.
+    runs-on: macos-26-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -37,9 +38,9 @@ jobs:
           path: |
             .build-tmp/RyukSign
             ~/Library/Caches/org.swift.swiftpm
-          key: ryuksign-dd-${{ hashFiles('RyukSign.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'RyukSign.xcodeproj/project.pbxproj') }}
+          key: ryuksign-dd-intel-${{ hashFiles('RyukSign.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'RyukSign.xcodeproj/project.pbxproj') }}
           restore-keys: |
-            ryuksign-dd-
+            ryuksign-dd-intel-
       - name: Compile RyukSign (unsigned)
         run: |
           make TMPDIR="$GITHUB_WORKSPACE/.build-tmp"

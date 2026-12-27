@@ -1,0 +1,199 @@
+import UIKit
+import UniformTypeIdentifiers
+
+/// "Import to Library" share extension.
+///
+/// Copies every shared file into the app-group inbox
+/// (`SharedImports/` inside `group.ryuk2.anoxclan.com`) and then tries to
+/// open RyukSign, which imports the inbox into the Library / Tweak Manager
+/// on launch and on every foreground. If opening the host app is refused
+/// by the system, the files still import next time RyukSign is opened —
+/// nothing is lost.
+final class ShareViewController: UIViewController {
+    static let appGroup = "group.ryuk2.anoxclan.com"
+    static let inboxFolder = "SharedImports"
+
+    private let statusLabel = UILabel()
+    private let spinner = UIActivityIndicatorView(style: .large)
+    private var didStart = false
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .systemBackground
+
+        let title = UILabel()
+        title.text = "Import to Library"
+        title.font = .preferredFont(forTextStyle: .headline)
+        title.textAlignment = .center
+
+        statusLabel.text = "Preparing…"
+        statusLabel.font = .preferredFont(forTextStyle: .subheadline)
+        statusLabel.textColor = .secondaryLabel
+        statusLabel.textAlignment = .center
+        statusLabel.numberOfLines = 0
+
+        spinner.startAnimating()
+
+        let stack = UIStackView(arrangedSubviews: [spinner, title, statusLabel])
+        stack.axis = .vertical
+        stack.spacing = 14
+        stack.alignment = .center
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            stack.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+            stack.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 32),
+            stack.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -32),
+        ])
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        guard !didStart else { return }
+        didStart = true
+        Task { await importSharedFiles() }
+    }
+
+    private func importSharedFiles() async {
+        let providers = (extensionContext?.inputItems as? [NSExtensionItem] ?? [])
+            .flatMap { $0.attachments ?? [] }
+
+        guard !providers.isEmpty else {
+            finish(message: "No files were shared.")
+            return
+        }
+
+        guard let inbox = Self.inboxURL() else {
+            finish(message: "Could not access the shared container. Open RyukSign once, then try again.")
+            return
+        }
+
+        var imported = 0
+        var failed: [String] = []
+
+        for (index, provider) in providers.enumerated() {
+            statusLabel.text = "Copying file \(index + 1) of \(providers.count)…"
+            do {
+                let name = try await copy(provider, into: inbox)
+                imported += 1
+                _ = name
+            } catch {
+                failed.append(provider.suggestedName ?? "file \(index + 1)")
+            }
+        }
+
+        if imported == 0 {
+            finish(message: "Import failed for: \(failed.joined(separator: ", "))")
+            return
+        }
+
+        statusLabel.text = imported == 1
+            ? "Saved. Opening RyukSign…"
+            : "Saved \(imported) files. Opening RyukSign…"
+        openHostApp()
+        // Give the open attempt a moment, then dismiss either way. The
+        // inbox is imported on launch/foreground even if opening fails.
+        try? await Task.sleep(nanoseconds: 600_000_000)
+        extensionContext?.completeRequest(returningItems: nil)
+    }
+
+    /// Copies one attachment into the inbox, preserving its filename.
+    /// Handles file URLs (Files/Telegram/etc.) and raw data providers.
+    private func copy(_ provider: NSItemProvider, into inbox: URL) async throws -> String {
+        // Prefer a real file URL so large IPAs are copied, not loaded in RAM.
+        let fileTypes = [
+            "thewonderofyou.Feather.ipa",
+            "com.apple.itunes.ipa",
+            "thewonderofyou.Feather.tipa",
+            "thewonderofyou.Feather.dylib",
+            "thewonderofyou.Feather.deb",
+            UTType.zip.identifier,
+            UTType.data.identifier,
+            UTType.item.identifier,
+        ]
+        for type in fileTypes where provider.hasItemConformingToTypeIdentifier(type) {
+            if let name = try? await copyFileRepresentation(provider, type: type, into: inbox) {
+                return name
+            }
+        }
+        // Fallback: first registered type, loaded as data.
+        guard let type = provider.registeredTypeIdentifiers.first else {
+            throw NSError(domain: "RyukSignShare", code: 1)
+        }
+        let data: Data = try await withCheckedThrowingContinuation { continuation in
+            provider.loadDataRepresentation(forTypeIdentifier: type) { data, error in
+                if let data { continuation.resume(returning: data) }
+                else { continuation.resume(throwing: error ?? NSError(domain: "RyukSignShare", code: 2)) }
+            }
+        }
+        let name = uniqueName(provider.suggestedName ?? "SharedFile", in: inbox)
+        try data.write(to: inbox.appendingPathComponent(name), options: .atomic)
+        return name
+    }
+
+    private func copyFileRepresentation(_ provider: NSItemProvider, type: String, into inbox: URL) async throws -> String {
+        try await withCheckedThrowingContinuation { continuation in
+            provider.loadFileRepresentation(forTypeIdentifier: type) { [weak self] url, error in
+                guard let self, let url else {
+                    continuation.resume(throwing: error ?? NSError(domain: "RyukSignShare", code: 3))
+                    return
+                }
+                // The provided URL is only valid inside this closure.
+                let suggested = provider.suggestedName
+                let base = (suggested?.isEmpty == false ? suggested! : url.lastPathComponent)
+                let name = self.uniqueName(base, in: inbox)
+                do {
+                    try FileManager.default.copyItem(at: url, to: inbox.appendingPathComponent(name))
+                    continuation.resume(returning: name)
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
+    }
+
+    private func uniqueName(_ name: String, in folder: URL) -> String {
+        let fm = FileManager.default
+        var candidate = name
+        var counter = 1
+        let ext = (name as NSString).pathExtension
+        let stem = (name as NSString).deletingPathExtension
+        while fm.fileExists(atPath: folder.appendingPathComponent(candidate).path) {
+            counter += 1
+            candidate = ext.isEmpty ? "\(stem) \(counter)" : "\(stem) \(counter).\(ext)"
+        }
+        return candidate
+    }
+
+    static func inboxURL() -> URL? {
+        guard let container = FileManager.default
+            .containerURL(forSecurityApplicationGroupIdentifier: appGroup)
+        else { return nil }
+        let inbox = container.appendingPathComponent(inboxFolder, isDirectory: true)
+        try? FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
+        return inbox
+    }
+
+    private func openHostApp() {
+        guard let url = URL(string: "ryuksign://import-shared") else { return }
+        // Share extensions cannot use extensionContext.open for the host
+        // app; walk the responder chain to UIApplication instead.
+        var responder: UIResponder? = self
+        while let current = responder {
+            if let application = current as? UIApplication {
+                application.open(url, options: [:], completionHandler: nil)
+                return
+            }
+            responder = current.next
+        }
+    }
+
+    private func finish(message: String) {
+        spinner.stopAnimating()
+        statusLabel.text = message
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
+            self?.extensionContext?.completeRequest(returningItems: nil)
+        }
+    }
+}

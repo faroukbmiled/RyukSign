@@ -133,6 +133,7 @@ struct RyukSignApp: App {
                 }
                 if newPhase == .active {
                     Task { await UpdateNotifications.checkOnOpen() }
+                    SharedImportInbox.drain()
                 }
             }
             .onGeometryChange(for: CGSize.self) { $0.size } action: { _ in
@@ -253,6 +254,8 @@ struct RyukSignApp: App {
 					]
 				)
 			}
+		} else if url.scheme == "ryuksign", url.host == "import-shared" {
+			SharedImportInbox.drain()
 		} else if let route = url.scheme == "ryuksign" ? url.host.flatMap(AppRoute.init(rawValue:)) : nil {
 			route.open()
 		} else if url.scheme == "ryuksign" {
