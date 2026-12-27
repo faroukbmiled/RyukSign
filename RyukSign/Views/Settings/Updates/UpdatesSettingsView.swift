@@ -20,7 +20,7 @@ struct UpdatesSettingsView: View {
 	private let _certificates = Storage.shared.getAllCertificates()
 
 	var body: some View {
-		NBList(.localized("Wasm Updates")) {
+		NBList(.localized("WasmSign Updates")) {
 			_statusSection
 			_optionsSection
 			if !_manager.ignoredVersions.isEmpty { _ignoredSection }
@@ -112,7 +112,7 @@ struct UpdatesSettingsView: View {
 							? .localized("Server: your certificate is sent over HTTPS, the update is signed remotely, and iOS installs it. No pairing file needed.")
 							: .localized("Server isn't set up yet, so updates use IDevice locally until a server is configured."))
 						 : .localized("IDevice: the update is signed on-device and installed over a pairing file."))
-					Text(.localized("Sign with the certificate you first installed Wasm with, or iOS won't update it in place."))
+					Text(.localized("Sign with the certificate you first installed WasmSign with, or iOS won't update it in place."))
 				}
 			}
 

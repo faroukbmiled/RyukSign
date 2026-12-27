@@ -82,3 +82,74 @@ struct SourcesReselectSetup: UIViewRepresentable {
 
 	func updateUIView(_ view: TabBarFinder.FinderView, context: Context) {}
 }
+
+// MARK: - Long-press Home tab opens Settings
+
+/// Holding the Home tab jumps straight to Settings (the route back
+/// when the Settings tab itself is hidden). SwiftUI's TabView has no
+/// long-press API, so — like SourcesReselect above — a UIKit gesture
+/// watches the real tab bar and only ever claims touches that land
+/// on the Home button. Respects `wasm.longPressHomeSettings`
+/// (default on, toggled in Tab Bar settings).
+private final class HomeTabLongPress: NSObject, UIGestureRecognizerDelegate {
+	static let shared = HomeTabLongPress()
+
+	static var isEnabled: Bool {
+		UserDefaults.standard.object(forKey: "wasm.longPressHomeSettings") as? Bool ?? true
+	}
+
+	private weak var _controller: UITabBarController?
+	private lazy var _press: UILongPressGestureRecognizer = {
+		let press = UILongPressGestureRecognizer(target: self, action: #selector(_openSettings(_:)))
+		press.minimumPressDuration = 0.45
+		// Swallow the touch so releasing doesn't also select Home
+		// over the Settings page we just opened.
+		press.cancelsTouchesInView = true
+		press.delegate = self
+		return press
+	}()
+
+	func install(on controller: UITabBarController) {
+		_controller = controller
+		if _press.view !== controller.view {
+			controller.view.addGestureRecognizer(_press)
+		}
+	}
+
+	func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+		Self.isEnabled && _isOnHomeTab(touch)
+	}
+
+	@objc private func _openSettings(_ gesture: UILongPressGestureRecognizer) {
+		guard gesture.state == .began else { return }
+		UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+		TabSelectionObserver.shared.open(.settings)
+	}
+
+	/// Same button identification as SourcesReselect: bar buttons are
+	/// in item order, mirrored in RTL. Bails when the counts disagree
+	/// (collapsed iOS 26 bar, sidebar) rather than guessing.
+	private func _isOnHomeTab(_ touch: UITouch) -> Bool {
+		guard
+			let bar = _controller?.tabBar, !bar.isHidden,
+			let view = touch.view, view.isDescendant(of: bar),
+			let button = sequence(first: view, next: \.superview).first(where: { $0 is UIControl }) as? UIControl,
+			let items = bar.items
+		else { return false }
+		let buttons = (button.superview?.subviews ?? []).filter { $0 is UIControl }
+			.sorted { $0.frame.minX < $1.frame.minX }
+		let tabs = TabBarPreferences.shared.barTabs
+		guard buttons.count == items.count, tabs.count == items.count,
+			  let homeIndex = tabs.firstIndex(of: .home)
+		else { return false }
+		let isRTL = bar.effectiveUserInterfaceLayoutDirection == .rightToLeft
+		return buttons[isRTL ? buttons.count - 1 - homeIndex : homeIndex] === button
+	}
+}
+
+struct HomeTabLongPressSetup: UIViewRepresentable {
+	func makeUIView(context: Context) -> TabBarFinder.FinderView {
+		TabBarFinder.FinderView { HomeTabLongPress.shared.install(on: $0) }
+	}
+	func updateUIView(_ view: TabBarFinder.FinderView, context: Context) {}
+}

@@ -85,7 +85,7 @@
 		</dict>
 		<dict>
 			<key>CFBundleTypeName</key>
-			<string>RyukSign Backup</string>
+			<string>WasmSign Backup</string>
 			<key>CFBundleTypeRole</key>
 			<string>Editor</string>
 			<key>LSHandlerRank</key>
@@ -495,7 +495,7 @@
 		<string>_remotepairing._tcp</string>
 	</array>
 	<key>NSUserNotificationUsageDescription</key>
-	<string>RyukSign will notify you when downloads complete and are ready to import.</string>
+	<string>WasmSign will notify you when downloads complete and are ready to import.</string>
 	<key>RyukSignBuildCommit</key>
 	<string>$(RYUKSIGN_BUILD_COMMIT)</string>
 	<key>RyukSignBuildDate</key>
@@ -520,7 +520,7 @@
 				<string>public.data</string>
 			</array>
 			<key>UTTypeDescription</key>
-			<string>RyukSign Backup</string>
+			<string>WasmSign Backup</string>
 			<key>UTTypeIcons</key>
 			<dict>
 				<key>UTTypeIconText</key>

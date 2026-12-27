@@ -27,8 +27,10 @@ extension TabEnum {
 			Self.view(for: self)
 				.modifier(ExtraTabOverlay(tab: extra))
 				.environment(\.horizontalSizeClass, sizeClass)
+				.background { HomeTabLongPressSetup() }
 		} else {
 			Self.view(for: self)
+				.background { HomeTabLongPressSetup() }
 		}
 	}
 
@@ -162,6 +164,7 @@ struct ExtraTabButton: View {
 	@ObservedObject private var _downloads = DownloadStatus.shared
 	@ObservedObject private var _collapse = TabBarCollapse.shared
 	@State private var _home = CGRect.zero
+	@State private var _suppressNextTap = false
 
 	/// Mirrors the collapsed bar on the other side
 	private var _offset: CGSize {
@@ -170,10 +173,24 @@ struct ExtraTabButton: View {
 	}
 
 	var body: some View {
-		Button { TabSelectionObserver.shared.open(tab) } label: {
+		Button {
+			if _suppressNextTap { _suppressNextTap = false } else {
+				TabSelectionObserver.shared.open(tab)
+			}
+		} label: {
 			ExtraTabFace(tab: tab, badge: _badges.count(for: tab, downloads: _downloads.state), downloads: _downloads.state)
 		}
 		.buttonStyle(.plain)
+		.simultaneousGesture(
+			LongPressGesture(minimumDuration: 0.45).onEnded { _ in
+				guard tab == .home,
+					  UserDefaults.standard.object(forKey: "wasm.longPressHomeSettings") as? Bool ?? true
+				else { return }
+				_suppressNextTap = true
+				UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+				TabSelectionObserver.shared.open(.settings)
+			}
+		)
 		.accessibilityLabel(tab.title)
 		.scaleEffect(_collapse.frame.map { $0.height / Self.size } ?? 1)
 		.offset(_offset)
@@ -257,10 +274,14 @@ struct TabBadges: DynamicProperty {
 	@MainActor
 	func count(for tab: TabEnum, downloads: DownloadStatus.State) -> Int {
 		switch tab {
-		case .home, .sources: _showsUpdates ? _updates.badgeCount : 0
+		case .home: _showsUpdates ? _updates.badgeCount : 0
+		// Library badge = library/installed apps with an update
+		// available. updateCount is the persisted count until the
+		// first complete recompute, so it shows instantly on open.
+		case .library: _showsUpdates ? _installed.updateCount : 0
 		case .tweaks: _tweaks.defaultInjectCount
 		case .downloads: downloads.badge
-		case .search, .library, .files, .settings, .certificates: 0
+		case .search, .sources, .files, .settings, .certificates: 0
 		}
 	}
 }

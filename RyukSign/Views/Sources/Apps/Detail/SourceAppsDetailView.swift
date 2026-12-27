@@ -496,7 +496,7 @@ extension SourceAppsDetailView {
 			.buttonStyle(.plain)
 
 			if watching && _watchNotificationsDenied {
-				Label(.localized("Notifications are off for RyukSign — turn them on in iOS Settings to get the alert."),
+				Label(.localized("Notifications are off for WasmSign — turn them on in iOS Settings to get the alert."),
 					  systemImage: "exclamationmark.triangle.fill")
 					.font(.caption)
 					.foregroundStyle(.orange)
@@ -694,36 +694,12 @@ extension SourceAppsDetailView {
 	
 	@ViewBuilder
 	private func _screenshots(screenshotURLs: [URL]) -> some View {
-		ScrollView(.horizontal, showsIndicators: false) {
-			HStack(spacing: 12) {
-				ForEach(screenshotURLs.indices, id: \.self) { index in
-					let url = screenshotURLs[index]
-					LazyImage(url: url) { state in
-						if let image = state.image {
-							image
-								.resizable()
-								.aspectRatio(contentMode: .fit)
-								.frame(
-									maxWidth: UIScreen.main.bounds.width - 32,
-									maxHeight: 400
-								)
-								.clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-								.overlay {
-									RoundedRectangle(cornerRadius: 16, style: .continuous)
-										.strokeBorder(.gray.opacity(0.3), lineWidth: 1)
-								}
-								.onTapGesture {
-									_selectedScreenshotIndex = index
-									_isScreenshotPreviewPresented = true
-								}
-						}
-					}
-				}
-			}
-			.padding(.horizontal)
-			.compatScrollTargetLayout()
+		// App Store-style snap carousel, bleeding to the screen edges;
+		// tapping a card opens the fullscreen viewer at that screenshot.
+		AppStoreScreenshotCarousel(screenshotURLs: screenshotURLs) { index in
+			_selectedScreenshotIndex = index
+			_isScreenshotPreviewPresented = true
 		}
-		.compatScrollTargetBehavior()
 		.padding(.horizontal, -16)
 	}
 }

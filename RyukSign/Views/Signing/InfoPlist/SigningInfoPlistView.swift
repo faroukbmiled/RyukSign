@@ -99,7 +99,7 @@ private extension MergedInfoPlist.Status {
 	var note: String? {
 		switch self {
 		case .original: nil
-		case .managed: .localized("RyukSign will set this")
+		case .managed: .localized("WasmSign will set this")
 		case .overridden: .localized("Custom value")
 		case .removed: .localized("Will be removed")
 		}

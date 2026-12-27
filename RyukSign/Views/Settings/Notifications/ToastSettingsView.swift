@@ -40,7 +40,7 @@ struct ToastSettingsView: View {
 						.settingsAnchor(alert.title)
 				}
 			} footer: {
-				Text(.localized("Notifications about downloads, imports and signing while RyukSign isn't open. Live Activities stay on."))
+				Text(.localized("Notifications about downloads, imports and signing while WasmSign isn't open. Live Activities stay on."))
 			}
 
 			NBSection(.localized("In the App")) {
@@ -182,7 +182,7 @@ private extension ToastKind {
 		case .success: .localized("Signed successfully")
 		case .info: .localized("Copied to clipboard")
 		case .error: .localized("Download failed")
-		case .undo: .localized("Deleted %@", arguments: "RyukSign")
+		case .undo: .localized("Deleted %@", arguments: "WasmSign")
 		}
 	}
 }

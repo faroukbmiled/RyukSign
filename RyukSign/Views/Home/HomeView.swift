@@ -12,6 +12,7 @@
 //
 
 import SwiftUI
+import PhotosUI
 import CoreData
 import AltSourceKit
 import NukeUI
@@ -25,6 +26,11 @@ struct HomeView: View {
 	@ObservedObject private var _prefs = HomePreferences.shared
 	@State private var _showSelfUpdate = false
 	@State private var _showEditHome = false
+	/// App Store-style profile button next to the bell (Settings toggle).
+	@AppStorage("wasm.profileButtonEnabled") private var _profileButtonEnabled = true
+	@State private var _showProfileSettings = false
+	@State private var _showProfileEditor = false
+	@Namespace private var _profileNamespace
 	@AppStorage("telegramPinnedChatIds") private var _pinnedRaw = ""
 
 	@FetchRequest(
@@ -264,6 +270,7 @@ struct HomeView: View {
 	// MARK: - Body
 
 	var body: some View {
+		ZStack {
 		NavigationStack {
 			ScrollView {
 				LazyVStack(alignment: .leading, spacing: 0) {
@@ -308,6 +315,58 @@ struct HomeView: View {
 			.onChange(of: _prefs.hiddenApps) { _ in _runSearch() }
 			.onChange(of: _prefs.hiddenSources) { _ in _runSearch() }
 		}
+		if _showProfileSettings { _profileSettingsOverlay }
+		}
+		.animation(.spring(response: 0.5, dampingFraction: 0.82), value: _showProfileSettings)
+		.sheet(isPresented: $_showProfileEditor) {
+			WasmProfileEditorView()
+		}
+	}
+
+	/// Settings zooming in from the profile avatar: the avatar itself
+	/// morphs (matched geometry) into the big header picture while the
+	/// page scales up from the top-trailing corner, App Store-style.
+	/// iOS 16-safe; closing reverses the same animation.
+	private var _profileSettingsOverlay: some View {
+		ZStack(alignment: .top) {
+			Color(uiColor: .systemGroupedBackground).ignoresSafeArea()
+			VStack(spacing: 0) {
+				HStack(spacing: 14) {
+					WasmProfileAvatarView(size: 64)
+						.matchedGeometryEffect(id: "wasm.profileAvatar", in: _profileNamespace)
+						.onTapGesture { _showProfileEditor = true }
+						.accessibilityLabel(.localized("Change Profile Picture"))
+					VStack(alignment: .leading, spacing: 2) {
+						Text(.localized("Profile"))
+							.font(.title3.weight(.bold))
+						Text(.localized("Tap your picture to change it"))
+							.font(.subheadline).foregroundStyle(.secondary)
+					}
+					Spacer()
+					Button {
+						TelegramHaptics.tap()
+						withAnimation(.spring(response: 0.5, dampingFraction: 0.82)) {
+							_showProfileSettings = false
+						}
+					} label: {
+						Image(systemName: "xmark")
+							.font(.system(size: 15, weight: .bold))
+							.foregroundStyle(.primary)
+							.frame(width: 36, height: 36)
+							.modifier(ClearGlassCircle())
+					}
+					.buttonStyle(PressableStyle(scale: 0.9))
+					.accessibilityLabel(.localized("Close"))
+				}
+				.padding(.horizontal, 20)
+				.padding(.top, 10)
+				.padding(.bottom, 4)
+				// The overlay already carries the profile header.
+				SettingsView(showsProfileHeader: false)
+			}
+		}
+		.transition(.scale(scale: 0.9, anchor: .topTrailing).combined(with: .opacity))
+		.zIndex(1)
 	}
 
 	@ViewBuilder
@@ -343,7 +402,7 @@ struct HomeView: View {
 					.font(.title2)
 					.foregroundStyle(.tint)
 				VStack(alignment: .leading, spacing: 2) {
-					Text(.localized("Wasm Update Available"))
+					Text(.localized("WasmSign Update Available"))
 						.font(.subheadline.bold())
 						.foregroundStyle(.primary)
 					Text(update.version + (update.publishedAt.map { " · " + $0.formatted(date: .abbreviated, time: .shortened) } ?? ""))
@@ -369,7 +428,8 @@ struct HomeView: View {
 			_headerText
 			Spacer()
 			_editMenu
-			_profileAvatar
+			_notificationsBell
+			if _profileButtonEnabled { _profileButton }
 		}
 		.padding(.top, 8)
 	}
@@ -382,9 +442,9 @@ struct HomeView: View {
 		.accessibilityLabel(.localized("Edit Home"))
 	}
 
-	/// Profile-like avatar, top-right like App Store; opens the Updates
-	/// page. Badge counts installed updates + unseen new versions.
-	private var _profileAvatar: some View {
+	/// Notifications bell; opens the Updates page. Badge counts
+	/// installed updates + unseen new versions.
+	private var _notificationsBell: some View {
 		NavigationLink {
 			HomeUpdatesView()
 		} label: {
@@ -407,6 +467,40 @@ struct HomeView: View {
 		}
 		.buttonStyle(PressableStyle(scale: 0.92))
 		.accessibilityLabel(.localized("Notifications"))
+	}
+
+	/// Circular profile avatar next to the bell, exact App Store
+	/// placement. Tap zooms into Settings (matched geometry);
+	/// long-press changes the picture.
+	private var _profileButton: some View {
+		Button {
+			TelegramHaptics.tap()
+			withAnimation(.spring(response: 0.5, dampingFraction: 0.82)) {
+				_showProfileSettings = true
+			}
+		} label: {
+			if _showProfileSettings {
+				// Placeholder keeps the header layout while the real
+				// avatar is morphed into the Settings header.
+				Color.clear.frame(width: 42, height: 42)
+			} else {
+				WasmProfileAvatarView(size: 42)
+					.matchedGeometryEffect(id: "wasm.profileAvatar", in: _profileNamespace)
+			}
+		}
+		.buttonStyle(PressableStyle(scale: 0.92))
+		.contextMenu {
+			Button(.localized("Change Profile Picture"), systemImage: "person.crop.circle.badge.plus") {
+				_showProfileEditor = true
+			}
+			if WasmProfileStore.hasImage {
+				Button(.localized("Remove Profile Picture"), systemImage: "trash", role: .destructive) {
+					WasmProfileStore.remove()
+				}
+			}
+		}
+		.accessibilityLabel(.localized("Profile"))
+		.accessibilityHint(.localized("Opens Settings. Long-press to change your picture."))
 	}
 
 	private var _headerText: some View {
@@ -463,36 +557,172 @@ struct HomeView: View {
 		}
 	}
 
-	// MARK: - Certificate strip
+	// MARK: - Certificate card
 
+	/// Chic glass card, tinted by status: emerald when healthy, amber
+	/// inside a month, orange inside a week, red when revoked/expired,
+	/// indigo when none is selected. Ring counts the days left down.
 	private var _certificateStrip: some View {
 		let cert = Storage.shared.selectedCertificate
 		let days = cert?.expiration.map { Calendar.current.dateComponents([.day], from: .now, to: $0).day ?? 0 }
+		let status = _certificateStatus(cert: cert, days: days)
+		let nickname = cert?.nickname?.trimmingCharacters(in: .whitespaces)
 		return Button { TabSelectionObserver.shared.open(.certificates) } label: {
-			HStack(spacing: 14) {
-				ZStack {
-					Circle().stroke(Color.secondary.opacity(0.2), lineWidth: 6)
-					Circle().trim(from: 0, to: cert?.revoked == true ? 0 : min(1, max(0, Double(days ?? 0) / 365)))
-						.stroke(cert?.revoked == true ? Color.red : (days ?? 0) > 7 ? Color.green : Color.orange,
-								style: StrokeStyle(lineWidth: 6, lineCap: .round))
-						.rotationEffect(.degrees(-90))
-					Text(cert == nil ? "—" : cert!.revoked ? "✕" : "\(max(0, days ?? 0))d")
-						.font(.subheadline.weight(.bold))
-				}.frame(width: 52, height: 52)
-				VStack(alignment: .leading, spacing: 2) {
-					Text(.localized("Certificate")).font(.headline)
-					Text(cert == nil ? .localized("None selected — tap to set up")
-						 : cert!.revoked ? .localized("Revoked")
-						 : String(format: .localized("Healthy • expires in %d days"), max(0, days ?? 0)))
-						.font(.subheadline).foregroundStyle(.secondary)
+			ZStack(alignment: .topTrailing) {
+				// Soft status glow + watermark seal behind the glass.
+				Circle()
+					.fill(status.color.opacity(0.4))
+					.frame(width: 150, height: 150)
+					.blur(radius: 42)
+					.offset(x: 36, y: -58)
+				Image(systemName: "checkmark.seal.fill")
+					.font(.system(size: 118))
+					.foregroundStyle(.white.opacity(0.09))
+					.rotationEffect(.degrees(14))
+					.offset(x: 30, y: 26)
+
+				HStack(spacing: 16) {
+					_certificateRing(cert: cert, days: days, status: status)
+					VStack(alignment: .leading, spacing: 3) {
+						Text(verbatim: .localized("Certificate").uppercased())
+							.font(.caption2.weight(.bold))
+							.foregroundStyle(status.color)
+							.kerning(1.1)
+						Text(cert == nil ? .localized("Certificate")
+							 : (nickname?.isEmpty == false ? nickname! : .localized("Your certificate")))
+							.font(.title3.weight(.bold))
+							.lineLimit(1)
+						Text(status.subtitle)
+							.font(.subheadline).foregroundStyle(.secondary)
+							.lineLimit(2)
+						if let expiration = cert?.expiration {
+							Text(String(format: .localized("Expires %@"),
+										expiration.formatted(date: .abbreviated, time: .omitted)))
+								.font(.caption).foregroundStyle(.secondary)
+						}
+					}
+					Spacer(minLength: 8)
+					VStack(alignment: .trailing, spacing: 10) {
+						Text(status.pill)
+							.font(.caption.weight(.bold))
+							.foregroundStyle(status.color)
+							.padding(.horizontal, 10).padding(.vertical, 4)
+							.background(status.color.opacity(0.16), in: Capsule())
+							.overlay(Capsule().strokeBorder(status.color.opacity(0.35), lineWidth: 0.7))
+						Image(systemName: "chevron.right")
+							.font(.caption.weight(.bold))
+							.foregroundStyle(.secondary)
+							.frame(width: 28, height: 28)
+							.background(.ultraThinMaterial, in: Circle())
+							.overlay(Circle().strokeBorder(.white.opacity(0.25), lineWidth: 0.7))
+					}
 				}
-				Spacer()
-				Image(systemName: "chevron.right").foregroundStyle(.secondary)
+				.padding(18)
 			}
-			.padding(.vertical, 14)
-			.contentShape(Rectangle())
+			.background {
+				ZStack {
+					RoundedRectangle(cornerRadius: 26, style: .continuous)
+						.fill(.thinMaterial)
+					RoundedRectangle(cornerRadius: 26, style: .continuous)
+						.fill(LinearGradient(
+							colors: [status.color.opacity(0.34), status.color.opacity(0.12), .clear],
+							startPoint: .topLeading, endPoint: .bottomTrailing))
+					// Specular sheen along the top edge.
+					RoundedRectangle(cornerRadius: 26, style: .continuous)
+						.fill(LinearGradient(
+							colors: [.white.opacity(0.28), .clear],
+							startPoint: .top, endPoint: .center))
+				}
+			}
+			.overlay(
+				RoundedRectangle(cornerRadius: 26, style: .continuous)
+					.strokeBorder(
+						LinearGradient(colors: [.white.opacity(0.55), status.color.opacity(0.45), .white.opacity(0.12)],
+									   startPoint: .topLeading, endPoint: .bottomTrailing),
+						lineWidth: 1))
+			.clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+			.shadow(color: status.color.opacity(0.3), radius: 18, y: 8)
+			.contentShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
 		}
-		.buttonStyle(.plain)
+		.buttonStyle(PressableStyle(scale: 0.98))
+		.padding(.top, 18)
+		.accessibilityLabel(Text(verbatim: String.localized("Certificate") + ", " + status.subtitle))
+	}
+
+	private struct _CertificateStatus {
+		let color: Color
+		let pill: String
+		let subtitle: String
+		let icon: String
+	}
+
+	private func _certificateStatus(cert: CertificatePair?, days: Int?) -> _CertificateStatus {
+		guard let cert else {
+			return _CertificateStatus(
+				color: Color(red: 0.42, green: 0.48, blue: 0.96),
+				pill: .localized("Set Up"),
+				subtitle: .localized("None selected — tap to set up"),
+				icon: "plus")
+		}
+		let left = days ?? 0
+		if cert.revoked {
+			return _CertificateStatus(color: .red, pill: .localized("Revoked"),
+									  subtitle: .localized("Revoked"), icon: "xmark")
+		}
+		if left < 0 {
+			return _CertificateStatus(color: .red, pill: .localized("Expired"),
+									  subtitle: .localized("Expired"), icon: "xmark")
+		}
+		if left <= 7 {
+			return _CertificateStatus(
+				color: Color(red: 0.98, green: 0.42, blue: 0.12),
+				pill: .localized("Expiring Soon"),
+				subtitle: String(format: .localized("Expires in %d days"), left),
+				icon: "exclamationmark")
+		}
+		if left <= 30 {
+			return _CertificateStatus(
+				color: Color(red: 0.97, green: 0.66, blue: 0.08),
+				pill: .localized("Expiring Soon"),
+				subtitle: String(format: .localized("Expires in %d days"), left),
+				icon: "clock.fill")
+		}
+		return _CertificateStatus(
+			color: Color(red: 0.04, green: 0.72, blue: 0.44),
+			pill: .localized("Healthy"),
+			subtitle: String(format: .localized("Healthy • expires in %d days"), left),
+			icon: "checkmark")
+	}
+
+	private func _certificateRing(cert: CertificatePair?, days: Int?, status: _CertificateStatus) -> some View {
+		let fraction = (cert == nil || cert!.revoked) ? 0
+			: min(1, max(0, Double(days ?? 0) / 365))
+		return ZStack {
+			Circle()
+				.stroke(Color.primary.opacity(0.12),
+						style: StrokeStyle(lineWidth: 7, dash: cert == nil ? [4, 5] : []))
+			Circle()
+				.trim(from: 0, to: fraction)
+				.stroke(LinearGradient(colors: [status.color, status.color.opacity(0.55)],
+									   startPoint: .top, endPoint: .bottom),
+						style: StrokeStyle(lineWidth: 7, lineCap: .round))
+				.rotationEffect(.degrees(-90))
+				.animation(.spring(response: 0.7, dampingFraction: 0.85), value: fraction)
+			if let days, cert != nil, !cert!.revoked, days >= 0 {
+				VStack(spacing: -2) {
+					Text("\(days)")
+						.font(.system(size: 21, weight: .bold, design: .rounded))
+					Text(.localized("days"))
+						.font(.caption2.weight(.semibold))
+						.foregroundStyle(.secondary)
+				}
+			} else {
+				Image(systemName: status.icon)
+					.font(.title3.weight(.bold))
+					.foregroundStyle(status.color)
+			}
+		}
+		.frame(width: 66, height: 66)
 	}
 
 	// MARK: - Featured (hero carousel)
@@ -1364,6 +1594,281 @@ private struct HomeDownloadingSection: View {
 				}
 			}
 			.padding(.top, 22)
+		}
+	}
+}
+
+// MARK: - Profile picture (avatar button, Settings header, editor)
+
+/// Storage for the user's profile picture. The image itself lives as
+/// a file in Documents; UserDefaults only keeps where it came from:
+/// `wasm.profileImagePath` (file name in Documents — the container
+/// path itself can change, the name can't) and `wasm.profileImageURL`
+/// (the external link it was downloaded from, when there is one).
+/// Every save writes a fresh file name so `@AppStorage` observers
+/// always see a change and repaint the avatar.
+enum WasmProfileStore {
+	static let pathKey = "wasm.profileImagePath"
+	static let urlKey = "wasm.profileImageURL"
+
+	static var hasImage: Bool {
+		let defaults = UserDefaults.standard
+		return !(defaults.string(forKey: pathKey) ?? "").isEmpty
+			|| !(defaults.string(forKey: urlKey) ?? "").isEmpty
+	}
+
+	static func loadImage(path: String) -> UIImage? {
+		guard !path.isEmpty else { return nil }
+		let file = URL.documentsDirectory
+			.appendingPathComponent((path as NSString).lastPathComponent)
+		return UIImage(contentsOfFile: file.path)
+	}
+
+	/// Center-crops to a square, caps at 512px and stores as JPEG.
+	/// `sourceURL` is remembered for link imports, cleared for Photos.
+	@discardableResult
+	static func save(_ image: UIImage, sourceURL: String? = nil) -> Bool {
+		guard let data = _squareJPEG(image) else { return false }
+		let name = "wasm-profile-\(Int(Date().timeIntervalSince1970 * 1000)).jpg"
+		let file = URL.documentsDirectory.appendingPathComponent(name)
+		guard (try? data.write(to: file, options: .atomic)) != nil else { return false }
+		let defaults = UserDefaults.standard
+		if let old = defaults.string(forKey: pathKey), !old.isEmpty, old != name {
+			try? FileManager.default.removeItem(
+				at: URL.documentsDirectory.appendingPathComponent((old as NSString).lastPathComponent))
+		}
+		defaults.set(name, forKey: pathKey)
+		defaults.set(sourceURL ?? "", forKey: urlKey)
+		return true
+	}
+
+	static func remove() {
+		let defaults = UserDefaults.standard
+		if let old = defaults.string(forKey: pathKey), !old.isEmpty {
+			try? FileManager.default.removeItem(
+				at: URL.documentsDirectory.appendingPathComponent((old as NSString).lastPathComponent))
+		}
+		defaults.removeObject(forKey: pathKey)
+		defaults.removeObject(forKey: urlKey)
+	}
+
+	/// Downloads an external image link and caches it as the profile
+	/// picture. Only http(s), size-capped, must really decode as an image.
+	static func download(from link: String) async -> Bool {
+		let trimmed = link.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard let url = URL(string: trimmed),
+			  ["http", "https"].contains(url.scheme?.lowercased() ?? "")
+		else { return false }
+		guard let (data, response) = try? await URLSession.shared.data(from: url),
+			  (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
+			  data.count <= 15 * 1024 * 1024,
+			  let image = UIImage(data: data)
+		else { return false }
+		return await MainActor.run { save(image, sourceURL: trimmed) }
+	}
+
+	private static func _squareJPEG(_ image: UIImage) -> Data? {
+		let side = min(image.size.width, image.size.height)
+		guard side > 0 else { return nil }
+		let target = min(side, 512)
+		let format = UIGraphicsImageRendererFormat()
+		format.scale = 1
+		let rendered = UIGraphicsImageRenderer(
+			size: CGSize(width: target, height: target), format: format
+		).image { _ in
+			let scale = target / side
+			let size = CGSize(width: image.size.width * scale,
+							  height: image.size.height * scale)
+			image.draw(in: CGRect(x: (target - size.width) / 2,
+								  y: (target - size.height) / 2,
+								  width: size.width, height: size.height))
+		}
+		return rendered.jpegData(compressionQuality: 0.85)
+	}
+}
+
+/// The circular avatar itself, App Store style: the user's picture
+/// when set, a gradient person glyph otherwise. Observes the stored
+/// path/URL so it repaints the moment the picture changes anywhere.
+struct WasmProfileAvatarView: View {
+	var size: CGFloat = 42
+	@AppStorage(WasmProfileStore.pathKey) private var _path = ""
+	@AppStorage(WasmProfileStore.urlKey) private var _url = ""
+	@State private var _image: UIImage?
+
+	var body: some View {
+		ZStack {
+			if let _image {
+				Image(uiImage: _image).resizable().scaledToFill()
+			} else if let url = URL(string: _url), !_url.isEmpty {
+				// Link set but file not cached yet: show it live while
+				// the task below downloads it into Documents.
+				AsyncImage(url: url) { phase in
+					if let image = phase.image {
+						image.resizable().scaledToFill()
+					} else {
+						_placeholder
+					}
+				}
+			} else {
+				_placeholder
+			}
+		}
+		.frame(width: size, height: size)
+		.clipShape(Circle())
+		.overlay(Circle().strokeBorder(.primary.opacity(0.1), lineWidth: 0.7))
+		.shadow(color: .black.opacity(0.14), radius: 6, y: 3)
+		.task(id: _path + "|" + _url) {
+			_image = WasmProfileStore.loadImage(path: _path)
+			if _image == nil, !_url.isEmpty {
+				// Cache the external link locally for next time.
+				if await WasmProfileStore.download(from: _url) {
+					_image = WasmProfileStore.loadImage(
+						path: UserDefaults.standard.string(forKey: WasmProfileStore.pathKey) ?? "")
+				}
+			}
+		}
+	}
+
+	private var _placeholder: some View {
+		ZStack {
+			LinearGradient(colors: [Color(red: 0.05, green: 0.65, blue: 0.6),
+									Color(red: 0.25, green: 0.35, blue: 0.9)],
+						   startPoint: .topLeading, endPoint: .bottomTrailing)
+			Image(systemName: "person.fill")
+				.font(.system(size: size * 0.5, weight: .medium))
+				.foregroundStyle(.white.opacity(0.95))
+				.offset(y: size * 0.06)
+		}
+	}
+}
+
+/// Change the profile picture: from Photos, or from an external
+/// image link (downloaded and cached). Shown from the Home avatar's
+/// long-press menu, the Settings profile header and the zoomed
+/// Settings header picture.
+struct WasmProfileEditorView: View {
+	@Environment(\.dismiss) private var _dismiss
+	@AppStorage(WasmProfileStore.pathKey) private var _path = ""
+	@AppStorage(WasmProfileStore.urlKey) private var _url = ""
+	@State private var _pickerItem: PhotosPickerItem?
+	@State private var _showPicker = false
+	@State private var _link = ""
+	@State private var _isDownloading = false
+	@State private var _showError = false
+
+	var body: some View {
+		NavigationStack {
+			List {
+				Section {
+					VStack(spacing: 12) {
+						WasmProfileAvatarView(size: 104)
+						if !_url.isEmpty {
+							Text(_url)
+								.font(.caption).foregroundStyle(.secondary)
+								.lineLimit(1).truncationMode(.middle)
+						}
+					}
+					.frame(maxWidth: .infinity)
+					.padding(.vertical, 10)
+					.listRowBackground(Color.clear)
+				}
+
+				Section {
+					Button {
+						_showPicker = true
+					} label: {
+						Label(.localized("Choose from Photos"), systemImage: "photo.on.rectangle")
+					}
+				} footer: {
+					Text(.localized("Your picture is stored on this device and shown next to the notifications bell on Home."))
+				}
+
+				Section {
+					HStack(spacing: 10) {
+						Image(systemName: "link").foregroundStyle(.secondary)
+						TextField(.localized("Paste image link"), text: $_link)
+							.textInputAutocapitalization(.never)
+							.autocorrectionDisabled()
+							.keyboardType(.URL)
+							.submitLabel(.done)
+							.onSubmit { _useLink() }
+					}
+					Button {
+						_useLink()
+					} label: {
+						HStack {
+							Label(.localized("Use Image Link"), systemImage: "arrow.down.circle")
+							if _isDownloading {
+								Spacer()
+								ProgressView()
+							}
+						}
+					}
+					.disabled(_link.trimmingCharacters(in: .whitespaces).isEmpty || _isDownloading)
+				} header: {
+					Text(.localized("Image Link"))
+				} footer: {
+					Text(.localized("The image is downloaded once and cached on this device."))
+				}
+
+				if WasmProfileStore.hasImage {
+					Section {
+						Button(role: .destructive) {
+							WasmProfileStore.remove()
+							_link = ""
+							TelegramHaptics.success()
+						} label: {
+							Label(.localized("Remove Profile Picture"), systemImage: "trash")
+						}
+					}
+				}
+			}
+			.navigationTitle(.localized("Profile Picture"))
+			.navigationBarTitleDisplayMode(.inline)
+			.toolbar {
+				ToolbarItem(placement: .topBarTrailing) {
+					Button(.localized("Done")) { _dismiss() }
+						.fontWeight(.semibold)
+				}
+			}
+			.photosPicker(isPresented: $_showPicker, selection: $_pickerItem, matching: .images)
+			.onChange(of: _pickerItem) { item in
+				guard let item else { return }
+				Task {
+					if let data = try? await item.loadTransferable(type: Data.self),
+					   let image = UIImage(data: data),
+					   WasmProfileStore.save(image) {
+						_link = ""
+						TelegramHaptics.success()
+					} else {
+						_showError = true
+					}
+					_pickerItem = nil
+				}
+			}
+			.alert(.localized("Couldn't load that image"), isPresented: $_showError) {
+				Button(.localized("OK"), role: .cancel) {}
+			} message: {
+				Text(.localized("Check the link points straight to an image and try again."))
+			}
+		}
+		.presentationDetents([.medium, .large])
+	}
+
+	private func _useLink() {
+		let link = _link.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard !link.isEmpty, !_isDownloading else { return }
+		_isDownloading = true
+		Task {
+			let ok = await WasmProfileStore.download(from: link)
+			_isDownloading = false
+			if ok {
+				_link = ""
+				TelegramHaptics.success()
+			} else {
+				_showError = true
+			}
 		}
 	}
 }

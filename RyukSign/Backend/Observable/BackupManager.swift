@@ -191,7 +191,7 @@ final class BackupManager {
 	}
 
 	/// Any key in the app's namespaces except device specific ones
-	private static let _settingPrefixes = ["Feather.", "feather.", "RyukSign.", "signing_options"]
+	private static let _settingPrefixes = ["Feather.", "feather.", "RyukSign.", "signing_options", "wasm."]
 	private static let _settingDenylist: Set<String> = [
 		Storage.selectedCertificateKey,      // restored from the manifest only when that cert comes back
 		"feather.selectedCert",

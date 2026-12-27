@@ -71,7 +71,7 @@ struct AboutView: View {
 					UIApplication.open(_upstreamURL)
 				}
 			} footer: {
-				Text(.localized("RyukSign is free software under the GPL-3.0 license, derived from Feather by claration. The complete corresponding source is available at the Source Code link above."))
+				Text(.localized("WasmSign is free software under the GPL-3.0 license, a fork of RyukSign by Ryuk, derived from Feather by claration. The complete corresponding source is available at the Source Code link above."))
 			}
 		}
 	}

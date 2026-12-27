@@ -10,6 +10,8 @@ import NimbleViews
 struct TabBarSettingsView: View {
 	@ObservedObject private var _prefs = TabBarPreferences.shared
 	@AppStorage("Feather.showSourcesUpdateBadge") private var _showsUpdateBadge = true
+	@AppStorage(TabBarPreferences.profileButtonKey) private var _profileButtonEnabled = true
+	@AppStorage(TabBarPreferences.longPressHomeSettingsKey) private var _longPressHomeSettings = true
 
 	var body: some View {
 		NBList(.localized("Tab Bar"), type: .list) {
@@ -69,6 +71,29 @@ struct TabBarSettingsView: View {
 				if let _note { Text(_note) }
 			}
 
+			NBSection(.localized("Home")) {
+				Toggle(isOn: Binding(
+					get: { !_prefs.isHidden(.home) },
+					set: { _prefs.setHidden(.home, !$0) }
+				)) {
+					_label(.localized("Home Tab"), "house.fill", "tab.home")
+				}
+				.disabled(!_prefs.canShow(.home))
+				.settingsAnchor(.localized("Home Tab"))
+
+				Toggle(isOn: Binding(get: { _profileButtonEnabled }, set: { _setShortcut(profile: true, $0) })) {
+					_label(.localized("Profile Button"), "person.crop.circle", "tab.profileButton")
+				}
+				.settingsAnchor(.localized("Profile Button"))
+
+				Toggle(isOn: Binding(get: { _longPressHomeSettings }, set: { _setShortcut(profile: false, $0) })) {
+					_label(.localized("Long-Press Home for Settings"), "hand.tap", "tab.longPressHome")
+				}
+				.settingsAnchor(.localized("Long-Press Home for Settings"))
+			} footer: {
+				Text(.localized("The profile button and long-pressing the Home tab open Settings. The Settings tab can be hidden while at least one of them is on and the Home tab is shown."))
+			}
+
 			NBSection(.localized("Tabs")) {
 				ForEach(_prefs.listedTabs, id: \.self) { tab in
 					_row(for: tab, isExtra: tab == _prefs.extra)
@@ -79,14 +104,16 @@ struct TabBarSettingsView: View {
 					_prefs.move(from: source, to: destination)
 				}
 			} footer: {
-				Text(.localized("Hold a tab and drag to reorder. Settings can't be hidden. Six tabs maximum: five in the bar plus the floating tab. Hide one before showing another."))
+				Text(.localized("Hold a tab and drag to reorder. Six tabs maximum: five in the bar plus the floating tab. Hide one before showing another. Settings can be hidden while a Home shortcut to it is on."))
 			}
 
 			Section {
 				Button(.localized("Reset to Default"), systemImage: "arrow.counterclockwise") {
+					_profileButtonEnabled = true
+					_longPressHomeSettings = true
 					withAnimation(.smooth, _prefs.reset)
 				}
-				.disabled(_prefs.isDefault)
+				.disabled(_prefs.isDefault && _profileButtonEnabled && _longPressHomeSettings)
 				.settingsAnchor(.localized("Reset to Default"))
 			}
 		}
@@ -96,6 +123,18 @@ struct TabBarSettingsView: View {
 		let limit: String? = TabBarPreferences.hasExtra ? .localized("The floating tab sits above the bar. Pick None to keep every tab in the bar.") : nil
 		let notes = [limit, _prefs.delayNote].compactMap { $0 }
 		return notes.isEmpty ? nil : notes.joined(separator: " ")
+	}
+
+	/// Turning off the last Home shortcut brings the Settings tab back,
+	/// so Settings is never hidden with no route to it. If the tab limit
+	/// blocks that, the shortcut stays on.
+	private func _setShortcut(profile: Bool, _ value: Bool) {
+		let other = profile ? _longPressHomeSettings : _profileButtonEnabled
+		if !value, !other, _prefs.isHidden(.settings) {
+			_prefs.setHidden(.settings, false)
+			guard !_prefs.isHidden(.settings) else { return }
+		}
+		if profile { _profileButtonEnabled = value } else { _longPressHomeSettings = value }
 	}
 
 	private func _label(_ title: String, _ systemImage: String, _ setting: String) -> some View {
@@ -127,7 +166,7 @@ struct TabBarSettingsView: View {
 					}
 					.opacity(isExtra ? 0.5 : 1)
 				}
-				.disabled(!_prefs.canShow(tab))
+				.disabled(!_prefs.canShow(tab) || (tab == .settings && !_prefs.isHidden(tab) && !_prefs.canHideSettings))
 			} else {
 				Label {
 					HStack(spacing: 8) {

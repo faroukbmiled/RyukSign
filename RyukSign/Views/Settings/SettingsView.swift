@@ -14,7 +14,11 @@ import IDeviceSwift
 
 // MARK: - View
 struct SettingsView: View {
+    /// False when Home's profile button zooms here and already shows
+    /// the profile header above this page.
+    var showsProfileHeader = true
     @AppStorage(Storage.selectedCertificateKey) private var _storedSelectedCert: String = ""
+    @State private var _showProfileEditor = false
     @ObservedObject private var _tunnel = BuiltInTunnel.shared
     @ObservedObject private var _selfUpdate = SelfUpdateManager.shared
     @Environment(\.horizontalSizeClass) private var _sizeClass
@@ -53,6 +57,9 @@ struct SettingsView: View {
     // MARK: Body
     var body: some View {
         _content
+            .sheet(isPresented: $_showProfileEditor) {
+                WasmProfileEditorView()
+            }
             .onAppear(perform: _openPendingRoute)
             .onChange(of: _navigation.pendingRoute) { _ in _openPendingRoute() }
     }
@@ -119,11 +126,7 @@ struct SettingsView: View {
 extension SettingsView {
     @ViewBuilder
     private func _sections() -> some View {
-        #if !NIGHTLY && !DEBUG
-        SettingsDonationCellView(site: _donationsUrl)
-        #endif
-
-        _feedback()
+        if showsProfileHeader { _profileHeader() }
 
         NBSection(.localized("General")) {
             _link(.appearance)
@@ -172,6 +175,43 @@ extension SettingsView {
             _link(.backup)
             _link(.logs)
             _link(.reset)
+        }
+
+        _feedback()
+
+        #if !NIGHTLY && !DEBUG
+        SettingsDonationCellView(site: _donationsUrl)
+        #endif
+    }
+
+    /// App Store account-style header; tapping it changes the
+    /// profile picture (Photos or an image link).
+    @ViewBuilder
+    private func _profileHeader() -> some View {
+        Section {
+            Button {
+                _showProfileEditor = true
+            } label: {
+                HStack(spacing: 14) {
+                    WasmProfileAvatarView(size: 56)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(.localized("Profile"))
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(.primary)
+                        Text(.localized("Tap to change your profile picture"))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Image(systemName: "camera.circle.fill")
+                        .font(.title2)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 4)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(.localized("Change Profile Picture"))
         }
     }
 

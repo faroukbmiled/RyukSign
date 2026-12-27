@@ -19,6 +19,8 @@ struct WhatsNewItem {
 extension WhatsNewItem {
 	// Tags expire on their own once the app moves past `release`, so this list never needs pruning
 	static let all: [WhatsNewItem] = [
+		WhatsNewItem(page: .tabBar, setting: "tab.profileButton", release: "5.3"),
+		WhatsNewItem(page: .tabBar, setting: "tab.longPressHome", release: "5.3"),
 		WhatsNewItem(page: .reSignApps, release: "5.0"),
 		WhatsNewItem(page: .language, release: "5.0"),
 		WhatsNewItem(page: .tabBar, setting: "tab.home", release: "4.9"),

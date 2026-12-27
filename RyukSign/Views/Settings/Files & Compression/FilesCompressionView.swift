@@ -47,7 +47,7 @@ struct FilesCompressionView: View {
 				Toggle(.localized("Remember Last Export Location"), systemImage: "clock.arrow.circlepath", isOn: $_useLastExportLocation)
 					.settingsAnchor(.localized("Remember Last Export Location"))
 			} footer: {
-				Text(.localized("Reopen the Save to Files picker at the last folder you used instead of always starting at the RyukSign documents folder."))
+				Text(.localized("Reopen the Save to Files picker at the last folder you used instead of always starting at the WasmSign documents folder."))
 			}
 
 			Section {

@@ -73,7 +73,7 @@ struct GitHubTokenView: View {
 						  systemImage: "arrow.up.right.square")
 				}
 			} footer: {
-				Text(.localized("Choose a fine-grained token, select the repositories you want as sources, and grant read-only Contents access. That is all RyukSign needs."))
+				Text(.localized("Choose a fine-grained token, select the repositories you want as sources, and grant read-only Contents access. That is all WasmSign needs."))
 			}
 		}
 	}

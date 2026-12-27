@@ -49,7 +49,7 @@ struct SelfUpdateProgressView: View {
 	}
 
 	var body: some View {
-		VStack(spacing: 28) {
+		VStack(spacing: 24) {
 			ProgressIcon(
 				size: 92,
 				progress: (Double(_current) + (_fraction ?? 0)) / Double(_steps.count),
@@ -59,7 +59,7 @@ struct SelfUpdateProgressView: View {
 			}
 
 			VStack(spacing: 4) {
-				Text(verbatim: "RyukSign \(release.version)")
+				Text(verbatim: "WasmSign \(release.version)")
 					.font(.title3.bold())
 				Text(_hint ?? " ")
 					.font(.subheadline)
@@ -75,12 +75,12 @@ struct SelfUpdateProgressView: View {
 				}
 			}
 			.padding(.horizontal, 16)
-			.background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: NBRadius.card, style: .continuous))
+			.background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
 			.frame(maxWidth: 420)
 		}
-		.padding(24)
-		.frame(maxWidth: .infinity, maxHeight: .infinity)
-		.animation(.smooth, value: _current)
+		.frame(maxWidth: .infinity)
+		.padding(.vertical, 8)
+		.animation(.easeInOut(duration: 0.3), value: _current)
 	}
 
 	private var _hint: String? {
@@ -88,7 +88,7 @@ struct SelfUpdateProgressView: View {
 		return _manager.phase == .signedReady ? .localized("Signed and ready in the Library.")
 			: _manager.method == .server && _manager.isServerConfigured && _manager.installProgress == 0
 			? .localized("Tap Install when iOS asks.")
-			: .localized("RyukSign closes when it's done.")
+			: .localized("WasmSign closes when it's done.")
 	}
 
 	private func _row(_ step: Step, index: Int) -> some View {

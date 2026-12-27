@@ -9,8 +9,13 @@ import UIKit
 final class TabBarPreferences: ObservableObject {
 	static let shared = TabBarPreferences()
 
-	/// `settings` excluded so the user can always reach this screen to undo changes.
-	static let hideableTabs: [TabEnum] = [.home, .search, .sources, .library, .tweaks, .files, .downloads]
+	/// `settings` is hideable only while a Home shortcut to it stays on
+	/// (see `canHideSettings`), so this screen is always reachable to undo.
+	static let hideableTabs: [TabEnum] = [.home, .search, .sources, .library, .tweaks, .files, .downloads, .settings]
+
+	/// AppStorage keys owned by Tab Bar settings; both default to true.
+	static let profileButtonKey = "wasm.profileButtonEnabled"
+	static let longPressHomeSettingsKey = "wasm.longPressHomeSettings"
 	/// Search is opt-in: hidden until enabled in Tab Bar settings.
 	static let hiddenByDefault: Set<TabEnum> = [.search, .files, .downloads]
 
@@ -183,6 +188,16 @@ final class TabBarPreferences: ObservableObject {
 		hidden.contains(tab)
 	}
 
+	/// Settings may be hidden only while Home is shown and at least one
+	/// Home shortcut to Settings (profile button or long-press) is on.
+	var canHideSettings: Bool {
+		guard !hidden.contains(.home) else { return false }
+		let defaults = UserDefaults.standard
+		let profile = defaults.object(forKey: Self.profileButtonKey) as? Bool ?? true
+		let longPress = defaults.object(forKey: Self.longPressHomeSettingsKey) as? Bool ?? true
+		return profile || longPress
+	}
+
 	/// Launch tab, guaranteed to be in the tab bar
 	var resolvedLaunchTab: TabEnum {
 		barTabs.contains(defaultLaunch) ? defaultLaunch : (barTabs.first ?? .library)
@@ -192,9 +207,13 @@ final class TabBarPreferences: ObservableObject {
 
 	func setHidden(_ tab: TabEnum, _ value: Bool) {
 		guard isHideable(tab) else { return }
+		// Never strand the user without a route back to Settings.
+		if tab == .settings, value, !canHideSettings { return }
 		// Locked at six visible tabs: hide one before showing another.
 		if !value, isHidden(tab), isAtTabLimit { return }
 		if value { hidden.insert(tab) } else { hidden.remove(tab) }
+		// Hiding Home removes both Settings shortcuts, so Settings returns.
+		if tab == .home, value { hidden.remove(.settings) }
 		if extra == tab { setExtra(nil) }
 		_normalize()
 		_save()
@@ -251,7 +270,17 @@ final class TabBarPreferences: ObservableObject {
 		var kept = 0
 		for tab in orderedTabs where !hidden.contains(tab) {
 			kept += 1
-			if kept > Self.maxVisibleTabs, isHideable(tab) { hidden.insert(tab) }
+			// Settings is never trimmed away automatically; the user hides it.
+			if kept > Self.maxVisibleTabs, isHideable(tab), tab != .settings { hidden.insert(tab) }
+		}
+		// A stored/backup state must not hide Settings with no way back in.
+		if hidden.contains(.settings), !canHideSettings {
+			hidden.remove(.settings)
+			// Stay within the cap by trimming the last other hideable tab.
+			if visibleTabs.count > Self.maxVisibleTabs,
+			   let trim = orderedTabs.last(where: { !hidden.contains($0) && isHideable($0) && $0 != .settings && $0 != .home }) {
+				hidden.insert(trim)
+			}
 		}
 		if !visibleTabs.contains(defaultLaunch) {
 			defaultLaunch = visibleTabs.first ?? .library

@@ -147,7 +147,7 @@ struct TelegramFilesView: View {
 					await model.checkPinnedChannelsForNewFiles(force: true)
 				} else {
 					pinnedNotifications = false
-					model.errorMessage = String.localized("Notifications are off for RyukSign in iOS Settings, so pinned-channel alerts can't be delivered.")
+					model.errorMessage = String.localized("Notifications are off for WasmSign in iOS Settings, so pinned-channel alerts can't be delivered.")
 				}
 			}
 		}
@@ -224,7 +224,7 @@ struct TelegramFilesView: View {
 			.disabled(pinnedIds.isEmpty)
 			Text(pinnedIds.isEmpty
 			     ? String.localized("Pin a channel first (swipe it right), then turn this on.")
-			     : String.localized("Checked when RyukSign opens and during background refresh when iOS allows it. iOS decides the timing, so alerts may be delayed."))
+			     : String.localized("Checked when WasmSign opens and during background refresh when iOS allows it. iOS decides the timing, so alerts may be delayed."))
 				.font(.caption).foregroundStyle(.secondary)
 		}
 		.padding(14).telegramGlass(corner: 20)

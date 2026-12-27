@@ -228,7 +228,7 @@ struct EscapeScanView: View {
 	}
 
 	private func _note(for binary: EscapeBinaryReport) -> String? {
-		if binary.looksLikeGuard { return .localized("Named like RyukSign's guard but not this version. Re-sign to replace it.") }
+		if binary.looksLikeGuard { return .localized("Named like WasmSign's guard but not this version. Re-sign to replace it.") }
 		if binary.kind == .disguised { return .localized("Code in a file named like something else") }
 		return nil
 	}

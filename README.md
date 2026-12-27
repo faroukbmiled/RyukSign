@@ -1,18 +1,18 @@
-<p align="center"><img alt="وسم Wasm icon" src=".github/images/wasm-icon.jpg" width="128"></p>
+<p align="center"><img alt="WasmSign icon" src=".github/images/wasm-icon.jpg" width="128"></p>
 
-<h1 align="center">وسم Wasm</h1>
+<h1 align="center">WasmSign</h1>
 
 <p align="center">Sign and install iOS apps on your device, with your own certificate — your mark, your apps.<br>
-<strong>Version 5.2</strong> — personal fork of <a href="https://github.com/faroukbmiled/RyukSign">RyukSign by faroukbmiled</a>.</p>
+<strong>Version 5.3</strong> — personal fork of <a href="https://github.com/faroukbmiled/RyukSign">RyukSign by faroukbmiled</a>.</p>
 
 <p align="center">
   <a href="https://github.com/MustafaMohammed12/RyukSign/releases"><img alt="GitHub Release" src="https://img.shields.io/github/v/release/MustafaMohammed12/RyukSign?include_prereleases"></a>
   <a href="https://github.com/MustafaMohammed12/RyukSign/blob/main/LICENSE"><img alt="GitHub License" src="https://img.shields.io/github/license/MustafaMohammed12/RyukSign?color=%23C96FAD"></a>
 </p>
 
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/images/Image-dark.png"><source media="(prefers-color-scheme: light)" srcset=".github/images/Image-light.png"><img alt="وسم Wasm icons" src=".github/images/Image-light.png"></picture></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/images/Image-dark.png"><source media="(prefers-color-scheme: light)" srcset=".github/images/Image-light.png"><img alt="WasmSign icons" src=".github/images/Image-light.png"></picture></p>
 
-وسم Wasm keeps every upstream RyukSign feature and adds its own layer on top: an
+WasmSign keeps every upstream RyukSign feature and adds its own layer on top: an
 App Store-style Home, IPAs from your own Telegram account, GitHub repositories as
 sources, self-updates from this repo's releases, and one-tap re-signing of many
 apps onto a new certificate after a revoke.
@@ -35,7 +35,7 @@ apps onto a new certificate after a revoke.
   apps. An optional personal access token, stored in the Keychain and sent only
   to `api.github.com`, lifts the API limit from 60 to 5,000 requests/hour and
   unlocks private repositories.
-- **Self-update:** RyukSign checks this repo's GitHub Releases for a newer build
+- **Self-update:** WasmSign checks this repo's GitHub Releases for a newer build
   and can sign and install it with your selected certificate, so updating the
   app itself doesn't need a computer either.
 - **Re-sign Apps:** certificate revoked or expired? Settings → Certificates →
@@ -83,9 +83,9 @@ and sign it with your own certificate. Needs iOS 16 or later. Every push to
 
 Apps are signed on device with Zsign using your certificate pair, then installed one of two ways.
 
-**Local server.** RyukSign hosts the IPA on a local HTTPS server and opens `itms-services://?action=download-manifest&url=<PLIST_URL>`. On iOS 18 this needs the `Associated Domains`, `Custom Network Protocol`, `MDM Managed Associated Domains` and `Network Extensions` entitlements. Without them, the manifest can be served by an external server such as [plistserver](https://github.com/nekohaxx/plistserver) while the IPA stays local.
+**Local server.** WasmSign hosts the IPA on a local HTTPS server and opens `itms-services://?action=download-manifest&url=<PLIST_URL>`. On iOS 18 this needs the `Associated Domains`, `Custom Network Protocol`, `MDM Managed Associated Domains` and `Network Extensions` entitlements. Without them, the manifest can be served by an external server such as [plistserver](https://github.com/nekohaxx/plistserver) while the IPA stays local.
 
-**Pairing.** With a [pairing file](https://github.com/jkcoxson/idevice_pair) and a VPN, RyukSign connects to `10.7.0.1` over AFC, uploads the IPA to `/PublicStaging/` and installs it directly, like `ideviceinstaller` but on device. A computer is needed once to create the pairing file. On iOS 17.4 and later it also works without a VPN, over Wi-Fi or Personal Hotspot.
+**Pairing.** With a [pairing file](https://github.com/jkcoxson/idevice_pair) and a VPN, WasmSign connects to `10.7.0.1` over AFC, uploads the IPA to `/PublicStaging/` and installs it directly, like `ideviceinstaller` but on device. A computer is needed once to create the pairing file. On iOS 17.4 and later it also works without a VPN, over Wi-Fi or Personal Hotspot.
 
 ## Building
 

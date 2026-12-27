@@ -37,12 +37,12 @@ struct AppIconView: View {
 
 	// dont translate
 	var sections: [(title: String, icons: [AltIcon])] = [
-		("Wasm", [
-			AltIcon(displayName: "Wasm Teal", author: "Mustafa", key: nil),
-			AltIcon(displayName: "Wasm Dark", author: "Mustafa", key: "WasmDark"),
-			AltIcon(displayName: "Wasm Peach", author: "Mustafa", key: "WasmPeach"),
-			AltIcon(displayName: "Wasm Pastel", author: "Mustafa", key: "WasmPastel"),
-			AltIcon(displayName: "Wasm Mint", author: "Mustafa", key: "WasmMint")
+		("WasmSign", [
+			AltIcon(displayName: "WasmSign Teal", author: "Mustafa", key: nil),
+			AltIcon(displayName: "WasmSign Dark", author: "Mustafa", key: "WasmDark"),
+			AltIcon(displayName: "WasmSign Peach", author: "Mustafa", key: "WasmPeach"),
+			AltIcon(displayName: "WasmSign Pastel", author: "Mustafa", key: "WasmPastel"),
+			AltIcon(displayName: "WasmSign Mint", author: "Mustafa", key: "WasmMint")
 		]),
 		("RyukSign", [
 			AltIcon(displayName: "RyukSign", author: "Ryuk", key: "RyukSign"),

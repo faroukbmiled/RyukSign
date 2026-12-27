@@ -54,7 +54,7 @@ struct EscapeScanSettingsView: View {
 				}
 				.onDelete(perform: _allowList.remove(atOffsets:))
 			} footer: {
-				Text(.localized("Matched by contents, so a fake with the same name is still scanned. RyukSign's guard and ElleKit are always allowed. Hold a binary in a scan to add it."))
+				Text(.localized("Matched by contents, so a fake with the same name is still scanned. WasmSign's guard and ElleKit are always allowed. Hold a binary in a scan to add it."))
 			}
 		}
 	}

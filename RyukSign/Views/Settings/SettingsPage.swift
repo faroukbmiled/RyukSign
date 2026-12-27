@@ -48,7 +48,7 @@ enum SettingsPage: CaseIterable {
 		case .confirmations: .localized("Confirmations")
 		case .sources: .localized("Sources")
 		case .downloads: .localized("Downloads")
-		case .selfUpdates: .localized("Wasm Updates")
+		case .selfUpdates: .localized("WasmSign Updates")
 		case .appUpdates: .localized("App Updates")
 		case .certificates: .localized("Certificates")
 		case .reSignApps: .localized("Re-sign Apps")
@@ -100,7 +100,7 @@ enum SettingsPage: CaseIterable {
 		case .about, .confirmations: []
 		case .appearance: ["Dynamic Icons", "Tinted Icons", "Menu Items", "Enable Liquid Glass"]
 		case .appIcon, .language: []
-		case .tabBar: ["Open On Launch", "Update Count Badge", "Show Names", "Home", "Sources", "Library", "Tweaks", "Files", "Downloads", "Settings"] + (TabBarPreferences.hasExtra ? ["Floating Tab", "Shrink While Scrolling"] : []) + ["Reset to Default"]
+		case .tabBar: ["Open On Launch", "Update Count Badge", "Show Names", "Home Tab", "Profile Button", "Long-Press Home for Settings", "Home", "Sources", "Library", "Tweaks", "Files", "Downloads", "Settings"] + (TabBarPreferences.hasExtra ? ["Floating Tab", "Shrink While Scrolling"] : []) + ["Reset to Default"]
 		case .notifications: ["Finished", "Needs Review", "Failed or Paused", "Success", "Info", "Errors", "Undo", "Color", "Shape", "Size", "Position", "Icon", "Countdown", "Duration", "When Busy", "Haptics", "History"]
 		case .sources: ["Layout", "Store Cell Appearance", "Default View", "Hidden Apps", "Show App Counts", "News in All Repositories", "GitHub Token", "User-Agent", "Keep Sources Offline", "Refresh"]
 		case .downloads: ["Show Progress", "Icon Size", "Menu Color", "Fit Menu to Downloads", "Starts As", "Show in Sources Tab", "Downloads Tab", "Keep Recent Downloads"]

@@ -57,7 +57,7 @@ private extension ServerView {
 		Section {
 			if InstallService.isAvailable {
 				Picker(.localized("Certificate"), systemImage: "lock.shield", selection: $_useLocalCertificate) {
-					Text(verbatim: "RyukSign").tag(false)
+					Text(verbatim: "WasmSign").tag(false)
 					Text(.localized("On Device")).tag(true)
 				}
 			}

@@ -2399,6 +2399,23 @@
         }
       }
     },
+    "Change Profile Picture": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "غيّر صورة البروفايل"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change Profile Picture"
+          }
+        }
+      }
+    },
     "Change User-Agent?": {
       "extractionState": "manual",
       "localizations": {
@@ -2484,6 +2501,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "更改用户代理？"
+          }
+        }
+      }
+    },
+    "Check the link points straight to an image and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اتأكد إن الرابط بيودّي على صورة على طول وجرّب تاني."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the link points straight to an image and try again."
           }
         }
       }
@@ -3471,6 +3505,23 @@
         }
       }
     },
+    "Couldn't load that image": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "معرفناش نحمّل الصورة دي"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load that image"
+          }
+        }
+      }
+    },
     "Couldn't prepare these files for sharing.": {
       "extractionState": "manual",
       "localizations": {
@@ -3905,6 +3956,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "自定义用户代理"
+          }
+        }
+      }
+    },
+    "days": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يوم"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "days"
           }
         }
       }
@@ -4884,6 +4952,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "请输入完整字节，例如 CA FE。"
+          }
+        }
+      }
+    },
+    "Expires in %d days": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "صلاحيتها بتخلص بعد %d يوم"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expires in %d days"
+          }
+        }
+      }
+    },
+    "Expiring Soon": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "قربت تخلص"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expiring Soon"
           }
         }
       }
@@ -6661,6 +6763,23 @@
         }
       }
     },
+    "Image Link": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "رابط الصورة"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image Link"
+          }
+        }
+      }
+    },
     "Import a file or unpack an IPA to get started.": {
       "extractionState": "manual",
       "localizations": {
@@ -7626,6 +7745,23 @@
         }
       }
     },
+    "Opens Settings. Long-press to change your picture.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بيفتح الإعدادات. دوس مطوّل عشان تغيّر صورتك."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens Settings. Long-press to change your picture."
+          }
+        }
+      }
+    },
     "Pairing file imported": {
       "localizations": {
         "ar": {
@@ -7797,6 +7933,23 @@
         }
       }
     },
+    "Paste image link": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الصق رابط الصورة"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste image link"
+          }
+        }
+      }
+    },
     "Press Search to find": {
       "extractionState": "manual",
       "localizations": {
@@ -7882,6 +8035,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "点按“搜索”查找"
+          }
+        }
+      }
+    },
+    "Profile": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الملف الشخصي"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profile"
+          }
+        }
+      }
+    },
+    "Profile Picture": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "صورة البروفايل"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profile Picture"
           }
         }
       }
@@ -10022,6 +10209,23 @@
         }
       }
     },
+    "Remove Profile Picture": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "شيل صورة البروفايل"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Profile Picture"
+          }
+        }
+      }
+    },
     "Reset Pairing": {
       "extractionState": "manual",
       "localizations": {
@@ -11001,6 +11205,23 @@
         }
       }
     },
+    "Set Up": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ظبّطها"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set Up"
+          }
+        }
+      }
+    },
     "Show Hidden Apps": {
       "extractionState": "manual",
       "localizations": {
@@ -11624,6 +11845,40 @@
         }
       }
     },
+    "Tap to change your profile picture": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "دوس عشان تغيّر صورة البروفايل"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap to change your profile picture"
+          }
+        }
+      }
+    },
+    "Tap your picture to change it": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "دوس على صورتك عشان تغيّرها"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap your picture to change it"
+          }
+        }
+      }
+    },
     "Text": {
       "extractionState": "manual",
       "localizations": {
@@ -12062,6 +12317,23 @@
         }
       }
     },
+    "The image is downloaded once and cached on this device.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الصورة بتتحمّل مرة واحدة وبتتخزّن على الجهاز ده."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The image is downloaded once and cached on this device."
+          }
+        }
+      }
+    },
     "This file isn't UTF-8 text.": {
       "extractionState": "manual",
       "localizations": {
@@ -12414,6 +12686,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "未保存的更改"
+          }
+        }
+      }
+    },
+    "Use Image Link": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "استخدم رابط الصورة"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Image Link"
           }
         }
       }
@@ -43381,13 +43670,13 @@
         }
       }
     },
-    "Ignored apps don't count toward the Sources update badge and don't appear in the Updates list. You can still update them manually.": {
+    "Ignored apps don't count toward the Library update badge and don't appear in the Updates list. You can still update them manually.": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "التطبيقات المتجاهَلة مش بتتحسب في بادج تحديثات المصادر ومش بتظهر في قائمة التحديثات. لسه تقدر تحدّثها بإيدك."
+            "value": "التطبيقات المتجاهَلة مش بتتحسب في بادج تحديثات المكتبة ومش بتظهر في قائمة التحديثات. لسه تقدر تحدّثها بإيدك."
           }
         },
         "cs": {
@@ -136565,6 +136854,1414 @@
           "stringUnit": {
             "state": "translated",
             "value": "Server isn't set up yet, so updates use IDevice locally until a server is configured."
+          }
+        }
+      }
+    },
+    "Matched by contents, so a fake with the same name is still scanned. WasmSign's guard and ElleKit are always allowed. Hold a binary in a scan to add it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "المطابقة بالمحتوى، فأي ملف مزيف بنفس الاسم هيتفحص برضه. حارس WasmSign وElleKit مسموح بيهم على طول. دوس مطوّل على باينري في الفحص عشان تضيفه."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Porovnává se obsah, takže podvrh se stejným názvem se dál kontroluje. Ochrana WasmSign a ElleKit jsou povoleny vždy. Binárku přidáte podržením ve výsledcích kontroly."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abgleich nach Inhalt, eine Fälschung mit gleichem Namen wird also weiter geprüft. Der WasmSign-Schutz und ElleKit sind immer erlaubt. Halte eine Binärdatei in einer Prüfung gedrückt, um sie hinzuzufügen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Matched by contents, so a fake with the same name is still scanned. WasmSign's guard and ElleKit are always allowed. Hold a binary in a scan to add it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se comparan por contenido, así que una falsificación con el mismo nombre se sigue analizando. La protección de WasmSign y ElleKit siempre están permitidas. Mantén pulsado un binario en un análisis para añadirlo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comparés par contenu, une imitation du même nom reste donc analysée. La protection de WasmSign et ElleKit sont toujours autorisées. Maintenez un binaire dans une analyse pour l’ajouter."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dicocokkan berdasarkan isi, jadi file palsu bernama sama tetap dipindai. Penjaga WasmSign dan ElleKit selalu diizinkan. Tahan biner di hasil pindaian untuk menambahkannya."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confrontati per contenuto, quindi un falso con lo stesso nome viene comunque scansionato. La protezione di WasmSign ed ElleKit sono sempre consentite. Tieni premuto un binario in una scansione per aggiungerlo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内容で照合するので、同じ名前の偽物は引き続きスキャンされます。WasmSign のガードと ElleKit は常に許可されます。スキャン結果でバイナリを長押しすると追加できます。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dopasowanie po zawartości, więc podróbka o tej samej nazwie nadal jest skanowana. Zabezpieczenie WasmSign i ElleKit są zawsze dozwolone. Przytrzymaj plik binarny w wynikach skanu, aby go dodać."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сверяется по содержимому, поэтому подделка с тем же именем всё равно проверяется. Защита WasmSign и ElleKit разрешены всегда. Удерживайте бинарник в результатах проверки, чтобы добавить его."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İçeriğe göre eşleşir, aynı adlı sahte dosya yine taranır. WasmSign koruması ve ElleKit her zaman izinlidir. Eklemek için tarama sonucunda bir ikili dosyaya basılı tutun."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khớp theo nội dung, nên tệp giả cùng tên vẫn bị quét. Lớp bảo vệ của WasmSign và ElleKit luôn được cho phép. Nhấn giữ một tệp nhị phân trong kết quả quét để thêm."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按内容匹配，同名的伪造文件仍会被扫描。WasmSign 的防护和 ElleKit 始终被允许。在扫描结果中长按二进制文件即可添加。"
+          }
+        }
+      }
+    },
+    "Named like WasmSign's guard but not this version. Re-sign to replace it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اسمه زي حارس WasmSign بس مش الإصدار ده. وقّع من جديد عشان تبدّله."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jmenuje se jako ochrana WasmSign, ale není to tato verze. Znovu podepište, aby se nahradila."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heißt wie der WasmSign-Schutz, ist aber nicht diese Version. Neu signieren, um ihn zu ersetzen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Named like WasmSign's guard but not this version. Re-sign to replace it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se llama como la protección de WasmSign pero no es esta versión. Vuelve a firmar para reemplazarla."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Porte le nom de la protection de WasmSign mais pas de cette version. Resignez pour la remplacer."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bernama seperti penjaga WasmSign tetapi bukan versi ini. Tandatangani ulang untuk menggantinya."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ha il nome della protezione di WasmSign ma non è questa versione. Rifirma per sostituirla."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign のガードと同じ名前ですが、このバージョンではありません。再署名すると置き換わります。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nazywa się jak zabezpieczenie WasmSign, ale to nie ta wersja. Podpisz ponownie, aby je zastąpić."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Называется как защита WasmSign, но это не эта версия. Переподпишите, чтобы заменить её."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign korumasıyla aynı adda ama bu sürüm değil. Değiştirmek için yeniden imzalayın."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Có tên như lớp bảo vệ của WasmSign nhưng không phải phiên bản này. Ký lại để thay thế."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "名称与 WasmSign 的防护相同，但不是此版本。重新签名即可替换。"
+          }
+        }
+      }
+    },
+    "Created %@ · WasmSign %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اتعمل في %1$@ · WasmSign %2$@"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vytvořeno %1$@ · WasmSign %2$@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erstellt am %1$@ · WasmSign %2$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Created %@ · WasmSign %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creada el %1$@ · WasmSign %2$@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Créée le %1$@ · WasmSign %2$@"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dibuat %1$@ · WasmSign %2$@"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creato il %1$@ · WasmSign %2$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "作成日時: %1$@・WasmSign %2$@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utworzono %1$@ · WasmSign %2$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создано %1$@ · WasmSign %2$@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ tarihinde oluşturuldu · WasmSign %2$@"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã tạo %1$@ · WasmSign %2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "创建于 %1$@ · WasmSign %2$@"
+          }
+        }
+      }
+    },
+    "WasmSign will restart to apply the backup.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign هيعمل ريستارت عشان يطبّق النسخة الاحتياطية."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign se restartuje, aby se záloha projevila."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign wird neu gestartet, um das Backup anzuwenden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign will restart to apply the backup."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign se reiniciará para aplicar la copia de seguridad."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign va redémarrer pour appliquer la sauvegarde."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign akan dimulai ulang untuk menerapkan cadangan."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign verrà riavviato per applicare il backup."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バックアップを適用するため、WasmSignを再起動します。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign uruchomi się ponownie, aby zastosować kopię zapasową."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign перезапустится, чтобы применить резервную копию."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yedeği uygulamak için WasmSign yeniden başlatılacak."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign sẽ khởi động lại để áp dụng bản sao lưu."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign 将重启以应用备份。"
+          }
+        }
+      }
+    },
+    "Reopen the Save to Files picker at the last folder you used instead of always starting at the WasmSign documents folder.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يفتح منتقي ‎«احفظ في الملفات»‎ عند آخر مجلد استخدمته بدل ما يبدأ على طول من مجلد مستندات WasmSign."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Znovu otevře výběr Uložit do Souborů v naposledy použité složce místo toho, aby vždy začínal ve složce dokumentů WasmSign."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffnet die Auswahl „In Dateien sichern“ wieder im zuletzt verwendeten Ordner, statt immer im WasmSign-Dokumentenordner zu starten."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reopen the Save to Files picker at the last folder you used instead of always starting at the WasmSign documents folder."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vuelve a abrir el selector Guardar en Archivos en la última carpeta usada en lugar de empezar siempre en la carpeta de documentos de WasmSign."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rouvre le sélecteur « Enregistrer dans Fichiers » sur le dernier dossier utilisé au lieu de toujours démarrer dans le dossier de documents WasmSign."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buka kembali pemilih Simpan ke Berkas di folder terakhir yang Anda gunakan alih-alih selalu mulai di folder dokumen WasmSign."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Riapre il selettore Salva su File nell’ultima cartella usata invece di partire sempre dalla cartella documenti di WasmSign."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「ファイルに保存」を開く際、毎回WasmSignの書類フォルダではなく、最後に使用したフォルダから開きます。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ponownie otwiera wybór Zapisz w Plikach w ostatnio używanym folderze zamiast zawsze zaczynać w folderze dokumentów WasmSign."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открывать выбор «Сохранить в Файлы» в последней использованной папке вместо того, чтобы всегда начинать с папки документов WasmSign."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dosyalara Kaydet seçiciyi her zaman WasmSign belgeler klasöründe başlatmak yerine en son kullandığınız klasörde yeniden açar."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mở lại bộ chọn Lưu vào Tệp tại thư mục bạn dùng gần nhất thay vì luôn bắt đầu ở thư mục tài liệu WasmSign."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在你上次使用的文件夹重新打开“存储到文件”选择器，而不是总是从 WasmSign 文档文件夹开始。"
+          }
+        }
+      }
+    },
+    "Notifications about downloads, imports and signing while WasmSign isn't open. Live Activities stay on.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إشعارات التحميلات والاستيراد والتوقيع وWasmSign مش مفتوح. الأنشطة المباشرة هتفضل شغّالة."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oznámení o stahování, importech a podepisování, když WasmSign není otevřený. Živé aktivity zůstanou zapnuté."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mitteilungen zu Downloads, Importen und Signierungen, wenn WasmSign nicht geöffnet ist. Live-Aktivitäten bleiben an."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notificaciones de descargas, importaciones y firmas cuando WasmSign no está abierto. Las actividades en directo siguen activas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications sur les téléchargements, importations et signatures quand WasmSign n'est pas ouvert. Les activités en direct restent actives."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifikasi unduhan, impor, dan penandatanganan saat WasmSign tidak dibuka. Aktivitas Langsung tetap aktif."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifiche su download, importazioni e firme quando WasmSign non è aperto. Le attività in tempo reale restano attive."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSignを開いていないときのダウンロード、読み込み、署名の通知です。ライブアクティビティはオンのままです。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Powiadomienia o pobieraniu, imporcie i podpisywaniu, gdy WasmSign nie jest otwarty. Aktywności na żywo pozostają włączone."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уведомления о загрузках, импорте и подписи, когда WasmSign не открыт. Эфир активности остаётся включённым."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign açık değilken indirme, içe aktarma ve imzalama bildirimleri. Canlı Etkinlikler açık kalır."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thông báo về tải xuống, nhập và ký khi WasmSign không mở. Hoạt động trực tiếp vẫn bật."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign 未打开时有关下载、导入和签名的通知。实时活动保持开启。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications about downloads, imports and signing while WasmSign isn't open. Live Activities stay on."
+          }
+        }
+      }
+    },
+    "Choose a fine-grained token, select the repositories you want as sources, and grant read-only Contents access. That is all WasmSign needs.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اختار توكن fine-grained، وعلّم على المستودعات اللي عايزها كمصادر، واديله صلاحية Contents للقراية بس. ده كل اللي WasmSign محتاجه."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a fine-grained token, select the repositories you want as sources, and grant read-only Contents access. That is all WasmSign needs."
+          }
+        }
+      }
+    },
+    "Icons and web data WasmSign downloaded. Rebuilt as you browse.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أيقونات وبيانات ويب حمّلها WasmSign. بيتعاد بناؤها وقت التصفح."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ikony a webová data, která WasmSign stáhl. Znovu se vytvoří při procházení."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Symbole und Webdaten, die WasmSign geladen hat. Werden beim Blättern neu aufgebaut."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Icons and web data WasmSign downloaded. Rebuilt as you browse."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iconos y datos web que descargó WasmSign. Se reconstruyen al navegar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Icônes et données web téléchargées par WasmSign. Reconstruites à la navigation."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ikon dan data web yang diunduh WasmSign. Dibangun ulang saat Anda menjelajah."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Icone e dati web scaricati da WasmSign. Ricostruiti mentre navighi."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSignがダウンロードしたアイコンやWebデータです。閲覧時に再生成されます。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ikony i dane sieciowe pobrane przez WasmSign. Odtwarzane podczas przeglądania."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Значки и веб-данные, загруженные WasmSign. Создаются заново при просмотре."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign'ın indirdiği simgeler ve web verileri. Gezinirken yeniden oluşur."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Biểu tượng và dữ liệu web mà WasmSign đã tải. Được tạo lại khi bạn duyệt."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign 下载的图标和网页数据。浏览时会重新生成。"
+          }
+        }
+      }
+    },
+    "Anything outside WasmSign's own folders, including files you added yourself. The app database is locked so it can't be deleted here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أي حاجة برّه مجلدات WasmSign، بما فيها الملفات اللي ضفتها بنفسك. قاعدة بيانات التطبيق مقفولة فمش هتتمسح من هنا."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cokoli mimo vlastní složky WasmSign, včetně souborů, které jste přidali sami. Databáze aplikace je zamčená, takže ji tu nelze smazat."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles außerhalb der eigenen Ordner von WasmSign, auch selbst hinzugefügte Dateien. Die App-Datenbank ist gesperrt und kann hier nicht gelöscht werden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anything outside WasmSign's own folders, including files you added yourself. The app database is locked so it can't be deleted here."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todo lo que está fuera de las carpetas propias de WasmSign, incluidos los archivos que añadiste tú. La base de datos de la app está bloqueada y no se puede borrar aquí."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tout ce qui se trouve hors des dossiers propres à WasmSign, y compris les fichiers que vous avez ajoutés. La base de données de l'app est verrouillée et ne peut pas être supprimée ici."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apa pun di luar folder milik WasmSign, termasuk berkas yang Anda tambahkan sendiri. Basis data aplikasi terkunci sehingga tidak bisa dihapus di sini."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tutto ciò che sta fuori dalle cartelle di WasmSign, inclusi i file che hai aggiunto tu. Il database dell'app è bloccato e non si può eliminare qui."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自分で追加したファイルなど、WasmSignの専用フォルダ外にあるファイルです。アプリのデータベースはロックされているため、ここからは削除できません。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wszystko poza własnymi folderami WasmSign, w tym pliki dodane przez Ciebie. Baza danych aplikacji jest zablokowana i nie można jej tu usunąć."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всё, что находится за пределами собственных папок WasmSign, включая добавленные вами файлы. База данных приложения заблокирована и не может быть удалена здесь."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign'ın kendi klasörleri dışındaki her şey, kendi eklediğiniz dosyalar dahil. Uygulama veritabanı kilitlidir, burada silinemez."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mọi thứ nằm ngoài các thư mục riêng của WasmSign, kể cả tệp bạn tự thêm vào. Cơ sở dữ liệu ứng dụng bị khóa nên không thể xóa ở đây."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign 自有文件夹之外的所有内容，包括你自己添加的文件。应用数据库已锁定，无法在此删除。"
+          }
+        }
+      }
+    },
+    "used by WasmSign": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مستخدمة من WasmSign"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "využívá WasmSign"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "von WasmSign belegt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "used by WasmSign"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "usados por WasmSign"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "utilisés par WasmSign"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "digunakan oleh WasmSign"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "usati da WasmSign"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSignが使用中"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "używane przez WasmSign"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "занято WasmSign"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign tarafından kullanılıyor"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "được WasmSign sử dụng"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign 已使用"
+          }
+        }
+      }
+    },
+    "WasmSign Updates": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تحديثات WasmSign"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign Updates"
+          }
+        }
+      }
+    },
+    "Sign with the certificate you first installed WasmSign with, or iOS won't update it in place.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign with the certificate you first installed WasmSign with, or iOS won't update it in place."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "وقّع بنفس الشهادة اللي ثبتّ بيها WasmSign أول مرة، وإلا iOS مش هيحدثه مكانه."
+          }
+        }
+      }
+    },
+    "WasmSign switches right away and refreshes the screen, so you will land back on the Settings list. Arabic is Egyptian dialect, right-to-left.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign بيبدّل على طول وبيحدّث الشاشة، فهترجع لقائمة الإعدادات. العربي بالمصري، ومن اليمين للشمال."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign switches right away and refreshes the screen, so you will land back on the Settings list. Arabic is Egyptian dialect, right-to-left."
+          }
+        }
+      }
+    },
+    "WasmSign will set this": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign هيعيّن دي"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign toto nastaví"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign setzt dies"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign will set this"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign lo establecerá"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign définira ceci"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign akan mengatur ini"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign imposterà questo valore"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSignが設定します"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign to ustawi"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign задаст это значение"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign bunu ayarlayacak"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign sẽ đặt giá trị này"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign 将设置此项"
+          }
+        }
+      }
+    },
+    "Notifications are off for WasmSign — turn them on in iOS Settings to get the alert.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إشعارات WasmSign مقفولة — شغّلها من إعدادات iOS عشان يوصلك التنبيه."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications are off for WasmSign — turn them on in iOS Settings to get the alert."
+          }
+        }
+      }
+    },
+    "Notifications are off for WasmSign in iOS Settings, so pinned-channel alerts can't be delivered.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إشعارات WasmSign مقفولة في إعدادات iOS، فتنبيهات القنوات المتثبّتة مش هتوصل."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications are off for WasmSign in iOS Settings, so pinned-channel alerts can't be delivered."
+          }
+        }
+      }
+    },
+    "Checked when WasmSign opens and during background refresh when iOS allows it. iOS decides the timing, so alerts may be delayed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بيتشيّك لما WasmSign يفتح ووقت تحديث الخلفية لما iOS يسمح. iOS هو اللي بيقرر التوقيت، فالتنبيهات ممكن تتأخر."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checked when WasmSign opens and during background refresh when iOS allows it. iOS decides the timing, so alerts may be delayed."
+          }
+        }
+      }
+    },
+    "WasmSign closes when it's done.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign بيتقفل لما يخلص."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign se po dokončení zavře."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign schließt sich, wenn es fertig ist."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign se cerrará al terminar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign se ferme une fois terminé."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign akan tertutup setelah selesai."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign si chiude al termine."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完了するとWasmSignは終了します。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign zamknie się po zakończeniu."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign закроется по завершении."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bittiğinde WasmSign kapanır."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign sẽ đóng khi hoàn tất."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完成后 WasmSign 会关闭。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign closes when it's done."
+          }
+        }
+      }
+    },
+    "WasmSign": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign"
+          }
+        }
+      }
+    },
+    "WasmSign is free software under the GPL-3.0 license, a fork of RyukSign by Ryuk, derived from Feather by claration. The complete corresponding source is available at the Source Code link above.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign برنامج حر تحت رخصة GPL-3.0، وهو نسخة معدّلة من RyukSign بتاع Ryuk والمبني أصلًا على Feather بتاع claration. السورس الكامل المقابل متاح من لينك Source Code اللي فوق."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign je svobodný software pod licencí GPL-3.0, odvozený z Feather od claration. Kompletní odpovídající zdrojový kód je dostupný přes odkaz Zdrojový kód výše."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign ist freie Software unter der GPL-3.0-Lizenz, abgeleitet von Feather von claration. Der vollständige zugehörige Quellcode ist über den Link „Quellcode“ oben verfügbar."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign es software libre bajo la licencia GPL-3.0, derivado de Feather de claration. El código fuente correspondiente completo está disponible en el enlace Código fuente de arriba."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign est un logiciel libre sous licence GPL-3.0, dérivé de Feather par claration. Le code source complet correspondant est disponible via le lien Code source ci-dessus."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign adalah perangkat lunak bebas di bawah lisensi GPL-3.0, diturunkan dari Feather oleh claration. Sumber lengkap yang sesuai tersedia di tautan Source Code di atas."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign è software libero sotto licenza GPL-3.0, derivato da Feather di claration. Il codice sorgente completo corrispondente è disponibile al link Codice sorgente qui sopra."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSignはclaration氏のFeatherから派生したGPL-3.0ライセンスのフリーソフトウェアです。対応する完全なソースコードは、上の「ソースコード」リンクから入手できます。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign to wolne oprogramowanie na licencji GPL-3.0, oparte na Feather autorstwa Samary (claration). Kompletny odpowiadający kod źródłowy jest dostępny pod linkiem Kod źródłowy powyżej."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign — свободное ПО под лицензией GPL-3.0, основанное на Feather от claration. Полный исходный код доступен по ссылке «Исходный код» выше."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign, claration tarafından geliştirilen Feather'dan türetilen, GPL-3.0 lisansı altındaki özgür bir yazılımdır. İlgili kaynak kodun tamamı yukarıdaki Source Code bağlantısında mevcuttur."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign là phần mềm tự do theo giấy phép GPL-3.0, dựa trên Feather của claration. Toàn bộ mã nguồn tương ứng có sẵn tại liên kết Source Code phía trên."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign 是基于 GPL-3.0 许可证的自由软件，衍生自 claration 的 Feather。完整的对应源代码可通过上方的源代码链接获取。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign is free software under the GPL-3.0 license, a fork of RyukSign by Ryuk, derived from Feather by claration. The complete corresponding source is available at the Source Code link above."
+          }
+        }
+      }
+    },
+    "Home Tab": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تاب الرئيسية"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Home Tab"
+          }
+        }
+      }
+    },
+    "Profile Button": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "زرار البروفايل"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profile Button"
+          }
+        }
+      }
+    },
+    "Long-Press Home for Settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "دوس مطولًا على الرئيسية للإعدادات"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Long-Press Home for Settings"
+          }
+        }
+      }
+    },
+    "The profile button and long-pressing the Home tab open Settings. The Settings tab can be hidden while at least one of them is on and the Home tab is shown.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "زرار البروفايل والدوس المطوّل على تاب الرئيسية بيفتحوا الإعدادات. تقدر تخفي تاب الإعدادات طول ما واحد منهم على الأقل شغال وتاب الرئيسية ظاهر."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The profile button and long-pressing the Home tab open Settings. The Settings tab can be hidden while at least one of them is on and the Home tab is shown."
+          }
+        }
+      }
+    },
+    "Hold a tab and drag to reorder. Six tabs maximum: five in the bar plus the floating tab. Hide one before showing another. Settings can be hidden while a Home shortcut to it is on.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "امسك أي تاب واسحبه عشان ترتبه. أقصى حاجة ست تابات: خمسة في الشريط وواحد عائم. اخفي واحد قبل ما تظهر غيره. تقدر تخفي الإعدادات طول ما اختصار ليها من الرئيسية شغال."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hold a tab and drag to reorder. Six tabs maximum: five in the bar plus the floating tab. Hide one before showing another. Settings can be hidden while a Home shortcut to it is on."
+          }
+        }
+      }
+    },
+    "Your picture is stored on this device and shown next to the notifications bell on Home.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "صورتك متخزّنة على الجهاز ده وبتظهر جنب جرس الإشعارات في الرئيسية."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your picture is stored on this device and shown next to the notifications bell on Home."
+          }
+        }
+      }
+    },
+    "Screenshot %lld of %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لقطة الشاشة %lld من %lld"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screenshot %lld of %lld"
+          }
+        }
+      }
+    },
+    "WasmSign Update Available": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "في تحديث لWasmSign"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign Update Available"
           }
         }
       }
