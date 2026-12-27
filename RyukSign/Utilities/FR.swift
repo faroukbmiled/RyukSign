@@ -109,6 +109,9 @@ enum FR {
 
 				log.success(.localized("Signed successfully"))
 				await MainActor.run {
+					// Whatever path signed it (manual, auto, batch), the
+					// next update of this app preselects this certificate.
+					LastSigningSettingsStore.shared.rememberCertificate(uuid: certificate?.uuid, for: app)
 					InstallHistory.shared.record(signed, .signed)
 					HeldApps.shared.remove(app.uuid)
 					completion(.success(signed))
