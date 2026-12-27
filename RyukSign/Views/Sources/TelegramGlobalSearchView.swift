@@ -88,7 +88,12 @@ struct TelegramGlobalSearchView: View {
 		.navigationBarTitleDisplayMode(.inline)
 		.searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic),
 		            prompt: Text(String.localized("Search files in all channels")))
-		.navigationDestination(item: $openChat) { TelegramChatFilesView(chat: $0) }
+		.navigationDestination(isPresented: Binding(
+			get: { openChat != nil },
+			set: { if !$0 { openChat = nil } }
+		)) {
+			if let openChat { TelegramChatFilesView(chat: openChat) }
+		}
 		.task {
 			model.restoreSessionIfNeeded()
 			if model.isConnected, !didInitialLoad { scheduleSearch(debounce: false) }
