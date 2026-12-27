@@ -814,7 +814,7 @@
 				);
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = RyukSign/Resources/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "وسم";
+				INFOPLIST_KEY_CFBundleDisplayName = "Wasm";
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright (c) 2024 Samara M";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "RyukSign uses the local network to pair this device and to share files with Web Manager.";
@@ -886,7 +886,7 @@
 				GCC_PREPROCESSOR_DEFINITIONS = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = RyukSign/Resources/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "وسم";
+				INFOPLIST_KEY_CFBundleDisplayName = "Wasm";
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright (c) 2024 Samara M";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "RyukSign uses the local network to pair this device and to share files with Web Manager.";
@@ -1022,7 +1022,7 @@
 				);
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = RyukSign/Resources/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "وسم";
+				INFOPLIST_KEY_CFBundleDisplayName = "Wasm";
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright (c) 2024 Samara M";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "RyukSign uses the local network to pair this device and to share files with Web Manager.";
@@ -1174,7 +1174,7 @@
 				GCC_PREPROCESSOR_DEFINITIONS = "APPSTORE=1";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = RyukSign/Resources/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "وسم";
+				INFOPLIST_KEY_CFBundleDisplayName = "Wasm";
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright (c) 2024 Samara M";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "RyukSign uses the local network to pair this device and to share files with Web Manager.";
