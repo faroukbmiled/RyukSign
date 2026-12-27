@@ -145,7 +145,7 @@ struct SelfUpdateSheet: View {
 			}
 			if let cert = _manager.resolvedCertificate() {
 				Label(
-					.localized("Signing certificate: %@", arguments: cert.nickname ?? .localized("Selected certificate")),
+					String.localized("Signing certificate: %@", arguments: cert.nickname ?? .localized("Selected certificate")),
 					systemImage: "checkmark.seal"
 				)
 				.font(.footnote)
