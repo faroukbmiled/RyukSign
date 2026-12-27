@@ -51,7 +51,11 @@ final class AutoSignManager {
 	private static func _perform(_ app: AppInfoPresentable, installs: Bool, deletesOriginal: Bool, skipsEscapeScan: Bool) async -> Result<Signed, Error> {
 		var options = Options.batchBase.resolved(for: app)
 		if skipsEscapeScan { options.escapeScan = false }
-		let certificate = _certificate()
+		// An update keeps the certificate the app was first signed with,
+		// even when several certificates exist and another is selected.
+		let certificate = Storage.shared.certificate(
+			for: LastSigningSettingsStore.shared.certificateUUID(for: app)
+		) ?? _certificate()
 
 		guard options.signingOption != .default || certificate != nil else {
 			return .failure(AutoSignError.noCertificate)
