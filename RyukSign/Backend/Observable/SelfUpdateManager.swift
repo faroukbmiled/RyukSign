@@ -38,11 +38,11 @@ struct SelfUpdateRelease: Identifiable, Equatable {
 	var isBuild: Bool { tag.hasPrefix("build-") }
 
 	var change: Change {
-		if isBuild { return .update }
-		switch SelfUpdateManager.compare(version, Bundle.main.version) {
-		case .orderedDescending: .update
-		case .orderedSame: .reinstall
-		case .orderedAscending: .downgrade
+		if isBuild { return Change.update }
+		return switch SelfUpdateManager.compare(version, Bundle.main.version) {
+		case .orderedDescending: Change.update
+		case .orderedSame: Change.reinstall
+		case .orderedAscending: Change.downgrade
 		}
 	}
 }
