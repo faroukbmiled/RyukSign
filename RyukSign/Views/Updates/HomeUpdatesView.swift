@@ -38,9 +38,17 @@ final class GeneralUpdatesModel: ObservableObject {
 	@Published private(set) var newVersions: [NewVersion] = []
 	@Published private(set) var unseenKeys: Set<String> = []
 
+	/// Last computed badge, persisted so Home shows the count
+	/// instantly on open while the real recompute runs behind it.
+	@Published private(set) var cachedBadgeCount: Int =
+		UserDefaults.standard.integer(forKey: "RyukSign.generalUpdates.cachedBadge")
+	private var _hasComputed = false
+
 	/// Installed updates plus new versions not yet seen on the page.
 	var badgeCount: Int {
-		AppUpdateChecker.shared.updates.count + unseenKeys.count
+		_hasComputed
+			? AppUpdateChecker.shared.updates.count + unseenKeys.count
+			: cachedBadgeCount
 	}
 
 	private static let _seenKey = "RyukSign.generalUpdates.seen"
@@ -71,6 +79,10 @@ final class GeneralUpdatesModel: ObservableObject {
 		UserDefaults.standard.set(Array(seen.suffix(500)), forKey: Self._seenKey)
 		UserDefaults.standard.set(true, forKey: Self._seededKey)
 		unseenKeys = []
+		if _hasComputed {
+			cachedBadgeCount = badgeCount
+			UserDefaults.standard.set(cachedBadgeCount, forKey: "RyukSign.generalUpdates.cachedBadge")
+		}
 	}
 
 	private struct _Snapshot: Sendable {
@@ -137,6 +149,9 @@ final class GeneralUpdatesModel: ObservableObject {
 			guard !Task.isCancelled else { return }
 			newVersions = built
 			_updateUnseen()
+			_hasComputed = true
+			cachedBadgeCount = badgeCount
+			UserDefaults.standard.set(cachedBadgeCount, forKey: "RyukSign.generalUpdates.cachedBadge")
 		}
 	}
 

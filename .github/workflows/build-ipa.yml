@@ -69,17 +69,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="build-$(date -u +%Y%m%d-%H%M)-${GITHUB_SHA::7}"
+          VERSION=$(grep -m1 'MARKETING_VERSION' RyukSign.xcodeproj/project.pbxproj | sed -E 's/.*= ([0-9.]+);/\1/')
+          TAG="v$VERSION"
           IPA=$(ls upload/*.ipa | head -1)
-          NOTES="RyukSign v5.0 — automated unsigned IPA build.
-
-          - Version: 5.0
-
-          - Commit: ${GITHUB_SHA}
-          - Built: $(date -u +'%Y-%m-%d %H:%M UTC')
-          - Workflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-          gh release create "$TAG" "$IPA" \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "RyukSign v5.0 ($TAG)" \
-            --notes "$NOTES" \
-            --target "$GITHUB_SHA"
+          NOTES="وسم Wasm v$VERSION — automated unsigned IPA build. See the release notes for what's new. / بناء IPA غير موقع تلقائيًا. شوف ملحوظات الإصدار عشان تعرف الجديد."
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$IPA" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" "$IPA" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "وسم Wasm v$VERSION" \
+              --notes "$NOTES" \
+              --target "$GITHUB_SHA"
+          fi

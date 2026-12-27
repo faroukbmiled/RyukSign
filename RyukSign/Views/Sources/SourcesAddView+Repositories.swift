@@ -130,36 +130,4 @@ extension SourcesAddView {
 		}
 	}
 
-	// MARK: - Premium RyukSign API
-
-	func _redeemPremium() {
-		PremiumPrompt.redeem { _ in
-			_refreshFilteredRecommendedSourcesData()
-			dismiss()
-		}
-	}
-
-	func _restorePremium() {
-		guard RyukSignAPI.getSavedPremiumURLs() != nil || RyukSignAPI.isPremium else {
-			RyukSignAPI.clearPremiumIdentity()
-			_redeemPremium()
-			return
-		}
-
-		Task {
-			do {
-				let count = try await PremiumManager.shared.restore()
-				Toast.success(.localized("Restored %lld premium repositories", arguments: count))
-				_refreshFilteredRecommendedSourcesData()
-			} catch {
-				PremiumPrompt.showError(error)
-			}
-		}
-	}
-
-	func _resetPremium() {
-		PremiumManager.shared.reset()
-		Toast.success(.localized("Premium activation has been reset"))
-		_refreshFilteredRecommendedSourcesData()
-	}
 }

@@ -63,7 +63,8 @@ final class AppUpdateChecker: ObservableObject {
 	@Published private(set) var updates: [AppUpdate] = []
 	@Published private(set) var pins: [String: AppOrigin]
 
-	private(set) var libraryKeys: Set<String> = []
+	/// Published so GET flips to OPEN the moment the library is known.
+	@Published private(set) var libraryKeys: Set<String> = []
 	private var _byLibraryUUID: [String: AppUpdate] = [:]
 	private var _sourceIDs: [String: String] = [:]
 	private var _didPrune = false
@@ -204,6 +205,7 @@ final class AppUpdateChecker: ObservableObject {
 	private struct LibraryEntry: Sendable {
 		let uuid: String
 		let key: String
+		let signedIdentifier: String?
 		let name: String
 		let version: String
 		let origin: AppOrigin?
@@ -221,6 +223,7 @@ final class AppUpdateChecker: ObservableObject {
 			}
 			self.uuid = uuid
 			self.key = key
+			self.signedIdentifier = app.identifier
 			self.name = app.name ?? key
 			self.version = version
 			self.origin = origins[uuid]
@@ -306,7 +309,14 @@ final class AppUpdateChecker: ObservableObject {
 		}
 		.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
 
-		return Output(updates: updates, sourceIDs: sourceIDs, libraryKeys: Set(groups.keys))
+		var allKeys = Set(groups.keys)
+		for group in groups.values {
+			for entry in group.entries {
+				if let appID = entry.origin?.appID { allKeys.insert(appID) }
+				if let signed = entry.signedIdentifier { allKeys.insert(signed) }
+			}
+		}
+		return Output(updates: updates, sourceIDs: sourceIDs, libraryKeys: allKeys)
 	}
 
 	nonisolated private static func _isPreferred(_ lhs: AppUpdate.Candidate, _ rhs: AppUpdate.Candidate) -> Bool {

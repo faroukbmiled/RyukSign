@@ -343,7 +343,7 @@ struct HomeView: View {
 					.font(.title2)
 					.foregroundStyle(.tint)
 				VStack(alignment: .leading, spacing: 2) {
-					Text(.localized("RyukSign Update Available"))
+					Text(.localized("Wasm Update Available"))
 						.font(.subheadline.bold())
 						.foregroundStyle(.primary)
 					Text(update.version + (update.publishedAt.map { " · " + $0.formatted(date: .abbreviated, time: .shortened) } ?? ""))
@@ -400,15 +400,11 @@ struct HomeView: View {
 			HomeUpdatesView()
 		} label: {
 			ZStack(alignment: .topTrailing) {
-				ZStack {
-					Circle().fill(LinearGradient(colors: [.blue, .purple],
-												 startPoint: .topLeading, endPoint: .bottomTrailing))
-					Image(systemName: "arrow.triangle.2.circlepath")
-						.font(.title3.weight(.semibold))
-						.foregroundStyle(.white)
-				}
-				.frame(width: 42, height: 42)
-				.shadow(color: .black.opacity(0.18), radius: 8, y: 4)
+				Image(systemName: "bell.fill")
+					.font(.system(size: 19, weight: .medium))
+					.foregroundStyle(.primary)
+					.frame(width: 42, height: 42)
+					.modifier(ClearGlassCircle())
 
 				if _general.badgeCount > 0 {
 					Text("\(_general.badgeCount)")
@@ -421,7 +417,7 @@ struct HomeView: View {
 			}
 		}
 		.buttonStyle(PressableStyle(scale: 0.92))
-		.accessibilityLabel(.localized("Updates"))
+		.accessibilityLabel(.localized("Notifications"))
 	}
 
 	private var _headerText: some View {
@@ -549,15 +545,19 @@ struct HomeView: View {
 	private func _heroCard(_ entry: Entry, loadImage: Bool) -> some View {
 		ZStack(alignment: .bottomLeading) {
 			if loadImage, let shot = entry.app.currentScreenshotURLs.first {
-				LazyImage(url: shot) { state in
-					if let image = state.image {
-						image.resizable().scaledToFill()
-					} else {
-						LinearGradient(colors: [.accentColor.opacity(0.7), .purple.opacity(0.7)],
-									   startPoint: .topLeading, endPoint: .bottomTrailing)
+				Color.clear
+					.overlay {
+						LazyImage(url: shot) { state in
+							if let image = state.image {
+								image.resizable().scaledToFill()
+							} else {
+								LinearGradient(colors: [.accentColor.opacity(0.7), .purple.opacity(0.7)],
+											   startPoint: .topLeading, endPoint: .bottomTrailing)
+							}
+						}
+						.processors([.resize(width: 900)])
 					}
-				}
-				.processors([.resize(width: 900)])
+					.clipped()
 			} else {
 				LinearGradient(colors: [.accentColor.opacity(0.7), .purple.opacity(0.7)],
 							   startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -977,16 +977,22 @@ struct HomeView: View {
 	private func _todayCard(source: ASRepository, item: ASRepository.News) -> some View {
 		let card = VStack(alignment: .leading, spacing: 0) {
 			if let image = item.allImageURLs.first {
-				LazyImage(url: image) { state in
-					if let img = state.image {
-						img.resizable().scaledToFill()
-					} else {
-						Color.secondary.opacity(0.15)
+				// App Store Today proportions: full card width, 16:9
+				// artwork. The clear spacer owns the size so a wide
+				// source image can never stretch the card off-screen.
+				Color.clear
+					.aspectRatio(16 / 9, contentMode: .fit)
+					.overlay {
+						LazyImage(url: image) { state in
+							if let img = state.image {
+								img.resizable().scaledToFill()
+							} else {
+								Color.secondary.opacity(0.15)
+							}
+						}
+						.processors([.resize(width: 800)])
 					}
-				}
-				.processors([.resize(width: 800)])
-				.frame(height: 190)
-				.clipped()
+					.clipped()
 			}
 			VStack(alignment: .leading, spacing: 4) {
 				HStack(spacing: 6) {

@@ -66,7 +66,7 @@ final class AppInstaller: ObservableObject {
 		_completion = completion
 
 		guard _isSharing || app.identifier != Bundle.main.bundleIdentifier! || _installationMethod == 1 else {
-			_finish(.failure(Self.error(.localized("You cannot update '%@' with itself, please use an alternative tool to update it.", arguments: Bundle.main.name))))
+			_finish(.failure(Self.error(.localized("To update %@ itself, switch Installation Type to iDevice in Settings, connect pairing, then install again.", arguments: Bundle.main.name))))
 			return
 		}
 

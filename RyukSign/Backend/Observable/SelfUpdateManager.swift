@@ -363,6 +363,16 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 			return
 		}
 
+		// Auto-switch: server method with no server configured can
+		// never work, so fall back to the local iDevice flow instead
+		// of dead-ending. Likewise point the Library installer at
+		// iDevice when pairing exists, so installing the signed
+		// update from the Library works in one tap.
+		if method == .server, !isServerConfigured { method = .idevice }
+		if hasPairing {
+			UserDefaults.standard.set(1, forKey: "Feather.installationMethod")
+		}
+
 		installProgress = 0
 		FileLogger.log("Update \(release.version) [\(method == .server ? "server" : "idevice")] cert=\(certificate.nickname ?? Storage.shared.getProvisionFileDecoded(for: certificate)?.Name ?? "?")", category: "update")
 

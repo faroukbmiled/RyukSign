@@ -136366,7 +136366,87 @@
           }
         }
       }
-    }
+    },
+      "Wasm Update Available": {
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "في تحديث لوسم"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Wasm Update Available"
+            }
+          }
+        }
+      },
+      "Wasm Updates": {
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "تحديثات وسم"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Wasm Updates"
+            }
+          }
+        }
+      },
+      "Hold a tab and drag to reorder. Settings can't be hidden. Six tabs maximum: five in the bar plus the floating tab. Hide one before showing another.": {
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "امسك تاب واسحبه عشان ترتبه. الإعدادات ما بتتخفيش. الحد الأقصى ٦ تابات: خمسة في الشريط وواحد عائم. اخفي واحد قبل ما تظهر غيره."
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Hold a tab and drag to reorder. Settings can't be hidden. Six tabs maximum: five in the bar plus the floating tab. Hide one before showing another."
+            }
+          }
+        }
+      },
+      "Official and developer-run sources, verified live. GitHub entries install IPA assets from Releases.": {
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "مصادر رسمية ومن المطورين نفسهم، متأكد إنها شغالة. مصادر GitHub بتثبت ملفات IPA من الإصدارات."
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Official and developer-run sources, verified live. GitHub entries install IPA assets from Releases."
+            }
+          }
+        }
+      },
+      "To update %@ itself, switch Installation Type to iDevice in Settings, connect pairing, then install again.": {
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "عشان تحدث %@ نفسه، غيّر نوع التثبيت لـ iDevice من الإعدادات، ووصّل الـpairing، وبعدين ثبّت تاني."
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "To update %@ itself, switch Installation Type to iDevice in Settings, connect pairing, then install again."
+            }
+          }
+        }
+      }
   },
   "version" : "1.0"
 }

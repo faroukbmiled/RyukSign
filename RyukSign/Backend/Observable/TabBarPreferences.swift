@@ -17,6 +17,11 @@ final class TabBarPreferences: ObservableObject {
 	/// On iPhone one tab can float above the bar
 	static let hasExtra = UIDevice.current.userInterfaceIdiom == .phone
 
+	/// Six tabs maximum, ever: five in the native bar plus the
+	/// floating tab. Past that iOS would invent a More tab, which
+	/// is exactly what this cap prevents.
+	static let maxVisibleTabs = 6
+
 	@Published private(set) var order: [TabEnum]
 	@Published private(set) var hidden: Set<TabEnum>
 	@Published private(set) var extra: TabEnum?
@@ -132,8 +137,19 @@ final class TabBarPreferences: ObservableObject {
 	}
 
 	var extraTab: TabEnum? {
-		// The bar can't be left without tabs
-		Self.hasExtra && visibleTabs.count > 1 ? _appliedExtra.flatMap { hidden.contains($0) ? nil : $0 } : nil
+		guard Self.hasExtra, visibleTabs.count > 1 else { return nil }
+		if let applied = _appliedExtra, !hidden.contains(applied) { return applied }
+		// No floating tab picked but six are visible: the sixth
+		// floats automatically so the native bar stays at five
+		// and iOS never shows More.
+		return visibleTabs.count > 5 ? visibleTabs.last : nil
+	}
+
+	/// True when no more tabs can be shown (six already visible).
+	var isAtTabLimit: Bool { visibleTabs.count >= Self.maxVisibleTabs }
+
+	func canShow(_ tab: TabEnum) -> Bool {
+		!isHidden(tab) || !isAtTabLimit
 	}
 
 	var barTabs: [TabEnum] {
@@ -147,9 +163,9 @@ final class TabBarPreferences: ObservableObject {
 		return .localized("The tab bar changes when you leave Settings.")
 	}
 
-	// The bar keeps its original system look and size at any tab
-	// count: no wide regular-width layout, no forced icon-only mode.
-	// Past five tabs iOS itself moves the overflow into More.
+	// The bar keeps its original system look and size. Visible
+	// tabs are capped at six (five in the bar + floating), so
+	// iOS never moves overflow into a More tab.
 
 	/// Every tab with a stable id, so showing or hiding one leaves the others where they were
 	var placedTabs: [PlacedTab] {
@@ -176,6 +192,8 @@ final class TabBarPreferences: ObservableObject {
 
 	func setHidden(_ tab: TabEnum, _ value: Bool) {
 		guard isHideable(tab) else { return }
+		// Locked at six visible tabs: hide one before showing another.
+		if !value, isHidden(tab), isAtTabLimit { return }
 		if value { hidden.insert(tab) } else { hidden.remove(tab) }
 		if extra == tab { setExtra(nil) }
 		_normalize()
@@ -228,6 +246,13 @@ final class TabBarPreferences: ObservableObject {
 
 	private func _normalize() {
 		order = orderedTabs
+		// Trim any legacy over-limit state down to six visible,
+		// keeping Settings and the earliest tabs in order.
+		var kept = 0
+		for tab in orderedTabs where !hidden.contains(tab) {
+			kept += 1
+			if kept > Self.maxVisibleTabs, isHideable(tab) { hidden.insert(tab) }
+		}
 		if !visibleTabs.contains(defaultLaunch) {
 			defaultLaunch = visibleTabs.first ?? .library
 		}

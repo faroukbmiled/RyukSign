@@ -47,6 +47,7 @@ struct TabBarSettingsView: View {
 				)) {
 					_label(.localized("Search Tab"), "magnifyingglass", "tab.search")
 				}
+				.disabled(!_prefs.canShow(.search))
 				.settingsAnchor(.localized("Search Tab"))
 
 				Toggle(isOn: $_showsUpdateBadge) {
@@ -78,7 +79,7 @@ struct TabBarSettingsView: View {
 					_prefs.move(from: source, to: destination)
 				}
 			} footer: {
-				Text(.localized("Hold a tab and drag to reorder. Settings can't be hidden. The bar keeps its original size; past five tabs iOS moves the rest into More."))
+				Text(.localized("Hold a tab and drag to reorder. Settings can't be hidden. Six tabs maximum: five in the bar plus the floating tab. Hide one before showing another."))
 			}
 
 			Section {
@@ -126,6 +127,7 @@ struct TabBarSettingsView: View {
 					}
 					.opacity(isExtra ? 0.5 : 1)
 				}
+				.disabled(!_prefs.canShow(tab))
 			} else {
 				Label {
 					HStack(spacing: 8) {

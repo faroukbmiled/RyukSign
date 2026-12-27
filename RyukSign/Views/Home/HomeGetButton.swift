@@ -210,3 +210,22 @@ struct HomeGlass: ViewModifier {
 extension View {
 	func homeGlass(corner: CGFloat) -> some View { modifier(HomeGlass(corner: corner)) }
 }
+
+/// Clear Liquid Glass circle, like the App Store profile button.
+struct ClearGlassCircle: ViewModifier {
+	func body(content: Content) -> some View {
+		#if compiler(>=6.2)
+		if #available(iOS 26.0, *) {
+			content.glassEffect(.clear.interactive(), in: .circle)
+		} else { _material(content) }
+		#else
+		_material(content)
+		#endif
+	}
+	private func _material(_ content: Content) -> some View {
+		content
+			.background(.ultraThinMaterial, in: Circle())
+			.overlay(Circle().strokeBorder(.white.opacity(0.35), lineWidth: 0.7))
+			.shadow(color: .black.opacity(0.12), radius: 8, y: 4)
+	}
+}

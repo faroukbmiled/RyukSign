@@ -32,34 +32,33 @@ struct SourcesAddView: View {
 	}
 
 	@State var recommendedSourcesData: [(url: URL, data: ASRepository)] = []
+	/// Featured sources, each verified live 2026-12-27: official or
+	/// developer-run legal sources, plus GitHub repos whose Releases
+	/// carry IPA assets (handled by the GitHub source support).
 	let recommendedSources: [URL] = [
-		"https://raw.githubusercontent.com/faroukbmiled/RyukSign/refs/heads/main/app-repo.json",
-		"https://source.ryuksign.com/",
-		"https://raw.githubusercontent.com/claration/Feather/refs/heads/main/app-repo.json",
-		"https://raw.githubusercontent.com/Aidoku/Aidoku/altstore/apps.json",
-		"https://github.com/chachillie/Flycast-iOS/raw/main/flycast-ios.json",
-		"https://xitrix.github.io/iTorrent/AltStore.json",
-		"https://altstore.oatmealdome.me/",
-		"https://raw.githubusercontent.com/LiveContainer/LiveContainer/refs/heads/main/apps.json",
-		"https://pokemmo.com/altstore",
-		"https://provenance-emu.com/apps.json",
-		"https://community-apps.sidestore.io/sidecommunity.json",
+		"https://apps.altstore.io",
+		"https://sidestore.io/apps-v2.json",
 		"https://alt.getutm.app",
-		"https://raw.githubusercontent.com/paigely/Navic/refs/heads/master/app-repo.json",
+		"https://provenance-emu.com/apps.json",
+		"https://altstore.oatmealdome.me/",
+		"https://alt.crystall1ne.dev",
 		"https://stikdebug.xyz/index.json",
+		"https://ish.app/altstore.json",
+		"https://dl.yattee.stream/altstore.json",
+		"https://xitrix.github.io/iTorrent/AltStore.json",
+		"https://raw.githubusercontent.com/Aidoku/Aidoku/altstore/apps.json",
 		"https://apps.manicemu.site/altstore",
-		"https://alt.crystall1ne.dev"
+		"https://pokemmo.com/altstore",
+		"https://github.com/hrydgard/ppsspp",
+		"https://github.com/LiveContainer/LiveContainer",
+		"https://github.com/claration/feather",
+		"https://github.com/DonutWare/Fladder"
 	].map { URL(string: $0)! }
 
 	// MARK: - Ryuk Repos Collection
 	@State var ryukRepos: [URL] = []
 	@State var ryukReposCount: Int = 0
 	@State var ryukReposFetchError: String? = nil
-
-	// MARK: - Premium RyukSign API
-	@State private var _showResetConfirmation = false
-	@State private var _showRestorePrompt = false
-	@ObservedObject var _premium = PremiumManager.shared
 
 	@State private var _isImporting = false
 	@State var _isAddingRyukRepos = false
@@ -84,28 +83,7 @@ struct SourcesAddView: View {
 				} message: {
 					Text(ryukReposFetchError ?? .localized("An unknown error occurred"))
 				}
-				.alert("Reset Premium?", isPresented: $_showResetConfirmation) {
-					Button("Reset", role: .destructive) {
-						_resetPremium()
-					}
-					Button("Cancel", role: .cancel) { }
-				} message: {
-					Text("This will remove all RyukSign premium repositories and clear your activation. You will need a new key to reactivate.")
-				}
-				.alert("Premium Found", isPresented: $_showRestorePrompt) {
-					Button("Restore") {
-						_restorePremium()
-					}
-					Button("No Thanks", role: .destructive) {
-						RyukSignAPI.clearPremiumIdentity()
-					}
-				} message: {
-					Text("A previous RyukSign premium activation was found on this device. Would you like to restore your premium repositories?")
-				}
 				.task {
-					RyukSignAPI.migrateIfNeeded()
-					_premium.refresh()
-					Task { await _premium.refreshTerm() }
 					await _fetchRecommendedRepositories()
 					await _fetchRyukReposList()
 				}
@@ -117,7 +95,6 @@ struct SourcesAddView: View {
 		Form {
 			sourceURLSection
 			importExportSection
-			premiumRyukSignSection
 			ryukReposSection
 			displaySection
 			featuredSection
@@ -176,77 +153,6 @@ struct SourcesAddView: View {
 	}
 
 	@ViewBuilder
-	var premiumRyukSignSection: some View {
-		Section {
-			if _premium.isActive {
-				NavigationLink {
-					PremiumSettingsView()
-				} label: {
-					HStack {
-						Image(systemName: "crown.fill")
-							.foregroundColor(.yellow)
-						VStack(alignment: .leading, spacing: 2) {
-							Text("Premium RyukSign")
-								.font(.headline)
-								.foregroundColor(.primary)
-							Text(_premium.termText ?? .localized("Premium activated"))
-								.font(.caption)
-								.foregroundColor(_premium.isEndingSoon ? .orange : .green)
-						}
-						Spacer()
-						Image(systemName: _premium.isEndingSoon ? "clock.badge.exclamationmark.fill" : "checkmark.seal.fill")
-							.foregroundColor(_premium.isEndingSoon ? .orange : .green)
-					}
-				}
-				.swipeActions(edge: .trailing) {
-					Button("Reset", role: .destructive) {
-						_showResetConfirmation = true
-					}
-				}
-			} else {
-				Button(action: {
-					if RyukSignAPI.hasStoredPremiumButNotLocal {
-						_showRestorePrompt = true
-					} else {
-						_redeemPremium()
-					}
-				}) {
-					HStack {
-						Image(systemName: "crown.fill")
-							.foregroundColor(.yellow)
-						VStack(alignment: .leading, spacing: 2) {
-							Text("Premium RyukSign")
-								.font(.headline)
-								.foregroundColor(.primary)
-							Text("Redeem API key for premium repos")
-								.font(.caption)
-								.foregroundColor(.secondary)
-						}
-						Spacer()
-						if _premium.isWorking {
-							ProgressView()
-								.scaleEffect(0.8)
-						} else {
-							Image(systemName: "key.fill")
-								.foregroundColor(.secondary)
-								.font(.caption)
-						}
-					}
-					.contentShape(Rectangle())
-				}
-				.buttonStyle(PlainButtonStyle())
-				.disabled(_premium.isWorking)
-			}
-		} footer: {
-			if _premium.isActive {
-				Text("Tap to manage premium options, or swipe left to reset.")
-			} else {
-				Text("Already have a key? Redeem it above to add its repositories.")
-			}
-		}
-	}
-
-	@ViewBuilder
 	var ryukReposSection: some View {
 		Section {
 			Button(action: {
@@ -301,12 +207,9 @@ struct SourcesAddView: View {
 				.contentShape(Rectangle())
 			}
 			.buttonStyle(PlainButtonStyle())
-			.disabled(_premium.isActive || _isAddingRyukRepos || (ryukReposCount == 0 && ryukReposFetchError == nil))
-			.opacity(_premium.isActive ? 0.4 : 1.0)
+			.disabled(_isAddingRyukRepos || (ryukReposCount == 0 && ryukReposFetchError == nil))
 		} footer: {
-			if _premium.isActive {
-				Text("Already included in your premium repositories.")
-			} else if let error = ryukReposFetchError {
+			if let error = ryukReposFetchError {
 				Text(error)
 					.foregroundColor(.red)
 			} else {
@@ -351,7 +254,7 @@ struct SourcesAddView: View {
 					}
 				}
 			} footer: {
-				Text(.localized("Open an [issue](https://github.com/claration/Feather/issues) on GitHub if you want your source to be featured."))
+				Text(.localized("Official and developer-run sources, verified live. GitHub entries install IPA assets from Releases."))
 			}
 		}
 	}

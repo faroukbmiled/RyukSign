@@ -26,7 +26,7 @@ extension AppIconView {
 	}
 
 	static func altImage(_ name: String?) -> UIImage {
-		let base = Bundle.main.bundleURL.appendingPathComponent(name ?? "RyukSign").path
+		let base = Bundle.main.bundleURL.appendingPathComponent(name ?? "WasmTeal").path
 		return UIImage(contentsOfFile: base + "@3x.png") ?? UIImage(contentsOfFile: base + "@2x.png") ?? UIImage()
 	}
 }
@@ -37,6 +37,13 @@ struct AppIconView: View {
 
 	// dont translate
 	var sections: [(title: String, icons: [AltIcon])] = [
+		("وسم Wasm", [
+			AltIcon(displayName: "Wasm Teal", author: "Mustafa", key: nil),
+			AltIcon(displayName: "Wasm Dark", author: "Mustafa", key: "WasmDark"),
+			AltIcon(displayName: "Wasm Peach", author: "Mustafa", key: "WasmPeach"),
+			AltIcon(displayName: "Wasm Pastel", author: "Mustafa", key: "WasmPastel"),
+			AltIcon(displayName: "Wasm Mint", author: "Mustafa", key: "WasmMint")
+		]),
 		("RyukSign", [
 			AltIcon(displayName: "RyukSign", author: "Ryuk", key: nil),
 			AltIcon(displayName: "RyukSign White", author: "Ryuk", key: "RyukSignWhite"),

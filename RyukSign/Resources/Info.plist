@@ -145,6 +145,51 @@
 				<key>UIPrerenderedIcon</key>
 				<false/>
 			</dict>
+			<key>WasmDark</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>WasmDark</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
+			<key>WasmMint</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>WasmMint</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
+			<key>WasmPastel</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>WasmPastel</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
+			<key>WasmPeach</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>WasmPeach</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
+			<key>WasmTeal</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>WasmTeal</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
 			<key>Wing</key>
 			<dict>
 				<key>CFBundleIconFiles</key>
@@ -210,6 +255,51 @@
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>V2Mac</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
+			<key>WasmDark</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>WasmDark</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
+			<key>WasmMint</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>WasmMint</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
+			<key>WasmPastel</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>WasmPastel</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
+			<key>WasmPeach</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>WasmPeach</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
+			<key>WasmTeal</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>WasmTeal</string>
 				</array>
 				<key>UIPrerenderedIcon</key>
 				<false/>
@@ -280,6 +370,10 @@
 	</array>
 	<key>NSUserNotificationUsageDescription</key>
 	<string>RyukSign will notify you when downloads complete and are ready to import.</string>
+	<key>RyukSignBuildCommit</key>
+	<string>$(RYUKSIGN_BUILD_COMMIT)</string>
+	<key>RyukSignBuildDate</key>
+	<string>$(RYUKSIGN_BUILD_DATE)</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>remote-notification</string>
@@ -446,9 +540,5 @@
 			</dict>
 		</dict>
 	</array>
-	<key>RyukSignBuildCommit</key>
-	<string>$(RYUKSIGN_BUILD_COMMIT)</string>
-	<key>RyukSignBuildDate</key>
-	<string>$(RYUKSIGN_BUILD_DATE)</string>
 </dict>
 </plist>

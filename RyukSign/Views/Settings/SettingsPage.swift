@@ -21,7 +21,6 @@ enum SettingsPage: CaseIterable {
 	case notifications
 	case confirmations
 	case sources
-	case premium
 	case downloads
 	case selfUpdates
 	case appUpdates
@@ -48,9 +47,8 @@ enum SettingsPage: CaseIterable {
 		case .notifications: .localized("Notifications")
 		case .confirmations: .localized("Confirmations")
 		case .sources: .localized("Sources")
-		case .premium: .localized("Premium RyukSign")
 		case .downloads: .localized("Downloads")
-		case .selfUpdates: .localized("RyukSign Updates")
+		case .selfUpdates: .localized("Wasm Updates")
 		case .appUpdates: .localized("App Updates")
 		case .certificates: .localized("Certificates")
 		case .reSignApps: .localized("Re-sign Apps")
@@ -77,7 +75,6 @@ enum SettingsPage: CaseIterable {
 		case .notifications: "bell.badge"
 		case .confirmations: "hand.raised"
 		case .sources: TabEnum.sources.icon
-		case .premium: "crown"
 		case .downloads: "arrow.down.circle"
 		case .selfUpdates: "arrow.triangle.2.circlepath"
 		case .appUpdates: "app.badge.checkmark"
@@ -106,7 +103,6 @@ enum SettingsPage: CaseIterable {
 		case .tabBar: ["Open On Launch", "Update Count Badge", "Show Names", "Home", "Sources", "Library", "Tweaks", "Files", "Downloads", "Settings"] + (TabBarPreferences.hasExtra ? ["Floating Tab", "Shrink While Scrolling"] : []) + ["Reset to Default"]
 		case .notifications: ["Finished", "Needs Review", "Failed or Paused", "Success", "Info", "Errors", "Undo", "Color", "Shape", "Size", "Position", "Icon", "Countdown", "Duration", "When Busy", "Haptics", "History"]
 		case .sources: ["Layout", "Store Cell Appearance", "Default View", "Hidden Apps", "Show App Counts", "News in All Repositories", "GitHub Token", "User-Agent", "Keep Sources Offline", "Refresh"]
-		case .premium: []
 		case .downloads: ["Show Progress", "Icon Size", "Menu Color", "Fit Menu to Downloads", "Starts As", "Show in Sources Tab", "Downloads Tab", "Keep Recent Downloads"]
 		case .selfUpdates: ["All Versions", "Automatic Update Checks", "Install Method", "Signing Certificate"]
 		case .appUpdates: ["Check on Launch", "Show in Library", "Show Updates as Tab", "Keep Updates Tab on Top", "Update Count Badge", "Update From", "Skip Choice for One Source", "Group by App", "Show Update All", "Update Notifications", "Library App Updates", "New Source Releases", "GitHub Source Releases", "Background Notifications", "Ignored Updates"]
@@ -137,7 +133,6 @@ enum SettingsPage: CaseIterable {
 		case .notifications: ToastSettingsView()
 		case .confirmations: ConfirmationsView()
 		case .sources: SourcesSettingsView()
-		case .premium: PremiumSettingsView()
 		case .downloads: DownloadsSettingsView()
 		case .selfUpdates: UpdatesSettingsView()
 		case .appUpdates: AppUpdatesSettingsView()

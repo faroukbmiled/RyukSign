@@ -1,18 +1,18 @@
-<p align="center"><img alt="RyukSign logo" src=".github/images/logo.svg" width="128"></p>
+<p align="center"><img alt="وسم Wasm icon" src=".github/images/wasm-icon.jpg" width="128"></p>
 
-<h1 align="center">RyukSign</h1>
+<h1 align="center">وسم Wasm</h1>
 
-<p align="center">Sign and install iOS apps on your device, with your own certificate.<br>
-<strong>Version 5.0</strong> — personal fork of <a href="https://github.com/faroukbmiled/RyukSign">RyukSign by faroukbmiled</a>.</p>
+<p align="center">Sign and install iOS apps on your device, with your own certificate — your mark, your apps.<br>
+<strong>Version 5.1</strong> — personal fork of <a href="https://github.com/faroukbmiled/RyukSign">RyukSign by faroukbmiled</a>.</p>
 
 <p align="center">
   <a href="https://github.com/MustafaMohammed12/RyukSign/releases"><img alt="GitHub Release" src="https://img.shields.io/github/v/release/MustafaMohammed12/RyukSign?include_prereleases"></a>
   <a href="https://github.com/MustafaMohammed12/RyukSign/blob/main/LICENSE"><img alt="GitHub License" src="https://img.shields.io/github/license/MustafaMohammed12/RyukSign?color=%23C96FAD"></a>
 </p>
 
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/images/Image-dark.png"><source media="(prefers-color-scheme: light)" srcset=".github/images/Image-light.png"><img alt="RyukSign on iPad and iPhone" src=".github/images/Image-light.png"></picture></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/images/Image-dark.png"><source media="(prefers-color-scheme: light)" srcset=".github/images/Image-light.png"><img alt="وسم Wasm icons" src=".github/images/Image-light.png"></picture></p>
 
-This fork keeps every upstream RyukSign feature and adds its own layer on top: an
+وسم Wasm keeps every upstream RyukSign feature and adds its own layer on top: an
 App Store-style Home, IPAs from your own Telegram account, GitHub repositories as
 sources, self-updates from this repo's releases, and one-tap re-signing of many
 apps onto a new certificate after a revoke.
