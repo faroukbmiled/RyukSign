@@ -534,11 +534,11 @@ extension SourceAppsDetailView {
 			Spacer()
 			if let minimum = _minimumOSVersion {
 				if Self._version(deviceVersion, isAtLeast: minimum) {
-					Label(.localized("Works on this device (iOS %@)", arguments: deviceVersion),
+					Label(String.localized("Works on this device (iOS %@)", arguments: deviceVersion),
 						  systemImage: "checkmark.circle.fill")
 						.foregroundStyle(.green)
 				} else {
-					Label(.localized("Needs iOS %@ — this device is on iOS %@", arguments: minimum, deviceVersion),
+					Label(String.localized("Needs iOS %@ — this device is on iOS %@", arguments: minimum, deviceVersion),
 						  systemImage: "exclamationmark.triangle.fill")
 						.foregroundStyle(.orange)
 				}
