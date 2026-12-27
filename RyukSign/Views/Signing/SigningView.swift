@@ -41,7 +41,11 @@ struct SigningView: View {
 	
 	init(app: AppInfoPresentable) {
 		self.app = app
-		__temporaryCertificate = State(initialValue: UserDefaults.standard.string(forKey: Storage.selectedCertificateKey) ?? "")
+		// Updating preselects the certificate this app was originally
+		// signed with, ahead of the globally selected one.
+		__temporaryCertificate = State(initialValue:
+			LastSigningSettingsStore.shared.certificateUUID(for: app)
+			?? UserDefaults.standard.string(forKey: Storage.selectedCertificateKey) ?? "")
 		let last = LastSigningSettingsStore.shared.settings(for: app)
 		__lastSettings = State(initialValue: last)
 		__useLastSettings = State(initialValue: last?.enabled ?? true)
@@ -114,6 +118,7 @@ struct SigningView: View {
 		}
 		.onAppear {
 			_temporaryOptions = _temporaryOptions.resolved(for: app)
+			_preselectRememberedCertificate()
 			// Updating an app reuses last time's setup automatically.
 			if _useLastSettings, _lastSettings != nil { _applyLastSettings() }
 		}
@@ -160,6 +165,15 @@ extension SigningView {
 
 			if let last = _lastSettings {
 				LabeledContent(.localized("Saved"), value: last.savedAt.formatted(date: .abbreviated, time: .shortened))
+				if
+					let uuid = LastSigningSettingsStore.shared.certificateUUID(for: app),
+					let cert = certificates.first(where: { $0.uuid == uuid })
+				{
+					LabeledContent(
+						.localized("Certificate"),
+						value: cert.nickname ?? Storage.shared.getProvisionFileDecoded(for: cert)?.Name ?? .localized("Unknown")
+					)
+				}
 				let tweakCount = (last.options.tweakInjections?.count ?? 0) + last.options.injectionFiles.count
 				if tweakCount > 0 {
 					LabeledContent(.localized("Tweaks"), value: "\(tweakCount)")
@@ -175,16 +189,26 @@ extension SigningView {
 		}
 	}
 
+	/// The original certificate stays preselected even with the
+	/// same-settings toggle off; a deleted one falls back to the
+	/// globally selected certificate.
+	private func _preselectRememberedCertificate() {
+		if
+			let uuid = LastSigningSettingsStore.shared.certificateUUID(for: app),
+			certificates.contains(where: { $0.uuid == uuid })
+		{
+			_temporaryCertificate = uuid
+		} else if !certificates.contains(where: { $0.uuid == _temporaryCertificate }) {
+			_temporaryCertificate = UserDefaults.standard.string(forKey: Storage.selectedCertificateKey)
+				?? certificates.first?.uuid ?? ""
+		}
+	}
+
 	private func _applyLastSettings() {
 		guard let last = LastSigningSettingsStore.shared.settings(for: app) else { return }
 		_lastSettings = last
 		_temporaryOptions = LastSigningSettingsStore.shared.applicableOptions(from: last)
-		if
-			let uuid = last.certificateUUID,
-			certificates.contains(where: { $0.uuid == uuid })
-		{
-			_temporaryCertificate = uuid
-		}
+		_preselectRememberedCertificate()
 		appIcon = LastSigningSettingsStore.shared.icon(for: app)
 	}
 
