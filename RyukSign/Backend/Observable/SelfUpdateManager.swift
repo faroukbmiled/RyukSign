@@ -69,7 +69,7 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 	@Published var installProgress: Double = 0
 	@Published var prompted: SelfUpdateRelease?
 
-	private let _repo = "MustafaMohammed12/RyukSign"
+	private let _repo = "MustafaMohammed12/WasmSign"
 	private let _perPage = 30
 
 	private enum Keys {
