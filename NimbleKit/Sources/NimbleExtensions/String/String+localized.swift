@@ -10,7 +10,7 @@ import SwiftUI
 
 /// Cache for the chosen language's `.lproj` bundle, so `.localized` does not
 /// rebuild a Bundle on every call in lists.
-private final class _AppLanguageBundleCache {
+private final class _AppLanguageBundleCache: @unchecked Sendable {
 	static let shared = _AppLanguageBundleCache()
 
 	private let _lock = NSLock()
