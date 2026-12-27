@@ -21,7 +21,13 @@ final class LastSigningSettingsStore {
 	static let shared = LastSigningSettingsStore()
 
 	private let _key = "RyukSign.lastSigningSettings"
+	private let _certificatesKey = "RyukSign.appCertificates"
 	private var _all: [String: LastSigningSettings] = [:]
+	/// Certificate last used to sign each app, kept apart from the
+	/// same-settings toggle: updating must preselect it even when the
+	/// user does not reuse the rest of last time's setup, and even when
+	/// the app was signed outside SigningView (auto-sign, batch).
+	private var _certificates: [String: String] = [:]
 	private static let _iconsDirectory = URL.applicationSupportDirectory
 		.appendingPathComponent("LastSigningIcons", isDirectory: true)
 
@@ -32,12 +38,27 @@ final class LastSigningSettingsStore {
 		{
 			_all = saved
 		}
+		_certificates = UserDefaults.standard.dictionary(forKey: _certificatesKey) as? [String: String] ?? [:]
 	}
 
 	/// Original identifier survives bundle-id rewriting, so a new version of
 	/// the same app finds the settings saved for the previous one.
 	static func key(for app: AppInfoPresentable) -> String? {
 		app.originalIdentifier ?? app.identifier
+	}
+
+	/// UUID of the certificate originally used to sign this app, if known.
+	func certificateUUID(for app: AppInfoPresentable) -> String? {
+		guard let key = Self.key(for: app) else { return nil }
+		return _certificates[key] ?? _all[key]?.certificateUUID
+	}
+
+	/// Record the certificate a successful sign actually used. A nil
+	/// certificate (ad-hoc / no-cert signing) never erases the memory.
+	func rememberCertificate(uuid: String?, for app: AppInfoPresentable) {
+		guard let uuid, !uuid.isEmpty, let key = Self.key(for: app) else { return }
+		_certificates[key] = uuid
+		UserDefaults.standard.set(_certificates, forKey: _certificatesKey)
 	}
 
 	func settings(for app: AppInfoPresentable) -> LastSigningSettings? {
@@ -56,6 +77,7 @@ final class LastSigningSettingsStore {
 		guard let key = Self.key(for: app) else { return }
 		var snapshot = options
 		snapshot.appVersion = nil
+		rememberCertificate(uuid: certificateUUID, for: app)
 		_all[key] = LastSigningSettings(
 			options: snapshot,
 			certificateUUID: certificateUUID,
@@ -80,6 +102,8 @@ final class LastSigningSettingsStore {
 	func forget(for app: AppInfoPresentable) {
 		guard let key = Self.key(for: app) else { return }
 		_all.removeValue(forKey: key)
+		_certificates.removeValue(forKey: key)
+		UserDefaults.standard.set(_certificates, forKey: _certificatesKey)
 		try? FileManager.default.removeItem(at: _iconURL(for: key))
 		_persist()
 	}
