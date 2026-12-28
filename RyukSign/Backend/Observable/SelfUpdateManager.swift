@@ -165,6 +165,13 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		prompted = available
 	}
 
+	/// Notification tap: refresh, then show the floating update card.
+	@MainActor
+	func promptFromNotification() async {
+		await check()
+		prompted = available ?? latest
+	}
+
 	/// Background wake: same fork-release check, but the local
 	/// notification only fires when update notifications are enabled
 	/// (the caller already gates on the background toggle).
@@ -181,7 +188,7 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		let date = available.publishedAt?.formatted(date: .abbreviated, time: .shortened) ?? ""
 		content.body = .localized("%@ is available (%@). Open Wasm to update.", arguments: available.version, date)
 		content.sound = .default
-		content.threadIdentifier = "ryuksign-updates"
+		NotificationRouter.configure(content, kind: .selfUpdate, route: .selfUpdate)
 		try? await UNUserNotificationCenter.current().add(
 			UNNotificationRequest(identifier: "ryuksign-update.\(available.tag)", content: content, trigger: nil))
 	}
@@ -519,6 +526,12 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		options.appVersion = release.isBuild ? Bundle.main.version : release.version
 		options.escapeScan = false
 		options.removeExtensions = false
+		// Identity must survive the update or iOS gives the new build a
+		// fresh container and the Telegram session (and all app data)
+		// appears wiped. FR.signPackageFile enforces this too.
+		options.ppqProtection = .disabled
+		options.keychainIsolation = false
+		options.removeAppGroups = false
 
 		phase = .signing
 		let signed = try await withCheckedThrowingContinuation { (c: CheckedContinuation<Signed, Error>) in

@@ -46,6 +46,7 @@ enum DownloadAlert: String, CaseIterable {
 		content.body = body
 		content.sound = .default
 		content.interruptionLevel = .timeSensitive
+		NotificationRouter.configure(content, kind: .download, route: .downloads)
 
 		UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
 	}

@@ -5,7 +5,10 @@ import NimbleExtensions
 /// Settings → IPAs from Telegram, and the Telegram entry in Sources.
 /// Modern glass design: original channel photos, search, sort, file filters.
 struct TelegramFilesView: View {
+	/// Notification deep link: open this channel's files directly.
+	var initialChatID: Int64?
 	@ObservedObject private var model = TelegramFilesModel.shared
+	@State private var _deepLinkedChat: TelegramChatSummary?
 	@State private var apiId = ""
 	@State private var apiHash = ""
 	@State private var phone = ""
@@ -135,6 +138,7 @@ struct TelegramFilesView: View {
 			phone = model.credentials.phone
 			showAccount = false
 			model.restoreSessionIfNeeded()
+			_openDeepLinkedChat()
 			Task { await model.checkPinnedChannelsForNewFiles() }
 			withAnimation { appeared = true }
 		}
@@ -154,7 +158,19 @@ struct TelegramFilesView: View {
 		.onChange(of: model.isConnected) { connected in
 			if connected { withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { showAccount = false } }
 		}
+		.onChange(of: model.chats) { _ in _openDeepLinkedChat() }
+		.navigationDestination(isPresented: Binding(get: { _deepLinkedChat != nil }, set: { if !$0 { _deepLinkedChat = nil } })) { if let chat = _deepLinkedChat {
+			TelegramChatFilesView(chat: chat)
+		}
 	}
+	}
+	private func _openDeepLinkedChat() {
+		guard _deepLinkedChat == nil, let initialChatID,
+		      let chat = model.chats.first(where: { $0.id == initialChatID })
+		else { return }
+		_deepLinkedChat = chat
+	}
+	
 
 	@ViewBuilder
 	private func channelRow(_ chat: TelegramChatSummary, index: Int) -> some View {

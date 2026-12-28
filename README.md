@@ -3,7 +3,7 @@
 <h1 align="center">WasmSign</h1>
 
 <p align="center">Sign and install iOS apps on your device, with your own certificate — your mark, your apps.<br>
-<strong>Version 5.3</strong> — personal fork of <a href="https://github.com/faroukbmiled/RyukSign">RyukSign by faroukbmiled</a>.</p>
+<strong>Version 5.4</strong> — personal fork of <a href="https://github.com/faroukbmiled/RyukSign">RyukSign by faroukbmiled</a>.</p>
 
 <p align="center">
   <a href="https://github.com/MustafaMohammed12/RyukSign/releases"><img alt="GitHub Release" src="https://img.shields.io/github/v/release/MustafaMohammed12/RyukSign?include_prereleases"></a>
@@ -70,6 +70,8 @@ apps onto a new certificate after a revoke.
 - **Offload:** free an app's space and keep it in your Library.
 - **Widgets:** certificate, updates and downloads on the Home and Lock Screen, plus a Control Center switch for the VPN.
 - **Your layout:** choose the tabs, their order, the theme color and the app icon.
+
+Home design adapted from [Odysseus](https://github.com/mirazbakis/Odysseus) by mbakis (GPL-3.0): midnight theme, featured carousel and 3-row shelves, keeping WasmSign's own features on top.
 
 Plus everything from Feather: on-device signing with a `.p12` and `.mobileprovision`, [AltStore](https://faq.altstore.io/distribute-your-apps/make-a-source#apps) repositories, app and certificate details and Liquid Glass options. No tracking or analytics.
 

@@ -22,7 +22,8 @@ final class TabSelectionObserver: ObservableObject {
 	private var _highlightTimer: Timer?
 
 	func open(_ tab: TabEnum) {
-		if TabBarPreferences.shared.barTabs.contains(tab) {
+		let prefs = TabBarPreferences.shared
+		if prefs.barTabs.contains(tab) || (prefs.isShrinkedActive && prefs.shrinkedSelectableTabs.contains(tab)) {
 			presentedTab = nil
 			selectedTab = tab
 		} else if isSheetVisible {

@@ -158,7 +158,7 @@ final class WatchlistManager: ObservableObject {
 			guard AppUpdateChecker.isNewerVersion(version, than: lastSeen) else { continue }
 			guard posted < Self._maxIndividual else { break }
 
-			_post(entry: entry, version: version, sourceName: match.sourceName ?? entry.sourceName ?? "")
+			_post(entry: entry, version: version, sourceName: match.sourceName ?? entry.sourceName ?? "", appID: match.app.currentUniqueId, sourceID: match.sourceID ?? entry.sourceID)
 			entries[index].lastSeenVersion = version
 			changed = true
 			posted += 1
@@ -170,8 +170,8 @@ final class WatchlistManager: ObservableObject {
 	private func _newestMatch(
 		for entry: Entry,
 		in catalogs: [(sourceID: String?, sourceName: String?, repository: ASRepository)]
-	) -> (app: ASRepository.App, sourceName: String?)? {
-		var best: (app: ASRepository.App, sourceName: String?)?
+	) -> (app: ASRepository.App, sourceID: String?, sourceName: String?)? {
+		var best: (app: ASRepository.App, sourceID: String?, sourceName: String?)?
 		for catalog in catalogs {
 			// A watch pinned to one source only matches that source
 			// (identifier, or the catalog's own id for filtered copies).
@@ -193,13 +193,13 @@ final class WatchlistManager: ObservableObject {
 						app.currentVersion ?? "", than: current.app.currentVersion ?? "") {
 					continue
 				}
-				best = (app, catalog.sourceName)
+				best = (app, catalog.sourceID ?? catalog.repository.id, catalog.sourceName)
 			}
 		}
 		return best
 	}
 
-	private func _post(entry: Entry, version: String, sourceName: String) {
+	private func _post(entry: Entry, version: String, sourceName: String, appID: String, sourceID: String?) {
 		let content = UNMutableNotificationContent()
 		content.title = .localized("Watched App Updated")
 		content.body = .localized(
@@ -207,7 +207,7 @@ final class WatchlistManager: ObservableObject {
 			arguments: entry.name, version, sourceName
 		)
 		content.sound = .default
-		content.threadIdentifier = "watchlist"
+		NotificationRouter.configure(content, kind: .watchlist, route: .app(appID: appID, appName: entry.name, sourceID: sourceID))
 		UNUserNotificationCenter.current().add(
 			UNNotificationRequest(
 				identifier: "watchlist.\(entry.id).\(version)",

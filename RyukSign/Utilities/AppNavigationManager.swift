@@ -13,6 +13,9 @@ class AppNavigationManager: ObservableObject {
     
     @Published var pendingAppNavigation: PendingAppNavigation?
     @Published private(set) var pendingRoute: AppRoute?
+    /// Notification deep links: one source, or one Telegram channel.
+    @Published var pendingSourceID: String?
+    @Published var pendingTelegramChatID: Int64?
     
     private var navigationTimer: Timer?
     private var _routeTimeout: DispatchWorkItem?
@@ -76,6 +79,20 @@ class AppNavigationManager: ObservableObject {
             _routeTimeout = timeout
             DispatchQueue.main.asyncAfter(deadline: .now() + 60, execute: timeout)
         }
+    }
+
+    /// Opens Sources, then the exact source (SourcesView picks it up).
+    func openSource(_ sourceID: String) {
+        pendingSourceID = nil
+        TabSelectionObserver.shared.open(.sources)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.pendingSourceID = sourceID }
+    }
+
+    /// Opens Sources, then Telegram at the exact channel.
+    func openTelegram(chatID: Int64) {
+        pendingTelegramChatID = nil
+        TabSelectionObserver.shared.open(.sources)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.pendingTelegramChatID = chatID }
     }
 
     func finish(_ route: AppRoute) {

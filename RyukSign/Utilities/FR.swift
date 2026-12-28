@@ -81,6 +81,20 @@ enum FR {
 		escapeReview: EscapeScanGate.Review = .ask,
 		completion: @escaping (Result<Signed, Error>) -> Void
 	) {
+		var options = options
+		// Signing WasmSign itself must never change its identity: a new
+		// bundle ID means a new app container, and keychain isolation /
+		// app-group removal can orphan the Telegram session key. That
+		// combination is what made updates demand a fresh Telegram
+		// login. Pin every self-sign to the running app's identity.
+		let ownIdentifiers: Set<String> = ["ryuk2.anoxclan.com", Bundle.main.bundleIdentifier ?? ""]
+		if ownIdentifiers.contains(app.originalIdentifier ?? "") || ownIdentifiers.contains(app.identifier ?? "") {
+			options.appIdentifier = Bundle.main.bundleIdentifier
+			options.ppqProtection = .disabled
+			options.keychainIsolation = false
+			options.removeAppGroups = false
+			options.removeExtensions = false
+		}
 		Task.detached {
 			let log = SigningLog.shared
 			log.reset()

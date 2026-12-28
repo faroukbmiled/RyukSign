@@ -126450,6 +126450,26 @@
         }
       }
     },
+    "Shrinked Tab Bar": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تاب بار مصغّر"
+          }
+        }
+      }
+    },
+    "Separate Circular Tab": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التاب الدائري المنفصل"
+          }
+        }
+      }
+    },
     "Shrink While Scrolling": {
       "localizations": {
         "ar": {
@@ -138262,6 +138282,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "WasmSign Update Available"
+          }
+        }
+      }
+    },
+    "Settings opens only from the profile button or by long-pressing the Home tab. There is no Settings tab, so the Home tab always stays and at least one shortcut stays on.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الإعدادات بتتفتح بس من زرار البروفايل أو بضغطة مطولة على تاب الهوم. مفيش تاب إعدادات، فتاب الهوم دايمًا موجود وطريقة واحدة على الأقل منهم شغالة."
           }
         }
       }

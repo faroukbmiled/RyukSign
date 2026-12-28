@@ -13,6 +13,19 @@ import AltSourceKit
 import NukeUI
 import NimbleExtensions
 
+
+// MARK: - Odysseus midnight theme (adapted, GPL-3.0; see README credits)
+/// Pure black page, very dark navy cards, hairline borders — the
+/// Odysseus Discover look, adapted to iOS 16 and WasmSign features.
+enum WasmHomeTheme {
+    static let midnight = Color(UIColor { $0.userInterfaceStyle == .dark ? .black : UIColor(red:0.949,green:0.957,blue:0.973,alpha:1) })
+    static let navy = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(red:0.024,green:0.039,blue:0.078,alpha:1) : .white })
+    static let navyRaised = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(red:0.043,green:0.071,blue:0.133,alpha:1) : UIColor(red:0.910,green:0.929,blue:0.961,alpha:1) })
+    static let hairline = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.06) : UIColor.black.withAlphaComponent(0.07) })
+    static let cardRadius: CGFloat = 22
+    static let chipRadius: CGFloat = 14
+}
+
 struct HomeGetButton: View {
 	let app: ASRepository.App
 	let source: ASRepository
@@ -93,12 +106,12 @@ struct HomeGetButton: View {
 
 	private func _pill(_ title: String) -> some View {
 		Text(title)
-			.font(.caption.weight(.bold))
+			.font(.system(.subheadline, design: .rounded).weight(.bold))
 			.foregroundStyle(style == .onImage ? Color.black : Color.accentColor)
 			.padding(.horizontal, 22)
 			.frame(minWidth: 82, minHeight: 34)
 			.background(
-				style == .onImage ? Color.white : Color(uiColor: .secondarySystemFill),
+				style == .onImage ? Color.white : WasmHomeTheme.navyRaised,
 				in: Capsule()
 			)
 			.contentShape(Capsule())
@@ -216,9 +229,9 @@ struct HomeGlass: ViewModifier {
 	}
 	private func _material(_ content: Content) -> some View {
 		content
-			.background(.thinMaterial, in: RoundedRectangle(cornerRadius: corner, style: .continuous))
+			.background(WasmHomeTheme.navy, in: RoundedRectangle(cornerRadius: corner, style: .continuous))
 			.overlay(RoundedRectangle(cornerRadius: corner, style: .continuous)
-				.strokeBorder(.white.opacity(0.16), lineWidth: 0.7))
+				.strokeBorder(WasmHomeTheme.hairline, lineWidth: 1))
 	}
 }
 

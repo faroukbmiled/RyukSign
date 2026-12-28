@@ -126,25 +126,98 @@ struct TelegramChatSummary: Identifiable, Hashable, Codable {
 
 enum TelegramKeychain {
 	private static let service = "RyukSign.Telegram"
+	private static let lock = NSLock()
+
+	/// The TDLib database lives in the app container, but its encryption
+	/// key and the API credentials live in Keychain. Re-signing with a
+	/// different team/certificate (or keychain isolation) changes the
+	/// keychain access group, which used to make those values vanish
+	/// while the database stayed — Telegram then demanded a fresh
+	/// login and a new dbKey could not open the old database.
+	/// A file-protected mirror inside the same container lets the
+	/// session survive keychain-group changes across updates.
+	private static var mirrorURL: URL {
+		URL.applicationSupportDirectory
+			.appendingPathComponent("Telegram", isDirectory: true)
+			.appendingPathComponent(".session-mirror.json")
+	}
+
+	private static func mirror() -> [String: String] {
+		guard let data = try? Data(contentsOf: mirrorURL),
+		      let values = try? JSONDecoder().decode([String: String].self, from: data)
+		else { return [:] }
+		return values
+	}
+
+	private static func writeMirror(_ values: [String: String]) {
+		let url = mirrorURL
+		try? FileManager.default.createDirectory(
+			at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+		guard let data = try? JSONEncoder().encode(values) else { return }
+		try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+		var protectedURL = url
+		var resourceValues = URLResourceValues()
+		resourceValues.isExcludedFromBackup = true
+		try? protectedURL.setResourceValues(resourceValues)
+	}
+
 	static func set(_ value: String?, for key: String) {
+		lock.lock()
+		defer { lock.unlock() }
+
+		var values = mirror()
+		if let value, !value.isEmpty {
+			values[key] = value
+		} else {
+			values.removeValue(forKey: key)
+		}
+		writeMirror(values)
+
 		let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
 			kSecAttrService as String: service, kSecAttrAccount as String: key]
-		SecItemDelete(query as CFDictionary)
-		guard let value, let data = value.data(using: .utf8) else { return }
-		var item = query
-		item[kSecValueData as String] = data
-		item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-		SecItemAdd(item as CFDictionary, nil)
+		guard let value, !value.isEmpty, let data = value.data(using: .utf8) else {
+			SecItemDelete(query as CFDictionary)
+			return
+		}
+		let attributes: [String: Any] = [
+			kSecValueData as String: data,
+			kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+		]
+		if SecItemUpdate(query as CFDictionary, attributes as CFDictionary) == errSecItemNotFound {
+			var item = query
+			item.merge(attributes) { _, new in new }
+			SecItemAdd(item as CFDictionary, nil)
+		}
 	}
+
 	static func get(_ key: String) -> String? {
 		var query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
 			kSecAttrService as String: service, kSecAttrAccount as String: key]
 		query[kSecReturnData as String] = true
 		query[kSecMatchLimit as String] = kSecMatchLimitOne
 		var out: CFTypeRef?
-		guard SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess,
-		      let data = out as? Data else { return nil }
-		return String(data: data, encoding: .utf8)
+		if SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess,
+		   let data = out as? Data,
+		   let value = String(data: data, encoding: .utf8), !value.isEmpty {
+			// Keep the mirror current for values saved before it existed.
+			lock.lock()
+			var values = mirror()
+			if values[key] != value {
+				values[key] = value
+				writeMirror(values)
+			}
+			lock.unlock()
+			return value
+		}
+
+		lock.lock()
+		let mirrored = mirror()[key]
+		lock.unlock()
+		guard let mirrored, !mirrored.isEmpty else { return nil }
+		// Keychain group changed across a re-sign: restore into the
+		// current group so the next update finds it either way.
+		set(mirrored, for: key)
+		return mirrored
 	}
 }
 
@@ -168,7 +241,7 @@ struct TelegramCredentials {
 		}
 		set { TelegramKeychain.set(newValue ? "1" : nil, for: "sessionReady") }
 	}
-	func clear() { ["apiId", "apiHash", "phone", "sessionReady"].forEach { TelegramKeychain.set(nil, for: $0) } }
+	func clear() { ["apiId", "apiHash", "phone", "sessionReady", "dbKey"].forEach { TelegramKeychain.set(nil, for: $0) } }
 }
 
 /// Pause/resume/cancel handle for one Telegram download, driven from the
@@ -778,7 +851,7 @@ final class TelegramFilesModel: ObservableObject {
 				? first.filename
 				: .localized("%lld new files, newest: %@", arguments: fresh.count, first.filename)
 			content.sound = .default
-			content.threadIdentifier = "telegram-pinned"
+			NotificationRouter.configure(content, kind: .telegram, route: .telegram(chatID: chatId))
 			try? await UNUserNotificationCenter.current().add(UNNotificationRequest(
 				identifier: "telegram.pinned.\(chatId).\(newest)", content: content, trigger: nil))
 		}

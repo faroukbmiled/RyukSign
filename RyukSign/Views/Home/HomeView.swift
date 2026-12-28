@@ -2,8 +2,10 @@
 //  HomeView.swift
 //  RyukSign
 //
-//  App Store-style Home tab (Today editorial + Apps shelves, own
-//  identity), fed only by real data already in the app: sources,
+//  Full-bleed swipeable hero (apps + games) over an Odysseus-style
+//  Discover Home (midnight theme, 3-row shelves; adapted from
+//  Odysseus, GPL-3.0 — see README credits),
+//  keeping WasmSign profile/bell/certificate/Telegram/GitHub/updates, fed only by real data already in the app: sources,
 //  library updates, new versions, GitHub releases, downloads, the
 //  selected certificate and pinned Telegram channels. Sections can be
 //  reordered/hidden and apps/sources/channels hidden from Home via
@@ -25,12 +27,10 @@ struct HomeView: View {
 	@ObservedObject private var _selfUpdate = SelfUpdateManager.shared
 	@ObservedObject private var _prefs = HomePreferences.shared
 	@State private var _showSelfUpdate = false
-	@State private var _showEditHome = false
 	/// App Store-style profile button next to the bell (Settings toggle).
 	@AppStorage("wasm.profileButtonEnabled") private var _profileButtonEnabled = true
 	@State private var _showProfileSettings = false
 	@State private var _showProfileEditor = false
-	@Namespace private var _profileNamespace
 	@AppStorage("telegramPinnedChatIds") private var _pinnedRaw = ""
 
 	@FetchRequest(
@@ -39,9 +39,9 @@ struct HomeView: View {
 	) private var _sources: FetchedResults<AltSource>
 
 	@State private var _category: String?
-	@State private var _heroIndex = 0
 	@State private var _search = ""
 	@State private var _filter = "For You"
+	@State private var _heroPage = 0
 
 	// MARK: - Real data, derived
 
@@ -175,8 +175,27 @@ struct HomeView: View {
 			}
 			out.entries = entries
 			let byDate = entries.sorted { $0.date > $1.date }
+			// Hero: full-bleed paging cards mixing games and apps.
+			// Featured first, then newest with real artwork; alternate
+			// game / app so swiping shows both, deduped by bundle id.
 			let featured = byDate.filter(\.isFeatured)
-			out.hero = Array((featured.isEmpty ? byDate.filter(\.hasScreenshots) : featured).prefix(5))
+			let heroPool = featured + byDate.filter { $0.hasScreenshots && !$0.isFeatured }
+			func isGame(_ e: Entry) -> Bool {
+				(e.app.category ?? "").lowercased().contains("game")
+			}
+			var heroSeen = Set<String>()
+			var games: [Entry] = [], apps: [Entry] = []
+			for e in heroPool {
+				let key = (e.app.id ?? e.appKey).lowercased()
+				guard heroSeen.insert(key).inserted else { continue }
+				if isGame(e) { games.append(e) } else { apps.append(e) }
+			}
+			var hero: [Entry] = []
+			while hero.count < 6, !games.isEmpty || !apps.isEmpty {
+				if !apps.isEmpty { hero.append(apps.removeFirst()) }
+				if hero.count < 6, !games.isEmpty { hero.append(games.removeFirst()) }
+			}
+			out.hero = hero
 			var seen = Set<String>()
 			for e in out.hero + byDate where e.hasScreenshots {
 				if seen.insert(e.id).inserted { out.suggested.append(e) }
@@ -274,7 +293,12 @@ struct HomeView: View {
 		NavigationStack {
 			ScrollView {
 				LazyVStack(alignment: .leading, spacing: 0) {
-					_header
+					if _showsHero {
+						_heroCarousel
+						_heroBelowHeader
+					} else {
+						_header
+					}
 					if let update = _selfUpdate.available { _selfUpdateBanner(update) }
 					_searchBar
 					_filterChips
@@ -283,7 +307,10 @@ struct HomeView: View {
 						_certificateStrip
 						HomeDownloadingSection()
 						ForEach(_prefs.visibleSections) { section in
-							_sectionView(section)
+							// Featured already rendered as the top hero.
+							if !(_showsHero && section == .featured) {
+								_sectionView(section)
+							}
 						}
 					} else if _filter == "Updates" {
 						_sectionView(.updates)
@@ -295,8 +322,9 @@ struct HomeView: View {
 					if _entries.isEmpty && _sourcesVM.isFinished { _emptyState }
 				}
 				.padding(.horizontal, 20)
-				.padding(.bottom, 32)
+				.padding(.bottom, 110)
 			}
+			.background(WasmHomeTheme.midnight.ignoresSafeArea())
 			.refreshable {
 				TelegramHaptics.tap()
 				await _sourcesVM.fetchSources(Array(_sources), refresh: true)
@@ -306,67 +334,19 @@ struct HomeView: View {
 			.sheet(isPresented: $_showSelfUpdate) {
 				if let update = _selfUpdate.available { SelfUpdateSheet(release: update) }
 			}
-			.sheet(isPresented: $_showEditHome) {
-				EditHomeView()
-			}
 			.task { await _sourcesVM.fetchSources(Array(_sources)) }
 			.task(id: _sourcesKey) { await _rebuildSections() }
 			.onChange(of: _search) { _ in _runSearch() }
 			.onChange(of: _prefs.hiddenApps) { _ in _runSearch() }
 			.onChange(of: _prefs.hiddenSources) { _ in _runSearch() }
 		}
-		if _showProfileSettings { _profileSettingsOverlay }
 		}
-		.animation(.spring(response: 0.5, dampingFraction: 0.82), value: _showProfileSettings)
+		.sheet(isPresented: $_showProfileSettings) {
+			SettingsView(onClose: { _showProfileSettings = false })
+		}
 		.sheet(isPresented: $_showProfileEditor) {
 			WasmProfileEditorView()
 		}
-	}
-
-	/// Settings zooming in from the profile avatar: the avatar itself
-	/// morphs (matched geometry) into the big header picture while the
-	/// page scales up from the top-trailing corner, App Store-style.
-	/// iOS 16-safe; closing reverses the same animation.
-	private var _profileSettingsOverlay: some View {
-		ZStack(alignment: .top) {
-			Color(uiColor: .systemGroupedBackground).ignoresSafeArea()
-			VStack(spacing: 0) {
-				HStack(spacing: 14) {
-					WasmProfileAvatarView(size: 64)
-						.matchedGeometryEffect(id: "wasm.profileAvatar", in: _profileNamespace)
-						.onTapGesture { _showProfileEditor = true }
-						.accessibilityLabel(.localized("Change Profile Picture"))
-					VStack(alignment: .leading, spacing: 2) {
-						Text(.localized("Profile"))
-							.font(.title3.weight(.bold))
-						Text(.localized("Tap your picture to change it"))
-							.font(.subheadline).foregroundStyle(.secondary)
-					}
-					Spacer()
-					Button {
-						TelegramHaptics.tap()
-						withAnimation(.spring(response: 0.5, dampingFraction: 0.82)) {
-							_showProfileSettings = false
-						}
-					} label: {
-						Image(systemName: "xmark")
-							.font(.system(size: 15, weight: .bold))
-							.foregroundStyle(.primary)
-							.frame(width: 36, height: 36)
-							.modifier(ClearGlassCircle())
-					}
-					.buttonStyle(PressableStyle(scale: 0.9))
-					.accessibilityLabel(.localized("Close"))
-				}
-				.padding(.horizontal, 20)
-				.padding(.top, 10)
-				.padding(.bottom, 4)
-				// The overlay already carries the profile header.
-				SettingsView(showsProfileHeader: false)
-			}
-		}
-		.transition(.scale(scale: 0.9, anchor: .topTrailing).combined(with: .opacity))
-		.zIndex(1)
 	}
 
 	@ViewBuilder
@@ -427,31 +407,39 @@ struct HomeView: View {
 		HStack(alignment: .top, spacing: 12) {
 			_headerText
 			Spacer()
-			_editMenu
-			_notificationsBell
+			_notificationsBell()
 			if _profileButtonEnabled { _profileButton }
 		}
 		.padding(.top, 8)
 	}
 
-	/// Standard iOS Edit text button, like upstream.
-	private var _editMenu: some View {
-		Button(.localized("Edit")) {
-			_showEditHome = true
+	/// Full-bleed hero shows only on For You, outside search, and
+	/// only while the Featured section is not hidden in Edit Home.
+	private var _showsHero: Bool {
+		_filter == "For You" && _search.isEmpty && !_hero.isEmpty
+			&& _prefs.visibleSections.contains(.featured)
+	}
+
+	/// Today text, kept below the hero (bell/profile live
+	/// in the hero corners instead of this row).
+	private var _heroBelowHeader: some View {
+		HStack(alignment: .top, spacing: 12) {
+			_headerText
+			Spacer()
 		}
-		.accessibilityLabel(.localized("Edit Home"))
+		.padding(.top, 18)
 	}
 
 	/// Notifications bell; opens the Updates page. Badge counts
 	/// installed updates + unseen new versions.
-	private var _notificationsBell: some View {
+	private func _notificationsBell(onHero: Bool = false) -> some View {
 		NavigationLink {
 			HomeUpdatesView()
 		} label: {
 			ZStack(alignment: .topTrailing) {
 				Image(systemName: "bell.fill")
 					.font(.system(size: 19, weight: .medium))
-					.foregroundStyle(.primary)
+					.foregroundStyle(onHero ? Color.white : Color.primary)
 					.frame(width: 42, height: 42)
 					.modifier(ClearGlassCircle())
 
@@ -470,23 +458,17 @@ struct HomeView: View {
 	}
 
 	/// Circular profile avatar next to the bell, exact App Store
-	/// placement. Tap zooms into Settings (matched geometry);
+	/// placement. Tap opens Settings as a standard sheet;
 	/// long-press changes the picture.
 	private var _profileButton: some View {
 		Button {
 			TelegramHaptics.tap()
-			withAnimation(.spring(response: 0.5, dampingFraction: 0.82)) {
-				_showProfileSettings = true
-			}
+			_showProfileSettings = true
 		} label: {
-			if _showProfileSettings {
-				// Placeholder keeps the header layout while the real
-				// avatar is morphed into the Settings header.
-				Color.clear.frame(width: 42, height: 42)
-			} else {
-				WasmProfileAvatarView(size: 42)
-					.matchedGeometryEffect(id: "wasm.profileAvatar", in: _profileNamespace)
-			}
+			WasmProfileAvatarView(size: 42)
+				.padding(4)
+				.background(.ultraThinMaterial, in: Circle())
+				.overlay(Circle().strokeBorder(.white.opacity(0.35), lineWidth: 0.7))
 		}
 		.buttonStyle(PressableStyle(scale: 0.92))
 		.contextMenu {
@@ -509,7 +491,7 @@ struct HomeView: View {
 				.font(.caption.weight(.semibold))
 				.foregroundStyle(.secondary)
 			Text(.localized("Today"))
-				.font(.largeTitle.weight(.bold))
+				.font(.system(.largeTitle, design: .rounded).weight(.bold))
 			if _general.badgeCount > 0 {
 				Text(String(format: .localized("%d updates waiting for you"), _general.badgeCount))
 					.font(.subheadline).foregroundStyle(.secondary)
@@ -527,7 +509,7 @@ struct HomeView: View {
 			}
 		}
 		.padding(.horizontal, 14).padding(.vertical, 11)
-		.background(Color(uiColor: .secondarySystemFill), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+		.background(WasmHomeTheme.navyRaised, in: RoundedRectangle(cornerRadius: WasmHomeTheme.chipRadius, style: .continuous))
 		.padding(.top, 14)
 	}
 
@@ -538,17 +520,18 @@ struct HomeView: View {
 					Button { _filter = f; TelegramHaptics.tap() } label: {
 						Text(.localized(f)).font(.subheadline.weight(.semibold))
 							.padding(.horizontal, 16).padding(.vertical, 8)
-							.background(_filter == f ? Color.primary : Color(uiColor: .secondarySystemFill),
+							.background(_filter == f ? Color.accentColor : WasmHomeTheme.navyRaised,
 										in: Capsule())
-							.foregroundStyle(_filter == f ? Color(uiColor: .systemBackground) : .primary)
+							.foregroundStyle(_filter == f ? Color.white : .primary)
 					}.buttonStyle(PressableStyle(scale: 0.94))
 				}
 			}
 			.padding(.horizontal, 20)
-			.padding(.vertical, 4)
+			.padding(.vertical, 8)
 		}
+		.frame(height: 52)
 		.padding(.horizontal, -20)
-		.padding(.top, 12)
+		.padding(.top, 8)
 	}
 
 	private var _searchSection: some View {
@@ -569,22 +552,10 @@ struct HomeView: View {
 		let nickname = cert?.nickname?.trimmingCharacters(in: .whitespaces)
 		return Button { TabSelectionObserver.shared.open(.certificates) } label: {
 			ZStack(alignment: .topTrailing) {
-				// Soft status glow + watermark seal behind the glass.
-				Circle()
-					.fill(status.color.opacity(0.4))
-					.frame(width: 150, height: 150)
-					.blur(radius: 42)
-					.offset(x: 36, y: -58)
-				Image(systemName: "checkmark.seal.fill")
-					.font(.system(size: 118))
-					.foregroundStyle(.white.opacity(0.09))
-					.rotationEffect(.degrees(14))
-					.offset(x: 30, y: 26)
-
 				HStack(spacing: 16) {
 					_certificateRing(cert: cert, days: days, status: status)
 					VStack(alignment: .leading, spacing: 3) {
-						Text(verbatim: .localized("Certificate").uppercased())
+						Text(verbatim: String.localized("Certificate").uppercased())
 							.font(.caption2.weight(.bold))
 							.foregroundStyle(status.color)
 							.kerning(1.1)
@@ -617,32 +588,32 @@ struct HomeView: View {
 							.overlay(Circle().strokeBorder(.white.opacity(0.25), lineWidth: 0.7))
 					}
 				}
-				.padding(18)
+				.padding(14)
 			}
 			.background {
 				ZStack {
-					RoundedRectangle(cornerRadius: 26, style: .continuous)
+					RoundedRectangle(cornerRadius: 22, style: .continuous)
 						.fill(.thinMaterial)
-					RoundedRectangle(cornerRadius: 26, style: .continuous)
+					RoundedRectangle(cornerRadius: 22, style: .continuous)
 						.fill(LinearGradient(
 							colors: [status.color.opacity(0.34), status.color.opacity(0.12), .clear],
 							startPoint: .topLeading, endPoint: .bottomTrailing))
 					// Specular sheen along the top edge.
-					RoundedRectangle(cornerRadius: 26, style: .continuous)
+					RoundedRectangle(cornerRadius: 22, style: .continuous)
 						.fill(LinearGradient(
 							colors: [.white.opacity(0.28), .clear],
 							startPoint: .top, endPoint: .center))
 				}
 			}
 			.overlay(
-				RoundedRectangle(cornerRadius: 26, style: .continuous)
+				RoundedRectangle(cornerRadius: 22, style: .continuous)
 					.strokeBorder(
 						LinearGradient(colors: [.white.opacity(0.55), status.color.opacity(0.45), .white.opacity(0.12)],
 									   startPoint: .topLeading, endPoint: .bottomTrailing),
 						lineWidth: 1))
-			.clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-			.shadow(color: status.color.opacity(0.3), radius: 18, y: 8)
-			.contentShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+			.clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+			.shadow(color: status.color.opacity(0.22), radius: 10, y: 4)
+			.contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
 		}
 		.buttonStyle(PressableStyle(scale: 0.98))
 		.padding(.top, 18)
@@ -722,93 +693,182 @@ struct HomeView: View {
 					.foregroundStyle(status.color)
 			}
 		}
-		.frame(width: 66, height: 66)
+		.frame(width: 58, height: 58)
 	}
 
-	// MARK: - Featured (hero carousel)
+	// MARK: - Featured (full-bleed hero carousel)
 
+	/// Soon Store-style hero: full-bleed app/game cards you swipe
+	/// left/right through (TabView paging, so RTL swipe direction
+	/// follows the layout direction), glass bell/profile in the
+	/// top corners, headline + GET at the bottom. Midnight
+	/// Odysseus sections continue below.
 	private var _heroCarousel: some View {
-		VStack(spacing: 10) {
-			TabView(selection: $_heroIndex) {
+		ZStack(alignment: .top) {
+			TabView(selection: $_heroPage) {
 				ForEach(Array(_hero.enumerated()), id: \.element.id) { index, entry in
-					_heroCard(entry, loadImage: abs(index - _heroIndex) <= 1)
-					.tag(index)
-					.padding(.horizontal, 2)
-					.contextMenu { _rowMenu(entry) }
+					_heroCard(entry)
+						.tag(index)
+						.contextMenu { _rowMenu(entry) }
 				}
 			}
 			.tabViewStyle(.page(indexDisplayMode: .never))
-			.frame(height: 520)
+			.frame(height: 540)
 
-			HStack(spacing: 6) {
-				ForEach(_hero.indices, id: \.self) { index in
-					Capsule()
-						.fill(index == _heroIndex ? Color.accentColor : Color.secondary.opacity(0.35))
-						.frame(width: index == _heroIndex ? 20 : 7, height: 7)
-						.animation(.spring(response: 0.35, dampingFraction: 0.8), value: _heroIndex)
+			// Glass corners stay put while pages swipe under them.
+			HStack(alignment: .top, spacing: 12) {
+				_notificationsBell(onHero: true)
+				Spacer()
+				if _profileButtonEnabled { _profileButton }
+			}
+			.padding(.horizontal, 20)
+			.padding(.top, 14)
+
+			// Page dots, bottom centre over the scrim.
+			VStack {
+				Spacer()
+				HStack(spacing: 7) {
+					ForEach(_hero.indices, id: \.self) { index in
+						Capsule()
+							.fill(.white.opacity(index == _heroPage ? 0.95 : 0.35))
+							.frame(width: index == _heroPage ? 22 : 7, height: 7)
+					}
 				}
+				.padding(.bottom, 14)
+				.animation(.easeInOut(duration: 0.25), value: _heroPage)
+				.accessibilityHidden(true)
 			}
 		}
-		.padding(.top, 18)
+		.frame(height: 540)
+		.clipShape(UnevenRoundedRectangle(
+			topLeadingRadius: 0, bottomLeadingRadius: 36,
+			bottomTrailingRadius: 36, topTrailingRadius: 0,
+			style: .continuous))
+		.padding(.horizontal, -20)
+		.onChange(of: _hero.count) { count in
+			if _heroPage >= count { _heroPage = max(0, count - 1) }
+		}
+		.accessibilityElement(children: .contain)
+		.accessibilityLabel(.localized("Featured"))
 	}
 
-	/// Official App Store Today hero: eyebrow tab top-left, full-bleed
-	/// artwork, gradient into a solid base, eyebrow + headline +
-	/// subtitle, then the app row with its Get pill.
-	private func _heroCard(_ entry: Entry, loadImage: Bool) -> some View {
-		let base = Color(red: 0.02, green: 0.16, blue: 0.15)
-		return ZStack(alignment: .topLeading) {
-			VStack(spacing: 0) {
-				ZStack(alignment: .bottomLeading) {
-					if loadImage, let shot = entry.app.currentScreenshotURLs.first {
-						Color.clear.overlay {
-							LazyImage(url: shot) { state in
-								if let image = state.image { image.resizable().scaledToFill() }
-								else { LinearGradient(colors: [.teal, .indigo], startPoint: .topLeading, endPoint: .bottomTrailing) }
-							}.processors([.resize(width: 900)])
-						}.clipped()
-					} else {
-						LinearGradient(colors: [.teal, .indigo], startPoint: .topLeading, endPoint: .bottomTrailing)
-					}
-					LinearGradient(colors: [.clear, base], startPoint: .center, endPoint: .bottom)
-					VStack(alignment: .leading, spacing: 6) {
-						Text((entry.source.name ?? "").uppercased())
-							.font(.caption.weight(.bold)).foregroundStyle(.white.opacity(0.75))
-						Text(entry.name)
-							.font(.system(size: 30, weight: .bold)).foregroundStyle(.white).lineLimit(2)
-						if !entry.subtitle.isEmpty {
-							Text(entry.subtitle).font(.body).foregroundStyle(.white.opacity(0.8)).lineLimit(2)
-						}
-					}.padding(20)
+	/// One full-bleed hero page: real screenshot artwork (icon
+	/// artwork when a source ships no screenshots), dark scrim,
+	/// category/source eyebrow, big headline, subtitle, and an
+	/// icon + GET row pinned to the bottom.
+	private func _heroCard(_ entry: Entry) -> some View {
+		ZStack(alignment: .bottomLeading) {
+			_heroArtwork(entry)
+			// Top scrim for the glass corners, bottom scrim so the
+			// headline stays readable over any artwork.
+			LinearGradient(
+				colors: [.black.opacity(0.45), .clear, .clear,
+						 .black.opacity(0.55), .black.opacity(0.92)],
+				startPoint: .top, endPoint: .bottom)
+				.allowsHitTesting(false)
+
+			VStack(alignment: .leading, spacing: 8) {
+				Text(_heroEyebrow(entry))
+					.font(.system(.caption, design: .rounded).weight(.bold))
+					.kerning(1.1)
+					.foregroundStyle(.white.opacity(0.85))
+					.padding(.horizontal, 12).padding(.vertical, 6)
+					.background(.ultraThinMaterial, in: Capsule())
+					.overlay(Capsule().strokeBorder(.white.opacity(0.25), lineWidth: 0.7))
+				Text(entry.name)
+					.font(.system(size: 36, weight: .bold, design: .rounded))
+					.foregroundStyle(.white)
+					.lineLimit(2)
+					.fixedSize(horizontal: false, vertical: true)
+				if !entry.subtitle.isEmpty {
+					Text(entry.subtitle)
+						.font(.subheadline)
+						.foregroundStyle(.white.opacity(0.82))
+						.lineLimit(2)
 				}
-				.frame(height: 420)
-				HStack(spacing: 14) {
-					HomeAppIcon(url: entry.app.iconURL, size: 58)
+				HStack(spacing: 12) {
+					HomeAppIcon(url: entry.app.iconURL, size: 56)
 					VStack(alignment: .leading, spacing: 2) {
-						Text(entry.name).font(.headline).foregroundStyle(.white).lineLimit(1)
-						Text(entry.subtitle.isEmpty ? (entry.source.name ?? "") : entry.subtitle)
-							.font(.subheadline).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+						Text(entry.name)
+							.font(.system(.headline, design: .rounded).weight(.bold))
+							.foregroundStyle(.white)
+							.lineLimit(1)
+						Text(_rowMeta(entry).isEmpty
+							 ? (entry.source.name ?? "") : _rowMeta(entry))
+							.font(.caption)
+							.foregroundStyle(.white.opacity(0.7))
+							.lineLimit(1)
 					}
-					Spacer(minLength: 8)
+					.frame(maxWidth: .infinity, alignment: .leading)
 					_getButton(entry, style: .onImage)
 				}
-				.padding(20)
-				.background(base)
+				.padding(.top, 8)
 			}
-			Text(.localized("FEATURED"))
-				.font(.caption.weight(.bold)).foregroundStyle(.white)
-				.padding(.horizontal, 14).padding(.vertical, 8)
-				.background(base, in: UnevenRoundedRectangle(topLeadingRadius: 24, bottomLeadingRadius: 0, bottomTrailingRadius: 16, topTrailingRadius: 0, style: .continuous))
+			.padding(.horizontal, 24)
+			.padding(.bottom, 42)
 		}
-		.frame(height: 520)
-		.clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-		.shadow(color: .black.opacity(0.2), radius: 12, y: 6)
+		.frame(maxWidth: .infinity)
+		.frame(height: 540)
+		.clipped()
 		.background {
 			NavigationLink { SourceAppsDetailView(source: entry.source, app: entry.app) } label: { Color.clear }
 				.buttonStyle(.plain)
 				.accessibilityLabel(entry.name)
 		}
-		.contextMenu { _rowMenu(entry) }
+	}
+
+	private func _heroEyebrow(_ entry: Entry) -> String {
+		let category = entry.app.category?.trimmingCharacters(in: .whitespaces) ?? ""
+		let label = category.isEmpty ? (entry.source.name ?? "") : category
+		return label.uppercased()
+	}
+
+	/// Real artwork from the source: first screenshot full-bleed;
+	/// no screenshot, the app icon itself blown up and softened
+	/// behind a sharp centred icon, over the app's tint colour.
+	@ViewBuilder
+	private func _heroArtwork(_ entry: Entry) -> some View {
+		if let shot = entry.app.currentScreenshotURLs.first {
+			LazyImage(url: shot) { state in
+				if let image = state.image {
+					image.resizable().scaledToFill()
+				} else {
+					_heroArtworkFallback(entry)
+				}
+			}
+			.processors([.resize(width: 900)])
+			.frame(maxWidth: .infinity)
+			.frame(height: 540)
+			.clipped()
+			.allowsHitTesting(false)
+		} else {
+			_heroArtworkFallback(entry)
+		}
+	}
+
+	private func _heroArtworkFallback(_ entry: Entry) -> some View {
+		ZStack {
+			LinearGradient(
+				colors: [(entry.app.tintColor ?? Color.indigo).opacity(0.95),
+						 WasmHomeTheme.navy],
+				startPoint: .topLeading, endPoint: .bottomTrailing)
+			if let icon = entry.app.iconURL {
+				LazyImage(url: icon) { state in
+					if let image = state.image {
+						image.resizable().scaledToFill()
+							.opacity(0.35).blur(radius: 28)
+					}
+				}
+				.processors([.resize(width: 300)])
+				.allowsHitTesting(false)
+			}
+			HomeAppIcon(url: entry.app.iconURL, size: 132)
+				.shadow(color: .black.opacity(0.35), radius: 24, y: 12)
+				.offset(y: -70)
+		}
+		.frame(maxWidth: .infinity)
+		.frame(height: 540)
+		.clipped()
 	}
 
 	// MARK: - Updates shelf
@@ -979,9 +1039,9 @@ struct HomeView: View {
 			// App Store style: 3 rows stacked, scrolling sideways,
 			// next column peeking.
 			ScrollView(.horizontal, showsIndicators: false) {
-				LazyHGrid(rows: [GridItem(.fixed(68), spacing: 0),
-								 GridItem(.fixed(68), spacing: 0),
-								 GridItem(.fixed(68), spacing: 0)],
+				LazyHGrid(rows: [GridItem(.fixed(74), spacing: 0),
+								 GridItem(.fixed(74), spacing: 0),
+								 GridItem(.fixed(74), spacing: 0)],
 						  spacing: 18) {
 					ForEach(_recentlyAdded) { entry in
 						_appStoreRow(entry)
@@ -1009,10 +1069,10 @@ struct HomeView: View {
 				SourceAppsDetailView(source: entry.source, app: entry.app)
 			} label: {
 				HStack(spacing: 12) {
-					HomeAppIcon(url: entry.app.iconURL, size: 52)
+					HomeAppIcon(url: entry.app.iconURL, size: 58)
 					VStack(alignment: .leading, spacing: 2) {
 						Text(entry.name)
-							.font(.subheadline.weight(.semibold))
+							.font(.system(.body, design: .rounded).weight(.semibold))
 							.lineLimit(1)
 						Text(_tileMeta(entry))
 							.font(.caption).foregroundStyle(.secondary)
@@ -1025,7 +1085,7 @@ struct HomeView: View {
 			Spacer(minLength: 8)
 			_getButton(entry)
 		}
-		.frame(width: 300, height: 67)
+		.frame(width: 320, height: 74)
 		.overlay(alignment: .bottom) { Divider().opacity(0.5) }
 		.contextMenu { _rowMenu(entry) }
 	}
@@ -1062,9 +1122,9 @@ struct HomeView: View {
 							}
 						}
 						ScrollView(.horizontal, showsIndicators: false) {
-							LazyHGrid(rows: [GridItem(.fixed(68), spacing: 0),
-											 GridItem(.fixed(68), spacing: 0),
-											 GridItem(.fixed(68), spacing: 0)],
+							LazyHGrid(rows: [GridItem(.fixed(74), spacing: 0),
+											 GridItem(.fixed(74), spacing: 0),
+											 GridItem(.fixed(74), spacing: 0)],
 									  spacing: 18) {
 								ForEach(row.apps) { entry in
 									_appStoreRow(entry)
@@ -1194,21 +1254,21 @@ struct HomeView: View {
 			VStack(spacing: 0) {
 				ZStack(alignment: .bottomLeading) {
 					if let image = item.allImageURLs.first {
-						Color.clear.frame(height: 340).overlay {
+						Color.clear.frame(height: 220).overlay {
 							LazyImage(url: image) { state in
 								if let img = state.image { img.resizable().scaledToFill() }
 								else { LinearGradient(colors: [.blue, .purple], startPoint: .topLeading, endPoint: .bottomTrailing) }
 							}.processors([.resize(width: 900)])
 						}.clipped()
 					} else {
-						LinearGradient(colors: [.blue, .purple], startPoint: .topLeading, endPoint: .bottomTrailing).frame(height: 340)
+						LinearGradient(colors: [.blue, .purple], startPoint: .topLeading, endPoint: .bottomTrailing).frame(height: 220)
 					}
 					LinearGradient(colors: [.clear, base], startPoint: .center, endPoint: .bottom)
 					VStack(alignment: .leading, spacing: 6) {
 						Text((source.name ?? "").uppercased())
 							.font(.caption.weight(.bold)).foregroundStyle(.white.opacity(0.75))
 						Text(item.title)
-							.font(.system(size: 28, weight: .bold)).foregroundStyle(.white).lineLimit(3)
+							.font(.system(size: 24, weight: .bold)).foregroundStyle(.white).lineLimit(3)
 						if !item.caption.isEmpty {
 							Text(item.caption).font(.body).foregroundStyle(.white.opacity(0.8)).lineLimit(2)
 						}
@@ -1280,8 +1340,9 @@ struct HomeView: View {
 				}
 			}
 			.padding(.horizontal, 20)
-			.padding(.vertical, 4)
+			.padding(.vertical, 8)
 		}
+		.frame(height: 54)
 		.padding(.horizontal, -20)
 	}
 
@@ -1295,8 +1356,9 @@ struct HomeView: View {
 					.foregroundStyle(selected ? .white.opacity(0.85) : .secondary)
 			}
 			.padding(.horizontal, 14).padding(.vertical, 9)
-			.background(selected ? Color.accentColor : Color(uiColor: .secondarySystemFill),
-						in: Capsule())
+			.background(selected ? Color.accentColor : WasmHomeTheme.navy,
+						in: RoundedRectangle(cornerRadius: WasmHomeTheme.chipRadius, style: .continuous))
+			.overlay(RoundedRectangle(cornerRadius: WasmHomeTheme.chipRadius, style: .continuous).strokeBorder(WasmHomeTheme.hairline, lineWidth: 1))
 			.foregroundStyle(selected ? .white : .primary)
 		}
 		.buttonStyle(PressableStyle(scale: 0.94))
@@ -1313,13 +1375,12 @@ struct HomeView: View {
 		seeAll: AnyView? = nil,
 		@ViewBuilder content: () -> Content
 	) -> some View {
-		VStack(alignment: .leading, spacing: 12) {
-			Divider()
+		VStack(alignment: .leading, spacing: 10) {
 			HStack(alignment: .firstTextBaseline, spacing: 12) {
 				VStack(alignment: .leading, spacing: 1) {
-					Text(title).font(.title2.weight(.bold))
+					Text(title).font(.system(.title3, design: .rounded).weight(.bold))
 					if let subtitle {
-						Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
+						Text(subtitle).font(.footnote).foregroundStyle(.secondary)
 					}
 				}
 				Spacer()
@@ -1338,14 +1399,11 @@ struct HomeView: View {
 					Button(.localized("Hide Section"), systemImage: "eye.slash") {
 						_prefs.setSection(section, hidden: true)
 					}
-					Button(.localized("Edit Home"), systemImage: "slider.horizontal.3") {
-						_showEditHome = true
-					}
 				}
 			}
 			content()
 		}
-		.padding(.top, 22)
+		.padding(.top, 30)
 	}
 
 	private func _entryList(
@@ -1353,19 +1411,16 @@ struct HomeView: View {
 		ranked: Bool = false,
 		badge: ((Entry) -> String?)? = nil
 	) -> some View {
-		// Official App Store collection card grouping.
+		// Clean App Store rows: no collection box, hairlines only.
 		LazyVStack(spacing: 0) {
 			ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
 				_appRow(entry, rank: ranked ? index + 1 : nil, badge: badge?(entry))
 				if index < entries.count - 1 {
-					Divider().padding(.leading, ranked ? 104 : 76)
+					Divider().padding(.leading, ranked ? 100 : 70)
 				}
 			}
 		}
-		.padding(.horizontal, 18)
-		.padding(.vertical, 8)
-		.background(Color(uiColor: .secondarySystemGroupedBackground),
-					in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+		.padding(.vertical, 2)
 	}
 
 	private func _appRow(_ entry: Entry, rank: Int? = nil, badge: String? = nil) -> some View {
@@ -1380,10 +1435,10 @@ struct HomeView: View {
 							.foregroundStyle(.secondary)
 							.frame(width: 28)
 					}
-					HomeAppIcon(url: entry.app.iconURL, size: 62)
+					HomeAppIcon(url: entry.app.iconURL, size: 58)
 					VStack(alignment: .leading, spacing: 2) {
 						HStack(spacing: 6) {
-							Text(entry.name).font(.headline).lineLimit(1)
+							Text(entry.name).font(.system(.body, design: .rounded).weight(.semibold)).lineLimit(1)
 							if let badge {
 								Text(badge)
 									.font(.caption2.weight(.bold))
@@ -1392,20 +1447,16 @@ struct HomeView: View {
 									.foregroundStyle(.orange)
 							}
 						}
-						Text(entry.subtitle)
-							.font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
-						HStack(spacing: 8) {
-							if let version = entry.version {
-								Text("v\(version)")
-							}
-							if entry.date != .distantPast {
-								Text(entry.dateText ?? "")
-							}
-							if let category = entry.app.category {
-								Text(category)
-							}
+						if !entry.subtitle.isEmpty {
+							Text(entry.subtitle)
+								.font(.footnote).foregroundStyle(.secondary)
+								.lineLimit(1).truncationMode(.tail)
 						}
-						.font(.caption).foregroundStyle(.secondary)
+						Text(_rowMeta(entry))
+							.font(.caption).foregroundStyle(.secondary)
+							.lineLimit(1).truncationMode(.tail)
+							.environment(\.layoutDirection, .leftToRight)
+							.multilineTextAlignment(.leading)
 					}
 				}
 				.contentShape(Rectangle())
@@ -1416,6 +1467,18 @@ struct HomeView: View {
 		}
 		.padding(.vertical, 10)
 		.contextMenu { _rowMenu(entry) }
+	}
+
+	/// Version · date · category on one LTR-isolated line so RTL
+	/// layout never splits "v9.39.2" or the relative time.
+	private func _rowMeta(_ entry: Entry) -> String {
+		var parts: [String] = []
+		if let version = entry.version { parts.append("v\(version)") }
+		if entry.date != .distantPast, let dateText = entry.dateText, !dateText.isEmpty {
+			parts.append(dateText)
+		}
+		if let category = entry.app.category, !category.isEmpty { parts.append(category) }
+		return parts.joined(separator: " · ")
 	}
 
 	private func _getButton(_ entry: Entry, style: HomeGetButton.Style = .standard) -> some View {
@@ -1447,7 +1510,7 @@ struct HomeView: View {
 				_entryList(entries, ranked: ranked)
 			}
 			.padding(.horizontal, 20)
-			.padding(.bottom, 32)
+			.padding(.bottom, 110)
 		}
 		.navigationTitle(title)
 		.navigationBarTitleDisplayMode(.large)
@@ -1476,7 +1539,7 @@ struct HomeView: View {
 // MARK: - Edit Home
 
 /// Reorder/hide Home sections and unhide apps, sources and channels.
-private struct EditHomeView: View {
+struct EditHomeView: View {
 	@ObservedObject private var _prefs = HomePreferences.shared
 	@ObservedObject private var _telegram = TelegramFilesModel.shared
 	@Environment(\.dismiss) private var _dismiss
@@ -1745,7 +1808,7 @@ struct WasmProfileAvatarView: View {
 
 /// Change the profile picture: from Photos, or from an external
 /// image link (downloaded and cached). Shown from the Home avatar's
-/// long-press menu, the Settings profile header and the zoomed
+/// long-press menu, the Settings profile header and the sheet
 /// Settings header picture.
 struct WasmProfileEditorView: View {
 	@Environment(\.dismiss) private var _dismiss

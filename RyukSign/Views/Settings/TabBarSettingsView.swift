@@ -43,6 +43,26 @@ struct TabBarSettingsView: View {
 					.settingsAnchor(.localized("Floating Tab"))
 				}
 
+				if TabBarPreferences.hasExtra {
+					Toggle(isOn: $_prefs.shrinked) {
+						_label(.localized("Shrinked Tab Bar"), "capsule", "tab.shrinked")
+					}
+					.settingsAnchor(.localized("Shrinked Tab Bar"))
+
+					if _prefs.shrinked {
+						Picker(selection: $_prefs.shrinkedSeparateTab) {
+							ForEach(_prefs.orderedTabs) { tab in
+								Text(tab.title).tag(tab)
+							}
+						} label: {
+							_label(.localized("Separate Circular Tab"), "circle", "tab.shrinkedSeparate")
+						}
+						.pickerStyle(.menu)
+						.tint(.secondary)
+						.settingsAnchor(.localized("Separate Circular Tab"))
+					}
+				}
+
 				Toggle(isOn: Binding(
 					get: { !_prefs.isHidden(.search) },
 					set: { _prefs.setHidden(.search, !$0) }
@@ -78,7 +98,7 @@ struct TabBarSettingsView: View {
 				)) {
 					_label(.localized("Home Tab"), "house.fill", "tab.home")
 				}
-				.disabled(!_prefs.canShow(.home))
+				.disabled(true)
 				.settingsAnchor(.localized("Home Tab"))
 
 				Toggle(isOn: Binding(get: { _profileButtonEnabled }, set: { _setShortcut(profile: true, $0) })) {
@@ -91,7 +111,7 @@ struct TabBarSettingsView: View {
 				}
 				.settingsAnchor(.localized("Long-Press Home for Settings"))
 			} footer: {
-				Text(.localized("The profile button and long-pressing the Home tab open Settings. The Settings tab can be hidden while at least one of them is on and the Home tab is shown."))
+				Text(.localized("Settings opens only from the profile button or by long-pressing the Home tab. There is no Settings tab, so the Home tab always stays and at least one shortcut stays on."))
 			}
 
 			NBSection(.localized("Tabs")) {
@@ -104,7 +124,7 @@ struct TabBarSettingsView: View {
 					_prefs.move(from: source, to: destination)
 				}
 			} footer: {
-				Text(.localized("Hold a tab and drag to reorder. Six tabs maximum: five in the bar plus the floating tab. Hide one before showing another. Settings can be hidden while a Home shortcut to it is on."))
+				Text(.localized("Hold a tab and drag to reorder. Six tabs maximum: five in the bar plus the floating tab. Hide one before showing another."))
 			}
 
 			Section {
@@ -125,15 +145,11 @@ struct TabBarSettingsView: View {
 		return notes.isEmpty ? nil : notes.joined(separator: " ")
 	}
 
-	/// Turning off the last Home shortcut brings the Settings tab back,
-	/// so Settings is never hidden with no route to it. If the tab limit
-	/// blocks that, the shortcut stays on.
+	/// The last Home shortcut stays on: with no Settings tab, it is
+	/// the only route to Settings.
 	private func _setShortcut(profile: Bool, _ value: Bool) {
 		let other = profile ? _longPressHomeSettings : _profileButtonEnabled
-		if !value, !other, _prefs.isHidden(.settings) {
-			_prefs.setHidden(.settings, false)
-			guard !_prefs.isHidden(.settings) else { return }
-		}
+		if !value, !other { return }
 		if profile { _profileButtonEnabled = value } else { _longPressHomeSettings = value }
 	}
 
@@ -166,7 +182,7 @@ struct TabBarSettingsView: View {
 					}
 					.opacity(isExtra ? 0.5 : 1)
 				}
-				.disabled(!_prefs.canShow(tab) || (tab == .settings && !_prefs.isHidden(tab) && !_prefs.canHideSettings))
+				.disabled(!_prefs.canShow(tab))
 			} else {
 				Label {
 					HStack(spacing: 8) {

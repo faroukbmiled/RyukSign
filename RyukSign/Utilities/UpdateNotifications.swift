@@ -149,7 +149,8 @@ enum UpdateNotifications {
 					"%@ %@ is available in %@ (you have %@).",
 					arguments: update.name, update.best.version, update.best.sourceName, update.installedVersion
 				),
-				thread: "library-updates"
+				kind: .appUpdate,
+				route: .app(appID: update.best.app.currentUniqueId, appName: update.name, sourceID: update.best.sourceID)
 			)
 		}
 		if fresh.count > _maxIndividual {
@@ -157,7 +158,7 @@ enum UpdateNotifications {
 				id: "update.summary.\(Int(Date().timeIntervalSince1970))",
 				title: .localized("Updates Available"),
 				body: .localized("%lld more apps have updates waiting.", arguments: fresh.count - _maxIndividual),
-				thread: "library-updates"
+				kind: .appUpdate, route: .updates
 			)
 		}
 	}
@@ -166,6 +167,8 @@ enum UpdateNotifications {
 
 	private struct _Release {
 		let key: String
+		let sourceID: String
+		let appID: String
 		let sourceName: String
 		let appName: String
 		let version: String
@@ -193,7 +196,7 @@ enum UpdateNotifications {
 				guard let version = app.currentVersion, !version.isEmpty else { continue }
 				let key = sourceID + "|" + app.currentUniqueId
 				current[key] = version
-				details[key] = _Release(key: key, sourceName: sourceName, appName: app.currentName, version: version)
+				details[key] = _Release(key: key, sourceID: sourceID, appID: app.currentUniqueId, sourceName: sourceName, appName: app.currentName, version: version)
 			}
 		}
 		guard !current.isEmpty else { return }
@@ -216,7 +219,8 @@ enum UpdateNotifications {
 						"%@ %@ just landed in %@.",
 						arguments: release.appName, release.version, release.sourceName
 					),
-					thread: "source-releases"
+					kind: .sourceRelease,
+					route: .app(appID: release.appID, appName: release.appName, sourceID: release.sourceID)
 				)
 			}
 			if fresh.count > _maxIndividual {
@@ -224,7 +228,7 @@ enum UpdateNotifications {
 					id: "release.summary.\(Int(Date().timeIntervalSince1970))",
 					title: .localized("New Releases"),
 					body: .localized("%lld more new releases in your sources.", arguments: fresh.count - _maxIndividual),
-					thread: "source-releases"
+					kind: .sourceRelease, route: .updates
 				)
 			}
 		}
@@ -255,7 +259,8 @@ enum UpdateNotifications {
 					id: "news.\(key)",
 					title: .localized("Source News"),
 					body: title,
-					thread: "source-news"
+					kind: .sourceNews,
+					route: .source(sourceID: String(key.split(separator: "|", maxSplits: 1).first ?? ""))
 				)
 			}
 		}
@@ -285,7 +290,7 @@ enum UpdateNotifications {
 				id: "certificate-revoked.\(uuid)",
 				title: .localized("Certificate Revoked"),
 				body: .localized("%@ was revoked. Import a new certificate to keep signing.", arguments: name),
-				thread: "certificates"
+				kind: .certificate, route: .certificates
 			)
 		}
 		UserDefaults.standard.set(Array(notified), forKey: _notifiedRevokedKey)
@@ -294,12 +299,12 @@ enum UpdateNotifications {
 
 	// MARK: - Posting
 
-	private static func _post(id: String, title: String, body: String, thread: String) {
+	private static func _post(id: String, title: String, body: String, kind: NotificationRouter.Kind, route: NotificationRouter.Route) {
 		let content = UNMutableNotificationContent()
 		content.title = title
 		content.body = body
 		content.sound = .default
-		content.threadIdentifier = thread
+		NotificationRouter.configure(content, kind: kind, route: route)
 		content.badge = NSNumber(value: max(1, AppUpdateChecker.shared.updateCount))
 		UNUserNotificationCenter.current().add(
 			UNNotificationRequest(identifier: id, content: content, trigger: nil)

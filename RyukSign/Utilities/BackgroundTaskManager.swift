@@ -168,6 +168,7 @@ final class BackgroundTaskManager {
 		content.title = expirationNotificationTitle
 		content.body = expirationNotificationBody
 		content.sound = .default
+		NotificationRouter.configure(content, kind: .download, route: .downloads)
 
 		let request = UNNotificationRequest(
 			identifier: "\(taskName)_expiring_\(UUID().uuidString)",

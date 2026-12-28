@@ -103,6 +103,7 @@ enum CertificateReminders {
 		content.title = title
 		content.body = body
 		content.sound = .default
+		NotificationRouter.configure(content, kind: .certificate, route: .certificates)
 
 		let components = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
 		return UNNotificationRequest(

@@ -223,9 +223,13 @@ extension DownloadManager: UNUserNotificationCenterDelegate {
 	}
 	
 	func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
-		// Certificate reminders and pairing codes come through here too
-		let isDownload = ["completion_", "pause_", "merged_download_progress", "DownloadManager_"].contains(where: response.notification.request.identifier.hasPrefix)
-		if isDownload { DispatchQueue.main.async { AppRoute.downloads.open() } }
+		// Every notification carries a route payload; tapping lands on
+		// the exact app/source/channel/page it was about.
+		DispatchQueue.main.async {
+			if NotificationRouter.handle(response) { return }
+			let isDownload = ["completion_", "pause_", "merged_download_progress", "DownloadManager_", "signing_"].contains(where: response.notification.request.identifier.hasPrefix)
+			if isDownload { AppRoute.downloads.open() }
+		}
 		completionHandler()
 	}
 }

@@ -9,15 +9,15 @@ import UIKit
 final class TabBarPreferences: ObservableObject {
 	static let shared = TabBarPreferences()
 
-	/// `settings` is hideable only while a Home shortcut to it stays on
-	/// (see `canHideSettings`), so this screen is always reachable to undo.
-	static let hideableTabs: [TabEnum] = [.home, .search, .sources, .library, .tweaks, .files, .downloads, .settings]
+	/// Settings is never a tab (and never the floating tab): it opens
+	/// only from the Home profile button or long-pressing the Home tab.
+	static let hideableTabs: [TabEnum] = [.search, .sources, .library, .tweaks, .files, .downloads]
 
 	/// AppStorage keys owned by Tab Bar settings; both default to true.
 	static let profileButtonKey = "wasm.profileButtonEnabled"
 	static let longPressHomeSettingsKey = "wasm.longPressHomeSettings"
 	/// Search is opt-in: hidden until enabled in Tab Bar settings.
-	static let hiddenByDefault: Set<TabEnum> = [.search, .files, .downloads]
+	static let hiddenByDefault: Set<TabEnum> = [.search, .files, .downloads, .settings]
 
 	/// On iPhone one tab can float above the bar
 	static let hasExtra = UIDevice.current.userInterfaceIdiom == .phone
@@ -37,6 +37,14 @@ final class TabBarPreferences: ObservableObject {
 	@Published var collapses: Bool {
 		didSet { _save() }
 	}
+	/// Shrinked style: compact floating pill plus one separate
+	/// circular tab beside it (user-picked, Search by default).
+	@Published var shrinked: Bool {
+		didSet { _save() }
+	}
+	@Published var shrinkedSeparateTab: TabEnum {
+		didSet { _save() }
+	}
 	@Published var defaultLaunch: TabEnum {
 		didSet { _save() }
 	}
@@ -50,20 +58,24 @@ final class TabBarPreferences: ObservableObject {
 		var extra: String?
 		var showsNames: Bool?
 		var collapses: Bool?
+		var shrinked: Bool?
+		var shrinkedSeparateTab: String?
 
 		// Was on by default under its own name in test builds
 		enum CodingKeys: String, CodingKey {
-			case order, hidden, defaultLaunch, extra, showsNames
+			case order, hidden, defaultLaunch, extra, showsNames, shrinked, shrinkedSeparateTab
 			case collapses = "shrinksWhileScrolling"
 		}
 
-		init(order: [String], hidden: [String], defaultLaunch: String, extra: String?, showsNames: Bool, collapses: Bool) {
+		init(order: [String], hidden: [String], defaultLaunch: String, extra: String?, showsNames: Bool, collapses: Bool, shrinked: Bool = false, shrinkedSeparateTab: String? = nil) {
 			self.order = order
 			self.hidden = hidden
 			self.defaultLaunch = defaultLaunch
 			self.extra = extra
 			self.showsNames = showsNames
 			self.collapses = collapses
+			self.shrinked = shrinked
+			self.shrinkedSeparateTab = shrinkedSeparateTab
 		}
 
 		// Tolerant so a future non-optional field can't fail the whole decode and reset the bar.
@@ -75,6 +87,8 @@ final class TabBarPreferences: ObservableObject {
 			extra = try c.decodeIfPresent(String.self, forKey: .extra)
 			showsNames = try c.decodeIfPresent(Bool.self, forKey: .showsNames)
 			collapses = try c.decodeIfPresent(Bool.self, forKey: .collapses)
+			shrinked = try c.decodeIfPresent(Bool.self, forKey: .shrinked)
+			shrinkedSeparateTab = try c.decodeIfPresent(String.self, forKey: .shrinkedSeparateTab)
 		}
 	}
 
@@ -87,6 +101,8 @@ final class TabBarPreferences: ObservableObject {
 		var loadedExtra: TabEnum?
 		var loadedNames = true
 		var loadedCollapses = false
+		var loadedShrinked = false
+		var loadedSeparate: TabEnum = .search
 
 		if
 			let data = defaults.data(forKey: _key),
@@ -99,6 +115,8 @@ final class TabBarPreferences: ObservableObject {
 			loadedExtra = stored.extra.flatMap(TabEnum.init)
 			loadedNames = stored.showsNames ?? true
 			loadedCollapses = stored.collapses ?? false
+			loadedShrinked = stored.shrinked ?? false
+			loadedSeparate = stored.shrinkedSeparateTab.flatMap(TabEnum.init) ?? .search
 		} else if defaults.object(forKey: "Feather.showTweaksTab") != nil,
 				  defaults.bool(forKey: "Feather.showTweaksTab") == false {
 			loadedHidden.insert(.tweaks)
@@ -109,6 +127,8 @@ final class TabBarPreferences: ObservableObject {
 		self.defaultLaunch = loadedLaunch
 		self.showsNames = loadedNames
 		self.collapses = loadedCollapses
+		self.shrinked = loadedShrinked
+		self.shrinkedSeparateTab = loadedSeparate == .settings ? .search : loadedSeparate
 		self.extra = loadedExtra
 		self._appliedExtra = loadedExtra
 
@@ -119,8 +139,8 @@ final class TabBarPreferences: ObservableObject {
 
 	/// Default tabs in saved order (stale dropped, new ones go before Settings)
 	var orderedTabs: [TabEnum] {
-		var result = order.filter { TabEnum.defaultTabs.contains($0) }
-		for tab in TabEnum.defaultTabs where !result.contains(tab) {
+		var result = order.filter { TabEnum.defaultTabs.contains($0) && $0 != .settings }
+		for tab in TabEnum.defaultTabs where tab != .settings && !result.contains(tab) {
 			if tab == .home {
 				result.insert(tab, at: 0)
 			} else if tab == .search {
@@ -143,7 +163,7 @@ final class TabBarPreferences: ObservableObject {
 
 	var extraTab: TabEnum? {
 		guard Self.hasExtra, visibleTabs.count > 1 else { return nil }
-		if let applied = _appliedExtra, !hidden.contains(applied) { return applied }
+		if let applied = _appliedExtra, applied != .settings, !hidden.contains(applied) { return applied }
 		// No floating tab picked but six are visible: the sixth
 		// floats automatically so the native bar stays at five
 		// and iOS never shows More.
@@ -159,6 +179,21 @@ final class TabBarPreferences: ObservableObject {
 
 	var barTabs: [TabEnum] {
 		visibleTabs.filter { $0 != extraTab }
+	}
+
+	/// Shrinked style is iPhone-only; iPad keeps the standard bar.
+	var isShrinkedActive: Bool { shrinked && Self.hasExtra }
+
+	/// Tabs inside the shrinked pill: every visible tab except the
+	/// separate circular one (the floating tab joins the pill here).
+	var shrinkedPillTabs: [TabEnum] {
+		visibleTabs.filter { $0 != shrinkedSeparateTab }
+	}
+
+	/// Pages the shrinked bar can select, separate tab included
+	/// even when it is hidden from the normal bar.
+	var shrinkedSelectableTabs: [TabEnum] {
+		shrinkedPillTabs + [shrinkedSeparateTab]
 	}
 
 	/// Before iOS 18 the tab bar only changes once Settings is left
@@ -188,15 +223,8 @@ final class TabBarPreferences: ObservableObject {
 		hidden.contains(tab)
 	}
 
-	/// Settings may be hidden only while Home is shown and at least one
-	/// Home shortcut to Settings (profile button or long-press) is on.
-	var canHideSettings: Bool {
-		guard !hidden.contains(.home) else { return false }
-		let defaults = UserDefaults.standard
-		let profile = defaults.object(forKey: Self.profileButtonKey) as? Bool ?? true
-		let longPress = defaults.object(forKey: Self.longPressHomeSettingsKey) as? Bool ?? true
-		return profile || longPress
-	}
+	/// Settings is always hidden from the tab bar.
+	var canHideSettings: Bool { true }
 
 	/// Launch tab, guaranteed to be in the tab bar
 	var resolvedLaunchTab: TabEnum {
@@ -207,41 +235,25 @@ final class TabBarPreferences: ObservableObject {
 
 	func setHidden(_ tab: TabEnum, _ value: Bool) {
 		guard isHideable(tab) else { return }
-		// Never strand the user without a route back to Settings.
-		if tab == .settings, value, !canHideSettings { return }
 		// Locked at six visible tabs: hide one before showing another.
 		if !value, isHidden(tab), isAtTabLimit { return }
 		if value { hidden.insert(tab) } else { hidden.remove(tab) }
-		// Hiding Home removes both Settings shortcuts, so Settings returns.
-		if tab == .home, value { hidden.remove(.settings) }
 		if extra == tab { setExtra(nil) }
 		_normalize()
 		_save()
 	}
 
 	func setExtra(_ tab: TabEnum?) {
-		extra = tab
-		if tab == .settings, TabSelectionObserver.shared.selectedTab == .settings {
-			// Lets the menu it was picked from close first
-			DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self._moveOpenSettings() }
-		} else {
-			_appliedExtra = tab
-		}
+		// Settings never floats above the tab bar.
+		extra = tab == .settings ? nil : tab
+		_appliedExtra = extra
 		_save()
 	}
 
-	/// The tab bar can't lose its open tab, so Settings carries on as the sheet it is from now on
-	@MainActor private func _moveOpenSettings() {
-		guard extra == .settings else { return }
-		let others = barTabs.filter { $0 != .settings }
-		TabSelectionObserver.shared.selectedTab = others.contains(defaultLaunch) ? defaultLaunch : others.first ?? .library
-		_appliedExtra = extra
-		AppRoute.tabBar.open()
-	}
 
 	var isDefault: Bool {
 		order == TabEnum.defaultTabs && hidden == Self.hiddenByDefault && extra == nil
-			&& defaultLaunch == .library && showsNames && !collapses
+			&& defaultLaunch == .library && showsNames && !collapses && !shrinked && shrinkedSeparateTab == .search
 	}
 
 	func reset() {
@@ -251,6 +263,8 @@ final class TabBarPreferences: ObservableObject {
 		defaultLaunch = .library
 		showsNames = true
 		collapses = false
+		shrinked = false
+		shrinkedSeparateTab = .search
 	}
 
 	func move(from source: IndexSet, to destination: Int) {
@@ -264,23 +278,19 @@ final class TabBarPreferences: ObservableObject {
 	// MARK: Internal
 
 	private func _normalize() {
+		// Migrate any stored state where Settings was a visible or
+		// floating tab: it is reachable only via Home shortcuts now.
+		hidden.insert(.settings)
+		hidden.remove(.home)
+		if extra == .settings { extra = nil }
+		if _appliedExtra == .settings { _appliedExtra = nil }
 		order = orderedTabs
 		// Trim any legacy over-limit state down to six visible,
 		// keeping Settings and the earliest tabs in order.
 		var kept = 0
 		for tab in orderedTabs where !hidden.contains(tab) {
 			kept += 1
-			// Settings is never trimmed away automatically; the user hides it.
-			if kept > Self.maxVisibleTabs, isHideable(tab), tab != .settings { hidden.insert(tab) }
-		}
-		// A stored/backup state must not hide Settings with no way back in.
-		if hidden.contains(.settings), !canHideSettings {
-			hidden.remove(.settings)
-			// Stay within the cap by trimming the last other hideable tab.
-			if visibleTabs.count > Self.maxVisibleTabs,
-			   let trim = orderedTabs.last(where: { !hidden.contains($0) && isHideable($0) && $0 != .settings && $0 != .home }) {
-				hidden.insert(trim)
-			}
+			if kept > Self.maxVisibleTabs, isHideable(tab) { hidden.insert(tab) }
 		}
 		if !visibleTabs.contains(defaultLaunch) {
 			defaultLaunch = visibleTabs.first ?? .library
@@ -294,7 +304,9 @@ final class TabBarPreferences: ObservableObject {
 			defaultLaunch: defaultLaunch.rawValue,
 			extra: extra?.rawValue,
 			showsNames: showsNames,
-			collapses: collapses
+			collapses: collapses,
+			shrinked: shrinked,
+			shrinkedSeparateTab: shrinkedSeparateTab.rawValue
 		)
 		if let data = try? JSONEncoder().encode(stored) {
 			UserDefaults.standard.set(data, forKey: _key)

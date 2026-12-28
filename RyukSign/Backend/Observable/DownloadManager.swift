@@ -209,6 +209,7 @@ class DownloadManager: NSObject, ObservableObject {
 	}
 
 	private func requestNotificationPermissions() {
+		NotificationRouter.registerCategories()
 		UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge, .providesAppNotificationSettings]) { _, _ in }
 		
 		UNUserNotificationCenter.current().delegate = self
@@ -236,7 +237,7 @@ class DownloadManager: NSObject, ObservableObject {
 		backgroundTaskManager?.stop()
 		backgroundTaskManager = nil
 
-		UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+		UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["merged_download_progress"])
 
 		let hasActiveDownloads = downloads.contains { download in
 			(download.isActive && !download.isPaused) ||
@@ -475,6 +476,7 @@ class DownloadManager: NSObject, ObservableObject {
 
 		content.sound = nil
 		content.interruptionLevel = .passive
+		NotificationRouter.configure(content, kind: .download, route: .downloads)
 
 		let request = UNNotificationRequest(
 			identifier: "merged_download_progress",
@@ -490,6 +492,7 @@ class DownloadManager: NSObject, ObservableObject {
 		content.title = title
 		content.body = body
 		content.sound = .default
+		NotificationRouter.configure(content, kind: .download, route: .downloads)
 		
 		let request = UNNotificationRequest(
 			identifier: identifier,

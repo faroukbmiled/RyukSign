@@ -7,10 +7,14 @@
 import SwiftUI
 
 struct VariedTabbarView: View {
+	@ObservedObject private var _prefs = TabBarPreferences.shared
+
 	init() {}
-	
+
 	var body: some View {
-		if #available(iOS 18, *) {
+		if _prefs.isShrinkedActive {
+			ShrinkedTabbarView()
+		} else if #available(iOS 18, *) {
 			ExtendedTabbarView()
 		} else {
 			TabbarView()

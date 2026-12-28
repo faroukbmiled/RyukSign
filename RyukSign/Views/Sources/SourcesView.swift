@@ -21,6 +21,8 @@ struct SourcesView: View {
 	@State private var _searchText = ""
 	@State private var _shouldNavigateToAllRepos = false
 	@State private var _activeIndividualSource: AltSource? = nil
+	@State private var _showsTelegram = false
+	@State private var _telegramChatID: Int64?
 	@State private var _isEditMode = false
 	@State private var _selectedSources: Set<AltSource> = []
 	@State private var _groupEditor: GroupEditor?
@@ -64,6 +66,9 @@ struct SourcesView: View {
 				.navigationDestination(isPresented: $_shouldNavigateToAllRepos) {
 					_apps(_nonExcludedSources)
 				}
+				.navigationDestination(isPresented: $_showsTelegram) {
+					TelegramFilesView(initialChatID: _telegramChatID)
+				}
 		}
 		.task(id: Array(_sources)) {
 			await viewModel.fetchSources(_sources)
@@ -75,6 +80,25 @@ struct SourcesView: View {
 		.onChange(of: appNavigationManager.pendingRoute, perform: _openPendingRoute)
 		.onChange(of: appNavigationManager.pendingAppNavigation) { pendingNavigation in
 			handlePendingNavigation(pendingNavigation)
+		}
+		.onChange(of: appNavigationManager.pendingSourceID) { sourceID in
+			guard let sourceID,
+			      let source = _sources.first(where: { $0.identifier == sourceID })
+			else { return }
+			appNavigationManager.pendingSourceID = nil
+			_collection = nil
+			_showsTelegram = false
+			_shouldNavigateToAllRepos = false
+			DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { _activeIndividualSource = source }
+		}
+		.onChange(of: appNavigationManager.pendingTelegramChatID) { chatID in
+			guard let chatID else { return }
+			appNavigationManager.pendingTelegramChatID = nil
+			_telegramChatID = chatID
+			_activeIndividualSource = nil
+			_collection = nil
+			_shouldNavigateToAllRepos = false
+			DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { _showsTelegram = true }
 		}
 		.onChange(of: _isEditMode) { isEditing in
 			if !isEditing {

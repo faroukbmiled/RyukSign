@@ -14,11 +14,15 @@ import IDeviceSwift
 
 // MARK: - View
 struct SettingsView: View {
-    /// False when Home's profile button zooms here and already shows
-    /// the profile header above this page.
-    var showsProfileHeader = true
+    /// Set when presented from Home's profile button: no profile
+    /// header at all in that presentation (changing the picture
+    /// stays available as a normal "Profile Picture" row), the
+    /// duplicate "Settings" title is dropped, and a Close button
+    /// sits in the toolbar.
+    var onClose: (() -> Void)?
     @AppStorage(Storage.selectedCertificateKey) private var _storedSelectedCert: String = ""
     @State private var _showProfileEditor = false
+    @State private var _showEditHome = false
     @ObservedObject private var _tunnel = BuiltInTunnel.shared
     @ObservedObject private var _selfUpdate = SelfUpdateManager.shared
     @Environment(\.horizontalSizeClass) private var _sizeClass
@@ -60,6 +64,9 @@ struct SettingsView: View {
             .sheet(isPresented: $_showProfileEditor) {
                 WasmProfileEditorView()
             }
+            .sheet(isPresented: $_showEditHome) {
+                EditHomeView()
+            }
             .onAppear(perform: _openPendingRoute)
             .onChange(of: _navigation.pendingRoute) { _ in _openPendingRoute() }
     }
@@ -78,7 +85,8 @@ struct SettingsView: View {
         if _sizeClass == .regular {
             NavigationSplitView {
                 _list
-                    .navigationTitle(.localized("Settings"))
+                    .navigationTitle(onClose == nil ? .localized("Settings") : "")
+                    .navigationBarTitleDisplayMode(onClose == nil ? .automatic : .inline)
                     .navigationSplitViewColumnWidth(min: 300, ideal: 360, max: 420)
                     .tabPage()
             } detail: {
@@ -89,7 +97,7 @@ struct SettingsView: View {
             }
             .onChange(of: _route) { _ in UIApplication.shared.endEditing() }
         } else {
-            NBNavigationView(.localized("Settings")) {
+            NBNavigationView(onClose == nil ? .localized("Settings") : "", displayMode: onClose == nil ? .automatic : .inline) {
                 _list
                     .tabPage()
                     .navigationDestination(for: SettingsRoute.self, destination: _destination)
@@ -109,6 +117,21 @@ struct SettingsView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .toolbar {
+            if let onClose {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        onClose()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 13, weight: .bold))
+                            .frame(width: 32, height: 32)
+                            .background(Color(uiColor: .secondarySystemFill), in: Circle())
+                    }
+                    .accessibilityLabel(.localized("Close"))
+                }
+            }
+        }
         .searchable(text: $_search, placement: _sizeClass == .regular ? .navigationBarDrawer(displayMode: .always) : .automatic)
         .overlay {
             if !_search.isEmpty && _pageMatches.isEmpty && _settingMatches.isEmpty {
@@ -126,13 +149,34 @@ struct SettingsView: View {
 extension SettingsView {
     @ViewBuilder
     private func _sections() -> some View {
-        if showsProfileHeader { _profileHeader() }
+        // The profile header only belongs to the Settings tab.
+        // Opened from Home's profile button, it must not appear
+        // at all; the picture is changed from a normal row below.
+        if onClose == nil {
+            _profileHeader()
+        }
 
         NBSection(.localized("General")) {
+            if onClose != nil {
+                _profilePictureRow()
+            }
             _link(.appearance)
             _link(.language)
             _link(.appIcon)
             _link(.tabBar)
+            Button {
+                _showEditHome = true
+            } label: {
+                HStack {
+                    Label(.localized("Edit Home"), systemImage: "slider.horizontal.3")
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .foregroundStyle(.primary)
+                .contentShape(Rectangle())
+            }
             _link(.notifications)
             _link(.confirmations)
         }
@@ -184,8 +228,27 @@ extension SettingsView {
         #endif
     }
 
-    /// App Store account-style header; tapping it changes the
-    /// profile picture (Photos or an image link).
+    /// Normal settings row replacing the header when Settings is
+    /// opened from Home's profile button.
+    private func _profilePictureRow() -> some View {
+        Button {
+            _showProfileEditor = true
+        } label: {
+            HStack {
+                Label(.localized("Profile Picture"), systemImage: "person.crop.circle")
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .foregroundStyle(.primary)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel(.localized("Change Profile Picture"))
+    }
+
+    /// App Store account-style header (Settings tab only); tapping
+    /// it changes the profile picture (Photos or an image link).
     @ViewBuilder
     private func _profileHeader() -> some View {
         Section {
@@ -193,7 +256,7 @@ extension SettingsView {
                 _showProfileEditor = true
             } label: {
                 HStack(spacing: 14) {
-                    WasmProfileAvatarView(size: 56)
+                    _profileAvatar
                     VStack(alignment: .leading, spacing: 2) {
                         Text(.localized("Profile"))
                             .font(.title3.weight(.semibold))
@@ -207,12 +270,17 @@ extension SettingsView {
                         .font(.title2)
                         .foregroundStyle(.secondary)
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, 6)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(.localized("Change Profile Picture"))
+            .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
         }
+    }
+
+    private var _profileAvatar: some View {
+        WasmProfileAvatarView(size: 64)
     }
 
     @ViewBuilder
