@@ -18,6 +18,7 @@ struct SourceAppsDetailView: View {
 	@ObservedObject private var _collections = SourceCollections.shared
 	@ObservedObject private var _watchlist = WatchlistManager.shared
     @Environment(\.dismiss) private var dismiss
+	@Environment(\.colorScheme) private var _colorScheme
 	@State private var _downloadProgress: Double = 0
 	@State var cancellable: AnyCancellable? // Combine
 	@State private var _isScreenshotPreviewPresented: Bool = false
@@ -77,6 +78,7 @@ struct SourceAppsDetailView: View {
 
     var body: some View {
 		ZStack(alignment: .top) {
+		_pageBackground
 		ScrollView {
 			if #available(iOS 18, *) {
 				_header().flexibleHeaderContent()
@@ -99,6 +101,13 @@ struct SourceAppsDetailView: View {
 				.frame(maxWidth: .infinity)
 				.frame(height: 300)
 				.clipped()
+				.mask(
+					LinearGradient(
+						stops: [.init(color: .black, location: 0),
+								.init(color: .black, location: 0.72),
+								.init(color: .clear, location: 1)],
+						startPoint: .top, endPoint: .bottom)
+				)
 			}
 			Color.clear.frame(height: 0)
 				.task(id: app.currentUniqueId) {
@@ -176,7 +185,7 @@ struct SourceAppsDetailView: View {
 										Image(systemName: "bag")
 									}
 									.font(.headline.bold())
-									.foregroundStyle(Color.accentColor)
+									.foregroundStyle(Color.primary)
 									.padding(.horizontal, 18)
 									.frame(minHeight: 38)
 									.wasmGlassButton(corner: 14)
@@ -395,6 +404,7 @@ struct SourceAppsDetailView: View {
 			}())
 		}
 		.flexibleHeaderScrollView()
+		.scrollContentBackground(.hidden)
 		.shouldSetInset()
 		}
 		// One overlay anchored to the physical top of the screen.
@@ -430,6 +440,60 @@ struct SourceAppsDetailView: View {
             }
         }
     }
+
+	/// Whole-page background taken from the banner itself: the
+	/// same artwork, decoded tiny and heavily blurred, under a
+	/// wash of the app's tint and a readability scrim, so the
+	/// banner melts into the page and every section below sits
+	/// on the app's own colours (the movie-page look). Falls
+	/// back to the blurred icon, then the tint alone — never a
+	/// plain system background while artwork exists. Dark mode
+	/// scrims toward black, light mode toward white, so primary
+	/// and secondary text stay readable over any artwork.
+	@ViewBuilder
+	private var _pageBackground: some View {
+		let light = _colorScheme != .dark
+		let tint = app.tintColor ?? Color.indigo
+		ZStack {
+			LinearGradient(
+				colors: [tint.opacity(light ? 0.55 : 0.95),
+						 Color(.systemBackground)],
+				startPoint: .top, endPoint: .bottom)
+			if let url = _bannerURL ?? app.iconURL {
+				LazyImage(url: url) { state in
+					if let image = state.image {
+						image.resizable().scaledToFill()
+							.frame(maxWidth: .infinity,
+								   maxHeight: .infinity, alignment: .top)
+							.transition(.opacity)
+					}
+				}
+				.processors([.resize(width: 80)])
+				.blur(radius: 14)
+				.saturation(light ? 0.85 : 1.15)
+				.opacity(light ? 0.65 : 0.95)
+				.id(url)
+			}
+			LinearGradient(
+				colors: [tint.opacity(light ? 0.18 : 0.30),
+						 tint.opacity(light ? 0.06 : 0.12), .clear],
+				startPoint: .top, endPoint: .bottom)
+			LinearGradient(
+				colors: light
+					? [.white.opacity(0.30), .white.opacity(0.68),
+					   .white.opacity(0.90)]
+					: [.black.opacity(0.10), .black.opacity(0.42),
+					   .black.opacity(0.74)],
+				startPoint: .top, endPoint: .bottom)
+		}
+		.frame(maxWidth: .infinity, maxHeight: .infinity)
+		.clipped()
+		.drawingGroup()
+		.ignoresSafeArea()
+		.animation(.easeInOut(duration: 0.35), value: _bannerURL)
+		.allowsHitTesting(false)
+		.accessibilityHidden(true)
+	}
 
 	var standardIcon: some View {
 		Image("App_Unknown").appIconStyle(size: 111, isCircle: false)
@@ -475,6 +539,16 @@ extension SourceAppsDetailView {
 				endPoint: .center
 			)
 		}
+		// The banner's bottom edge melts into the page
+		// background (the same artwork, blurred) instead of
+		// ending on a hard line.
+		.mask(
+			LinearGradient(
+				stops: [.init(color: .black, location: 0),
+						.init(color: .black, location: 0.72),
+						.init(color: .clear, location: 1)],
+				startPoint: .top, endPoint: .bottom)
+		)
 	}
 
 	// MARK: Watchlist

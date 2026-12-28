@@ -18,8 +18,8 @@ struct RowPill: View {
 
 	private var _foreground: Color {
 		switch style {
-		case .plain: .accentColor
-		case .prominent: .accentColor
+		case .plain: .wasmAction
+		case .prominent: .wasmAction
 		case .quiet: .secondary
 		}
 	}
@@ -36,7 +36,7 @@ struct RowPill: View {
 		.padding(.horizontal, 16)
 		.frame(minHeight: 38)
 		// Clear glass has no tint fill, so prominent (UPDATE) is
-		// told apart by the accent ring, not a stronger fill.
+		// told apart by the monochrome ring, not a stronger fill.
 		.wasmGlassButton(corner: 14, emphasized: style == .prominent)
 	}
 }

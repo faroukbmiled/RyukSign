@@ -33,55 +33,95 @@ final class SourcesViewModel: ObservableObject {
 		Set(sources.compactMap { $0.sourceURL?.absoluteString })
 	}
 
+	/// Every requested source present with at least one app.
+	/// Matched by URL, not object identity: Storage and
+	/// FetchRequest hand out different AltSource instances.
+	@MainActor
+	private func _isComplete(_ sourcesArray: [AltSource]) -> Bool {
+		let loaded = Set(sources.compactMap { pair -> String? in
+			guard !pair.value.apps.isEmpty else { return nil }
+			return pair.key.sourceURL?.absoluteString
+		})
+		return key(for: sourcesArray).isSubset(of: loaded)
+	}
+
 	@MainActor
 	func sourceID(for repository: ASRepository) -> String? {
 		// Lists with hidden or favorite apps pass on filtered copies
 		sources.first { $0.value.id == repository.id && $0.value.name == repository.name }?.key.identifier
 	}
 
+	/// Launch load, in order: publish every cached catalog first
+	/// (Home paints complete, no manual refresh), then refresh
+	/// stale/missing sources from the network behind it. Safe to
+	/// call from app init, onAppear and scene activation — loads
+	/// coalesce, and an incomplete load never counts as done.
+	@MainActor
+	func loadOnLaunch(_ sourcesArray: [AltSource], refresh: Bool = true) async {
+		guard !sourcesArray.isEmpty else { return }
+		await preloadCachedSources(sourcesArray)
+		if refresh {
+			await refreshStale(sourcesArray)
+		} else {
+			// Cache-only launch still fills sources that have no
+			// usable cached catalog at all.
+			await fetchSources(sourcesArray)
+		}
+	}
+
 	/// Instant Home: publish the on-disk cached catalogs right
 	/// away (parallel decode, no network) so Home paints on the
 	/// first frame; the normal stale-refresh then updates behind
-	/// it. No-op when something is already loaded.
+	/// it. Merges only missing sources, so calling it again
+	/// after a partial load fills the gaps instead of no-oping.
 	@MainActor
 	func preloadCachedSources(_ sourcesArray: [AltSource]) async {
-		guard sources.isEmpty, SourceCache.isEnabled else { return }
+		guard SourceCache.isEnabled else { return }
+		// Skip sources already published: re-decoding their
+		// catalogs on every call was pure launch latency.
+		let loadedURLs = Set(sources.compactMap { pair -> String? in
+			guard !pair.value.apps.isEmpty else { return nil }
+			return pair.key.sourceURL?.absoluteString
+		})
 		let items: [(AltSource, URL)] = sourcesArray.compactMap { source in
-			source.sourceURL.map { (source, RyukSignAPI.catalogURL(for: $0)) }
+			guard let url = source.sourceURL,
+				  !loadedURLs.contains(url.absoluteString)
+			else { return nil }
+			return (source, RyukSignAPI.catalogURL(for: url))
 		}
 		guard !items.isEmpty else { return }
-		// Decode a few catalogs at a time and publish each batch:
-		// decoding every (multi-megabyte) catalog at once spikes
-		// memory on iPhone 12, and waiting for the largest one
-		// before painting anything defeats Instant Home. Only
-		// missing keys are merged, so a network refresh that
-		// lands meanwhile is never overwritten by the cache.
-		for start in stride(from: 0, to: items.count, by: 3) {
-			let chunk = Array(items[start..<min(start + 3, items.count)])
-			// Indices cross task boundaries, never the
-			// NSManagedObject itself (not thread-safe).
-			let decoded: [(Int, ASRepository)] = await withTaskGroup(
-				of: (Int, ASRepository)?.self
-			) { group in
-				for (offset, item) in chunk.enumerated() {
-					let url = item.1
+		// Sliding window, not fixed chunks: a chunk barrier made
+		// every batch wait for its slowest (largest) catalog
+		// before the next batch even started decoding. Here a
+		// finished decode immediately frees its slot, and each
+		// catalog publishes the moment it lands. Four at a time
+		// bounds memory on iPhone 12. Only missing keys merge,
+		// so a network refresh landing meanwhile is never
+		// overwritten by the cache. Indices cross task
+		// boundaries, never the NSManagedObject itself.
+		let width = 4
+		await withTaskGroup(of: (Int, ASRepository)?.self) { group in
+			var next = 0
+			while next < min(width, items.count) {
+				let index = next
+				next += 1
+				let url = items[index].1
+				group.addTask(priority: .userInitiated) {
+					Self._decodeCached(url).map { (index, $0.repo) }
+				}
+			}
+			for await hit in group {
+				if next < items.count {
+					let index = next
+					next += 1
+					let url = items[index].1
 					group.addTask(priority: .userInitiated) {
-						guard let hit = SourceCache.data(for: url),
-							  let repo = try? JSONDecoder().decode(ASRepository.self, from: hit.data)
-						else { return nil }
-						return (offset, repo)
+						Self._decodeCached(url).map { (index, $0.repo) }
 					}
 				}
-				var out: [(Int, ASRepository)] = []
-				for await hit in group { if let hit { out.append(hit) } }
-				return out
+				guard let hit, sources[items[hit.0].0] == nil else { continue }
+				sources[items[hit.0].0] = hit.1
 			}
-			guard !decoded.isEmpty else { continue }
-			var working = sources
-			for (offset, repo) in decoded where working[chunk[offset].0] == nil {
-				working[chunk[offset].0] = repo
-			}
-			sources = working
 		}
 	}
 
@@ -117,8 +157,12 @@ final class SourcesViewModel: ObservableObject {
 			await running.value
 		}
 
-		// Same source set already loaded — skip (pull-to-refresh bypasses this).
-		if !refresh, newKey == lastLoadedKey {
+		// Same source set already loaded — skip (pull-to-refresh
+		// bypasses this), but only when the load actually landed:
+		// a launch that raced Core Data / a failed fetch used to
+		// mark the set loaded while Home stayed empty until the
+		// user pulled to refresh.
+		if !refresh, newKey == lastLoadedKey, _isComplete(sourcesArray) {
 			return
 		}
 
@@ -180,38 +224,61 @@ final class SourcesViewModel: ObservableObject {
 
 		let cacheEnabled = SourceCache.isEnabled
 
+		// Seed by URL: the already-loaded copy may be keyed by a
+		// different AltSource instance (Storage vs FetchRequest),
+		// and seeding by identity silently dropped it — Home then
+		// lost that source until a manual refresh.
+		let loadedByURL: [String: ASRepository] = Dictionary(
+			sources.compactMap { pair in
+				pair.key.sourceURL.map { ($0.absoluteString, pair.value) }
+			},
+			uniquingKeysWith: { first, _ in first }
+		)
 		for item in items {
-			working[item.source] = sources[item.source]
+			working[item.source] = loadedByURL[item.source.sourceURL?.absoluteString ?? ""]
 		}
 
 		if cacheEnabled {
-			// Bounded parallel decode, published per batch (see
-			// preloadCachedSources): small sources shouldn't wait
-			// on huge catalogs, and all-at-once decoding spikes
-			// memory on iPhone 12.
-			for start in stride(from: 0, to: items.count, by: 3) {
-				let end = min(start + 3, items.count)
-				await withTaskGroup(of: (index: Int, date: Date, repo: ASRepository)?.self) { group in
-					for index in start..<end {
+			// Sources preloadCachedSources already decoded only
+			// need their cache date for the staleness decision —
+			// stat, no second multi-megabyte decode of the same
+			// catalog in the same launch (that double decode was
+			// the single biggest launch cost). The rest decode
+			// through a sliding window and publish as they land.
+			var toDecode: [Int] = []
+			for index in items.indices {
+				if working[items[index].source]?.apps.isEmpty == false {
+					items[index].cachedAt = SourceCache.date(for: items[index].url)
+				} else {
+					toDecode.append(index)
+				}
+			}
+			let width = 4
+			await withTaskGroup(of: (index: Int, date: Date, repo: ASRepository)?.self) { group in
+				var cursor = 0
+				while cursor < min(width, toDecode.count) {
+					let index = toDecode[cursor]
+					cursor += 1
+					let url = items[index].url
+					group.addTask(priority: .userInitiated) {
+						Self._decodeCached(url).map { (index, $0.date, $0.repo) }
+					}
+				}
+				for await hit in group {
+					if cursor < toDecode.count {
+						let index = toDecode[cursor]
+						cursor += 1
 						let url = items[index].url
 						group.addTask(priority: .userInitiated) {
-							guard
-								let hit = SourceCache.data(for: url),
-								let repo = try? JSONDecoder().decode(ASRepository.self, from: hit.data)
-							else {
-								return nil
-							}
-							return (index, hit.date, repo)
+							Self._decodeCached(url).map { (index, $0.date, $0.repo) }
 						}
 					}
-					for await hit in group {
-						guard let hit else { continue }
-						let source = items[hit.index].source
-						items[hit.index].cachedAt = hit.date
-						if working[source] == nil {
-							working[source] = hit.repo
-							sources = working
-						}
+					guard let hit else { continue }
+					let source = items[hit.index].source
+					items[hit.index].cachedAt = hit.date
+					if working[source] == nil {
+						working[source] = hit.repo
+						sources = working
 					}
 				}
 			}
@@ -220,100 +287,154 @@ final class SourcesViewModel: ObservableObject {
 
 		if cacheEnabled {
 			items = items.filter { item in
-				force || item.cachedAt.map(SourceCache.isStale) ?? true
+				// Missing or empty catalogs always fetch, even
+				// inside the freshness window / manual mode:
+				// "fresh but empty" is exactly the state that
+				// left Home blank until pull-to-refresh.
+				let loaded = working[item.source]
+				return force
+					|| loaded == nil
+					|| loaded?.apps.isEmpty == true
+					|| (item.cachedAt.map(SourceCache.isStale) ?? true)
 			}
 		}
 
-		for startIndex in stride(from: 0, to: items.count, by: batchSize) {
-			let endIndex = min(startIndex + batchSize, items.count)
-			let batch = Array(items[startIndex..<endIndex])
-
-			// Child tasks touch only Sendable values, never the NSManagedObject.
-			let fetched: [(Int, ASRepository?)] = await withTaskGroup(of: (Int, ASRepository?).self) { group in
-				for (offset, item) in batch.enumerated() {
-					let globalIndex = startIndex + offset
+		// Sliding window over the network too (was fixed batches
+		// of 4): one slow source no longer stalls the next batch,
+		// each catalog publishes the moment it lands, and six
+		// in flight keeps the radio busy without flooding it.
+		// Duplicate URLs (same source added twice) fetch once
+		// and fan out to every copy.
+		var uniqueIndices: [Int] = []
+		var sourcesByURL: [String: [AltSource]] = [:]
+		for (index, item) in items.enumerated() {
+			let key = item.url.absoluteString
+			if sourcesByURL[key] == nil { uniqueIndices.append(index) }
+			sourcesByURL[key, default: []].append(item.source)
+		}
+		let width = max(batchSize, 6)
+		await withTaskGroup(of: (Int, ASRepository?).self) { group in
+			var cursor = 0
+			while cursor < min(width, uniqueIndices.count) {
+				let index = uniqueIndices[cursor]
+				cursor += 1
+				let item = items[index]
+				let url = item.url
+				let headers = item.headers
+				let isPremium = item.isPremium
+				let hasUsableCache = working[item.source]?.apps.isEmpty == false
+				group.addTask {
+					(index, await Self._fetchCatalog(
+						service: service, url: url, headers: headers,
+						isPremium: isPremium,
+						cacheURL: cacheEnabled ? url : nil,
+						hasUsableCache: hasUsableCache
+					))
+				}
+			}
+			for await (idx, repo) in group {
+				if cursor < uniqueIndices.count {
+					let index = uniqueIndices[cursor]
+					cursor += 1
+					let item = items[index]
 					let url = item.url
 					let headers = item.headers
 					let isPremium = item.isPremium
-					let cacheURL = cacheEnabled ? url : nil
-
+					let hasUsableCache = working[item.source]?.apps.isEmpty == false
 					group.addTask {
-						// GitHub repo sources are built from the Releases API,
-						// not fetched as AltStore JSON from the repo web page.
-						if let ref = GitHubSource.parse(url) {
-							do {
-								let fetched = try await GitHubSource.fetchWithData(ref, token: GitHubTokenStore.token)
-								// Cache like every other source: without this,
-								// each launch/refresh burned GitHub API quota
-								// (60/hour unauthenticated) until GitHub
-								// sources silently loaded empty. The cache
-								// also serves as the fallback when a later
-								// fetch fails or is rate-limited.
-								if let cacheURL {
-									SourceCache.store(fetched.data, for: cacheURL)
-								}
-								return (globalIndex, fetched.repository)
-							} catch {
-								Logger.misc.error("GitHub source fetch FAILED \(url.absoluteString, privacy: .public): \(error.localizedDescription, privacy: .public)")
-								return (globalIndex, nil)
-							}
-						}
-						// Conditional revalidation: an unchanged
-						// catalog answers 304 and the cached copy
-						// (already published above) stays, instead
-						// of re-downloading megabytes every refresh.
-						let validators = cacheURL.flatMap { SourceCache.validators(for: $0) }
-						let repo: ASRepository? = await withCheckedContinuation { continuation in
-							service.fetch(
-								from: url,
-								headers: headers,
-								etag: validators?.etag,
-								lastModified: validators?.lastModified,
-								onResponseData: { data, etag, lastModified in
-									if let cacheURL {
-										SourceCache.store(data, for: cacheURL, etag: etag, lastModified: lastModified)
-									}
-								},
-								onNotModified: { etag, lastModified in
-									if let cacheURL {
-										SourceCache.touch(for: cacheURL, etag: etag, lastModified: lastModified)
-									}
-								}
-							) { (result: RepositoryDataHandler) in
-								switch result {
-								case .success(let repo):
-									continuation.resume(returning: repo)
-								case .failure(let error):
-									if let fetchError = error as? NBFetchService.NBFetchServiceError,
-									   case .notModified = fetchError {
-										// Cached copy is current; keep it.
-									} else {
-										Logger.misc.error("Source fetch FAILED\(isPremium ? " [PREMIUM]" : "", privacy: .public) \(url.absoluteString, privacy: .public): \(error.localizedDescription, privacy: .public)")
-									}
-									continuation.resume(returning: nil)
-								}
-							}
-						}
-						return (globalIndex, repo)
+						(index, await Self._fetchCatalog(
+							service: service, url: url, headers: headers,
+							isPremium: isPremium,
+							cacheURL: cacheEnabled ? url : nil,
+							hasUsableCache: hasUsableCache
+						))
 					}
 				}
-
-				var collected: [(Int, ASRepository?)] = []
-				for await pair in group {
-					collected.append(pair)
+				guard let repo else { continue }
+				for source in sourcesByURL[items[idx].url.absoluteString] ?? [] {
+					working[source] = repo
 				}
-				return collected
+				self.sources = working
 			}
-
-			for (idx, repo) in fetched {
-				if let repo {
-					working[items[idx].source] = repo
-				}
-			}
-
-			self.sources = working
 		}
 
 		Logger.misc.info("fetchSources DONE: \(working.count, privacy: .public)/\(items.count, privacy: .public) loaded")
+	}
+
+	// MARK: - Workers (nonisolated, Sendable inputs only)
+
+	private static func _decodeCached(_ url: URL) -> (date: Date, repo: ASRepository)? {
+		guard let hit = SourceCache.data(for: url),
+			  let repo = try? JSONDecoder().decode(ASRepository.self, from: hit.data)
+		else { return nil }
+		return (hit.date, repo)
+	}
+
+	private static func _fetchCatalog(
+		service: NBFetchService,
+		url: URL,
+		headers: [String: String],
+		isPremium: Bool,
+		cacheURL: URL?,
+		hasUsableCache: Bool
+	) async -> ASRepository? {
+		// GitHub repo sources are built from the Releases API,
+		// not fetched as AltStore JSON from the repo web page.
+		if let ref = GitHubSource.parse(url) {
+			do {
+				let fetched = try await GitHubSource.fetchWithData(ref, token: GitHubTokenStore.token)
+				// Cache like every other source: without this,
+				// each launch/refresh burned GitHub API quota
+				// (60/hour unauthenticated) until GitHub
+				// sources silently loaded empty. The cache
+				// also serves as the fallback when a later
+				// fetch fails or is rate-limited.
+				if let cacheURL {
+					SourceCache.store(fetched.data, for: cacheURL)
+				}
+				return fetched.repository
+			} catch {
+				Logger.misc.error("GitHub source fetch FAILED \(url.absoluteString, privacy: .public): \(error.localizedDescription, privacy: .public)")
+				return nil
+			}
+		}
+		// Conditional revalidation: an unchanged catalog answers
+		// 304 and the cached copy (already published) stays,
+		// instead of re-downloading megabytes every refresh.
+		// Validators only when a usable cached copy is already
+		// published: a 304 against a corrupt / empty cache
+		// would keep the source empty.
+		let validators = hasUsableCache ? cacheURL.flatMap { SourceCache.validators(for: $0) } : nil
+		return await withCheckedContinuation { continuation in
+			service.fetch(
+				from: url,
+				headers: headers,
+				etag: validators?.etag,
+				lastModified: validators?.lastModified,
+				onResponseData: { data, etag, lastModified in
+					if let cacheURL {
+						SourceCache.store(data, for: cacheURL, etag: etag, lastModified: lastModified)
+					}
+				},
+				onNotModified: { etag, lastModified in
+					if let cacheURL {
+						SourceCache.touch(for: cacheURL, etag: etag, lastModified: lastModified)
+					}
+				}
+			) { (result: RepositoryDataHandler) in
+				switch result {
+				case .success(let repo):
+					continuation.resume(returning: repo)
+				case .failure(let error):
+					if let fetchError = error as? NBFetchService.NBFetchServiceError,
+					   case .notModified = fetchError {
+						// Cached copy is current; keep it.
+					} else {
+						Logger.misc.error("Source fetch FAILED\(isPremium ? " [PREMIUM]" : "", privacy: .public) \(url.absoluteString, privacy: .public): \(error.localizedDescription, privacy: .public)")
+					}
+					continuation.resume(returning: nil)
+				}
+			}
+		}
 	}
 }

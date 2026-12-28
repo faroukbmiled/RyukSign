@@ -10,16 +10,17 @@ import Combine
 import NimbleExtensions
 import NimbleViews
 
-/// The three Library row shapes from the mockup the user
-/// picked between: A clean (one meta line), B boxed cards,
-/// C chips. Chips is the default he chose; the Settings
-/// picker (Appearance > Library) switches live via AppStorage.
+/// The three Library row shapes: A clean (native rows, one
+/// meta line + inline days status), B boxed cards, C chips. Clean
+/// is the default since the native Library redesign (new
+/// storage key, so the old boxed/chips choice resets once);
+/// the Settings picker (Appearance > Library) switches live.
 enum LibraryRowStyle: String, CaseIterable {
 	case clean
 	case cards
 	case chips
 
-	static let key = "WasmSign.libraryRowStyle"
+	static let key = "WasmSign.libraryRowStyle.native"
 
 	var title: String {
 		switch self {
@@ -63,9 +64,9 @@ struct LibraryCellView: View {
 	/// flips Install to OPEN without relaunching.
 	@State private var _isInstalled = false
 	@AppStorage(LibraryRowStyle.key)
-	private var _rowStyleRaw = LibraryRowStyle.chips.rawValue
+	private var _rowStyleRaw = LibraryRowStyle.clean.rawValue
 	private var _rowStyle: LibraryRowStyle {
-		LibraryRowStyle(rawValue: _rowStyleRaw) ?? .chips
+		LibraryRowStyle(rawValue: _rowStyleRaw) ?? .clean
 	}
 
 	private func _refreshInstalled() {
@@ -112,12 +113,12 @@ struct LibraryCellView: View {
 			
 			// No per-row shadow: it forces an offscreen pass for
 			// every visible cell while scrolling.
-			FRAppIconView(app: app, size: 60)
+			FRAppIconView(app: app, size: 52)
 				.id(_offload.contains(app))
 			
-			VStack(alignment: .leading, spacing: 6) {
+			VStack(alignment: .leading, spacing: 3) {
 				Text(app.name ?? .localized("Unknown"))
-					.font(.system(.body, design: .rounded).weight(.semibold))
+					.font(.body.weight(.semibold))
 					.lineLimit(1)
 
 				// Meta in the chosen shape; no empty row while
@@ -126,24 +127,6 @@ struct LibraryCellView: View {
 					_meta(certificate)
 				}
 
-				if let update, let onUpdate, !isEditing {
-					Button {
-						NBHaptic.tap()
-						onUpdate(update)
-					} label: {
-						HStack(spacing: 4) {
-							Image(systemName: "arrow.up.circle.fill")
-							Text(String.localized("Update to %@", arguments: update.best.version))
-						}
-						.font(.caption.weight(.bold))
-						.foregroundStyle(Color.accentColor)
-						.lineLimit(1)
-						.padding(.horizontal, 12)
-						.padding(.vertical, 9)
-						.wasmGlassButton(corner: 12)
-					}
-					.buttonStyle(.borderless)
-				}
 			}
 			
 			if !isEditing {
@@ -223,6 +206,7 @@ struct LibraryCellView: View {
 					Text(_metaLine)
 						.font(.footnote).foregroundStyle(.secondary)
 						.lineLimit(1)
+						.layoutPriority(-1)
 						.environment(\.layoutDirection, .leftToRight)
 				}
 				if let certificate {
@@ -261,19 +245,39 @@ struct LibraryCellView: View {
 		return parts.joined(separator: " · ")
 	}
 
+	/// Certificate time left as a quiet inline status, the
+	/// Apple way: a small coloured dot + caption text on the
+	/// meta line itself. No capsule, no padding, no extra
+	/// height — it reads as part of the meta line, not a
+	/// badge stuck onto the row. The dot carries the health
+	/// colour; the text stays secondary unless the state
+	/// actually needs attention (revoked, expired, or under
+	/// 30 days), when it takes the warning colour.
 	@ViewBuilder
 	private func _certStatus(_ certificate: CertificatePair) -> some View {
 		if certificate.revoked {
-			HStack(spacing: 4) {
-				Circle().fill(Color.red).frame(width: 7, height: 7)
-				Text(.localized("Revoked")).font(.footnote.weight(.semibold)).foregroundStyle(.red)
-			}.fixedSize()
-		} else if let certInfo = certificate.expiration?.expirationInfo() {
-			HStack(spacing: 4) {
-				Circle().fill(certInfo.color).frame(width: 7, height: 7)
-				Text(certInfo.formatted).font(.footnote.weight(.medium)).foregroundStyle(.secondary)
-			}.fixedSize()
+			_daysIndicator(.localized("Revoked"), color: .red, emphasized: true)
+		} else if let expiration = certificate.expiration {
+			let certInfo = expiration.expirationInfo()
+			let daysLeft = expiration.timeIntervalSinceNow / 86400
+			_daysIndicator(certInfo.formatted, color: certInfo.color,
+						   emphasized: daysLeft < 30)
 		}
+	}
+
+	private func _daysIndicator(_ text: String, color: Color, emphasized: Bool) -> some View {
+		HStack(spacing: 4) {
+			Circle()
+				.fill(color)
+				.frame(width: 5, height: 5)
+			Text(text)
+				.font(.caption.weight(emphasized ? .semibold : .medium))
+				.monospacedDigit()
+				.foregroundStyle(emphasized ? color : .secondary)
+				.lineLimit(1)
+		}
+		.fixedSize()
+		.accessibilityElement(children: .combine)
 	}
 
 	@ViewBuilder
@@ -322,28 +326,39 @@ extension LibraryCellView {
 		.tint(.gray)
 	}
 	
+	/// One compact clear-glass pill (App Store proportions:
+	/// 32pt tall, capsule ends) for every trailing action.
+	private func _pill(_ title: String, color: Color = .wasmAction,
+					   systemImage: String? = nil,
+					   action: @escaping () -> Void) -> some View {
+		Button {
+			NBHaptic.tap()
+			action()
+		} label: {
+			HStack(spacing: 5) {
+				if let systemImage {
+					Image(systemName: systemImage)
+						.font(.footnote.weight(.semibold))
+						.foregroundStyle(.secondary)
+				}
+				Text(title)
+					.font(.subheadline.weight(.bold))
+					.foregroundStyle(color)
+					.lineLimit(1)
+			}
+			.padding(.horizontal, 12)
+			.frame(minWidth: 76, minHeight: 32)
+			.wasmGlassButton(corner: 16)
+		}
+	}
+
 	@ViewBuilder
 	private var _offloadedPill: some View {
 		let canDownload = _offload.canDownload(app)
 		if app.isSigned || canDownload {
-			Button {
-				NBHaptic.tap()
+			_pill(.localized("Download"),
+				  systemImage: canDownload ? "icloud.and.arrow.down" : "icloud.slash") {
 				_offload.download(app)
-			} label: {
-				// Glass wraps icon + text as one pill; before, the
-				// icon floated outside the glass next to the label.
-				HStack(spacing: 6) {
-					Image(systemName: canDownload ? "icloud.and.arrow.down" : "icloud.slash")
-						.font(.subheadline.weight(.semibold))
-						.foregroundStyle(.secondary)
-					Text(.localized("Download"))
-						.font(.headline.bold())
-						.foregroundStyle(Color.accentColor)
-						.lineLimit(1)
-				}
-				.padding(.horizontal, 14)
-				.frame(minHeight: 40)
-				.wasmGlassButton(corner: 14)
 			}
 			.accessibilityLabel(String.localized("Download Again"))
 		}
@@ -354,50 +369,29 @@ extension LibraryCellView {
 		Group {
 			if _offload.contains(app) {
 				_offloadedPill
+			} else if let update, let onUpdate {
+				// UPDATE replaces OPEN/Install as the trailing
+				// pill (App Store + AltStore); the others stay
+				// in the long-press menu and swipe actions.
+				_pill(.localized("UPDATE")) { onUpdate(update) }
+					.accessibilityLabel(String.localized("Update to %@", arguments: update.best.version))
 			} else if _isInstalled {
 				// Clear glass OPEN, App Store style; actually opens
 				// via AppOpener (private workspace, then the app's
 				// own URL schemes). Install/Sign remain in the
 				// long-press menu for reinstalling.
-				Button {
-					NBHaptic.tap()
+				_pill(.localized("OPEN")) {
 					AppOpener.open(entries: [app]) { failure in
 						if let failure { _openFailure = failure.message }
 					}
-				} label: {
-					Text(.localized("OPEN"))
-						.font(.headline.bold())
-						.foregroundStyle(Color.accentColor)
-						.lineLimit(1)
-						.padding(.horizontal, 14)
-						.frame(minHeight: 40)
-						.wasmGlassButton(corner: 14)
 				}
 			} else if app.isSigned {
-				Button {
-					NBHaptic.tap()
+				_pill(.localized("Install")) {
 					InstallQueue.shared.enqueue(app)
-				} label: {
-					Text(.localized("Install"))
-						.font(.headline.bold())
-						.foregroundStyle(Color.accentColor)
-						.lineLimit(1)
-						.padding(.horizontal, 14)
-						.frame(minHeight: 40)
-						.wasmGlassButton(corner: 14)
 				}
 			} else {
-				Button {
-					NBHaptic.tap()
+				_pill(.localized("Sign")) {
 					selectedSigningAppPresenting = AnyApp(base: app)
-				} label: {
-					Text(.localized("Sign"))
-						.font(.headline.bold())
-						.foregroundStyle(Color.accentColor)
-						.lineLimit(1)
-						.padding(.horizontal, 14)
-						.frame(minHeight: 40)
-						.wasmGlassButton(corner: 14)
 				}
 			}
 		}

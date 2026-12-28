@@ -46,6 +46,9 @@ enum SourceCache {
 	private struct _Metadata: Codable {
 		var etag: String?
 		var lastModified: String?
+		/// SHA-256 of the catalog body: lets store() tell
+		/// "unchanged" without re-reading megabytes off disk.
+		var contentHash: String?
 	}
 
 	static let enabledKey = "RyukSign.cacheSources"
@@ -60,6 +63,11 @@ enum SourceCache {
 
 	private static let _lock = NSLock()
 	private static var _prepared = false
+	/// Running total of cached bytes (seeded by one scan in
+	/// _prepareLocked, then maintained by store/remove) so
+	/// store() no longer scans the whole directory — under the
+	/// lock — on every single catalog refresh.
+	private static var _approxTotal: Int64 = 0
 
 	static var isEnabled: Bool {
 		UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true
@@ -78,17 +86,34 @@ enum SourceCache {
 
 	static func data(for url: URL) -> (data: Data, date: Date)? {
 		_lock.lock()
-		defer { _lock.unlock() }
 		_prepareLocked()
+		_lock.unlock()
+		// Read outside the lock: holding it across a multi-MB
+		// disk read serialized every parallel catalog decode
+		// behind whichever source happened to read first.
+		// Mapped-if-safe lets the decoder page the file in
+		// instead of copying it whole into memory first.
 		let file = _file(for: url)
 		guard
-			let data = try? Data(contentsOf: file),
+			let data = try? Data(contentsOf: file, options: .mappedIfSafe),
 			!data.isEmpty,
 			let date = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
 		else {
 			return nil
 		}
 		return (data, date)
+	}
+
+	/// Freshness only, no body read: for sources whose catalog
+	/// is already decoded in memory, staleness is all the
+	/// refresh decision needs.
+	static func date(for url: URL) -> Date? {
+		_lock.lock()
+		_prepareLocked()
+		_lock.unlock()
+		return try? _file(for: url)
+			.resourceValues(forKeys: [.contentModificationDateKey])
+			.contentModificationDate
 	}
 
 	/// Validators for conditional revalidation; nil when there is
@@ -115,21 +140,30 @@ enum SourceCache {
 
 	static func store(_ data: Data, for url: URL, etag: String? = nil, lastModified: String? = nil) {
 		guard !data.isEmpty else { return }
+		// Hash before taking the lock (hardware SHA-256, off the
+		// critical section): comparing against the stored hash
+		// replaces re-reading the whole cached catalog from disk
+		// on every refresh just to learn it didn't change.
+		let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
 		_lock.lock()
 		defer { _lock.unlock() }
 		_prepareLocked()
 		let file = _file(for: url)
+		let oldSize = Int64((try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
 		// Unchanged catalog: refresh the timestamp/validators only.
 		// Rewriting identical megabytes on every refresh is disk
 		// churn (and a new mtime the health screen would read as a
 		// fresh download that never happened).
-		if let existing = try? Data(contentsOf: file), existing == data {
+		if oldSize == Int64(data.count), _metadataLocked(for: url)?.contentHash == hash {
 			_touchLocked(file)
 		} else {
 			try? data.write(to: file, options: .atomic)
+			_approxTotal += Int64(data.count) - oldSize
 		}
-		_storeMetadataLocked(etag: etag, lastModified: lastModified, for: url)
-		_pruneLocked(keeping: file)
+		_storeMetadataLocked(etag: etag, lastModified: lastModified, contentHash: hash, for: url)
+		if _approxTotal > _sizeLimit {
+			_pruneLocked(keeping: file)
+		}
 	}
 
 	/// The server answered 304: the cached copy is current, so
@@ -155,7 +189,9 @@ enum SourceCache {
 		_lock.lock()
 		defer { _lock.unlock() }
 		_prepareLocked()
-		try? FileManager.default.removeItem(at: _file(for: url))
+		let file = _file(for: url)
+		_approxTotal -= Int64((try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
+		try? FileManager.default.removeItem(at: file)
 		try? FileManager.default.removeItem(at: _metadataFile(for: url))
 	}
 
@@ -165,6 +201,7 @@ enum SourceCache {
 		try? FileManager.default.removeItem(at: directory)
 		try? FileManager.default.removeItem(at: _legacyDirectory)
 		_prepared = false
+		_approxTotal = 0
 	}
 
 	// MARK: - Internals (call with _lock held)
@@ -184,7 +221,7 @@ enum SourceCache {
 		// the first launch on this version re-download them all.
 		guard let legacy = try? fm.contentsOfDirectory(
 			at: _legacyDirectory, includingPropertiesForKeys: nil
-		) else { return }
+		) else { _seedApproxTotalLocked(); return }
 		for file in legacy where file.pathExtension == "json" {
 			let destination = directory.appendingPathComponent(file.lastPathComponent)
 			if fm.fileExists(atPath: destination.path) {
@@ -194,6 +231,22 @@ enum SourceCache {
 			}
 		}
 		try? fm.removeItem(at: _legacyDirectory)
+		_seedApproxTotalLocked()
+	}
+
+	/// One directory scan per launch to seed _approxTotal;
+	/// after that store/remove maintain it incrementally.
+	private static func _seedApproxTotalLocked() {
+		let fm = FileManager.default
+		guard let files = try? fm.contentsOfDirectory(
+			at: directory, includingPropertiesForKeys: [.fileSizeKey]
+		) else { _approxTotal = 0; return }
+		_approxTotal = files.reduce(Int64(0)) { total, file in
+			guard file.pathExtension == "json",
+				  !file.lastPathComponent.hasSuffix(".meta.json")
+			else { return total }
+			return total + Int64((try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
+		}
 	}
 
 	private static func _touchLocked(_ file: URL) {
@@ -207,15 +260,16 @@ enum SourceCache {
 		return try? JSONDecoder().decode(_Metadata.self, from: data)
 	}
 
-	private static func _storeMetadataLocked(etag: String?, lastModified: String?, for url: URL) {
+	private static func _storeMetadataLocked(etag: String?, lastModified: String?, contentHash: String? = nil, for url: URL) {
 		// A response without validators must not erase the ones
 		// already known — they are what makes the next refresh cheap.
 		let old = _metadataLocked(for: url)
 		let metadata = _Metadata(
 			etag: etag ?? old?.etag,
-			lastModified: lastModified ?? old?.lastModified
+			lastModified: lastModified ?? old?.lastModified,
+			contentHash: contentHash ?? old?.contentHash
 		)
-		guard metadata.etag != nil || metadata.lastModified != nil else { return }
+		guard metadata.etag != nil || metadata.lastModified != nil || metadata.contentHash != nil else { return }
 		if let data = try? JSONEncoder().encode(metadata) {
 			try? data.write(to: _metadataFile(for: url), options: .atomic)
 		}
@@ -248,6 +302,7 @@ enum SourceCache {
 			try? fm.removeItem(at: _metadataFile(forCatalog: catalog.url))
 			total -= catalog.size
 		}
+		_approxTotal = total
 	}
 
 	private static func _hash(for url: URL) -> String {

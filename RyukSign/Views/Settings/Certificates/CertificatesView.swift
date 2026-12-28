@@ -218,14 +218,19 @@ extension CertificatesView {
 	@ViewBuilder
 	private func _remindersToggle() -> some View {
 		VStack(alignment: .leading, spacing: 8) {
-			Toggle(.localized("Expiry Reminders"), isOn: $_remindersEnabled)
-				.settingsAnchor(.localized("Expiry Reminders"))
+			Toggle(isOn: $_remindersEnabled) {
+				HStack(spacing: 8) {
+					Text(.localized("Revocation Alerts"))
+					NewTag(setting: "certificates.revocationAlerts")
+				}
+			}
+			.settingsAnchor(.localized("Revocation Alerts"))
 				.padding()
 				.background(
 					RoundedRectangle(cornerRadius: NBRadius.large)
 						.fill(Color(uiColor: .quaternarySystemFill))
 				)
-			Text(.localized("Get notified 3 days before a certificate expires and when it does."))
+			Text(.localized("Get notified only if a certificate is revoked. No expiry reminders."))
 				.font(.footnote)
 				.foregroundStyle(.secondary)
 				.padding(.horizontal)

@@ -69,8 +69,13 @@ struct AppUpdatesSettingsView: View {
 			}
 
 			NBSection(.localized("Notifications")) {
-				Toggle(.localized("Update Notifications"), isOn: $_notifyEnabled)
-					.settingsAnchor(.localized("Update Notifications"))
+				Toggle(isOn: $_notifyEnabled) {
+					HStack(spacing: 8) {
+						Text(.localized("Update Notifications"))
+						NewTag(setting: "notifications.essentialOnly")
+					}
+				}
+				.settingsAnchor(.localized("Update Notifications"))
 				if _notifyEnabled {
 					Toggle(.localized("Library App Updates"), isOn: $_notifyLibrary)
 						.settingsAnchor(.localized("Library App Updates"))
@@ -92,7 +97,7 @@ struct AppUpdatesSettingsView: View {
 					}
 				}
 			} footer: {
-				Text(.localized("Checked when you open RyukSign. With Background Notifications on, iOS also wakes RyukSign in the background to check (timing is up to iOS); off means checks only happen while you use the app. Certificate expiry and revocation alerts follow the toggle in Certificates."))
+				Text(.localized("Checked when you open RyukSign. With Background Notifications on, iOS also wakes RyukSign in the background to check (timing is up to iOS); off means checks only happen while you use the app. Only new releases, app updates and certificate revocation notify — never duplicates, news or summaries. Revocation follows the toggle in Certificates."))
 			}
 
 			if _notifyEnabled, _notifyReleases {

@@ -790,7 +790,7 @@
 		3379C1CE2DA869A3004372DA /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "RyukSignWhite RyukSignBlack RyukSignV2 RyukSignClassic RyukSignOG Feather";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "WasmTeal WasmDark WasmPeach WasmPastel WasmMint WasmAurora WasmSunset WasmOcean WasmRose WasmBubble WasmAquaLight WasmAquaDark RyukSign RyukSignWhite RyukSignBlack RyukSignV2 RyukSignClassic RyukSignOG Feather Wing Donor V0 V1 V1Mac V2Mac";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = "";
 				CLANG_CXX_LANGUAGE_STANDARD = "compiler-default";
@@ -864,7 +864,7 @@
 		3379C1CF2DA869A3004372DA /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "RyukSignWhite RyukSignBlack RyukSignV2 RyukSignClassic RyukSignOG Feather";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "WasmTeal WasmDark WasmPeach WasmPastel WasmMint WasmAurora WasmSunset WasmOcean WasmRose WasmBubble WasmAquaLight WasmAquaDark RyukSign RyukSignWhite RyukSignBlack RyukSignV2 RyukSignClassic RyukSignOG Feather Wing Donor V0 V1 V1Mac V2Mac";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = "";
 				CLANG_CXX_LANGUAGE_STANDARD = "compiler-default";
@@ -999,7 +999,7 @@
 		3379C23F2E1E53D700A51209 /* Debug-distribution */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "RyukSignWhite RyukSignBlack RyukSignV2 RyukSignClassic RyukSignOG Feather";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "WasmTeal WasmDark WasmPeach WasmPastel WasmMint WasmAurora WasmSunset WasmOcean WasmRose WasmBubble WasmAquaLight WasmAquaDark RyukSign RyukSignWhite RyukSignBlack RyukSignV2 RyukSignClassic RyukSignOG Feather Wing Donor V0 V1 V1Mac V2Mac";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = "";
 				CLANG_CXX_LANGUAGE_STANDARD = "compiler-default";
@@ -1154,7 +1154,7 @@
 		3379C2422E1E53E400A51209 /* Release-distribution */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "RyukSignWhite RyukSignBlack RyukSignV2 RyukSignClassic RyukSignOG Feather";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "WasmTeal WasmDark WasmPeach WasmPastel WasmMint WasmAurora WasmSunset WasmOcean WasmRose WasmBubble WasmAquaLight WasmAquaDark RyukSign RyukSignWhite RyukSignBlack RyukSignV2 RyukSignClassic RyukSignOG Feather Wing Donor V0 V1 V1Mac V2Mac";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = "";
 				CLANG_CXX_LANGUAGE_STANDARD = "compiler-default";

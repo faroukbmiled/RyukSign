@@ -282,7 +282,7 @@ struct SelfUpdateSheet: View {
 			} label: {
 				Label(_failure == nil ? _actionTitle : .localized("Try Again"), systemImage: "arrow.down.app.fill")
 					.font(.headline)
-					.foregroundStyle(Color.accentColor)
+					.foregroundStyle(Color.wasmAction)
 					.lineLimit(1)
 					.minimumScaleFactor(0.8)
 					.frame(maxWidth: .infinity)

@@ -101,7 +101,7 @@ struct AppIconView: View {
 		// Watchdog: if the completion never arrives, don't leave
 		// every row disabled with a stuck spinner.
 		Task { @MainActor in
-			try? await Task.sleep(nanoseconds: 20_000_000_000)
+			try? await Task.sleep(nanoseconds: 45_000_000_000)
 			if _pendingIcon == .some(icon.key) {
 				_pendingIcon = nil
 				_syncFromSystem()
@@ -115,12 +115,34 @@ struct AppIconView: View {
 	/// (sideloaded copies can silently keep the old icon), so
 	/// poll `alternateIconName`, retry once, and only then move
 	/// the checkmark for good — otherwise revert and say so.
-	private func _apply(_ icon: AltIcon, previous: String?, attempt: Int) {
+	private func _apply(_ icon: AltIcon, previous: String?, attempt: Int, errorRetries: Int = 0) {
+		// LSIconAlertManager refuses (POSIX 35) while the app is
+		// not fully active; wait for activation instead of failing.
+		guard UIApplication.shared.applicationState == .active else {
+			Task { @MainActor in
+				try? await Task.sleep(nanoseconds: 500_000_000)
+				_apply(icon, previous: previous, attempt: attempt, errorRetries: errorRetries)
+			}
+			return
+		}
 		UIApplication.shared.setAlternateIconName(icon.key) { error in
 			DispatchQueue.main.async {
 				if let error {
+					// POSIX 35 "Resource temporarily unavailable" is
+					// transient on current iOS: back off and retry
+					// instead of surfacing the raw system error.
+					let nsError = error as NSError
+					let isTransient = nsError.domain == NSPOSIXErrorDomain && nsError.code == 35
+					if isTransient, errorRetries < 5 {
+						Task { @MainActor in
+							let delay = UInt64(600_000_000) << UInt64(errorRetries)
+							try? await Task.sleep(nanoseconds: delay)
+							_apply(icon, previous: previous, attempt: attempt, errorRetries: errorRetries + 1)
+						}
+						return
+					}
 					_pendingIcon = nil
-					Toast.error(error.localizedDescription)
+					Toast.error(.localized("The icon did not change. Try again"))
 					withAnimation(.easeInOut(duration: 0.2)) {
 						_currentIcon = Self._normalized(UIApplication.shared.alternateIconName) ?? previous
 					}
@@ -165,7 +187,9 @@ struct AppIconView: View {
 			AltIcon(displayName: "WasmSign Sunset", author: "Mustafa", key: "WasmSunset"),
 			AltIcon(displayName: "WasmSign Ocean", author: "Mustafa", key: "WasmOcean"),
 			AltIcon(displayName: "WasmSign Rose", author: "Mustafa", key: "WasmRose"),
-			AltIcon(displayName: "WasmSign Bubble", author: "Mustafa", key: "WasmBubble")
+			AltIcon(displayName: "WasmSign Bubble", author: "Mustafa", key: "WasmBubble"),
+			AltIcon(displayName: "WasmSign Aqua Light", author: "Mustafa", key: "WasmAquaLight"),
+			AltIcon(displayName: "WasmSign Aqua Dark", author: "Mustafa", key: "WasmAquaDark")
 		]),
 		("RyukSign", [
 			AltIcon(displayName: "RyukSign", author: "Ryuk", key: "RyukSign"),
@@ -231,6 +255,9 @@ extension AppIconView {
 				}
 				if icon.key == "WasmBubble" {
 					NewTag(setting: "appIcon.bubbleIcon")
+				}
+				if ["WasmAquaLight", "WasmAquaDark"].contains(icon.key ?? "") {
+					NewTag(setting: "appIcon.aquaIcons")
 				}
 
 				Spacer()

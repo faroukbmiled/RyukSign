@@ -32,9 +32,9 @@ struct AppearanceView: View {
 	private var _heroStyleRaw: String = WasmHeroStyle.fullBleed.rawValue
 
 	@AppStorage(LibraryRowStyle.key)
-	private var _libraryRowStyleRaw: String = LibraryRowStyle.chips.rawValue
+	private var _libraryRowStyleRaw: String = LibraryRowStyle.clean.rawValue
 	private var _libraryRowStyle: LibraryRowStyle {
-		LibraryRowStyle(rawValue: _libraryRowStyleRaw) ?? .chips
+		LibraryRowStyle(rawValue: _libraryRowStyleRaw) ?? .clean
 	}
 
 	@AppStorage(WasmBackgroundStore.pathKey) private var _bgPath = ""
@@ -196,7 +196,7 @@ struct AppearanceView: View {
 				} label: {
 					HStack(spacing: 8) {
 						Text(.localized("Library Rows"))
-						NewTag(setting: "library.rowStyle")
+						NewTag(setting: "library.native")
 					}
 				}
 				.pickerStyle(.segmented)
@@ -306,7 +306,7 @@ struct AppearanceView: View {
 			Spacer()
 			Text(.localized("OPEN"))
 				.font(.headline.bold())
-				.foregroundStyle(Color.accentColor)
+				.foregroundStyle(Color.wasmAction)
 				.lineLimit(1)
 				.padding(.horizontal, 14)
 				.frame(minHeight: 38)

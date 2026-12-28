@@ -79,7 +79,7 @@ struct RyukSignApp: App {
         if let alternate = UIApplication.shared.alternateIconName {
             let known: Set<String> = [
                 "WasmDark", "WasmPeach", "WasmPastel", "WasmMint",
-                "WasmAurora", "WasmSunset", "WasmOcean", "WasmRose", "WasmBubble",
+                "WasmAurora", "WasmSunset", "WasmOcean", "WasmRose", "WasmBubble", "WasmAquaLight", "WasmAquaDark",
                 "RyukSign", "RyukSignWhite", "RyukSignBlack", "RyukSignV2",
                 "RyukSignClassic", "RyukSignOG", "Feather", "Wing",
                 "Donor", "V0", "V1", "V1Mac", "V2Mac"
@@ -106,11 +106,15 @@ struct RyukSignApp: App {
             UserDefaults.standard.set(true, forKey: "wasm.profileButtonEnabled")
         }
 
-        // Instant Home: start decoding the on-disk catalogs
-        // before the first frame, not in onAppear after it.
-        // The hero snapshot paints meanwhile; fresh data
-        // replaces it behind the scenes.
-        Task { await SourcesViewModel.shared.preloadCachedSources(Storage.shared.getSources()) }
+        // Instant Home: cached catalogs before the first frame,
+        // then stale/missing sources refresh behind them — no
+        // manual pull needed for apps to appear.
+        Task {
+            await SourcesViewModel.shared.loadOnLaunch(
+                Storage.shared.getSources(),
+                refresh: UserDefaults.standard.object(forKey: AppUpdateChecker.launchCheckKey) as? Bool ?? true
+            )
+        }
 
         // Hosted UIKit lists skip scroll edge tracking.
         if #unavailable(iOS 26) {
@@ -167,8 +171,15 @@ struct RyukSignApp: App {
                 }
             }
             .onAppear {
-                // Instant Home: cached catalogs first, refresh behind.
-                Task { await SourcesViewModel.shared.preloadCachedSources(Storage.shared.getSources()) }
+                // Second launch trigger (init may race Core Data
+                // and see zero sources): cache first, refresh
+                // behind; coalesced with the init load.
+                Task {
+                    await SourcesViewModel.shared.loadOnLaunch(
+                        Storage.shared.getSources(),
+                        refresh: UserDefaults.standard.object(forKey: AppUpdateChecker.launchCheckKey) as? Bool ?? true
+                    )
+                }
                 UIApplication.topViewController()?.view.window?.tintColor = UIColor(Color.userTint)
                 ToastWindowManager.shared.ensure()
                 UIUserInterfaceStyle.saved.apply()
@@ -189,8 +200,13 @@ struct RyukSignApp: App {
             .onChange(of: scenePhase) { newPhase in
                 if newPhase != .inactive { Task { await WidgetManager.shared.refresh() } }
                 if newPhase == .background { WidgetManager.scheduleRefresh() }
-                if newPhase == .active, UserDefaults.standard.object(forKey: AppUpdateChecker.launchCheckKey) as? Bool ?? true {
-                    Task { await SourcesViewModel.shared.refreshStale(Storage.shared.getSources()) }
+                if newPhase == .active {
+                    Task {
+                        await SourcesViewModel.shared.loadOnLaunch(
+                            Storage.shared.getSources(),
+                            refresh: UserDefaults.standard.object(forKey: AppUpdateChecker.launchCheckKey) as? Bool ?? true
+                        )
+                    }
                 }
                 if newPhase == .active {
                     Task { await UpdateNotifications.checkOnOpen() }

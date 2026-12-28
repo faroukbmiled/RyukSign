@@ -1954,6 +1954,23 @@
         }
       }
     },
+    "Apps and games from your sources": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تطبيقات وألعاب من السورسات بتاعتك"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps and games from your sources"
+          }
+        }
+      }
+    },
     "Archive": {
       "extractionState": "manual",
       "localizations": {
@@ -41133,6 +41150,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "完全本地化"
+          }
+        }
+      }
+    },
+    "Games to Try": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ألعاب تجربها"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Games to Try"
+          }
+        }
+      }
+    },
+    "Handpicked games from your sources": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ألعاب مختارة من السورسات بتاعتك"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Handpicked games from your sources"
           }
         }
       }
@@ -139691,6 +139742,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Installs directly with a pairing file. Reliable, and needs no SSL certificate. Your choice never changes on its own."
+          }
+        }
+      }
+    },
+    "Revocation Alerts": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تنبيهات الريفوك"
+          }
+        }
+      }
+    },
+    "Get notified only if a certificate is revoked. No expiry reminders.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هيجيلك إشعار بس لو الشهادة اتعملها ريفوك. مفيش تذكيرات انتهاء."
+          }
+        }
+      }
+    },
+    "Checked when you open RyukSign. With Background Notifications on, iOS also wakes RyukSign in the background to check (timing is up to iOS); off means checks only happen while you use the app. Only new releases, app updates and certificate revocation notify — never duplicates, news or summaries. Revocation follows the toggle in Certificates.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بيتفحص لما تفتح WasmSign. ومع إشعارات الخلفية، iOS بيصحي البرنامج في الخلفية يفحص (التوقيت على iOS)؛ ولو مقفولة الفحص بيحصل وانت بتستخدمه بس. الإشعارات للجديد والتحديثات وريفوك الشهادة بس — مفيش تكرار ولا أخبار ولا ملخصات. الريفوك حسب مفتاح الشهادات."
           }
         }
       }

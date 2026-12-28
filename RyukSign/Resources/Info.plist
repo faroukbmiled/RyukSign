@@ -106,6 +106,8 @@
 		<dict>
 			<key>Donor</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>Donor</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>Donor</string>
@@ -115,6 +117,8 @@
 			</dict>
 			<key>V0</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>V0</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>V0</string>
@@ -124,6 +128,8 @@
 			</dict>
 			<key>V1</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>V1</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>V1</string>
@@ -133,6 +139,8 @@
 			</dict>
 			<key>V1Mac</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>V1Mac</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>V1Mac</string>
@@ -142,6 +150,8 @@
 			</dict>
 			<key>V2Mac</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>V2Mac</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>V2Mac</string>
@@ -151,6 +161,8 @@
 			</dict>
 			<key>WasmDark</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>WasmDark</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>WasmDark</string>
@@ -160,6 +172,8 @@
 			</dict>
 			<key>WasmMint</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>WasmMint</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>WasmMint</string>
@@ -169,6 +183,8 @@
 			</dict>
 			<key>WasmPastel</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>WasmPastel</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>WasmPastel</string>
@@ -178,6 +194,8 @@
 			</dict>
 			<key>WasmPeach</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>WasmPeach</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>WasmPeach</string>
@@ -187,6 +205,8 @@
 			</dict>
 			<key>WasmTeal</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>WasmTeal</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>WasmTeal</string>
@@ -196,6 +216,8 @@
 			</dict>
 			<key>WasmAurora</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>WasmAurora</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>WasmAurora</string>
@@ -205,6 +227,8 @@
 			</dict>
 			<key>WasmSunset</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>WasmSunset</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>WasmSunset</string>
@@ -214,6 +238,8 @@
 			</dict>
 			<key>WasmOcean</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>WasmOcean</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>WasmOcean</string>
@@ -223,6 +249,8 @@
 			</dict>
 			<key>WasmRose</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>WasmRose</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>WasmRose</string>
@@ -232,6 +260,8 @@
 			</dict>
 			<key>WasmBubble</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>WasmBubble</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>WasmBubble</string>
@@ -239,8 +269,32 @@
 				<key>UIPrerenderedIcon</key>
 				<false/>
 			</dict>
+			<key>WasmAquaLight</key>
+			<dict>
+				<key>CFBundleIconName</key>
+				<string>WasmAquaLight</string>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>WasmAquaLight</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
+			<key>WasmAquaDark</key>
+			<dict>
+				<key>CFBundleIconName</key>
+				<string>WasmAquaDark</string>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>WasmAquaDark</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
 			<key>Wing</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>Wing</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>Wing</string>
@@ -250,6 +304,8 @@
 			</dict>
 			<key>RyukSign</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>RyukSign</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>RyukSign</string>
@@ -259,6 +315,8 @@
 			</dict>
 			<key>RyukSignWhite</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>RyukSignWhite</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>RyukSignWhite</string>
@@ -268,6 +326,8 @@
 			</dict>
 			<key>RyukSignBlack</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>RyukSignBlack</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>RyukSignBlack</string>
@@ -277,6 +337,8 @@
 			</dict>
 			<key>RyukSignV2</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>RyukSignV2</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>RyukSignV2</string>
@@ -286,6 +348,8 @@
 			</dict>
 			<key>RyukSignClassic</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>RyukSignClassic</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>RyukSignClassic</string>
@@ -295,6 +359,8 @@
 			</dict>
 			<key>RyukSignOG</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>RyukSignOG</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>RyukSignOG</string>
@@ -304,6 +370,8 @@
 			</dict>
 			<key>Feather</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>Feather</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>Feather</string>
@@ -330,6 +398,8 @@
 		<dict>
 			<key>Donor</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>Donor</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>Donor</string>
@@ -339,6 +409,8 @@
 			</dict>
 			<key>V0</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>V0</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>V0</string>
@@ -348,6 +420,8 @@
 			</dict>
 			<key>V1</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>V1</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>V1</string>
@@ -357,6 +431,8 @@
 			</dict>
 			<key>V1Mac</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>V1Mac</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>V1Mac</string>
@@ -366,6 +442,8 @@
 			</dict>
 			<key>V2Mac</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>V2Mac</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>V2Mac</string>
@@ -375,6 +453,8 @@
 			</dict>
 			<key>WasmDark</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>WasmDark</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>WasmDark</string>
@@ -384,6 +464,8 @@
 			</dict>
 			<key>WasmMint</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>WasmMint</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>WasmMint</string>
@@ -393,6 +475,8 @@
 			</dict>
 			<key>WasmPastel</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>WasmPastel</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>WasmPastel</string>
@@ -402,6 +486,8 @@
 			</dict>
 			<key>WasmPeach</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>WasmPeach</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>WasmPeach</string>
@@ -411,6 +497,8 @@
 			</dict>
 			<key>WasmTeal</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>WasmTeal</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>WasmTeal</string>
@@ -420,6 +508,8 @@
 			</dict>
 			<key>WasmAurora</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>WasmAurora</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>WasmAurora</string>
@@ -429,6 +519,8 @@
 			</dict>
 			<key>WasmSunset</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>WasmSunset</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>WasmSunset</string>
@@ -438,6 +530,8 @@
 			</dict>
 			<key>WasmOcean</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>WasmOcean</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>WasmOcean</string>
@@ -447,6 +541,8 @@
 			</dict>
 			<key>WasmRose</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>WasmRose</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>WasmRose</string>
@@ -456,6 +552,8 @@
 			</dict>
 			<key>WasmBubble</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>WasmBubble</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>WasmBubble</string>
@@ -463,8 +561,32 @@
 				<key>UIPrerenderedIcon</key>
 				<false/>
 			</dict>
+			<key>WasmAquaLight</key>
+			<dict>
+				<key>CFBundleIconName</key>
+				<string>WasmAquaLight</string>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>WasmAquaLight</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
+			<key>WasmAquaDark</key>
+			<dict>
+				<key>CFBundleIconName</key>
+				<string>WasmAquaDark</string>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>WasmAquaDark</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
 			<key>Wing</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>Wing</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>Wing</string>
@@ -474,6 +596,8 @@
 			</dict>
 			<key>RyukSign</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>RyukSign</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>RyukSign</string>
@@ -483,6 +607,8 @@
 			</dict>
 			<key>RyukSignWhite</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>RyukSignWhite</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>RyukSignWhite</string>
@@ -492,6 +618,8 @@
 			</dict>
 			<key>RyukSignBlack</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>RyukSignBlack</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>RyukSignBlack</string>
@@ -501,6 +629,8 @@
 			</dict>
 			<key>RyukSignV2</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>RyukSignV2</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>RyukSignV2</string>
@@ -510,6 +640,8 @@
 			</dict>
 			<key>RyukSignClassic</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>RyukSignClassic</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>RyukSignClassic</string>
@@ -519,6 +651,8 @@
 			</dict>
 			<key>RyukSignOG</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>RyukSignOG</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>RyukSignOG</string>
@@ -528,6 +662,8 @@
 			</dict>
 			<key>Feather</key>
 			<dict>
+				<key>CFBundleIconName</key>
+				<string>Feather</string>
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>Feather</string>

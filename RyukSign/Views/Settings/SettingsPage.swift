@@ -124,7 +124,7 @@ enum SettingsPage: CaseIterable {
 		case .downloads: ["Show Progress", "Icon Size", "Menu Color", "Fit Menu to Downloads", "Starts As", "Show in Sources Tab", "Downloads Tab", "Keep Recent Downloads"]
 		case .selfUpdates: ["All Versions", "Automatic Update Checks", "Install Method", "Signing Certificate"]
 		case .appUpdates: ["Check on Launch", "Show in Library", "Show Updates as Tab", "Keep Updates Tab on Top", "Update Count Badge", "Update From", "Skip Choice for One Source", "Group by App", "Show Update All", "Update Notifications", "Library App Updates", "New Source Releases", "GitHub Source Releases", "Background Notifications", "Ignored Updates"]
-		case .certificates: ["Expiry Reminders"]
+		case .certificates: ["Revocation Alerts"]
 		case .reSignApps: ["Move To Certificate", "Re-sign Apps"]
 		case .signingOptions: ["Presets", "Display Names", "Identifiers", "Library Identifiers", "Show Logs While Signing", "PPQ Protection", "Merge Entitlements", "Keychain Isolation", "Block Sandbox Escape", "Remove App Groups", "Scan Before Signing", "Minimum Requirement", "Signing Type", "Injection Path", "Injection Folder", "Inject into Extensions", "Replace Existing Tweaks", "File Sharing", "iTunes File Sharing", "Pro Motion", "Game Mode", "iPad Fullscreen", "Fix File Picker", "Remove URL Scheme", "Remove Extensions", "Remove Provisioning", "Auto Sign", "Install After Signing", "Delete After Signing", "Replace Substrate with ElleKit", "Disable Liquid Glass", "Enable iPhone Duo Support"]
 		case .tweaks: []

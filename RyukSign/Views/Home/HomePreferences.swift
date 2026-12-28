@@ -16,6 +16,8 @@ enum HomeSectionID: String, CaseIterable, Identifiable {
 	case featured
 	case certificates
 	case updates
+	case categories
+	case gamesToTry
 	case suggested
 	case recentlyAdded
 	case todayNews
@@ -32,6 +34,8 @@ enum HomeSectionID: String, CaseIterable, Identifiable {
 		case .featured: return .localized("Featured")
 		case .certificates: return .localized("Certificates")
 		case .updates: return .localized("Updates Available")
+		case .categories: return .localized("Browse Categories")
+		case .gamesToTry: return .localized("Games to Try")
 		case .suggested: return .localized("Suggested for You")
 		case .recentlyAdded: return .localized("Recently Added")
 		case .todayNews: return .localized("Today")
@@ -48,6 +52,8 @@ enum HomeSectionID: String, CaseIterable, Identifiable {
 		case .featured: return "sparkles"
 		case .certificates: return "checkmark.seal"
 		case .updates: return "arrow.triangle.2.circlepath"
+		case .categories: return "square.grid.2x2"
+		case .gamesToTry: return "gamecontroller"
 		case .suggested: return "wand.and.stars"
 		case .recentlyAdded: return "clock.arrow.circlepath"
 		case .todayNews: return "newspaper"
@@ -62,7 +68,7 @@ enum HomeSectionID: String, CaseIterable, Identifiable {
 	/// Editorial default order, App Store Today/Apps spirit: the big
 	/// story first, then what's actionable, then browsing shelves.
 	static let defaultOrder: [HomeSectionID] = [
-		.featured, .certificates, .updates, .suggested, .recentlyAdded,
+		.featured, .certificates, .updates, .categories, .gamesToTry, .suggested, .recentlyAdded,
 		.todayNews, .topSources, .gitHub, .telegram, .top10, .topApps,
 	]
 }

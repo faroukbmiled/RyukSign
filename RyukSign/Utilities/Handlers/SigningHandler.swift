@@ -432,14 +432,23 @@ extension SigningHandler {
 
 		let alternateNames = [
 			"WasmTeal", "WasmDark", "WasmPeach", "WasmPastel", "WasmMint",
-			"WasmAurora", "WasmSunset", "WasmOcean", "WasmRose", "WasmBubble",
+			"WasmAurora", "WasmSunset", "WasmOcean", "WasmRose", "WasmBubble", "WasmAquaLight", "WasmAquaDark",
 			"RyukSign", "RyukSignWhite", "RyukSignBlack", "RyukSignV2",
 			"RyukSignClassic", "RyukSignOG", "Feather", "Wing",
 			"Donor", "V0", "V1", "V1Mac", "V2Mac"
 		]
 		var alternates: [String: Any] = [:]
 		for name in alternateNames {
-			alternates[name] = ["CFBundleIconFiles": [name], "UIPrerenderedIcon": false]
+			// CFBundleIconName is required on current iOS: alternates
+			// declared with loose CFBundleIconFiles only fail in
+			// LSIconAlertManager with POSIX 35 ("Resource temporarily
+			// unavailable"). Every alternate is compiled into
+			// Assets.car under this exact name.
+			alternates[name] = [
+				"CFBundleIconFiles": [name],
+				"CFBundleIconName": name,
+				"UIPrerenderedIcon": false
+			]
 		}
 		let icons: [String: Any] = [
 			"CFBundlePrimaryIcon": [

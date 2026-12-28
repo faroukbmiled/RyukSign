@@ -176,11 +176,14 @@ struct ExtendedTabbarView: View {
         }
         .tabViewStyle(.sidebarAdaptable)
         .tabViewCustomization($customization)
-        // Exactly the shrinked look (Odysseus): the separate
-        // circular tab is always visible beside the bar, and
-        // scrolling shrinks the bar itself to a compact capsule
-        // next to it. The circle never waits for a scroll.
-        .collapsesTabBar(_tabPrefs.collapses || _tabPrefs.isSeparateTabActive)
+        // The separate circular tab is always visible beside
+        // the bar; the circle never waits for a scroll. The
+        // bar itself only minimizes while scrolling when the
+        // user turned Shrink While Scrolling on — forcing it
+        // whenever Separate Tab was active collapsed the bar
+        // to the selected tab alone, which read as the other
+        // tabs vanishing.
+        .collapsesTabBar(_tabPrefs.collapses)
         .sheet(isPresented: $_isAddingPresenting) {
             SourcesAddView()
                 .adaptiveSheetSizing(phone: [.medium])

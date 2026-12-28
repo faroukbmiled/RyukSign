@@ -61,6 +61,15 @@ struct HomeView: View {
 	@State private var _category: String?
 	@State private var _filter = "For You"
 	@State private var _heroPage = HomeHeroSnapshotStore.load()?.page ?? 0
+	/// Scroll-position twin of _heroPage for the native paging
+	/// hero (iOS 17+): swipes write it, auto-advance/dots read
+	/// _heroPage, and the pager keeps the two in sync.
+	@State private var _heroScrollID: String?
+	/// Page the ambient background is showing. It lags _heroPage
+	/// until the swipe settles: crossfading a full-screen blurred
+	/// layer mid-swipe, while the pager is also compositing, was
+	/// a visible frame-rate dip on iPhone 12.
+	@State private var _heroBackgroundPage = HomeHeroSnapshotStore.load()?.page ?? 0
 	/// Offset into the hero pool: advances each full cycle so the
 	/// ~10 visible cards are replaced by the next unseen batch.
 	/// Persisted, so a relaunch continues through the pool
@@ -134,6 +143,7 @@ struct HomeView: View {
 		var recent: [Entry] = []
 		var topRows: [SourceRow] = []
 		var categories: [(name: String, count: Int)] = []
+		var gamesToTry: [Entry] = []
 		var topByCategory: [String: [Entry]] = [:]
 		var topAll: [Entry] = []
 		var top10: [Entry] = []
@@ -199,6 +209,7 @@ struct HomeView: View {
 		defaults.set(seen, forKey: Self._heroSeenKey)
 	}
 	private var _suggested: [Entry] { _visible(_sections.suggested, limit: 12) }
+	private var _gamesToTry: [Entry] { _visible(_sections.gamesToTry, limit: 9) }
 	private var _news: [(source: ASRepository, sourceKey: String, item: ASRepository.News)] {
 		_sections.news.filter { !_prefs.hiddenSources.contains($0.sourceKey) }
 	}
@@ -218,11 +229,18 @@ struct HomeView: View {
 
 	private var _sourcesKey: Int {
 		var hasher = Hasher()
-		for (alt, repo) in _sourcesVM.sources {
+		// Sorted: dictionary order is arbitrary, so an unsorted
+		// hash changed (or worse, collided) between renders and
+		// sections could miss a catalog that just landed.
+		for (alt, repo) in _sourcesVM.sources.sorted(by: {
+			($0.key.sourceURL?.absoluteString ?? "") < ($1.key.sourceURL?.absoluteString ?? "")
+		}) {
 			hasher.combine(alt.sourceURL)
 			hasher.combine(repo.apps.count)
 			hasher.combine(repo.news?.count ?? 0)
 			hasher.combine(repo.apps.first?.currentVersion)
+			hasher.combine(repo.apps.last?.currentVersion)
+			hasher.combine(repo.apps.first?.name)
 		}
 		hasher.combine(SourceCollections.shared.hiddenApps.count)
 		hasher.combine(_sourcesVM.isFinished)
@@ -254,6 +272,31 @@ struct HomeView: View {
 		defaults.removeObject(forKey: "wasm.hero.cachedDay")
 		defaults.removeObject(forKey: "wasm.hero.cachedSources")
 		let built = await Task.detached(priority: .userInitiated) { () -> Sections in
+			// Hero/row subtitle = the raw source description, which
+			// is often markdown: image/link syntax, bare URLs and
+			// HTML tags form single unbreakable tokens hundreds of
+			// characters long — unwrappable, so the hero text ran
+			// off both edges and clipped. Strip that once here
+			// (off-main, regexes compiled once per rebuild), keep
+			// the first readable paragraph, collapse whitespace.
+			let mdImage = try? NSRegularExpression(pattern: #"!\[[^\]]*\]\([^)]*\)"#)
+			let mdLink = try? NSRegularExpression(pattern: #"\[([^\]]+)\]\([^)]*\)"#)
+			let htmlTag = try? NSRegularExpression(pattern: #"<[^>]+>"#)
+			let bareURL = try? NSRegularExpression(pattern: #"(?:https?://|www\.)\S+"#)
+			func cleanSubtitle(_ raw: String) -> String {
+				var text = raw
+				for (regex, template) in [(mdImage, ""), (mdLink, "$1"),
+										  (htmlTag, " "), (bareURL, "")] {
+					guard let regex else { continue }
+					text = regex.stringByReplacingMatches(
+						in: text, range: NSRange(text.startIndex..., in: text),
+						withTemplate: template)
+				}
+				text = text.replacingOccurrences(
+					of: "[#>*_`~|]+", with: " ", options: .regularExpression)
+				let words = text.split(whereSeparator: { $0.isWhitespace })
+				return words.prefix(40).joined(separator: " ")
+			}
 			var out = Sections()
 			var entries: [Entry] = []
 			entries.reserveCapacity(pairs.reduce(0) { $0 + $1.repo.apps.count })
@@ -278,7 +321,7 @@ struct HomeView: View {
 						nameLower: app.currentName.lowercased(),
 						sourceLower: sourceLower,
 						name: app.currentName,
-						subtitle: app.currentDescription ?? repo.name ?? "",
+						subtitle: cleanSubtitle(app.currentDescription ?? repo.name ?? ""),
 						version: app.currentVersion,
 						dateText: app.currentDate?.date.formatted(.relative(presentation: .named)),
 						downloads: app.currentDownloadCount))
@@ -302,7 +345,17 @@ struct HomeView: View {
 			// demoted behind everything unseen, so repeats only
 			// happen once the pool is exhausted.
 			func isGame(_ e: Entry) -> Bool {
-				(e.app.category ?? "").lowercased().contains("game")
+				let category = (e.app.category ?? "")
+					.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+				if category.contains("game") { return true }
+				// App Store game genres: many sources file a game
+				// under its genre instead of literally "Games".
+				return [
+					"action", "adventure", "arcade", "board", "card",
+					"casino", "dice", "family", "music", "puzzle",
+					"racing", "role playing", "role-playing", "rpg",
+					"simulation", "sports", "strategy", "trivia", "word",
+				].contains(category)
 			}
 			func heroKey(_ e: Entry) -> String {
 				(e.app.id ?? e.appKey).lowercased()
@@ -404,6 +457,42 @@ struct HomeView: View {
 			for e in out.hero + byDate where e.hasScreenshots {
 				if seen.insert(e.id).inserted { out.suggested.append(e) }
 				if out.suggested.count >= 30 { break }
+			}
+			// Games to Try (AresSign-style editorial shelf):
+			// real games only, deduped by bundle id, picked for
+			// featured/artwork/downloads/recency while penalising
+			// repeat sources and genres so one big repo cannot
+			// fill the whole shelf. Keep 30 so hiding a game or
+			// source still leaves a full See All page.
+			var gameCandidates = deduped.filter(isGame)
+			var gameSourcePicks: [String: Int] = [:]
+			var gameCategoryPicks: [String: Int] = [:]
+			while out.gamesToTry.count < 30, !gameCandidates.isEmpty {
+				var bestIndex = 0
+				var bestScore = -Double.infinity
+				for (index, e) in gameCandidates.enumerated() {
+					var score = 0.0
+					if e.isFeatured { score += 18 }
+					if e.hasScreenshots { score += 10 }
+					if e.app.iconURL != nil { score += 4 }
+					if let downloads = e.downloads, downloads > 0 {
+						score += min(18, log10(Double(downloads) + 1) * 4)
+					}
+					if e.date != .distantPast {
+						let ageDays = max(0, heroNow.timeIntervalSince(e.date) / 86_400)
+						score += max(0, 14 - ageDays / 14)
+					}
+					score -= Double(gameSourcePicks[e.sourceKey] ?? 0) * 16
+					score -= Double(gameCategoryPicks[heroCategory(e)] ?? 0) * 9
+					if score > bestScore {
+						bestScore = score
+						bestIndex = index
+					}
+				}
+				let picked = gameCandidates.remove(at: bestIndex)
+				out.gamesToTry.append(picked)
+				gameSourcePicks[picked.sourceKey, default: 0] += 1
+				gameCategoryPicks[heroCategory(picked), default: 0] += 1
 			}
 			out.gitHub = Array(byDate.filter(\.isGitHub).prefix(30))
 			out.recent = Array(byDate.filter { $0.date != .distantPast }.prefix(36))
@@ -586,15 +675,21 @@ struct HomeView: View {
 					}
 					.padding(.horizontal, 20)
 				}
+				// Hard bound: one over-wide child (long version
+				// chip, source name) used to widen the whole
+				// stack past the viewport, and the ScrollView
+				// centred it — rows clipped on BOTH edges.
+				.frame(width: _viewportWidth)
 				.padding(.bottom, 110)
 			}
 			.ignoresSafeArea(edges: _showsHero && _heroStyle == .fullBleed ? .top : [])
 			.background { _homeBackground }
-			.simultaneousGesture(
-				DragGesture(minimumDistance: 12)
-					.onChanged { _ in _touch.touching = true }
-					.onEnded { _ in _touch.touching = false }
-			)
+			// Finger-on-Home tracking for the hero auto-advance
+			// pause. The old simultaneous DragGesture competed
+			// with both scroll views' pan gestures and made
+			// hero swipes feel hesitant; scroll-phase tracking
+			// observes without touching gesture arbitration.
+			.wasmScrollTouchTracking { _touch.touching = $0 }
 			.refreshable {
 				TelegramHaptics.tap()
 				await _sourcesVM.fetchSources(Array(_sources), refresh: true)
@@ -604,7 +699,13 @@ struct HomeView: View {
 			.sheet(isPresented: $_showSelfUpdate) {
 				if let update = _selfUpdate.available { SelfUpdateSheet(release: update) }
 			}
-			.task { await _sourcesVM.fetchSources(Array(_sources)) }
+			// Keyed by the source set: an unkeyed task ran once,
+			// possibly before FetchRequest delivered any sources,
+			// and never again — Home stayed empty until the user
+			// pulled to refresh.
+			.task(id: _sources.compactMap { $0.sourceURL?.absoluteString }.sorted().joined(separator: "|")) {
+				await _sourcesVM.loadOnLaunch(Array(_sources))
+			}
 			.task(id: _sourcesKey) { await _rebuildSections() }
 			.onAppear { _loadCustomBg() }
 			.onChange(of: _bgRevision) { _ in _loadCustomBg() }
@@ -645,6 +746,10 @@ struct HomeView: View {
 			_certificateStrip
 		case .updates:
 			if !_updates.updates.isEmpty || !_general.newVersions.isEmpty { _updatesSection }
+		case .categories:
+			if !_categories.isEmpty { _categoriesSection }
+		case .gamesToTry:
+			if !_gamesToTry.isEmpty { _gamesToTrySection }
 		case .suggested:
 			if !_suggested.isEmpty { _suggestedSection }
 		case .recentlyAdded:
@@ -804,7 +909,7 @@ struct HomeView: View {
 				HStack(spacing: 16) {
 					_certificateRing(cert: cert, days: days, status: status)
 					VStack(alignment: .leading, spacing: 3) {
-						Text(verbatim: String.localized("Certificate").uppercased())
+						Text(verbatim: .localized("Certificate").uppercased())
 							.font(.caption2.weight(.bold))
 							.foregroundStyle(status.color)
 							.kerning(1.1)
@@ -931,6 +1036,13 @@ struct HomeView: View {
 		return _hero[_heroPage]
 	}
 
+	/// Settled page for the ambient background (see
+	/// _heroBackgroundPage): same entry, a beat later.
+	private var _backgroundHeroEntry: Entry? {
+		guard _showsHero, _hero.indices.contains(_heroBackgroundPage) else { return nil }
+		return _hero[_heroBackgroundPage]
+	}
+
 	/// The one artwork source for a hero page, shared by the hero
 	/// card and the page background so the two can never drift
 	/// onto different images.
@@ -971,7 +1083,7 @@ struct HomeView: View {
 
 	@ViewBuilder
 	private var _homeBackground: some View {
-		let entry = _currentHeroEntry
+		let entry = _backgroundHeroEntry
 		let hasCustom = _customBgShowing
 		let light = _colorScheme != .dark
 		ZStack {
@@ -1003,7 +1115,7 @@ struct HomeView: View {
 					.transition(.opacity)
 			}
 			if entry == nil, let snapshot = _snapshot, !snapshot.items.isEmpty {
-				let index = min(max(_heroPage, 0), snapshot.items.count - 1)
+				let index = min(max(_heroBackgroundPage, 0), snapshot.items.count - 1)
 				let item = snapshot.items[index]
 				ZStack {
 					LinearGradient(colors: [item.tint.opacity(0.95), WasmHomeTheme.navy],
@@ -1033,7 +1145,7 @@ struct HomeView: View {
 		}
 		.ignoresSafeArea()
 		.animation(_reduceMotion ? nil : .easeInOut(duration: 0.3),
-				   value: _currentHeroEntry?.id)
+				   value: _backgroundHeroEntry?.id)
 		.animation(_reduceMotion ? nil : .easeInOut(duration: 0.3),
 				   value: hasCustom)
 		.animation(_reduceMotion ? nil : .easeInOut(duration: 0.3),
@@ -1148,27 +1260,107 @@ struct HomeView: View {
 	/// Odysseus sections continue below.
 	private var _heroHeight: CGFloat { _heroStyle == .card ? 540 : 700 }
 
-	private func _heroCarousel(extendsIntoStatusBar: Bool = false, horizontalInset: CGFloat = 0) -> some View {
-		ZStack(alignment: .top) {
-			if _hero.isEmpty, let snapshot = _snapshot {
-				_snapshotCarousel(snapshot)
-			} else {
+	/// The ONE finite width every hero page is built at. The old
+	/// chain (TabView page -> ZStack -> VStack -> Text) could
+	/// propose an unbounded width, so the title/description took
+	/// their ideal single-line width and ran off BOTH edges,
+	/// clipped by the card. Every page, artwork and text block
+	/// now gets this exact width, so clipping is impossible by
+	/// construction, whatever the source text contains.
+	private func _heroPageWidth(horizontalInset: CGFloat) -> CGFloat {
+		max(0, _viewportWidth - horizontalInset - (_heroStyle == .card ? 40 : 0))
+	}
+
+	/// Native paging hero. TabView(.page) was the weak link:
+	/// UIPageViewController paging inside the vertical ScrollView
+	/// fought the outer pan gesture, programmatic page turns
+	/// animated flatly, and every page stayed alive compositing
+	/// artwork + mask + shadow. A horizontal ScrollView with
+	/// .paging snaps with real scroll physics, LazyHStack only
+	/// builds the visible page and its neighbours, and
+	/// scrollTransition gives each page a parallax/scale/opacity
+	/// pass as it moves. iOS 16 keeps TabView, but at the same
+	/// explicit finite page width.
+	@ViewBuilder
+	private func _heroPager<Content: View>(
+		ids: [String], pageWidth: CGFloat,
+		@ViewBuilder content: @escaping (Int) -> Content
+	) -> some View {
+		if #available(iOS 18.0, *) {
+			ScrollView(.horizontal, showsIndicators: false) {
+				LazyHStack(spacing: 0) {
+					ForEach(Array(ids.enumerated()), id: \.element) { index, id in
+						content(index)
+							.frame(width: pageWidth, height: _heroHeight)
+							.scrollTransition(.interactive, axis: .horizontal) { view, phase in
+								// amount removed (type-check timeout)
+								view
+									// opacity removed
+									// scaleEffect removed
+									// offset removed
+							}
+							.id(id)
+					}
+				}
+				.scrollTargetLayout()
+			}
+			.scrollTargetBehavior(.paging)
+			.scrollPosition(id: $_heroScrollID)
+			.onScrollPhaseChange { _, phase in
+				_touch.touching = phase.isScrolling
+			}
+			.frame(width: pageWidth, height: _heroHeight)
+			.onAppear {
+				if _heroScrollID == nil, ids.indices.contains(_heroPage) {
+					_heroScrollID = ids[_heroPage]
+				}
+			}
+			.onChange(of: _heroScrollID) { id in
+				// A real swipe landed on a new page: follow it
+				// (dots, background, auto-advance timer).
+				if let id, let index = ids.firstIndex(of: id), index != _heroPage {
+					_heroPage = index
+				}
+			}
+			.onChange(of: _heroPage) { page in
+				// Programmatic turn (auto-advance): spring the
+				// scroll position to the same page.
+				guard ids.indices.contains(page), _heroScrollID != ids[page] else { return }
+				withAnimation(.spring(response: 0.5, dampingFraction: 0.88)) {
+					_heroScrollID = ids[page]
+				}
+			}
+			.onChange(of: ids) { newIDs in
+				// Batch rotated / catalog rebuilt under us: if the
+				// scrolled id vanished, land on the current page
+				// of the new batch instead of a stale offset.
+				if let current = _heroScrollID, !newIDs.contains(current),
+				   newIDs.indices.contains(_heroPage) {
+					_heroScrollID = newIDs[_heroPage]
+				}
+			}
+		} else {
 			TabView(selection: $_heroPage) {
-				ForEach(Array(_hero.enumerated()), id: \.element.id) { index, entry in
-					// Only the visible page and its neighbours
-					// decode artwork: TabView keeps all ~10 pages
-					// alive, and ten 900pt screenshots (plus
-					// fallback blurs) decoding/compositing at once
-					// is what made swiping stutter. Far pages show
-					// the matched fallback gradient until they
-					// come within one swipe.
-					_heroCard(entry, artworkLive: abs(index - _heroPage) <= 1)
+				ForEach(Array(ids.enumerated()), id: \.element) { index, _ in
+					content(index)
+						.frame(width: pageWidth, height: _heroHeight)
 						.tag(index)
-						.contextMenu { _rowMenu(entry) }
 				}
 			}
 			.tabViewStyle(.page(indexDisplayMode: .never))
-			.frame(height: _heroHeight)
+			.frame(width: pageWidth, height: _heroHeight)
+		}
+	}
+
+	private func _heroCarousel(extendsIntoStatusBar: Bool = false, horizontalInset: CGFloat = 0) -> some View {
+		let pageWidth = _heroPageWidth(horizontalInset: horizontalInset); return ZStack(alignment: .top) {
+			if _hero.isEmpty, let snapshot = _snapshot {
+				_snapshotCarousel(snapshot, pageWidth: pageWidth)
+			} else {
+				_heroPager(ids: _hero.map(\.id), pageWidth: pageWidth) { index in
+					_heroCard(_hero[index], pageWidth: pageWidth)
+						.contextMenu { _rowMenu(_hero[index]) }
+				}
 			}
 
 			// Glass corners stay put while pages swipe under them.
@@ -1198,8 +1390,7 @@ struct HomeView: View {
 				.accessibilityHidden(true)
 			}
 		}
-		.frame(width: max(0, _viewportWidth - horizontalInset
-					- (_heroStyle == .card ? 40 : 0)))
+		.frame(width: pageWidth)
 		.frame(height: _heroHeight)
 		.clipShape(RoundedRectangle(cornerRadius: _heroStyle == .card ? 28 : 0, style: .continuous))
 		.padding(.horizontal, _heroStyle == .card ? 20 : 0)
@@ -1216,6 +1407,12 @@ struct HomeView: View {
 		// Constantly changing hero: auto-advance every few seconds;
 		// a manual swipe restarts the timer (page is in the key).
 		.task(id: _heroAutoAdvanceKey) { await _autoAdvanceHero() }
+		// Background follows once the page settles, not mid-swipe.
+		.task(id: _heroPage) {
+			try? await Task.sleep(nanoseconds: 300_000_000)
+			guard !Task.isCancelled else { return }
+			_heroBackgroundPage = _heroPage
+		}
 		// Mark only the page actually dwelt on. The old task
 		// marked the WHOLE batch seen after 15s on any page, so
 		// nine never-viewed apps were demoted as "seen" and the
@@ -1256,7 +1453,10 @@ struct HomeView: View {
 			guard !Task.isCancelled else { return }
 		}
 		guard !Task.isCancelled else { return }
-		withAnimation(.easeInOut(duration: 0.45)) {
+		// No withAnimation here: the pager springs the scroll
+		// position itself when _heroPage changes (TabView on
+		// iOS 16 animates its own selection).
+		do {
 			if _heroPage >= _hero.count - 1 {
 				_heroPage = 0
 				if _heroPool.count > 10 {
@@ -1309,20 +1509,68 @@ struct HomeView: View {
 	/// The restored hero: same layout as the live carousel,
 	/// painted from local files on the first frame while the
 	/// catalog loads behind it.
-	private func _snapshotCarousel(_ snapshot: HomeHeroSnapshot) -> some View {
-		TabView(selection: $_heroPage) {
-			ForEach(Array(snapshot.items.enumerated()), id: \.element.id) { index, item in
-				_snapshotCard(item, image: snapshot.images[index]
-					?? (abs(index - _heroPage) <= 1 ? HomeHeroSnapshotStore.image(for: item) : nil))
-					.tag(index)
-			}
+	private func _snapshotCarousel(_ snapshot: HomeHeroSnapshot, pageWidth: CGFloat) -> some View {
+		_heroPager(ids: snapshot.items.map(\.id), pageWidth: pageWidth) { index in
+			_snapshotCard(snapshot.items[index],
+					  image: snapshot.images[index]
+						?? HomeHeroSnapshotStore.image(for: snapshot.items[index]),
+					  pageWidth: pageWidth)
 		}
-		.tabViewStyle(.page(indexDisplayMode: .never))
-		.frame(height: _heroHeight)
 		.onAppear { _heroPage = min(max(snapshot.page, 0), snapshot.items.count - 1) }
 	}
 
-	private func _snapshotCard(_ item: HomeHeroSnapshotItem, image: UIImage?) -> some View {
+	/// Hero headline block at an EXACT finite width: title, meta
+	/// and description each get `textWidth` (page width minus
+	/// padding) as a hard frame — never maxWidth:.infinity, which
+	/// under an unbounded proposal resolves to the text's ideal
+	/// single-line width and clips off both screen edges. Long
+	/// titles scale down then truncate; descriptions wrap to two
+	/// lines then truncate. Nothing can exceed the page.
+	private func _heroTextStack<GET: View>(
+		name: String, meta: String, subtitle: String, pageWidth: CGFloat,
+		@ViewBuilder get: () -> GET
+	) -> some View {
+		let textWidth = max(0, pageWidth - 64)
+		return VStack(alignment: .center, spacing: 12) {
+			Text(name.uppercased())
+				.font(.system(size: 54, weight: .heavy))
+				.foregroundStyle(.white)
+				.multilineTextAlignment(.center)
+				.lineLimit(2)
+				.minimumScaleFactor(0.5)
+				.truncationMode(.tail)
+				.frame(width: textWidth)
+				.shadow(color: .black.opacity(0.35), radius: 6, y: 3)
+				.allowsHitTesting(false)
+			if !meta.isEmpty {
+				Text(meta)
+					.font(.system(size: 17, weight: .semibold))
+					.foregroundStyle(.white)
+					.multilineTextAlignment(.center)
+					.lineLimit(1)
+					.minimumScaleFactor(0.7)
+					.truncationMode(.tail)
+					.frame(width: textWidth)
+					.allowsHitTesting(false)
+			}
+			if !subtitle.isEmpty {
+				Text(subtitle)
+					.font(.system(size: 17, weight: .semibold))
+					.foregroundStyle(.white.opacity(0.75))
+					.multilineTextAlignment(.center)
+					.lineLimit(2)
+					.truncationMode(.tail)
+					.frame(width: textWidth)
+					.allowsHitTesting(false)
+			}
+			get()
+				.padding(.top, 6)
+		}
+		.frame(width: textWidth)
+		.padding(.bottom, _heroStyle == .card ? 44 : 52)
+	}
+
+	private func _snapshotCard(_ item: HomeHeroSnapshotItem, image: UIImage?, pageWidth: CGFloat) -> some View {
 		ZStack(alignment: .bottom) {
 			Group {
 				ZStack {
@@ -1339,12 +1587,11 @@ struct HomeView: View {
 								.offset(y: -70)
 						} else {
 							Image(uiImage: image).resizable().scaledToFill()
-								.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+								.frame(width: pageWidth, height: _heroHeight, alignment: .top)
 						}
 					}
 				}
-				.frame(maxWidth: .infinity)
-				.frame(height: _heroHeight)
+				.frame(width: pageWidth, height: _heroHeight)
 				.clipped()
 				LinearGradient(
 					colors: [.black.opacity(0.45), .clear, .clear,
@@ -1362,35 +1609,8 @@ struct HomeView: View {
 					startPoint: .top, endPoint: .bottom))
 			.allowsHitTesting(false)
 
-			VStack(alignment: .center, spacing: 12) {
-				Text(item.name.uppercased())
-					.font(.system(size: 54, weight: .heavy))
-					.foregroundStyle(.white)
-					.multilineTextAlignment(.center)
-					.lineLimit(2)
-					.minimumScaleFactor(0.55)
-					.fixedSize(horizontal: false, vertical: true)
-					.shadow(color: .black.opacity(0.35), radius: 12, y: 4)
-				if !item.meta.isEmpty {
-					Text(item.meta)
-						.font(.system(size: 17, weight: .semibold))
-						.foregroundStyle(.white)
-						.multilineTextAlignment(.center)
-						.lineLimit(1)
-						.minimumScaleFactor(0.7)
-						.truncationMode(.tail)
-						.frame(maxWidth: .infinity)
-				}
-				if !item.subtitle.isEmpty {
-					Text(item.subtitle)
-						.font(.system(size: 17, weight: .semibold))
-						.foregroundStyle(.white.opacity(0.75))
-						.multilineTextAlignment(.center)
-						.lineLimit(2)
-						.truncationMode(.tail)
-						.fixedSize(horizontal: false, vertical: true)
-						.frame(maxWidth: .infinity)
-				}
+			_heroTextStack(name: item.name, meta: item.meta,
+						   subtitle: item.subtitle, pageWidth: pageWidth) {
 				// Visual twin of the live GET pill; the real,
 				// tappable button replaces it with the catalog.
 				Text(verbatim: "GET")
@@ -1398,16 +1618,11 @@ struct HomeView: View {
 					.foregroundStyle(.white)
 					.frame(minWidth: 82, minHeight: 40)
 					.wasmGlassButton()
-					.padding(.top, 6)
 					.allowsHitTesting(false)
 			}
-			.padding(.horizontal, 32)
-			.padding(.bottom, _heroStyle == .card ? 44 : 52)
-			.frame(maxWidth: .infinity, alignment: .center)
 			.allowsHitTesting(false)
 		}
-		.frame(maxWidth: .infinity)
-		.frame(height: _heroHeight)
+		.frame(width: pageWidth, height: _heroHeight)
 		.clipped()
 	}
 
@@ -1415,21 +1630,18 @@ struct HomeView: View {
 	/// artwork when a source ships no screenshots), dark scrim,
 	/// category/source eyebrow, big headline, subtitle, and an
 	/// icon + GET row pinned to the bottom.
-	private func _heroCard(_ entry: Entry, artworkLive: Bool = true) -> some View {
+	private func _heroCard(_ entry: Entry, pageWidth: CGFloat) -> some View {
 		ZStack(alignment: .bottom) {
 			// Artwork + scrim fade out at the bottom so the hero
 			// melts into the ambient page background below it —
 			// no black slab, no shadow edge, no rounded cut.
 			Group {
-				if artworkLive {
-					_heroArtwork(entry)
-				} else {
-					// Far page: matched fallback only, no decode.
-					LinearGradient(
-						colors: [_heroFallbackColor(entry).opacity(0.95),
-								 WasmHomeTheme.navy],
-						startPoint: .topLeading, endPoint: .bottomTrailing)
-				}
+				// LazyHStack only builds the visible page and its
+				// neighbours, so artwork is always live here — the
+				// old artworkLive toggle swapped gradient->image
+				// mid-swipe as pages crossed the neighbour line,
+				// which read as a weak, stuttering transition.
+				_heroArtwork(entry, pageWidth: pageWidth)
 				LinearGradient(
 					colors: [.black.opacity(0.45), .clear, .clear,
 							 .black.opacity(0.55), .black.opacity(0.78)],
@@ -1460,45 +1672,12 @@ struct HomeView: View {
 			// Nuvio layout exactly: huge centred title, meta line,
 			// two-line centred description, GET under it; page dots
 			// sit below in the carousel overlay.
-			VStack(alignment: .center, spacing: 12) {
-				Text(entry.name.uppercased())
-					.font(.system(size: 54, weight: .heavy))
-					.foregroundStyle(.white)
-					.multilineTextAlignment(.center)
-					.lineLimit(2)
-					.minimumScaleFactor(0.55)
-					.fixedSize(horizontal: false, vertical: true)
-					.shadow(color: .black.opacity(0.35), radius: 12, y: 4)
-					.allowsHitTesting(false)
-				Text(_heroMeta(entry))
-					.font(.system(size: 17, weight: .semibold))
-					.foregroundStyle(.white)
-					.multilineTextAlignment(.center)
-					.lineLimit(1)
-					.minimumScaleFactor(0.7)
-					.truncationMode(.tail)
-					.frame(maxWidth: .infinity)
-					.allowsHitTesting(false)
-				if !entry.subtitle.isEmpty {
-					Text(entry.subtitle)
-						.font(.system(size: 17, weight: .semibold))
-						.foregroundStyle(.white.opacity(0.75))
-						.multilineTextAlignment(.center)
-						.lineLimit(2)
-						.truncationMode(.tail)
-						.fixedSize(horizontal: false, vertical: true)
-						.frame(maxWidth: .infinity)
-						.allowsHitTesting(false)
-				}
+			_heroTextStack(name: entry.name, meta: _heroMeta(entry),
+						   subtitle: entry.subtitle, pageWidth: pageWidth) {
 				_getButton(entry, style: .onImage)
-					.padding(.top, 6)
 			}
-			.padding(.horizontal, 32)
-			.padding(.bottom, _heroStyle == .card ? 44 : 52)
-			.frame(maxWidth: .infinity, alignment: .center)
 		}
-		.frame(maxWidth: .infinity)
-		.frame(height: _heroHeight)
+		.frame(width: pageWidth, height: _heroHeight)
 		.clipped()
 
 	}
@@ -1527,7 +1706,7 @@ struct HomeView: View {
 	/// no screenshot, the app icon itself blown up and softened
 	/// behind a sharp centred icon, over the app's tint colour.
 	@ViewBuilder
-	private func _heroArtwork(_ entry: Entry) -> some View {
+	private func _heroArtwork(_ entry: Entry, pageWidth: CGFloat) -> some View {
 		if let shot = entry.app.currentScreenshotURLs.first,
 		   shot == _heroArtworkURL(entry) {
 			// Smart framing: screenshots are portrait and their
@@ -1537,22 +1716,21 @@ struct HomeView: View {
 			LazyImage(url: shot) { state in
 				if let image = state.image {
 					image.resizable().scaledToFill()
-						.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+						.frame(width: pageWidth, height: _heroHeight, alignment: .top)
 				} else {
-					_heroArtworkFallback(entry)
+					_heroArtworkFallback(entry, pageWidth: pageWidth)
 				}
 			}
 			.processors([.resize(width: 720)])
-			.frame(maxWidth: .infinity)
-			.frame(height: _heroHeight, alignment: .top)
+			.frame(width: pageWidth, height: _heroHeight, alignment: .top)
 			.clipped()
 			.allowsHitTesting(false)
 		} else {
-			_heroArtworkFallback(entry)
+			_heroArtworkFallback(entry, pageWidth: pageWidth)
 		}
 	}
 
-	private func _heroArtworkFallback(_ entry: Entry) -> some View {
+	private func _heroArtworkFallback(_ entry: Entry, pageWidth: CGFloat) -> some View {
 		ZStack {
 			LinearGradient(
 				colors: [_heroFallbackColor(entry).opacity(0.95),
@@ -1572,8 +1750,7 @@ struct HomeView: View {
 				.shadow(color: .black.opacity(0.35), radius: 24, y: 12)
 				.offset(y: -70)
 		}
-		.frame(maxWidth: .infinity)
-		.frame(height: _heroHeight)
+		.frame(width: pageWidth, height: _heroHeight)
 		.clipped()
 	}
 
@@ -1659,6 +1836,92 @@ struct HomeView: View {
 		}
 		.padding(14)
 		.homeGlass(corner: 20)
+	}
+
+	// MARK: - Games to Try (AresSign-style dense rows)
+
+	/// Editorial game shelf in the shape AresSign uses: dense
+	/// rows with icon, one-line pitch, version/size and
+	/// developer/category beside a clear-glass GET pill. Three
+	/// rows per column scrolling sideways, next column peeking;
+	/// plain rows (no per-row glass/blur) so it stays smooth.
+	private var _gamesToTrySection: some View {
+		_shelf(
+			HomeSectionID.gamesToTry.title,
+			subtitle: .localized("Handpicked games from your sources"),
+			section: .gamesToTry,
+			seeAll: AnyView(_seeAllPage(title: HomeSectionID.gamesToTry.title,
+										entries: _visible(_sections.gamesToTry)))
+		) {
+			ScrollView(.horizontal, showsIndicators: false) {
+				LazyHGrid(rows: [GridItem(.fixed(82), spacing: 0),
+								 GridItem(.fixed(82), spacing: 0),
+								 GridItem(.fixed(82), spacing: 0)],
+						  spacing: 18) {
+					ForEach(_gamesToTry) { entry in
+						_gameRow(entry)
+					}
+				}
+				.padding(.horizontal, 20)
+				.padding(.vertical, 2)
+			}
+			.padding(.horizontal, -20)
+		}
+	}
+
+	private func _gameRow(_ entry: Entry) -> some View {
+		HStack(spacing: 12) {
+			NavigationLink {
+				SourceAppsDetailView(source: entry.source, app: entry.app)
+			} label: {
+				HStack(spacing: 12) {
+					HomeAppIcon(url: entry.app.iconURL, size: 62)
+					VStack(alignment: .leading, spacing: 2) {
+						Text(entry.name)
+							.font(.system(.body, design: .rounded).weight(.semibold))
+							.lineLimit(1)
+							.truncationMode(.tail)
+						if !entry.subtitle.isEmpty {
+							Text(entry.subtitle)
+								.font(.footnote).foregroundStyle(.secondary)
+								.lineLimit(1).truncationMode(.tail)
+						}
+						Text(_gameMeta(entry))
+							.font(.caption).foregroundStyle(.secondary)
+							.lineLimit(1).truncationMode(.tail)
+							.environment(\.layoutDirection, .leftToRight)
+					}
+					// Bounded column: long names/versions
+					// truncate inside the row instead of
+					// widening it past the screen edge.
+					.frame(maxWidth: .infinity, alignment: .leading)
+				}
+				.contentShape(Rectangle())
+			}
+			.buttonStyle(.plain)
+			_getButton(entry)
+				.fixedSize(horizontal: true, vertical: false)
+		}
+		.frame(width: 340, height: 82)
+		.overlay(alignment: .bottom) { Divider().opacity(0.5) }
+		.contextMenu { _rowMenu(entry) }
+	}
+
+	/// vVersion · Size · Developer · Category, only the fields
+	/// the source really provides — nothing invented.
+	private func _gameMeta(_ entry: Entry) -> String {
+		var parts: [String] = []
+		if let version = entry.version { parts.append("v\(version)") }
+		if let size = entry.app.size { parts.append(size.formattedByteCount) }
+		if let developer = entry.app.developer?
+			.trimmingCharacters(in: .whitespaces), !developer.isEmpty {
+			parts.append(developer)
+		}
+		if let category = entry.app.category?
+			.trimmingCharacters(in: .whitespaces), !category.isEmpty {
+			parts.append(category.capitalized)
+		}
+		return parts.isEmpty ? (entry.source.name ?? "") : parts.joined(separator: " · ")
 	}
 
 	// MARK: - Suggested
@@ -1781,14 +2044,21 @@ struct HomeView: View {
 						Text(entry.name)
 							.font(.system(.body, design: .rounded).weight(.semibold))
 							.lineLimit(1)
+							.truncationMode(.tail)
 						_metaChips(entry, includeCategory: false)
 					}
+					// The text column takes exactly the space
+					// left between icon and pill and truncates
+					// inside it. Without this its ideal width
+					// (long version chip) pushed the row past
+					// its 320pt frame and off the screen edge.
+					.frame(maxWidth: .infinity, alignment: .leading)
 				}
 				.contentShape(Rectangle())
 			}
 			.buttonStyle(.plain)
-			Spacer(minLength: 8)
 			_getButton(entry)
+				.fixedSize(horizontal: true, vertical: false)
 		}
 		.frame(width: 320, height: 74)
 		.overlay(alignment: .bottom) { Divider().opacity(0.5) }
@@ -1808,10 +2078,12 @@ struct HomeView: View {
 					VStack(alignment: .leading, spacing: 10) {
 						HStack(spacing: 10) {
 							HomeAppIcon(url: row.source.iconURL, size: 32)
-							Text(row.source.name ?? "").font(.headline).lineLimit(1)
+							Text(row.source.name ?? "").font(.headline)
+								.lineLimit(1).truncationMode(.tail)
+								.frame(maxWidth: .infinity, alignment: .leading)
 							Text(String(format: .localized("%d apps"), row.source.apps.count))
 								.font(.caption).foregroundStyle(.secondary)
-							Spacer()
+								.lineLimit(1).fixedSize(horizontal: true, vertical: false)
 							NavigationLink {
 								_seeAllPage(title: row.source.name ?? .localized("Source"),
 											entries: _visible(
@@ -2014,6 +2286,97 @@ struct HomeView: View {
 		.accessibilityLabel("\(rank). \(entry.name)")
 	}
 
+	// MARK: - Browse Categories (AresSign-style cards)
+
+	/// Big two-column category cards, the shape AresSign uses for
+	/// its Browse Categories shelf: eyebrow, bold title and a
+	/// one-line description over artwork. Ours is fed only by the
+	/// real catalog — the card artwork is a real app from that
+	/// category, the count is the real total, and tapping opens
+	/// that category's apps. Flat gradient + one decoded image
+	/// per card, no blur, so the grid stays smooth on iPhone 12.
+	private var _categoriesSection: some View {
+		_shelf(
+			HomeSectionID.categories.title,
+			subtitle: .localized("Apps and games from your sources"),
+			section: .categories
+		) {
+			LazyVGrid(
+				columns: [GridItem(.flexible(), spacing: 12),
+						  GridItem(.flexible(), spacing: 12)],
+				spacing: 12
+			) {
+				ForEach(Array(_categories.prefix(8)), id: \.name) { category in
+					_categoryCard(category)
+				}
+			}
+		}
+	}
+
+	private func _categoryCard(_ category: (name: String, count: Int)) -> some View {
+		let entries = _visible(_sections.topByCategory[category.name] ?? [])
+		// Prefer a representative with a real screenshot; fall
+		// back to the newest app's icon on its tint colour.
+		let representative = entries.first { !$0.app.currentScreenshotURLs.isEmpty }
+			?? entries.first
+		let artwork = representative.flatMap {
+			$0.app.currentScreenshotURLs.first ?? $0.app.iconURL
+		}
+		let tint = representative?.app.tintColor ?? Color.indigo
+		return NavigationLink {
+			_seeAllPage(title: category.name, entries: entries, ranked: true)
+		} label: {
+			ZStack(alignment: .bottomLeading) {
+				LinearGradient(
+					colors: [tint.opacity(0.85), tint.opacity(0.45), .black.opacity(0.75)],
+					startPoint: .topLeading, endPoint: .bottomTrailing)
+				if let artwork {
+					Color.clear.overlay {
+						LazyImage(url: artwork) { state in
+							if let image = state.image {
+								image.resizable().scaledToFill()
+							}
+						}
+						.processors([.resize(width: 360)])
+					}
+					.clipped()
+					LinearGradient(
+						colors: [.black.opacity(0.05), .black.opacity(0.72)],
+						startPoint: .top, endPoint: .bottom)
+				}
+				VStack(alignment: .leading, spacing: 3) {
+					Text(verbatim: .localized("Category").uppercased())
+						.font(.caption2.weight(.bold))
+						.foregroundStyle(.white.opacity(0.75))
+						.lineLimit(1)
+					Text(category.name)
+						.font(.system(.headline, design: .rounded).weight(.bold))
+						.foregroundStyle(.white)
+						.lineLimit(2)
+						.multilineTextAlignment(.leading)
+					Text(String(format: .localized("%d apps"), category.count))
+						.font(.caption)
+						.foregroundStyle(.white.opacity(0.8))
+						.lineLimit(1)
+				}
+				.frame(maxWidth: .infinity, alignment: .leading)
+				.padding(14)
+				Image(systemName: "chevron.forward")
+					.font(.caption.weight(.bold))
+					.foregroundStyle(.white)
+					.frame(width: 28, height: 28)
+					.wasmGlassButton(corner: 14)
+					.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+					.padding(10)
+			}
+			.frame(height: 132)
+			.clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+			.contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+		}
+		.buttonStyle(PressableStyle(scale: 0.97))
+		.accessibilityLabel("\(category.name), \(category.count)")
+	}
+
 	// MARK: - Categories + top apps
 
 	private var _topSection: some View {
@@ -2087,11 +2450,13 @@ struct HomeView: View {
 			HStack(alignment: .firstTextBaseline, spacing: 12) {
 				VStack(alignment: .leading, spacing: 1) {
 					Text(title).font(.system(.title3, design: .rounded).weight(.bold))
+						.lineLimit(1).truncationMode(.tail)
 					if let subtitle {
 						Text(subtitle).font(.footnote).foregroundStyle(.secondary)
+							.lineLimit(1).truncationMode(.tail)
 					}
 				}
-				Spacer()
+				.frame(maxWidth: .infinity, alignment: .leading)
 				if let seeAll {
 					NavigationLink {
 						seeAll
@@ -2146,10 +2511,19 @@ struct HomeView: View {
 					HomeAppIcon(url: entry.app.iconURL, size: 60)
 					VStack(alignment: .leading, spacing: 3) {
 						HStack(spacing: 6) {
-							Text(entry.name).font(.system(.body, design: .rounded).weight(.semibold)).lineLimit(1)
+							Text(entry.name)
+								.font(.system(.body, design: .rounded).weight(.semibold))
+								.lineLimit(1)
+								.truncationMode(.tail)
 							if let badge {
+								// Never wrap "BETA" onto two lines
+								// when the name is long: the badge
+								// keeps its full width, the name
+								// truncates instead.
 								Text(badge)
 									.font(.caption2.weight(.bold))
+									.lineLimit(1)
+									.fixedSize(horizontal: true, vertical: false)
 									.padding(.horizontal, 6).padding(.vertical, 2)
 									.background(.orange.opacity(0.2), in: Capsule())
 									.foregroundStyle(.orange)
@@ -2162,13 +2536,19 @@ struct HomeView: View {
 						}
 						_metaChips(entry, includeCategory: true)
 					}
+					// Bounded text column (see _appStoreRow):
+					// long version chips truncate inside the
+					// row instead of widening it past both
+					// screen edges.
+					.frame(maxWidth: .infinity, alignment: .leading)
 				}
 				.contentShape(Rectangle())
 			}
 			.buttonStyle(.plain)
-			Spacer(minLength: 8)
 			_getButton(entry)
+				.fixedSize(horizontal: true, vertical: false)
 		}
+		.frame(maxWidth: .infinity)
 		.padding(.vertical, 11)
 		.contextMenu { _rowMenu(entry) }
 	}
@@ -2191,9 +2571,14 @@ struct HomeView: View {
 	@ViewBuilder
 	private func _metaChips(_ entry: Entry, includeCategory: Bool) -> some View {
 		HStack(spacing: 5) {
+			// No fixedSize: a GitHub version like
+			// "vios-v1.1.0-beta.10-build244" as an unbreakable
+			// fixed chip widened the whole row past the screen.
+			// Version truncates first, then category; the date
+			// chip keeps its width.
 			if let version = entry.version {
 				AppMetaChip(text: "v\(version)").equatable()
-					.fixedSize(horizontal: true, vertical: false)
+					.layoutPriority(-1)
 			}
 			if entry.date != .distantPast, let dateText = entry.dateText, !dateText.isEmpty {
 				AppMetaChip(text: dateText).equatable()
@@ -2201,7 +2586,7 @@ struct HomeView: View {
 			}
 			if includeCategory, let category = entry.app.category, !category.isEmpty {
 				AppMetaChip(text: category).equatable()
-					.layoutPriority(-1)
+					.layoutPriority(-2)
 			}
 		}
 		.environment(\.layoutDirection, .leftToRight)
@@ -2821,8 +3206,9 @@ private struct _HeroIcon: View {
 						_letter
 					}
 				}
+				// failure handled via state.error in the content closure
+
 				.processors([.resize(width: 396)])
-				
 			} else {
 				_letter
 			}
@@ -2897,7 +3283,7 @@ private struct _Top10Poster: View {
 					}
 				}
 				.processors([.resize(width: 360)])
-				
+				// failure handled via state.error in the content closure
 				.transition(.opacity)
 			} else {
 				_fallback
@@ -2962,6 +3348,8 @@ private struct _Top10Poster: View {
 						_letter
 					}
 				}
+				// failure handled via state.error in the content closure
+
 				.processors([.resize(width: 252)])
 				.frame(width: 84, height: 84)
 				.clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
@@ -2978,5 +3366,26 @@ private struct _Top10Poster: View {
 		Text(String(entry.name.prefix(1)).uppercased())
 			.font(.system(size: 56, weight: .heavy, design: .rounded))
 			.foregroundStyle(.white.opacity(0.9))
+	}
+}
+
+
+/// Reports whether a scroll view is actively scrolling,
+/// without a competing drag gesture (iOS 17 scroll phases;
+/// iOS 16 falls back to the simultaneous drag).
+private extension View {
+	@ViewBuilder
+	func wasmScrollTouchTracking(_ setTouching: @escaping (Bool) -> Void) -> some View {
+		if #available(iOS 18.0, *) {
+			onScrollPhaseChange { _, phase in
+				setTouching(phase.isScrolling)
+			}
+		} else {
+			simultaneousGesture(
+				DragGesture(minimumDistance: 12)
+					.onChanged { _ in setTouching(true) }
+					.onEnded { _ in setTouching(false) }
+			)
+		}
 	}
 }

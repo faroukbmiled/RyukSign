@@ -71,6 +71,16 @@ struct LibraryView: View {
         // section still lists every app of its kind.
         _searchText.isEmpty && _sortRaw.isEmpty
             && _selectedScope != .updates && !_expiringOnly
+            && !_showsUpdatesFirst
+    }
+
+    /// I+G layout: in All, apps with an update move into an
+    /// Updates section on top (AltStore/SideStore), the rest
+    /// stay Active (signed) and Imported below — never listed
+    /// twice. Partitioning makes drag-reorder unsafe, so
+    /// _canReorder above turns off while it is active.
+    private var _showsUpdatesFirst: Bool {
+        _selectedScope == .all && !_expiringOnly && _showsUpdates && _updatesCount > 0
     }
 
     private func _matches(_ app: AppInfoPresentable) -> Bool {
@@ -96,7 +106,6 @@ struct LibraryView: View {
     private var _updatesCount: Int {
         ((Array(_signedApps) as [AppInfoPresentable]) + (Array(_importedApps) as [AppInfoPresentable])).filter { _update(for: $0) != nil }.count
     }
-    private var _expiringCount: Int { _signedApps.filter { _isExpiring($0) }.count }
 
     private func _isExpiring(_ app: AppInfoPresentable) -> Bool {
         guard app.isSigned, let cert = Storage.shared.getCertificate(from: app) else { return false }
@@ -208,6 +217,7 @@ struct LibraryView: View {
             }
             .searchable(text: $_searchText, placement: .platform())
             .scrollDismissesKeyboard(.interactively)
+            .refreshable { await _refresh() }
             .onAppear {
                 scrollProxy = proxy
             }
@@ -233,15 +243,18 @@ struct LibraryView: View {
             // One row, not three: in the regular-size grid the
             // header stays a single cell instead of three columns,
             // and the summary/filter/sort stack keeps its spacing.
-            VStack(alignment: .leading, spacing: 10) {
-                _summaryHeader
-                _filterChips
+            VStack(alignment: .leading, spacing: 12) {
+                _certificateRow
+                if _updatesCount > 0, _selectedScope != .updates {
+                    _updatesCapsule
+                }
+                _scopePicker
                 _sortRow
             }
         }
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
-        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 2, trailing: 0))
+        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 2, trailing: 16))
 
         if signed.isEmpty && imported.isEmpty {
             // A row under the header, not an overlay: the summary
@@ -255,6 +268,33 @@ struct LibraryView: View {
             }
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
+        } else if _showsUpdatesFirst {
+            let updatable = (signed as [AppInfoPresentable]) + (imported as [AppInfoPresentable])
+            let updates = updatable.filter { _update(for: $0) != nil }
+            let active = signed.filter { _update(for: $0) == nil }
+            let waiting = imported.filter { _update(for: $0) == nil }
+
+            if !updates.isEmpty {
+                _appsSection(
+                    title: .localized("Updates"),
+                    secondary: "\(updates.count) \u{2022} " + .localized("Update Available"),
+                    systemName: "arrow.down.circle.fill",
+                    apps: updates
+                )
+            }
+            if !active.isEmpty {
+                signedAppsSection(active, title: .localized("Active"))
+            }
+            if !waiting.isEmpty {
+                importedAppsSection(waiting)
+            }
+        } else if _selectedScope == .updates {
+            _appsSection(
+                title: .localized("Updates"),
+                secondary: "\(signed.count + imported.count) \u{2022} " + .localized("Update Available"),
+                systemName: "arrow.down.circle.fill",
+                apps: (signed as [AppInfoPresentable]) + (imported as [AppInfoPresentable])
+            )
         } else {
             if !signed.isEmpty, shouldShowSignedSection {
                 signedAppsSection(signed)
@@ -288,7 +328,7 @@ struct LibraryView: View {
 
     // MARK: Signed Apps Section
     @ViewBuilder
-    private func signedAppsSection(_ apps: [Signed]) -> some View {
+    private func signedAppsSection(_ apps: [Signed], title: String? = nil) -> some View {
         let selectedSignedCount = apps.filter { app in
             guard let uuid = app.uuid else { return false }
             return _selectedAppUUIDs.contains(uuid)
@@ -299,7 +339,7 @@ struct LibraryView: View {
             : "\(apps.count) • " + .localized("Ready to install")
 
         NBSection(
-            .localized("Signed"),
+            title ?? .localized("Signed"),
             secondary: sectionTitle,
             systemName: "signature"
         ) {
@@ -310,6 +350,23 @@ struct LibraryView: View {
             }
             .onMove(perform: _canReorder ? _moveSignedApps : nil)
         }
+        // Native inset-grouped rows; the only glass in the list
+        // is the certificate/updates header and the pills.
+        .listRowBackground(Color(.secondarySystemGroupedBackground))
+    }
+
+    /// Mixed signed+imported section (Updates on top).
+    @ViewBuilder
+    private func _appsSection(title: String, secondary: String, systemName: String,
+                              apps: [AppInfoPresentable]) -> some View {
+        NBSection(title, secondary: secondary, systemName: systemName) {
+            ForEach(apps, id: \.uuid) { app in
+                _cell(for: app)
+                    .compatMatchedTransitionSource(id: app.uuid ?? "", ns: _namespace)
+                    .id(app.uuid)
+            }
+        }
+        .listRowBackground(Color(.secondarySystemGroupedBackground))
     }
 
     // MARK: Imported Apps Section
@@ -336,86 +393,154 @@ struct LibraryView: View {
             }
             .onMove(perform: _canReorder ? _moveImportedApps : nil)
         }
+        .listRowBackground(Color(.secondarySystemGroupedBackground))
     }
 
 
-    // MARK: Summary / Filters / Sort
-    private var _summaryHeader: some View {
-        HStack(spacing: 10) {
-            _summaryCard(count: _totalCount, label: .localized("Apps"), color: .primary,
-                         selected: _selectedScope == .all && !_expiringOnly) {
-                _expiringOnly = false; _selectedScope = .all
-            }
-            _summaryCard(count: _updatesCount, label: .localized("Updates"), color: .accentColor,
-                         selected: _selectedScope == .updates && !_expiringOnly) {
-                _expiringOnly = false; _selectedScope = .updates
-            }
-            // Expiring is a filter of its own (no chip below matches
-            // it), so its card carries the selected state.
-            _summaryCard(count: _expiringCount, label: .localized("Expiring"), color: .orange,
-                         selected: _expiringOnly) {
-                _selectedScope = .signed; _expiringOnly = true
-            }
+    // MARK: Certificate / Updates / Scope (native + glass touches)
+
+    /// Certificate status on top (I), Apple Settings row shape:
+    /// 29pt coloured symbol square, title + name, trailing
+    /// days value (dot + plain text, no capsule — the same
+    /// quiet status language as the app rows), chevron — on
+    /// one clear-glass surface, the only glass card in the
+    /// list. Tap opens Certificates.
+    private var _certificateRow: some View {
+        let cert = Storage.shared.selectedCertificate
+        let days = cert?.expiration.map {
+            Calendar.current.dateComponents([.day], from: .now, to: $0).day ?? 0
         }
-    }
+        let nickname = cert?.nickname?.trimmingCharacters(in: .whitespaces)
+        let name = (nickname?.isEmpty == false) ? nickname! : .localized("Your certificate")
 
-    private func _summaryCard(count: Int, label: String, color: Color, selected: Bool,
-                              action: @escaping () -> Void) -> some View {
-        Button {
-            withAnimation { action() }
-        } label: {
-            VStack(spacing: 2) {
-                Text("\(count)")
-                    .font(.title2.bold())
-                    .monospacedDigit()
-                    .foregroundStyle(color)
-                Text(label)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+        let color: Color
+        let icon: String
+        let title: String
+        let subtitle: String
+        if let cert {
+            if cert.revoked {
+                color = .red; icon = "xmark.seal.fill"
+                title = .localized("Revoked"); subtitle = name
+            } else if let days, days < 0 {
+                color = .red; icon = "xmark.seal.fill"
+                title = .localized("Expired"); subtitle = name
+            } else if let days, days <= 30 {
+                color = .orange; icon = "exclamationmark.triangle.fill"
+                title = .localized("Expiring Soon")
+                subtitle = name
+            } else {
+                color = Color(red: 0.04, green: 0.72, blue: 0.44)
+                icon = "checkmark.seal.fill"
+                title = .localized("Healthy")
+                subtitle = name
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 12)
-            .wasmGlassButton(corner: 18, emphasized: selected)
+        } else {
+            color = Color(red: 0.42, green: 0.48, blue: 0.96)
+            icon = "plus"
+            title = .localized("Certificate")
+            subtitle = .localized("None selected — tap to set up")
+        }
+
+        return Button {
+            TabSelectionObserver.shared.open(.certificates)
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 29, height: 29)
+                    .background(color, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text(subtitle)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                if let cert, !cert.revoked, let days, days >= 0 {
+                    // Trailing value, Apple Settings style:
+                    // status dot + plain footnote text. The
+                    // days live here once — not repeated in
+                    // the subtitle, not boxed in a capsule.
+                    HStack(spacing: 4) {
+                        Circle()
+                            .fill(color)
+                            .frame(width: 5, height: 5)
+                        Text(String(format: .localized("%lld days"), days))
+                            .font(.footnote.weight(days <= 30 ? .semibold : .medium))
+                            .monospacedDigit()
+                            .foregroundStyle(days <= 30 ? color : .secondary)
+                            .lineLimit(1)
+                    }
+                    .fixedSize()
+                }
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .wasmGlassButton(corner: 16)
         }
         .buttonStyle(.borderless)
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityLabel(Text(verbatim: .localized("Certificate") + ", " + title + ", " + subtitle
+            + ((cert != nil && cert?.revoked == false && (days ?? -1) >= 0)
+               ? ", " + String(format: .localized("Expires in %d days"), days ?? 0) : "")))
     }
 
-    private var _filterChips: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(Scope.allCases, id: \.self) { scope in
-                        let selected = _selectedScope == scope && !_expiringOnly
-                        Button {
-                            withAnimation { _expiringOnly = false; _selectedScope = scope }
-                        } label: {
-                            Label(scope.displayName, systemImage: scope.systemImage)
-                                .font(.subheadline.weight(.semibold))
-                                .lineLimit(1)
-                                .foregroundStyle(selected ? Color.accentColor : .primary)
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 10)
-                                .wasmGlassButton(corner: 14, emphasized: selected)
-                        }
-                        .buttonStyle(.borderless)
-                        .accessibilityAddTraits(selected ? .isSelected : [])
-                        .id(scope)
-                    }
-                }
-                // Ring stroke sits on the chip edge; keep it and the
-                // glass from clipping against the scroll bounds.
-                .padding(.vertical, 2)
+    /// Updates capsule (G): one clear-glass row, tap jumps to
+    /// the Updates scope. Hidden while already there.
+    private var _updatesCapsule: some View {
+        Button {
+            withAnimation { _expiringOnly = false; _selectedScope = .updates }
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "arrow.down.circle.fill")
+                    .font(.title3)
+                    .foregroundStyle(.orange)
+                Text(verbatim: _updatesCount == 1
+                     ? .localized("Update Available")
+                     : .localized("%lld Updates", arguments: _updatesCount))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.secondary)
             }
-            // The selected chip can start off-screen (large text,
-            // long localized labels, Updates chosen from a card).
-            .onAppear { proxy.scrollTo(_selectedScope, anchor: .center) }
-            .onChange(of: _selectedScope) { scope in
-                withAnimation { proxy.scrollTo(scope, anchor: .center) }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .wasmGlassButton(corner: 16)
+        }
+        .buttonStyle(.borderless)
+    }
+
+    /// Native segmented scope picker instead of the big glass
+    /// filter chips — Apple shape, no custom chrome.
+    private var _scopePicker: some View {
+        Picker(.localized("Library"), selection: Binding(
+            get: { _selectedScope },
+            set: { scope in
+                withAnimation { _expiringOnly = false; _selectedScope = scope }
+            }
+        )) {
+            ForEach(Scope.allCases, id: \.self) { scope in
+                Text(scope.displayName).tag(scope)
             }
         }
+        .pickerStyle(.segmented)
+    }
+
+    /// Pull-to-refresh / Refresh: sources first, then the
+    /// update check reads the fresh catalogs.
+    private func _refresh() async {
+        await SourcesViewModel.shared.fetchSources(Storage.shared.getSources(), refresh: true)
+        await AppUpdateChecker.shared.recompute()
     }
 
     private var _sortRow: some View {
@@ -431,6 +556,14 @@ struct LibraryView: View {
             Section {
                 Toggle(isOn: $_showsUpdates) {
                     Label(.localized("Show Updates"), systemImage: "arrow.down.circle")
+                }
+                Toggle(isOn: $_expiringOnly) {
+                    Label(.localized("Expiring"), systemImage: "clock.badge.exclamationmark")
+                }
+            }
+            Section {
+                Button(.localized("Refresh"), systemImage: "arrow.clockwise") {
+                    Task { await _refresh() }
                 }
             }
             Section {

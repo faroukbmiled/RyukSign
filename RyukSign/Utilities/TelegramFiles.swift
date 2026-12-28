@@ -905,7 +905,7 @@ final class TelegramFilesModel: ObservableObject {
 		let pinned = Array(Self.pinnedChatIds.prefix(10))
 		guard !pinned.isEmpty else { return }
 		let last = UserDefaults.standard.double(forKey: Self._pinnedLastCheckKey)
-		guard force || Date().timeIntervalSince1970 - last > 15 * 60 else { return }
+		guard force || Date().timeIntervalSince1970 - last > 60 else { return }
 		let settings = await UNUserNotificationCenter.current().notificationSettings()
 		guard [.authorized, .provisional, .ephemeral].contains(settings.authorizationStatus) else { return }
 		isCheckingPinned = true

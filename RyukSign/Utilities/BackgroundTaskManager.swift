@@ -121,7 +121,6 @@ final class BackgroundTaskManager {
 
 	private func _expire() {
 		_endTask()
-		_sendExpirationNotification()
 	}
 
 	private func _endTask() {
@@ -163,19 +162,4 @@ final class BackgroundTaskManager {
 		return wav
 	}()
 
-	private func _sendExpirationNotification() {
-		let content = UNMutableNotificationContent()
-		content.title = expirationNotificationTitle
-		content.body = expirationNotificationBody
-		content.sound = .default
-		NotificationRouter.configure(content, kind: .download, route: .downloads)
-
-		let request = UNNotificationRequest(
-			identifier: "\(taskName)_expiring_\(UUID().uuidString)",
-			content: content,
-			trigger: nil
-		)
-
-		UNUserNotificationCenter.current().add(request)
-	}
 }

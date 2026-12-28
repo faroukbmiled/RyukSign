@@ -157,6 +157,13 @@ final class WatchlistManager: ObservableObject {
 
 			guard AppUpdateChecker.isNewerVersion(version, than: lastSeen) else { continue }
 			guard posted < Self._maxIndividual else { break }
+			// Library/source alerts for this exact version already went
+			// out: advance silently instead of posting a duplicate.
+			guard UpdateNotifications.claimAppVersion(bundleID: entry.bundleID, version: version) else {
+				entries[index].lastSeenVersion = version
+				changed = true
+				continue
+			}
 
 			_post(entry: entry, version: version, sourceName: match.sourceName ?? entry.sourceName ?? "", appID: match.app.currentUniqueId, sourceID: match.sourceID ?? entry.sourceID)
 			entries[index].lastSeenVersion = version

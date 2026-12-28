@@ -26,14 +26,17 @@ struct AppMetaChip: View, Equatable {
 	private var _foreground: Color {
 		switch style {
 		case .plain: .secondary
-		case .tinted: .white
+		// Tinted = certificate state: coloured text on a
+		// whisper of the same colour, not a solid block —
+		// same quiet status language as the clean rows.
+		case .tinted(let color): color
 		}
 	}
 
 	private var _fill: Color {
 		switch style {
 		case .plain: Color(.quaternarySystemFill)
-		case .tinted(let color): color.opacity(0.85)
+		case .tinted(let color): color.opacity(0.14)
 		}
 	}
 
@@ -42,8 +45,9 @@ struct AppMetaChip: View, Equatable {
 			.font(.caption2.weight(style == .plain ? .medium : .semibold))
 			.foregroundStyle(_foreground)
 			.lineLimit(1)
-			.padding(.horizontal, 7)
-			.frame(height: 20)
+			.truncationMode(.tail)
+			.padding(.horizontal, 6)
+			.frame(height: 18)
 			.background(_fill, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
 	}
 }

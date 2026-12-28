@@ -24,7 +24,8 @@ enum UpdateNotifications {
 	private static let _notifiedUpdatesKey = "RyukSign.updateNotifications.notifiedUpdates"
 	private static let _notifiedRevokedKey = "RyukSign.updateNotifications.notifiedRevoked"
 	private static let _lastCheckKey = "RyukSign.updateNotifications.lastCheck"
-	private static let _knownNewsKey = "RyukSign.updateNotifications.knownNews"
+	private static let _seededSourcesKey = "RyukSign.updateNotifications.seededSources"
+	private static let _claimedAppVersionsKey = "RyukSign.updateNotifications.claimedAppVersions"
 	private static let _maxIndividual = 8
 
 	private static var _isChecking = false
@@ -66,6 +67,19 @@ enum UpdateNotifications {
 		UserDefaults.standard.set(map, forKey: _perSourceKey)
 	}
 
+	/// One notification per app version across library updates, source
+	/// releases and the watchlist: whoever claims it first posts, the
+	/// other paths stay silent instead of duplicating the same alert.
+	static func claimAppVersion(bundleID: String?, version: String) -> Bool {
+		guard let bundleID, !bundleID.isEmpty, !version.isEmpty else { return true }
+		let key = bundleID.lowercased() + "|" + version
+		var claimed = UserDefaults.standard.stringArray(forKey: _claimedAppVersionsKey) ?? []
+		guard !claimed.contains(key) else { return false }
+		claimed.append(key)
+		UserDefaults.standard.set(Array(claimed.suffix(1000)), forKey: _claimedAppVersionsKey)
+		return true
+	}
+
 	private static func _perSource() -> [String: Bool] {
 		UserDefaults.standard.dictionary(forKey: _perSourceKey) as? [String: Bool] ?? [:]
 	}
@@ -92,7 +106,7 @@ enum UpdateNotifications {
 	/// On-open check, throttled so switching apps doesn't refetch everything.
 	static func checkOnOpen() async {
 		let last = UserDefaults.standard.double(forKey: _lastCheckKey)
-		guard Date().timeIntervalSince1970 - last > 10 * 60 else { return }
+		guard Date().timeIntervalSince1970 - last > 60 else { return }
 		await check()
 	}
 
@@ -122,7 +136,7 @@ enum UpdateNotifications {
 			await SelfUpdateManager.shared.check()
 		}
 		if libraryEnabled { _notifyLibraryUpdates() }
-		if releasesEnabled { _notifyNewReleases(); _notifySourceNews() }
+		if releasesEnabled { _notifyNewReleases() }
 		_checkCertificates()
 		await WatchlistManager.shared.checkNow()
 		await TelegramFilesModel.shared.checkPinnedChannelsForNewFiles()
@@ -136,12 +150,16 @@ enum UpdateNotifications {
 		for update in AppUpdateChecker.shared.updates {
 			let key = update.id + "|" + update.best.version
 			guard !notified.contains(key) else { continue }
-			notified.insert(key)
 			fresh.append(update)
+		}
+		// Only the batch actually posted is marked notified; the rest
+		// stays pending for the next check instead of a summary alert.
+		for update in fresh.prefix(_maxIndividual) {
+			notified.insert(update.id + "|" + update.best.version)
 		}
 		UserDefaults.standard.set(Array(notified.suffix(500)), forKey: _notifiedUpdatesKey)
 
-		for update in fresh.prefix(_maxIndividual) {
+		for update in fresh.prefix(_maxIndividual) where claimAppVersion(bundleID: update.id, version: update.best.version) {
 			_post(
 				id: "update.\(update.id).\(update.best.version)",
 				title: .localized("Update Available"),
@@ -151,14 +169,6 @@ enum UpdateNotifications {
 				),
 				kind: .appUpdate,
 				route: .app(appID: update.best.app.currentUniqueId, appName: update.name, sourceID: update.best.sourceID)
-			)
-		}
-		if fresh.count > _maxIndividual {
-			_post(
-				id: "update.summary.\(Int(Date().timeIntervalSince1970))",
-				title: .localized("Updates Available"),
-				body: .localized("%lld more apps have updates waiting.", arguments: fresh.count - _maxIndividual),
-				kind: .appUpdate, route: .updates
 			)
 		}
 	}
@@ -171,6 +181,7 @@ enum UpdateNotifications {
 		let appID: String
 		let sourceName: String
 		let appName: String
+		let bundleID: String?
 		let version: String
 	}
 
@@ -196,7 +207,7 @@ enum UpdateNotifications {
 				guard let version = app.currentVersion, !version.isEmpty else { continue }
 				let key = sourceID + "|" + app.currentUniqueId
 				current[key] = version
-				details[key] = _Release(key: key, sourceID: sourceID, appID: app.currentUniqueId, sourceName: sourceName, appName: app.currentName, version: version)
+				details[key] = _Release(key: key, sourceID: sourceID, appID: app.currentUniqueId, sourceName: sourceName, appName: app.currentName, bundleID: app.id, version: version)
 			}
 		}
 		guard !current.isEmpty else { return }
@@ -204,14 +215,23 @@ enum UpdateNotifications {
 		let defaults = UserDefaults.standard
 		let known = defaults.dictionary(forKey: _knownReleasesKey) as? [String: String] ?? [:]
 		let seeded = defaults.bool(forKey: _seededKey)
+		var seededSources = Set(defaults.stringArray(forKey: _seededSourcesKey) ?? [])
+		let presentSources = Set(details.values.map(\.sourceID))
+		// A source seen for the first time only records its baseline:
+		// adding a source must not flood alerts for its whole catalog.
+		let freshSources = seeded && !seededSources.isEmpty
+			? presentSources.subtracting(seededSources) : []
+		seededSources.formUnion(presentSources)
+		defaults.set(Array(seededSources), forKey: _seededSourcesKey)
 
-		// First run only records the baseline, so enabling notifications
-		// doesn't flood the user with every existing release.
+		var pendingKeys: Set<String> = []
 		if seeded {
 			let fresh = Self.newReleaseKeys(known: known, current: current)
 				.compactMap { details[$0] }
+				.filter { !freshSources.contains($0.sourceID) }
 				.sorted { $0.appName.localizedCaseInsensitiveCompare($1.appName) == .orderedAscending }
-			for release in fresh.prefix(_maxIndividual) {
+			pendingKeys = Set(fresh.dropFirst(_maxIndividual).map(\.key))
+			for release in fresh.prefix(_maxIndividual) where claimAppVersion(bundleID: release.bundleID, version: release.version) {
 				_post(
 					id: "release.\(release.key).\(release.version)",
 					title: .localized("New Release"),
@@ -223,50 +243,14 @@ enum UpdateNotifications {
 					route: .app(appID: release.appID, appName: release.appName, sourceID: release.sourceID)
 				)
 			}
-			if fresh.count > _maxIndividual {
-				_post(
-					id: "release.summary.\(Int(Date().timeIntervalSince1970))",
-					title: .localized("New Releases"),
-					body: .localized("%lld more new releases in your sources.", arguments: fresh.count - _maxIndividual),
-					kind: .sourceRelease, route: .updates
-				)
-			}
 		}
 
 		var merged = known
-		for (key, version) in current { merged[key] = version }
+		// Unposted overflow keeps its old baseline, so the next check
+		// re-detects and posts it instead of a summary alert.
+		for (key, version) in current where !pendingKeys.contains(key) { merged[key] = version }
 		defaults.set(merged, forKey: _knownReleasesKey)
 		defaults.set(true, forKey: _seededKey)
-	}
-
-	// MARK: - Source news
-
-	private static func _notifySourceNews() {
-		var current: [String: String] = [:]
-		for (source, repo) in SourcesViewModel.shared.sources {
-			guard let sourceID = source.identifier, isSourceEnabled(sourceID) else { continue }
-			for item in repo.news ?? [] {
-				let key = sourceID + "|" + item.id
-				current[key] = item.title
-			}
-		}
-		guard !current.isEmpty else { return }
-		let defaults = UserDefaults.standard
-		let known = defaults.dictionary(forKey: _knownNewsKey) as? [String: String]
-		if let known {
-			for (key, title) in current where known[key] == nil {
-				_post(
-					id: "news.\(key)",
-					title: .localized("Source News"),
-					body: title,
-					kind: .sourceNews,
-					route: .source(sourceID: String(key.split(separator: "|", maxSplits: 1).first ?? ""))
-				)
-			}
-		}
-		var merged = known ?? [:]
-		for (key, title) in current { merged[key] = title }
-		defaults.set(merged, forKey: _knownNewsKey)
 	}
 
 	// MARK: - Certificates
@@ -279,7 +263,8 @@ enum UpdateNotifications {
 		}
 
 		guard CertificateReminders.isEnabled else { return }
-		var notified = Set(UserDefaults.standard.stringArray(forKey: _notifiedRevokedKey) ?? [])
+		let revokedUUIDs = Set(Storage.shared.getAllCertificates().filter(\.revoked).compactMap(\.uuid))
+		var notified = Set(UserDefaults.standard.stringArray(forKey: _notifiedRevokedKey) ?? []).intersection(revokedUUIDs)
 		for cert in Storage.shared.getAllCertificates() where cert.revoked {
 			guard let uuid = cert.uuid, !notified.contains(uuid) else { continue }
 			notified.insert(uuid)
