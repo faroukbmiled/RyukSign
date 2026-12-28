@@ -14,7 +14,7 @@ struct TabBarSettingsView: View {
 
 	var body: some View {
 		NBList(.localized("Tab Bar"), type: .list) {
-			AppPreview(prefs: _prefs)
+			AppPreview(prefs: _prefs, profileButton: _profileButtonEnabled)
 
 			Section {
 				Picker(selection: Binding(get: { _prefs.resolvedLaunchTab }, set: { _prefs.defaultLaunch = $0 })) {

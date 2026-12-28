@@ -83,7 +83,7 @@ enum EscapeScanPresenter {
 	@discardableResult
 	private static func _present(_ view: EscapeScanView, modal: Bool = false) -> Bool {
 		guard let presenter = UIApplication.topViewController() else { return false }
-		let host = UIHostingController(rootView: NavigationStack { view })
+		let host = UIHostingController(rootView: NavigationStack { view }.wasmRootEnvironment())
 		host.isModalInPresentation = modal
 		Presentation.afterDismiss {
 			(UIApplication.topViewController() ?? presenter).present(host, animated: true)

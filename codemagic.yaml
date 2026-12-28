@@ -1,0 +1,31 @@
+# Backup free builder if CircleCI's monthly credits run out.
+# Codemagic personal (free) plan: 250 Mac mini M2 minutes/month since
+# 2026-12-16 (cut from 500 because M2 queues were, in Codemagic's own
+# words, "unbearably long"), 1 parallel build, no credit card unless
+# billing is enabled. Unsigned build: no Apple Developer account.
+workflows:
+  wasmsign-unsigned-ipa:
+    name: WasmSign unsigned IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: latest
+    cache:
+      cache_paths:
+        - $HOME/Library/Caches/org.swift.swiftpm
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+          include: true
+    scripts:
+      - name: Init submodules (Zsign, IDeviceKitten)
+        script: git submodule update --init --recursive
+      - name: Build unsigned IPA (make)
+        script: |
+          xcodebuild -version
+          make TMPDIR="$CM_BUILD_DIR/.build-tmp"
+          ls -lh packages/
+    artifacts:
+      - packages/*.ipa

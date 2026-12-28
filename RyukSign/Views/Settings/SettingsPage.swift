@@ -65,31 +65,49 @@ enum SettingsPage: CaseIterable {
 		}
 	}
 
+	/// Filled SF Symbols, the way iOS Settings draws them white
+	/// on a coloured tile (see SettingsIconTile).
 	var systemImage: String {
 		switch self {
-		case .about: "info.circle"
-		case .appearance: "paintbrush"
+		case .about: "info.circle.fill"
+		case .appearance: "paintpalette.fill"
 		case .language: "globe"
-		case .appIcon: "app.badge"
-		case .tabBar: "squares.below.rectangle"
-		case .notifications: "bell.badge"
-		case .confirmations: "hand.raised"
-		case .sources: TabEnum.sources.icon
-		case .downloads: "arrow.down.circle"
+		case .appIcon: "app.fill"
+		case .tabBar: "rectangle.bottomthird.inset.filled"
+		case .notifications: "bell.badge.fill"
+		case .confirmations: "hand.raised.fill"
+		case .sources: "square.stack.3d.up.fill"
+		case .downloads: "arrow.down.circle.fill"
 		case .selfUpdates: "arrow.triangle.2.circlepath"
 		case .appUpdates: "app.badge.checkmark"
-		case .certificates: "checkmark.seal"
-		case .reSignApps: "arrow.2.squarepath"
+		case .certificates: "checkmark.seal.fill"
+		case .reSignApps: "arrow.triangle.2.circlepath"
 		case .signingOptions: "signature"
-		case .tweaks: TabEnum.tweaks.icon
+		case .tweaks: "wrench.and.screwdriver.fill"
 		case .installation: "arrow.down.app"
-		case .filesCompression: "archivebox"
+		case .filesCompression: "archivebox.fill"
 		case .webManager: "externaldrive.badge.wifi"
 		case .storage: "internaldrive"
-		case .history: "clock"
-		case .logs: "text.alignleft"
+		case .history: "clock.fill"
+		case .logs: "list.bullet.rectangle.fill"
 		case .backup: "clock.arrow.circlepath"
-		case .reset: "trash"
+		case .reset: "trash.fill"
+		}
+	}
+
+	/// Tile colour per page, from Apple's system palette the way
+	/// iOS Settings assigns one colour per row.
+	var iconColor: Color {
+		switch self {
+		case .about, .tabBar, .storage, .logs: .gray
+		case .appearance, .signingOptions: .purple
+		case .language, .downloads, .installation, .selfUpdates: .blue
+		case .appIcon: .pink
+		case .notifications, .reset: .red
+		case .confirmations, .reSignApps, .tweaks, .filesCompression: .orange
+		case .sources, .webManager: .teal
+		case .appUpdates, .certificates, .backup: .green
+		case .history: .indigo
 		}
 	}
 

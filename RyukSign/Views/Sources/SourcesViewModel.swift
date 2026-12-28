@@ -50,26 +50,39 @@ final class SourcesViewModel: ObservableObject {
 			source.sourceURL.map { (source, RyukSignAPI.catalogURL(for: $0)) }
 		}
 		guard !items.isEmpty else { return }
-		let decoded: [(Int, ASRepository)] = await withTaskGroup(
-			of: (Int, ASRepository)?.self
-		) { group in
-			for (index, item) in items.enumerated() {
-				let url = item.1
-				group.addTask(priority: .userInitiated) {
-					guard let hit = SourceCache.data(for: url),
-						  let repo = try? JSONDecoder().decode(ASRepository.self, from: hit.data)
-					else { return nil }
-					return (index, repo)
+		// Decode a few catalogs at a time and publish each batch:
+		// decoding every (multi-megabyte) catalog at once spikes
+		// memory on iPhone 12, and waiting for the largest one
+		// before painting anything defeats Instant Home. Only
+		// missing keys are merged, so a network refresh that
+		// lands meanwhile is never overwritten by the cache.
+		for start in stride(from: 0, to: items.count, by: 3) {
+			let chunk = Array(items[start..<min(start + 3, items.count)])
+			// Indices cross task boundaries, never the
+			// NSManagedObject itself (not thread-safe).
+			let decoded: [(Int, ASRepository)] = await withTaskGroup(
+				of: (Int, ASRepository)?.self
+			) { group in
+				for (offset, item) in chunk.enumerated() {
+					let url = item.1
+					group.addTask(priority: .userInitiated) {
+						guard let hit = SourceCache.data(for: url),
+							  let repo = try? JSONDecoder().decode(ASRepository.self, from: hit.data)
+						else { return nil }
+						return (offset, repo)
+					}
 				}
+				var out: [(Int, ASRepository)] = []
+				for await hit in group { if let hit { out.append(hit) } }
+				return out
 			}
-			var out: [(Int, ASRepository)] = []
-			for await hit in group { if let hit { out.append(hit) } }
-			return out
+			guard !decoded.isEmpty else { continue }
+			var working = sources
+			for (offset, repo) in decoded where working[chunk[offset].0] == nil {
+				working[chunk[offset].0] = repo
+			}
+			sources = working
 		}
-		guard sources.isEmpty, !decoded.isEmpty else { return }
-		var working: [AltSource: ASRepository] = [:]
-		for (index, repo) in decoded { working[items[index].0] = repo }
-		sources = working
 	}
 
 	@MainActor
@@ -172,28 +185,33 @@ final class SourcesViewModel: ObservableObject {
 		}
 
 		if cacheEnabled {
-			// Small sources shouldn't wait on huge catalogs.
-			await withTaskGroup(of: (index: Int, date: Date, repo: ASRepository)?.self) { group in
-				for (index, item) in items.enumerated() {
-					let url = item.url
-					group.addTask(priority: .userInitiated) {
-						guard
-							let hit = SourceCache.data(for: url),
-							let repo = try? JSONDecoder().decode(ASRepository.self, from: hit.data)
-						else {
-							return nil
+			// Bounded parallel decode, published per batch (see
+			// preloadCachedSources): small sources shouldn't wait
+			// on huge catalogs, and all-at-once decoding spikes
+			// memory on iPhone 12.
+			for start in stride(from: 0, to: items.count, by: 3) {
+				let end = min(start + 3, items.count)
+				await withTaskGroup(of: (index: Int, date: Date, repo: ASRepository)?.self) { group in
+					for index in start..<end {
+						let url = items[index].url
+						group.addTask(priority: .userInitiated) {
+							guard
+								let hit = SourceCache.data(for: url),
+								let repo = try? JSONDecoder().decode(ASRepository.self, from: hit.data)
+							else {
+								return nil
+							}
+							return (index, hit.date, repo)
 						}
-						return (index, hit.date, repo)
 					}
-				}
-
-				for await hit in group {
-					guard let hit else { continue }
-					let source = items[hit.index].source
-					items[hit.index].cachedAt = hit.date
-					if working[source] == nil {
-						working[source] = hit.repo
-						sources = working
+					for await hit in group {
+						guard let hit else { continue }
+						let source = items[hit.index].source
+						items[hit.index].cachedAt = hit.date
+						if working[source] == nil {
+							working[source] = hit.repo
+							sources = working
+						}
 					}
 				}
 			}
@@ -240,15 +258,38 @@ final class SourcesViewModel: ObservableObject {
 								return (globalIndex, nil)
 							}
 						}
+						// Conditional revalidation: an unchanged
+						// catalog answers 304 and the cached copy
+						// (already published above) stays, instead
+						// of re-downloading megabytes every refresh.
+						let validators = cacheURL.flatMap { SourceCache.validators(for: $0) }
 						let repo: ASRepository? = await withCheckedContinuation { continuation in
-							service.fetch(from: url, headers: headers, onData: { data in
-								if let cacheURL { SourceCache.store(data, for: cacheURL) }
-							}) { (result: RepositoryDataHandler) in
+							service.fetch(
+								from: url,
+								headers: headers,
+								etag: validators?.etag,
+								lastModified: validators?.lastModified,
+								onResponseData: { data, etag, lastModified in
+									if let cacheURL {
+										SourceCache.store(data, for: cacheURL, etag: etag, lastModified: lastModified)
+									}
+								},
+								onNotModified: { etag, lastModified in
+									if let cacheURL {
+										SourceCache.touch(for: cacheURL, etag: etag, lastModified: lastModified)
+									}
+								}
+							) { (result: RepositoryDataHandler) in
 								switch result {
 								case .success(let repo):
 									continuation.resume(returning: repo)
 								case .failure(let error):
-									Logger.misc.error("Source fetch FAILED\(isPremium ? " [PREMIUM]" : "", privacy: .public) \(url.absoluteString, privacy: .public): \(error.localizedDescription, privacy: .public)")
+									if let fetchError = error as? NBFetchService.NBFetchServiceError,
+									   case .notModified = fetchError {
+										// Cached copy is current; keep it.
+									} else {
+										Logger.misc.error("Source fetch FAILED\(isPremium ? " [PREMIUM]" : "", privacy: .public) \(url.absoluteString, privacy: .public): \(error.localizedDescription, privacy: .public)")
+									}
 									continuation.resume(returning: nil)
 								}
 							}

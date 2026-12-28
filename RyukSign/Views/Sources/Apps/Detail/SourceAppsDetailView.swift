@@ -190,8 +190,6 @@ struct SourceAppsDetailView: View {
 				}
 
 				Divider()
-				_infoPills(app: app)
-				Divider()
 				_infoStrip
 				Divider()
 
@@ -398,8 +396,14 @@ struct SourceAppsDetailView: View {
 		}
 		.flexibleHeaderScrollView()
 		.shouldSetInset()
-		_topBar
 		}
+		// One overlay anchored to the physical top of the screen.
+		// As a ZStack sibling it inherited whatever top safe-area
+		// inset the pushing tab had — from Search that inset still
+		// includes the hidden navigation bar + search drawer, so
+		// the bar (and its star/share pill) landed far below the
+		// status bar, unlike every other entry point.
+		.overlay(alignment: .top) { _topBar }
 		.toolbar(.hidden, for: .navigationBar)
 		// Hiding the navigation bar makes SwiftUI/UIKit disable the
 		// native interactive pop gesture, so edge-swipe back died on
@@ -470,23 +474,6 @@ extension SourceAppsDetailView {
 				startPoint: .top,
 				endPoint: .center
 			)
-		}
-	}
-
-	@ViewBuilder
-	private func _infoPills(app: ASRepository.App) -> some View {
-		let pillItems = _buildPills(from: app)
-		HStack(spacing: 6) {
-			ForEach(pillItems.indices, id: \.hashValue) { index in
-				let pill = pillItems[index]
-				NBPillView(
-					title: pill.title,
-					icon: pill.icon,
-					color: pill.color,
-					index: index,
-					count: pillItems.count
-				)
-			}
 		}
 	}
 
@@ -695,24 +682,6 @@ extension SourceAppsDetailView {
 		}
 	}
 
-	private func _buildPills(from app: ASRepository.App) -> [NBPillItem] {
-		var pills: [NBPillItem] = []
-
-		if let version = app.currentVersion {
-			pills.append(NBPillItem(title: version, icon: "tag", color: Color.accentColor))
-		}
-
-		if let minimum = _minimumOSVersion {
-			pills.append(NBPillItem(title: "iOS \(minimum)+", icon: "iphone", color: .secondary))
-		}
-
-		if let size = app.size {
-			pills.append(NBPillItem(title: size.formattedByteCount, icon: "archivebox", color: .secondary))
-		}
-
-		return pills
-	}
-
 	@ViewBuilder
 	private func _infoRow(title: String, value: String) -> some View {
 		LabeledContent(title, value: value)
@@ -784,8 +753,20 @@ extension SourceAppsDetailView {
 			// Container surface: star/share inside are the buttons.
 			.wasmGlassSurface(corner: 22)
 		}
+		.frame(height: 44)
 		.padding(.horizontal, 16)
-		.padding(.top, 8)
+		.padding(.top, Self._statusBarHeight + 8)
+		.frame(maxWidth: .infinity, alignment: .top)
+		.fixedSize(horizontal: false, vertical: true)
+		.ignoresSafeArea(edges: .top)
+	}
+
+	/// Physical status-bar height, independent of the pushing
+	/// tab's safe area (Search's includes nav bar + drawer).
+	private static var _statusBarHeight: CGFloat {
+		UIApplication.shared.connectedScenes
+			.compactMap { ($0 as? UIWindowScene)?.statusBarManager?.statusBarFrame.height }
+			.first ?? 47
 	}
 
 	/// Source news pinned to this app = App Store "Events".
@@ -823,13 +804,24 @@ extension SourceAppsDetailView {
 		}
 	}
 
-	/// App Store info strip: ratings / age / category / developer /
-	/// language / size. App Store data when listed, source data as
-	/// fallback, cells omitted when neither knows — never faked.
+	/// Single App Store info strip: version / minimum iOS / ratings /
+	/// age / category / developer / language / size. The old version
+	/// and iOS pills live here as strip cells, in the same App Store
+	/// identity (uppercase header, bold value, caption footer, hairline
+	/// dividers) — one row only. App Store data when listed, source
+	/// data as fallback, cells omitted when neither knows — never faked.
 	@ViewBuilder
 	private var _infoStrip: some View {
 		ScrollView(.horizontal, showsIndicators: false) {
 			HStack(spacing: 0) {
+				if let version = app.currentVersion ?? _metadata.version {
+					_stripCell(header: .localized("Version"), value: version,
+							   footer: nil, stars: nil)
+				}
+				if let minimum = _minimumOSVersion {
+					_stripCell(header: .localized("Minimum iOS"), value: "\(minimum)+",
+							   footer: "iOS", stars: nil)
+				}
 				if let rating = _metadata.rating {
 					_stripCell(
 						header: _metadata.ratingCount.map { String.localized("%@ Ratings", arguments: Self._compactCount($0)) } ?? .localized("Ratings"),
@@ -887,6 +879,12 @@ extension SourceAppsDetailView {
 					.font(.caption)
 					.foregroundStyle(.secondary)
 					.lineLimit(1)
+			} else {
+				// Reserve the footer line so cells without one
+				// (version, size) stay aligned with the rest.
+				Text(verbatim: " ")
+					.font(.caption)
+					.hidden()
 			}
 		}
 		.frame(minWidth: 96)

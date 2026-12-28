@@ -216,7 +216,7 @@ final class ToastWindowManager {
 
 		_retries = 0
 
-		let host = UIHostingController(rootView: ToastHostView())
+		let host = UIHostingController(rootView: ToastHostView().wasmRootEnvironment())
 		host.view.backgroundColor = .clear
 		host.view.isOpaque = false
 

@@ -13,7 +13,7 @@ import NetworkExtension
 // MARK: - View
 struct TunnelView: View {
 	@AppStorage(LoopbackVPN.autoConnectKey) private var _autoConnectVPN = true
-	@AppStorage(LoopbackVPN.mobileDataFallbackKey) private var _serverOnMobileData = true
+	@AppStorage(LoopbackVPN.mobileDataFallbackKey) private var _serverOnMobileData = false
 	@AppStorage(BuiltInTunnel.idleTimeoutKey) private var _idleTimeout = BuiltInTunnel.defaultIdleTimeout
 	@ObservedObject private var _tunnel = BuiltInTunnel.shared
 	@State private var _connection = InstallConnection.current

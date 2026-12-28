@@ -13,6 +13,7 @@
 //
 
 import SwiftUI
+import ImageIO
 import Nuke
 
 struct HomeHeroSnapshotItem: Codable, Identifiable, Sendable {
@@ -46,10 +47,56 @@ enum HomeHeroSnapshotStore {
 		var page: Int
 	}
 
+	// Application Support, not Caches: iOS purges Caches under
+	// storage pressure, which silently turned the next cold
+	// launch back into a loading shape. Excluded from backup —
+	// every byte here is re-downloadable artwork.
 	private static var directory: URL {
+		URL.applicationSupportDirectory
+			.appendingPathComponent("WasmSign", isDirectory: true)
+			.appendingPathComponent("HomeHero", isDirectory: true)
+	}
+
+	private static var _legacyDirectory: URL {
 		let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
 			?? URL.temporaryDirectory
 		return base.appendingPathComponent("wasm-home-hero", isDirectory: true)
+	}
+
+	/// Decoded snapshot artwork. `image(for:)` is called from
+	/// view bodies, so without this every render re-decoded the
+	/// JPEG from disk on the main thread while scrolling.
+	private static let _decodedCache: NSCache<NSString, UIImage> = {
+		let cache = NSCache<NSString, UIImage>()
+		cache.countLimit = 24
+		cache.totalCostLimit = 32 * 1024 * 1024
+		return cache
+	}()
+
+	private static let _prepareLock = NSLock()
+
+	private static func _prepareDirectory() {
+		_prepareLock.lock()
+		defer { _prepareLock.unlock() }
+		let fm = FileManager.default
+		try? fm.createDirectory(at: directory, withIntermediateDirectories: true)
+		var values = URLResourceValues()
+		values.isExcludedFromBackup = true
+		var dir = directory
+		try? dir.setResourceValues(values)
+		// One-time migration from the old Caches location.
+		guard let legacy = try? fm.contentsOfDirectory(
+			at: _legacyDirectory, includingPropertiesForKeys: nil
+		) else { return }
+		for file in legacy {
+			let destination = directory.appendingPathComponent(file.lastPathComponent)
+			if fm.fileExists(atPath: destination.path) {
+				try? fm.removeItem(at: file)
+			} else {
+				try? fm.moveItem(at: file, to: destination)
+			}
+		}
+		try? fm.removeItem(at: _legacyDirectory)
 	}
 
 	private static var payloadURL: URL {
@@ -68,6 +115,7 @@ enum HomeHeroSnapshotStore {
 	}
 
 	private static func _loadFromDisk() -> HomeHeroSnapshot? {
+		_prepareDirectory()
 		guard let data = try? Data(contentsOf: payloadURL),
 			  let payload = try? JSONDecoder().decode(Payload.self, from: data),
 			  !payload.items.isEmpty
@@ -75,8 +123,7 @@ enum HomeHeroSnapshotStore {
 		let page = min(max(payload.page, 0), payload.items.count - 1)
 		var images: [Int: UIImage] = [:]
 		for index in max(0, page - 1)...min(payload.items.count - 1, page + 1) {
-			if let file = payload.items[index].artworkFile,
-			   let image = UIImage(contentsOfFile: directory.appendingPathComponent(file).path) {
+			if let image = image(for: payload.items[index]) {
 				images[index] = image
 			}
 		}
@@ -85,7 +132,27 @@ enum HomeHeroSnapshotStore {
 
 	static func image(for item: HomeHeroSnapshotItem) -> UIImage? {
 		guard let file = item.artworkFile else { return nil }
-		return UIImage(contentsOfFile: directory.appendingPathComponent(file).path)
+		let url = directory.appendingPathComponent(file)
+		let stamp = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?
+			.contentModificationDate?.timeIntervalSince1970 ?? 0
+		let key = "\(file)|\(stamp)" as NSString
+		if let cached = _decodedCache.object(forKey: key) { return cached }
+		// Downsample during decode (ImageIO thumbnail) instead of
+		// decoding the full JPEG and scaling it on every draw:
+		// the hero is ~390pt wide, so 780px is all it can show.
+		guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+			  let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+				kCGImageSourceCreateThumbnailFromImageAlways: true,
+				kCGImageSourceThumbnailMaxPixelSize: 780,
+				kCGImageSourceCreateThumbnailWithTransform: true
+			  ] as CFDictionary)
+		else { return nil }
+		let image = UIImage(cgImage: cgImage)
+		_decodedCache.setObject(
+			image, forKey: key,
+			cost: cgImage.width * cgImage.height * 4
+		)
+		return image
 	}
 
 	/// Persist the visible hero window and prefetch artwork:
@@ -97,27 +164,73 @@ enum HomeHeroSnapshotStore {
 		guard !items.isEmpty else { return }
 		Task.detached(priority: .utility) {
 			let fm = FileManager.default
-			try? fm.createDirectory(at: directory, withIntermediateDirectories: true)
+			_prepareDirectory()
 			var saved = items
-			// Warm the pipeline for everything upcoming.
-			for url in prefetchURLs {
-				_ = try? await ImagePipeline.shared.image(for: url)
+			// Warm the pipeline for everything upcoming, a few at
+			// a time (sequential warming of ~20 hero images took
+			// longer than the rotation it was preparing for).
+			// The request must match the hero view's exactly —
+			// resize(width: 720) — or the prefetch caches a
+			// full-size variant the view never asks for and the
+			// swipe still waits on the network. Visible window
+			// first at normal priority, next batch low.
+			var seen = Set<String>()
+			let requests: [ImageRequest] = prefetchURLs.enumerated().compactMap { index, url in
+				guard seen.insert(url.absoluteString).inserted else { return nil }
+				return ImageRequest(
+					url: url,
+					processors: [.resize(width: 720)],
+					priority: index < items.count ? .normal : .low
+				)
 			}
-			for index in saved.indices {
-				guard let raw = saved[index].artworkURL, let url = URL(string: raw) else { continue }
-				// Stable across launches (String.hashValue is not).
-				var hash: UInt64 = 5381
-				for byte in raw.utf8 { hash = hash &* 33 &+ UInt64(byte) }
-				let name = "hero-\(hash).jpg"
-				let file = directory.appendingPathComponent(name)
-				if fm.fileExists(atPath: file.path) {
-					saved[index].artworkFile = name
-					continue
+			for start in stride(from: 0, to: requests.count, by: 4) {
+				let chunk = Array(requests[start..<min(start + 4, requests.count)])
+				await withTaskGroup(of: Void.self) { group in
+					for request in chunk {
+						group.addTask {
+							_ = try? await ImagePipeline.shared.image(for: request)
+						}
+					}
 				}
-				guard let image = try? await ImagePipeline.shared.image(for: url),
-					  let data = downscaledJPEG(image, maxWidth: saved[index].isIconArtwork ? 400 : 900)
-				else { continue }
-				if (try? data.write(to: file, options: .atomic)) != nil {
+			}
+			// Local downscaled copies for the snapshot pages,
+			// encoded a few at a time; the pipeline hits above
+			// make these memory/disk reads, not downloads.
+			for start in stride(from: 0, to: saved.count, by: 3) {
+				let end = min(start + 3, saved.count)
+				let written: [(Int, String)] = await withTaskGroup(
+					of: (Int, String)?.self
+				) { group in
+					for index in start..<end {
+						let item = saved[index]
+						group.addTask {
+							guard let raw = item.artworkURL,
+								  let url = URL(string: raw) else { return nil }
+							// Stable across launches (String.hashValue is not).
+							var hash: UInt64 = 5381
+							for byte in raw.utf8 { hash = hash &* 33 &+ UInt64(byte) }
+							let name = "hero-\(hash).jpg"
+							let file = directory.appendingPathComponent(name)
+							if fm.fileExists(atPath: file.path) {
+								return (index, name)
+							}
+							let request = ImageRequest(
+								url: url, processors: [.resize(width: 720)]
+							)
+							guard let image = try? await ImagePipeline.shared.image(for: request),
+								  let data = downscaledJPEG(
+									image, maxWidth: item.isIconArtwork ? 400 : 720
+								  ),
+								  (try? data.write(to: file, options: .atomic)) != nil
+							else { return nil }
+							return (index, name)
+						}
+					}
+					var out: [(Int, String)] = []
+					for await hit in group { if let hit { out.append(hit) } }
+					return out
+				}
+				for (index, name) in written {
 					saved[index].artworkFile = name
 				}
 			}

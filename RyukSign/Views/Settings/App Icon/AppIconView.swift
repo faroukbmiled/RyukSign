@@ -84,9 +84,15 @@ struct AppIconView: View {
 	}
 
 	private func _select(_ icon: AltIcon) {
-		guard UIApplication.shared.supportsAlternateIcons else { return }
-		guard _pendingIcon == nil, _currentIcon != icon.key else {
-			_syncFromSystem()
+		guard UIApplication.shared.supportsAlternateIcons else {
+			Toast.error(.localized("Alternate icons are not supported on this device"))
+			return
+		}
+		// Re-tapping the checked row re-applies it when the system
+		// value disagrees (checkmark moved but icon never changed).
+		guard _pendingIcon == nil else { return }
+		if _currentIcon == icon.key,
+		   Self._normalized(UIApplication.shared.alternateIconName) == icon.key {
 			return
 		}
 		let previous = _currentIcon
@@ -101,20 +107,47 @@ struct AppIconView: View {
 				_syncFromSystem()
 			}
 		}
+		_apply(icon, previous: previous, attempt: 0)
+	}
+
+	/// Applies and then verifies against the system value: a
+	/// completion with no error is not proof the icon changed
+	/// (sideloaded copies can silently keep the old icon), so
+	/// poll `alternateIconName`, retry once, and only then move
+	/// the checkmark for good — otherwise revert and say so.
+	private func _apply(_ icon: AltIcon, previous: String?, attempt: Int) {
 		UIApplication.shared.setAlternateIconName(icon.key) { error in
 			DispatchQueue.main.async {
-				_pendingIcon = nil
 				if let error {
+					_pendingIcon = nil
 					Toast.error(error.localizedDescription)
 					withAnimation(.easeInOut(duration: 0.2)) {
 						_currentIcon = Self._normalized(UIApplication.shared.alternateIconName) ?? previous
 					}
-				} else {
-					// Trust the requested key; the system value may still lag.
-					_lastConfirmedAt = Date()
-					withAnimation(.easeInOut(duration: 0.2)) { _currentIcon = icon.key }
-					_storedIcon = icon.key ?? ""
-					_iconRevision = UUID().uuidString
+					return
+				}
+				Task { @MainActor in
+					for _ in 0..<10 {
+						if Self._normalized(UIApplication.shared.alternateIconName) == icon.key {
+							_pendingIcon = nil
+							_lastConfirmedAt = Date()
+							withAnimation(.easeInOut(duration: 0.2)) { _currentIcon = icon.key }
+							_storedIcon = icon.key ?? ""
+							_iconRevision = UUID().uuidString
+							return
+						}
+						try? await Task.sleep(nanoseconds: 300_000_000)
+					}
+					if attempt == 0 {
+						_apply(icon, previous: previous, attempt: 1)
+					} else {
+						_pendingIcon = nil
+						Toast.error(.localized("The icon did not change. Try again"))
+						withAnimation(.easeInOut(duration: 0.2)) {
+							_currentIcon = Self._normalized(UIApplication.shared.alternateIconName) ?? previous
+						}
+						_storedIcon = _currentIcon ?? ""
+					}
 				}
 			}
 		}
@@ -131,7 +164,8 @@ struct AppIconView: View {
 			AltIcon(displayName: "WasmSign Aurora", author: "Mustafa", key: "WasmAurora"),
 			AltIcon(displayName: "WasmSign Sunset", author: "Mustafa", key: "WasmSunset"),
 			AltIcon(displayName: "WasmSign Ocean", author: "Mustafa", key: "WasmOcean"),
-			AltIcon(displayName: "WasmSign Rose", author: "Mustafa", key: "WasmRose")
+			AltIcon(displayName: "WasmSign Rose", author: "Mustafa", key: "WasmRose"),
+			AltIcon(displayName: "WasmSign Bubble", author: "Mustafa", key: "WasmBubble")
 		]),
 		("RyukSign", [
 			AltIcon(displayName: "RyukSign", author: "Ryuk", key: "RyukSign"),
@@ -194,6 +228,9 @@ extension AppIconView {
 
 				if ["WasmAurora", "WasmSunset", "WasmOcean", "WasmRose"].contains(icon.key ?? "") {
 					NewTag(setting: "appIcon.newIcons")
+				}
+				if icon.key == "WasmBubble" {
+					NewTag(setting: "appIcon.bubbleIcon")
 				}
 
 				Spacer()

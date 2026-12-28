@@ -23,27 +23,11 @@ struct ExpandableText: View {
 	private var shown: String { translated ?? text }
 
 	var body: some View {
+		let attributed = Self._linkified(shown)
+		let hasLinks = attributed.runs.contains { $0.link != nil }
+
 		VStack(alignment: .leading, spacing: 4) {
-			Text(shown)
-				.lineLimit(expanded ? nil : lineLimit)
-				.background(
-					Text(shown)
-						.lineLimit(lineLimit)
-						.background(GeometryReader { proxy in
-							Color.clear
-								.onAppear {
-									let totalHeight = proxy.size.height
-									let lineHeight = UIFont.preferredFont(forTextStyle: .body).lineHeight
-									truncated = totalHeight > lineHeight * CGFloat(lineLimit)
-								}
-						})
-						.hidden()
-				)
-                .onTapGesture {pGesture in
-                    withAnimation {
-                        expanded.toggle()
-                    }
-                }
+			_text(attributed, hasLinks: hasLinks)
 
 			HStack {
 				if truncated {
@@ -76,6 +60,123 @@ struct ExpandableText: View {
 			translated = nil
 			languages = await TextTranslator.languages(for: text)
 		}
+	}
+
+	// Links inside the text (description, What's New, release notes) must be
+	// tappable. A tap-to-expand gesture on the whole text would swallow link
+	// taps, so it only applies when the text contains no links; the
+	// More/Less button below always expands either way.
+	@ViewBuilder
+	private func _text(_ attributed: AttributedString, hasLinks: Bool) -> some View {
+		let text = Text(attributed)
+			.lineLimit(expanded ? nil : lineLimit)
+			.background(
+				Text(shown)
+					.lineLimit(lineLimit)
+					.background(GeometryReader { proxy in
+						Color.clear
+							.onAppear {
+								let totalHeight = proxy.size.height
+								let lineHeight = UIFont.preferredFont(forTextStyle: .body).lineHeight
+								truncated = totalHeight > lineHeight * CGFloat(lineLimit)
+							}
+					})
+					.hidden()
+			)
+
+		if hasLinks {
+			text
+		} else {
+			text.onTapGesture {
+				withAnimation {
+					expanded.toggle()
+				}
+			}
+		}
+	}
+
+	// Cached like MarkdownView: descriptions can be long and this view
+	// re-renders while scrolling.
+	private static var _linkCache: [String: AttributedString] = [:]
+
+	// Turns markdown links [title](url), autolinks <url>, bare scheme URLs,
+	// and anything NSDataDetector recognises (www./domain links, emails)
+	// into tappable links, preserving the rest of the text exactly.
+	private static func _linkified(_ string: String) -> AttributedString {
+		if let cached = _linkCache[string] { return cached }
+
+		var result = AttributedString()
+		let ns = string as NSString
+		let pattern = #"\[([^\]\n]+)\]\((https?://[^)\s]+)\)|<(https?://[^>\s]+)>|\b[a-zA-Z][a-zA-Z0-9+.\-]*://[^\s<>\[\]()"]+"#
+		if let regex = try? NSRegularExpression(pattern: pattern) {
+			var cursor = 0
+			for match in regex.matches(in: string, range: NSRange(location: 0, length: ns.length)) {
+				if match.range.location > cursor {
+					result += AttributedString(ns.substring(with: NSRange(location: cursor, length: match.range.location - cursor)))
+				}
+
+				let label: String
+				let urlString: String
+				var trailing = ""
+				if match.range(at: 1).location != NSNotFound {
+					label = ns.substring(with: match.range(at: 1))
+					urlString = ns.substring(with: match.range(at: 2))
+				} else if match.range(at: 3).location != NSNotFound {
+					urlString = ns.substring(with: match.range(at: 3))
+					label = urlString
+				} else {
+					// Bare URL: sentence punctuation stuck to the end is not
+					// part of the link.
+					var bare = ns.substring(with: match.range)
+					while let last = bare.last, ".,;:!?".contains(last) {
+						trailing = String(last) + trailing
+						bare.removeLast()
+					}
+					urlString = bare
+					label = bare
+				}
+
+				if let url = URL(string: urlString) {
+					var piece = AttributedString(label)
+					piece.link = url
+					piece.foregroundColor = .accentColor
+					piece.underlineStyle = .single
+					result += piece
+				} else {
+					result += AttributedString(ns.substring(with: match.range))
+					trailing = ""
+				}
+				if !trailing.isEmpty {
+					result += AttributedString(trailing)
+				}
+				cursor = match.range.location + match.range.length
+			}
+			if cursor < ns.length {
+				result += AttributedString(ns.substring(from: cursor))
+			}
+		} else {
+			result = AttributedString(string)
+		}
+
+		if let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) {
+			let plain = String(result.characters)
+			let plainNS = plain as NSString
+			for match in detector.matches(in: plain, range: NSRange(location: 0, length: plainNS.length)) {
+				guard
+					let url = match.url,
+					let range = Range<AttributedString.Index>(match.range, in: result),
+					result[range].link == nil
+				else {
+					continue
+				}
+				result[range].link = url
+				result[range].foregroundColor = .accentColor
+				result[range].underlineStyle = .single
+			}
+		}
+
+		_linkCache[string] = result
+		return result
 	}
 
 	@ViewBuilder

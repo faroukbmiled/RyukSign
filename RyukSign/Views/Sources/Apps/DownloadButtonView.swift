@@ -222,9 +222,7 @@ struct DownloadButtonView: View {
             }
         }
         if !appBundleId.isEmpty, !ids.contains(appBundleId) { ids.append(appBundleId) }
-        isActuallyInstalled = ids.contains {
-            UIApplication.isAppInstalled(with: $0) || InstalledAppState.current(for: $0) != nil
-        }
+        isActuallyInstalled = AppOpener.isInstalled(anyOf: ids)
 
         isCheckingInstalled = false
     }

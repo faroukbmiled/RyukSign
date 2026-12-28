@@ -116,6 +116,7 @@ struct SettingsView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .environment(\.defaultMinListRowHeight, 44)
         .toolbar {
             if let onClose {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -157,7 +158,7 @@ extension SettingsView {
 
         NBSection(.localized("Profile")) {
             HStack(spacing: 10) {
-                Label(.localized("Profile Name"), systemImage: "person.text.rectangle")
+                SettingsLabel(.localized("Profile Name"), systemImage: "person.text.rectangle.fill", color: .blue)
                 Spacer()
                 TextField(.localized("Your name"), text: $_profileName)
                     .multilineTextAlignment(.trailing)
@@ -181,7 +182,7 @@ extension SettingsView {
                 _showEditHome = true
             } label: {
                 HStack {
-                    Label(.localized("Edit Home"), systemImage: "slider.horizontal.3")
+                    SettingsLabel(.localized("Edit Home"), systemImage: "slider.horizontal.3", color: .indigo)
                     Spacer()
                     Image(systemName: "chevron.right")
                         .font(.caption.weight(.semibold))
@@ -216,7 +217,7 @@ extension SettingsView {
 
         NBSection(.localized("Sources & Updates")) {
             NavigationLink { TelegramFilesView() } label: {
-                Label(.localized("IPAs from Telegram"), systemImage: "paperplane")
+                SettingsLabel(.localized("IPAs from Telegram"), systemImage: "paperplane.fill", color: .blue)
             }
             _link(.sources)
             _link(.appUpdates)
@@ -245,7 +246,7 @@ extension SettingsView {
             _showProfileEditor = true
         } label: {
             HStack {
-                Label(.localized("Profile Picture"), systemImage: "person.crop.circle")
+                SettingsLabel(.localized("Profile Picture"), systemImage: "person.crop.circle.fill", color: .gray)
                 Spacer()
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
@@ -276,9 +277,9 @@ extension SettingsView {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Image(systemName: "camera.circle.fill")
-                        .font(.title2)
-                        .foregroundStyle(.secondary)
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.tertiary)
                 }
                 .padding(.vertical, 6)
                 .contentShape(Rectangle())
@@ -290,7 +291,7 @@ extension SettingsView {
     }
 
     private var _profileAvatar: some View {
-        WasmProfileAvatarView(size: 64)
+        WasmProfileAvatarView(size: 60)
     }
 
     @ViewBuilder
@@ -304,11 +305,7 @@ extension SettingsView {
             Section {
                 ForEach(Array(_settingMatches.enumerated()), id: \.offset) { _, match in
                     NavigationLink(value: SettingsRoute(page: match.page, focus: match.title)) {
-                        Label {
-                            NBTitleWithSubtitleView(title: match.title, subtitle: match.page.title)
-                        } icon: {
-                            Image(systemName: match.page.systemImage)
-                        }
+                        SettingsLabel(match.title, systemImage: match.page.systemImage, color: match.page.iconColor, subtitle: match.page.title)
                     }
                 }
             }
@@ -329,14 +326,12 @@ extension SettingsView {
 
     private func _link(_ page: SettingsPage) -> some View {
         NavigationLink(value: SettingsRoute(page: page)) {
-            HStack {
-                Label {
-                    HStack(spacing: 8) {
-                        Text(page.title)
-                        NewTag(page)
-                    }
-                } icon: {
-                    Image(systemName: page.systemImage)
+            HStack(spacing: 12) {
+                SettingsIconTile(systemImage: page.systemImage, color: page.iconColor)
+                HStack(spacing: 8) {
+                    Text(page.title)
+                        .foregroundStyle(.primary)
+                    NewTag(page)
                 }
                 if page == .installation && _tunnel.status == .connected {
                     Spacer()
@@ -360,10 +355,11 @@ extension SettingsView {
     private func _feedback() -> some View {
         Section {
             NavigationLink(value: SettingsRoute(page: .about)) {
-                Label {
+                HStack(spacing: 12) {
+                    FRAppIconView(size: 29)
+                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                     Text(verbatim: .localized("About %@", arguments: Bundle.main.name))
-                } icon: {
-					FRAppIconView(size: 23)
+                        .foregroundStyle(.primary)
                 }
             }
             
@@ -386,7 +382,7 @@ extension SettingsView {
                     UIApplication.open(FileManager.default.certificates.toSharedDocumentsURL()!)
                 }
             } label: {
-                RowLabel(title: .localized("Open in Files"), systemImage: "folder")
+                RowLabel(title: .localized("Open in Files"), systemImage: "folder.fill", color: .blue)
             }
         }
     }

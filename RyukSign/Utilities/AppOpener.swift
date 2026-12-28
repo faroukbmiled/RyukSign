@@ -15,6 +15,22 @@
 import UIKit
 
 enum AppOpener {
+	/// The one installed-check every surface must use.
+	/// `applicationIsInstalled:` alone stopped answering for
+	/// sandboxed apps on current iOS, so Library/Home showed
+	/// Install/GET for apps that were really on the device,
+	/// while app detail (which also asked LSApplicationProxy
+	/// via InstalledAppState) correctly showed OPEN. Ask both.
+	static func isInstalled(_ bundleID: String) -> Bool {
+		!bundleID.isEmpty
+			&& (UIApplication.isAppInstalled(with: bundleID)
+				|| InstalledAppState.current(for: bundleID) != nil)
+	}
+
+	static func isInstalled(anyOf bundleIDs: [String]) -> Bool {
+		bundleIDs.contains { isInstalled($0) }
+	}
+
 	struct Failure {
 		let installedIDs: [String]
 		let triedIDs: [String]
@@ -58,7 +74,7 @@ enum AppOpener {
 			}
 		}
 		for id in extraIDs where !id.isEmpty && !ids.contains(id) { ids.append(id) }
-		let installed = ids.filter { UIApplication.isAppInstalled(with: $0) }
+		let installed = ids.filter { isInstalled($0) }
 		let allSchemes = entries.flatMap { schemes(for: $0) }
 
 		// 1. Private workspace open, installed IDs first.

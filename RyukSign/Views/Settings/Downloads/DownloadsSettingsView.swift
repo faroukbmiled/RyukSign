@@ -24,7 +24,7 @@ struct DownloadsSettingsView: View {
 	var body: some View {
 		NBList(.localized("Downloads")) {
 			Section {
-				DownloadDisplayPreview(prefs: _tabs, display: _display, size: _size, headerState: _headerState)
+				DownloadDisplayPreview(prefs: _tabs, display: _display, size: _size, headerState: _headerState, menuColor: _menuColor, fitsMenu: _fitsMenu, showsHeaderInSources: _showsHeaderInSources)
 			}
 
 			Section {
@@ -135,9 +135,12 @@ private struct DownloadDisplayPreview: View {
 	let display: DownloadDisplay
 	let size: CGFloat
 	let headerState: ConditionalDownloadHeaderView.HeaderState
+	let menuColor: DownloadMenuColor
+	let fitsMenu: Bool
+	let showsHeaderInSources: Bool
 
 	private static let _sample: Download = {
-		let download = Download(id: "preview", url: URL(fileURLWithPath: "/RyukSign.ipa"))
+		let download = Download(id: "preview", url: URL(fileURLWithPath: "/WasmSign.ipa"))
 		download.isActive = true
 		download.totalBytes = 48_000_000
 		download.bytesDownloaded = 30_000_000
@@ -152,24 +155,48 @@ private struct DownloadDisplayPreview: View {
 
 	var body: some View {
 		AppPreview(prefs: prefs, downloads: Self._status) {
-			if display == .header {
+			if display == .header && showsHeaderInSources {
 				_header
 					.padding(.top, 10)
 					.transition(.move(edge: .top).combined(with: .opacity))
 			}
 		} overlay: {
 			if display == .floating {
-				DownloadBubbleFace(state: .running(DownloadProgressSummary([Self._sample]), count: 1), size: size)
-					.frame(width: size, height: size)
-					.background { FloatingButtonBackground() }
-					.padding(.trailing, FloatingButtonStage.margin)
-					.padding(.bottom, _bottom)
-					.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-					.transition(.scale(scale: 0.5).combined(with: .opacity))
+				VStack(alignment: .trailing, spacing: 8) {
+					_menuMock
+					DownloadBubbleFace(state: .running(DownloadProgressSummary([Self._sample]), count: 1), size: size)
+						.frame(width: size, height: size)
+						.background { FloatingButtonBackground() }
+				}
+				.padding(.trailing, FloatingButtonStage.margin)
+				.padding(.bottom, _bottom)
+				.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+				.transition(.scale(scale: 0.5).combined(with: .opacity))
 			}
 		}
 		.animation(.smooth, value: display)
 		.animation(.smooth, value: headerState)
+		.animation(.smooth, value: size)
+		.animation(.smooth, value: menuColor)
+		.animation(.smooth, value: fitsMenu)
+		.animation(.smooth, value: showsHeaderInSources)
+	}
+
+	/// Live mock of the floating menu: colour + fit-to-downloads
+	/// height change the moment their settings change.
+	private var _menuMock: some View {
+		VStack(alignment: .leading, spacing: 6) {
+			Capsule().frame(width: 86, height: 8)
+			Capsule().frame(width: 60, height: 8).opacity(0.6)
+			if !fitsMenu {
+				Capsule().frame(width: 74, height: 8).opacity(0.35)
+				Capsule().frame(width: 52, height: 8).opacity(0.2)
+			}
+		}
+		.foregroundStyle(.white.opacity(0.85))
+		.padding(12)
+		.background(menuColor.dark, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+		.overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.primary.opacity(0.12)) }
 	}
 
 	@ViewBuilder

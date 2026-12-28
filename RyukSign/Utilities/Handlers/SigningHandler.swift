@@ -432,7 +432,7 @@ extension SigningHandler {
 
 		let alternateNames = [
 			"WasmTeal", "WasmDark", "WasmPeach", "WasmPastel", "WasmMint",
-			"WasmAurora", "WasmSunset", "WasmOcean", "WasmRose",
+			"WasmAurora", "WasmSunset", "WasmOcean", "WasmRose", "WasmBubble",
 			"RyukSign", "RyukSignWhite", "RyukSignBlack", "RyukSignV2",
 			"RyukSignClassic", "RyukSignOG", "Feather", "Wing",
 			"Donor", "V0", "V1", "V1Mac", "V2Mac"

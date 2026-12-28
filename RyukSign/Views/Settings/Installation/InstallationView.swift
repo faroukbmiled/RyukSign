@@ -22,16 +22,25 @@ struct InstallationView: View {
     var body: some View {
 		NBList(.localized("Installation")) {
 			Section {
-				Picker(.localized("Installation Type"), systemImage: "arrow.down.app", selection: $_installationMethod) {
+				Picker(selection: $_installationMethod) {
 					ForEach(_installationMethods.indices, id: \.description) { index in
 						Text(_installationMethods[index]).tag(index)
+					}
+				} label: {
+					Label {
+						HStack(spacing: 8) {
+							Text(.localized("Installation Type"))
+							NewTag(setting: "installation.fixedOptions")
+						}
+					} icon: {
+						Image(systemName: "arrow.down.app")
 					}
 				}
 				.settingsAnchor(.localized("Installation Type"))
 			} footer: {
 				Text(_installationMethod == 0
-					? .localized("Installs through a local server. Recommended for most people.")
-					: .localized("Installs directly with a pairing file. Reliable, and needs no SSL certificate."))
+					? .localized("Installs through a local server. Recommended for most people. Your choice never changes on its own.")
+					: .localized("Installs directly with a pairing file. Reliable, and needs no SSL certificate. Your choice never changes on its own."))
 			}
 			
 			if _installationMethod == 0 {

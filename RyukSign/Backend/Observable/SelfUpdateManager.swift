@@ -10,6 +10,7 @@ import Combine
 import CoreData
 import UIKit
 import IDeviceSwift
+import NimbleExtensions
 import OSLog
 import UserNotifications
 
@@ -296,7 +297,11 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		guard (json["draft"] as? Bool) != true else { return nil }
 
 		let assets = json["assets"] as? [[String: Any]] ?? []
-		let ipa = assets.first { ($0["name"] as? String)?.lowercased().hasSuffix(".ipa") == true }
+		// Prefer the current asset name; old releases (<= v5.7) shipped
+		// RyukSign.ipa, so keep reading those, then any .ipa as fallback.
+		let ipa = assets.first { ($0["name"] as? String) == "WasmSign.ipa" }
+			?? assets.first { ($0["name"] as? String) == "RyukSign.ipa" }
+			?? assets.first { ($0["name"] as? String)?.lowercased().hasSuffix(".ipa") == true }
 		let downloadURL = (ipa?["browser_download_url"] as? String).flatMap(URL.init)
 		let assetSize = (ipa?["size"] as? NSNumber)?.int64Value ?? 0
 
@@ -376,9 +381,8 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 			return
 		}
 
-		if hasPairing {
-			UserDefaults.standard.set(1, forKey: "Feather.installationMethod")
-		}
+		// Installation options stay exactly as set in Settings:
+		// an update never rewrites the chosen installation method.
 
 		installProgress = 0
 		FileLogger.log("Update \(release.version) [\(method == .server ? "server" : "idevice")] cert=\(certificate.nickname ?? Storage.shared.getProvisionFileDecoded(for: certificate)?.Name ?? "?")", category: "update")
@@ -399,13 +403,12 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 					if installed { _finish(.done); return }
 					throw NSError(domain: "SelfUpdate", code: -8, userInfo: [NSLocalizedDescriptionKey: String.localized("iOS didn't start the server install.")])
 				} catch {
-					// Honest fallback: signed build is in the Library;
-					// with pairing, install it locally instead.
+					// No silent method switch: the update uses the
+					// method chosen in Settings or it stops. The
+					// signed build stays in the Library either way.
 					guard !Task.isCancelled else { return }
-					FileLogger.error("Server update failed, falling back: \(Self.describe(error))", category: "update")
-					guard hasPairing, let signed = _lastSignedUpdate else { throw error }
-					let installed = try await installSignedViaIDevice(signed)
-					_finish(installed ? .done : .signedReady)
+					FileLogger.error("Server update failed: \(Self.describe(error))", category: "update")
+					if _lastSignedUpdate != nil { _finish(.signedReady) } else { throw error }
 				}
 			} else {
 				// Local flow: download (visible in Downloads) -> Library ->
@@ -472,31 +475,57 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		guard await UIApplication.shared.open(url) else {
 			// Fall back to the server's own redirect page.
 			guard await UIApplication.shared.open(server.pageEndpoint) else { return false }
-			return await pollInstallProgress(keepingAlive: server)
+			return await pollInstallProgress(keepingAlive: server, viewModel: viewModel)
 		}
-		return await pollInstallProgress(keepingAlive: server)
+		return await pollInstallProgress(keepingAlive: server, viewModel: viewModel)
 	}
 
-	/// False when the install never starts, like after a dismissed prompt
+	/// False when the install never starts, like after a dismissed prompt.
+	/// The payload is only fetched after the user taps Install on the
+	/// iOS prompt, so a fully delivered payload means the install is
+	/// handed off: close the app completely (foreground and background)
+	/// so iOS replaces it instead of waiting on the running copy. The
+	/// local server must stay alive until then — closing earlier would
+	/// cut the download installd is pulling from it.
 	@MainActor
-	private func pollInstallProgress(keepingAlive server: ServerInstaller? = nil) async -> Bool {
+	private func pollInstallProgress(keepingAlive server: ServerInstaller? = nil, viewModel: InstallerStatusViewModel? = nil) async -> Bool {
 		_ = server // local OTA server must outlive the install prompt
 		guard let bundleId = Bundle.main.bundleIdentifier else { return false }
 		var started = false
+		var deliveredAt: Date?
 		var ticks = 0
 		while ticks < 2400 && !Task.isCancelled {
 			let raw = UIApplication.installProgress(for: bundleId) ?? 0
 			if raw > 0 { started = true }
+			if deliveredAt == nil, (viewModel?.uploadProgress ?? 0) >= 1 {
+				deliveredAt = Date()
+				FileLogger.log("Update payload delivered to iOS, closing app so the update applies", category: "update")
+			}
 			_setInstallProgress(started ? min(1, max(0, (raw - 0.6) / 0.3)) : 0)
-			if started && raw == 0 {
-				_setInstallProgress(1)
+			// Short grace for installd to settle (or re-request a
+			// range) before the process goes away for good.
+			if let deliveredAt, Date().timeIntervalSince(deliveredAt) > 2 {
+				_closeForUpdate()
 				return true
 			}
-			if !started && ticks > 160 { return false }
+			if started && raw == 0 {
+				_setInstallProgress(1)
+				_closeForUpdate()
+				return true
+			}
+			if !started && deliveredAt == nil && ticks > 160 { return false }
 			ticks += 1
 			try? await Task.sleep(nanoseconds: 250_000_000)
 		}
 		return started
+	}
+
+	/// Terminate the process entirely so the updated copy is what
+	/// launches next; iOS finishes the replacement on the home screen.
+	@MainActor
+	private func _closeForUpdate() {
+		UserDefaults.standard.synchronize()
+		UIApplication.shared.suspend()
 	}
 
 	private func _setInstallProgress(_ value: Double) {
@@ -527,7 +556,7 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		phase = .downloading(0)
 		let entry = DownloadManager.shared.startExternalDownload(
 			id: "selfupdate-\(release.tag)",
-			fileName: "RyukSign-\(release.version).ipa",
+			fileName: "WasmSign-\(release.version).ipa",
 			totalBytes: release.assetSize,
 			pause: { [weak self] in self?._downloadTask?.suspend() },
 			resume: { [weak self] in self?._downloadTask?.resume() },
@@ -611,6 +640,10 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		try await BuiltInTunnel.shared.keepingAwake {
 			try await InstallationProxy(viewModel: viewModel).install(at: package, suspend: true)
 		}
+		// Installed over ourselves: close completely so the new
+		// version is what opens next, not this running copy.
+		FileLogger.log("Update installed via iDevice, closing app so the update applies", category: "update")
+		_closeForUpdate()
 		return true
 	}
 

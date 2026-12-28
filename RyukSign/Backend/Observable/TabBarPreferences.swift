@@ -54,6 +54,10 @@ final class TabBarPreferences: ObservableObject {
 	}
 
 	private let _key = "Feather.tabBarPreferences"
+	/// One-time v5.8 migration: Separate Tab becomes the default
+	/// look (always-visible detached circle). Set once, so turning
+	/// it off afterwards is respected forever.
+	private let _separateDefaultKey = "wasm.separateTabDefaultV58"
 	private var _isNormalizing = false
 
 	private struct Stored: Codable {
@@ -126,6 +130,16 @@ final class TabBarPreferences: ObservableObject {
 		} else if defaults.object(forKey: "Feather.showTweaksTab") != nil,
 				  defaults.bool(forKey: "Feather.showTweaksTab") == false {
 			loadedHidden.insert(.tweaks)
+		}
+
+		// v5.7 shipped Separate Tab opt-in only, so for most
+		// saved states nothing visibly changed. Turn it on once
+		// by default on iOS 26+ iPhone; the flag makes a later
+		// manual off stick.
+		if Self.isPhone, #available(iOS 26.0, *),
+		   !defaults.bool(forKey: _separateDefaultKey) {
+			loadedSeparateEnabled = true
+			defaults.set(true, forKey: _separateDefaultKey)
 		}
 
 		self.order = loadedOrder
@@ -225,10 +239,13 @@ final class TabBarPreferences: ObservableObject {
 	}
 
 	/// The separate round button is the system's own detached
-	/// tab (iOS 26 iPhone), so it is native glass, aligned with
-	/// the bar, and the bar minimizes while scrolling. On older
-	/// iOS there is no detached button, so the chosen tab stays
-	/// in the native bar instead of floating above it.
+	/// tab, so it is native glass, aligned with the bar, and
+	/// the bar minimizes while scrolling: iOS 26 via the search
+	/// role, iOS 27+ via the prominent role (iOS 27 put the
+	/// search role back inside the bar, which is why v5.7
+	/// looked unchanged there). On older iOS there is no
+	/// detached button, so the chosen tab stays in the native
+	/// bar instead of floating above it.
 	var isSeparateTabActive: Bool {
 		guard separateTabEnabled, Self.isPhone, Self.hideableTabs.contains(separateTabChoice) else { return false }
 		if #available(iOS 26.0, *) { return true }
@@ -304,7 +321,7 @@ final class TabBarPreferences: ObservableObject {
 
 	var isDefault: Bool {
 		order == TabEnum.defaultTabs && hidden == Self.hiddenByDefault
-			&& defaultLaunch == .library && showsNames && !collapses && !separateTabEnabled && separateTabChoice == .search
+			&& defaultLaunch == .library && showsNames && !collapses && separateTabEnabled && separateTabChoice == .search
 	}
 
 	func reset() {
@@ -313,7 +330,7 @@ final class TabBarPreferences: ObservableObject {
 		defaultLaunch = .library
 		showsNames = true
 		collapses = false
-		separateTabEnabled = false
+		separateTabEnabled = true
 		separateTabChoice = .search
 	}
 

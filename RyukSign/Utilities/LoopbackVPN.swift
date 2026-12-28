@@ -27,7 +27,7 @@ enum LoopbackVPN {
 	}
 
 	static var usesServerOnMobileData: Bool {
-		UserDefaults.standard.object(forKey: mobileDataFallbackKey) as? Bool ?? true
+		UserDefaults.standard.object(forKey: mobileDataFallbackKey) as? Bool ?? false
 	}
 
 	static func isBlockedOnMobileData() async -> Bool {

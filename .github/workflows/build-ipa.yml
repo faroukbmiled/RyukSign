@@ -48,7 +48,7 @@ jobs:
           key: ryuksign-dd-intel-${{ hashFiles('RyukSign.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'RyukSign.xcodeproj/project.pbxproj') }}
           restore-keys: |
             ryuksign-dd-intel-
-      - name: Compile RyukSign (unsigned)
+      - name: Compile WasmSign (unsigned)
         run: |
           make TMPDIR="$GITHUB_WORKSPACE/.build-tmp"
           mkdir -p upload
@@ -56,7 +56,7 @@ jobs:
           ls -la upload packages || true
       - uses: actions/upload-artifact@v4
         with:
-          name: RyukSign-unsigned-ipa
+          name: WasmSign-unsigned-ipa
           path: upload/*.ipa
           if-no-files-found: error
           # IPA is already a zip; re-compressing it wastes minutes.

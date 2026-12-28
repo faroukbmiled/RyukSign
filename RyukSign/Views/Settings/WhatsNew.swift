@@ -23,6 +23,18 @@ extension WhatsNewItem {
 		// beside it (and on its Settings row) until seen; add an
 		// entry here + NewTag(setting:) beside the control for
 		// each future batch.
+		WhatsNewItem(page: .tabBar, setting: "tab.separate", release: "5.8"),
+		WhatsNewItem(page: .tabBar, setting: "tab.separateChoice", release: "5.8"),
+		WhatsNewItem(page: .installation, setting: "installation.fixedOptions", release: "5.8"),
+		WhatsNewItem(page: .sources, setting: "sources.cache", release: "5.8"),
+		WhatsNewItem(page: .selfUpdates, setting: "selfUpdate.closeOnInstall", release: "5.8"),
+		WhatsNewItem(page: .appearance, setting: "appFont", release: "5.8"),
+		WhatsNewItem(page: .appearance, setting: "library.rowStyle", release: "5.8"),
+		WhatsNewItem(page: .language, release: "5.8"),
+		WhatsNewItem(page: .appearance, setting: "home.certificatesSection", release: "5.8"),
+		WhatsNewItem(page: .reSignApps, setting: "certTransfer", release: "5.8"),
+		WhatsNewItem(page: .appIcon, setting: "appIcon.bubbleIcon", release: "5.8"),
+		WhatsNewItem(page: .appIcon, setting: "appIcon.applyFix", release: "5.8"),
 		WhatsNewItem(page: .appearance, setting: "heroStyle", release: "5.7"),
 		WhatsNewItem(page: .appearance, setting: "customBackground", release: "5.7"),
 		WhatsNewItem(page: .appIcon, setting: "appIcon.newIcons", release: "5.7"),

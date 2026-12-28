@@ -49,6 +49,12 @@ struct RyukSignApp: App {
         // Before anything writes defaults or builds UI: English on first
         // launch, existing users keep their language.
         AppLanguage.prepareAtLaunch()
+        // First frame must match the splash: named color resolves
+        // light/dark with the window's trait collection, so no
+        // white flash between launch screen and Home in dark mode.
+        if let splash = UIColor(named: "WasmSplashBackground") {
+            UIWindow.appearance().backgroundColor = splash
+        }
         UserDefaults.standard.register(defaults: [
             "Feather.serverMethod": 0, // Fully Local signing
             "Feather.backgroundDownloadHeaderStartState": "collapsed",
@@ -73,7 +79,7 @@ struct RyukSignApp: App {
         if let alternate = UIApplication.shared.alternateIconName {
             let known: Set<String> = [
                 "WasmDark", "WasmPeach", "WasmPastel", "WasmMint",
-                "WasmAurora", "WasmSunset", "WasmOcean", "WasmRose",
+                "WasmAurora", "WasmSunset", "WasmOcean", "WasmRose", "WasmBubble",
                 "RyukSign", "RyukSignWhite", "RyukSignBlack", "RyukSignV2",
                 "RyukSignClassic", "RyukSignOG", "Feather", "Wing",
                 "Donor", "V0", "V1", "V1Mac", "V2Mac"
@@ -140,12 +146,10 @@ struct RyukSignApp: App {
             .animation(.spring(response: 0.4, dampingFraction: 0.8), value: hasActiveDownloads)
             .animation(.spring(response: 0.4, dampingFraction: 0.8), value: downloadManager.failedDownloads.isEmpty)
             .animation(.spring(response: 0.4, dampingFraction: 0.8), value: _downloads.isPageVisible)
-            // Live language switch: SwiftUI strings resolve against this
-            // locale, layout flips for Arabic, and the id rebuilds the tree
-            // so String.localized values computed in bodies refresh too.
-            .environment(\.locale, _language.locale)
-            .environment(\.layoutDirection, _language.layoutDirection)
-            .id(_appLanguage)
+            // Live language + font switch on every surface: locale,
+            // RTL/LTR direction and font design, rebuilding the tree
+            // so String.localized values computed in bodies refresh.
+            .wasmRootEnvironment()
             .overlay {
                 if _downloadDisplay == .floating {
                     DownloadBubbleOverlay()
@@ -200,9 +204,9 @@ struct RyukSignApp: App {
                 await selfUpdate.checkOnLaunch()
             }
             .sheet(item: $selfUpdate.prompted) { release in
-                SelfUpdateSheet(release: release)
+                SelfUpdateSheet(release: release).wasmRootEnvironment()
             }
-            .sheet(item: $tabSelection.presentedTab) { $0.sheetPage }
+            .sheet(item: $tabSelection.presentedTab) { $0.sheetPage.wasmRootEnvironment() }
         }
     }
 
@@ -739,18 +743,34 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
 		let pipeline = ImagePipeline {
 			let dataLoader: DataLoader = {
 				let config = URLSessionConfiguration.default
+				// Nuke's DataCache is the disk layer; a second
+				// URLCache would only duplicate bytes.
 				config.urlCache = nil
+				config.requestCachePolicy = .reloadIgnoringLocalCacheData
+				config.httpMaximumConnectionsPerHost = 6
+				config.timeoutIntervalForRequest = 30
 				return DataLoader(configuration: config)
 			}()
 			let dataCache = try? DataCache(name: "thewonderofyou.Feather.datacache") // disk cache
 			let imageCache = Nuke.ImageCache() // memory cache
-			dataCache?.sizeLimit = 500 * 1024 * 1024
-			imageCache.costLimit = 100 * 1024 * 1024
+			// Sized for iPhone 12: a 500 MB disk cache churns
+			// storage and a 100 MB decoded-image cache invites
+			// the memory-pressure purge that blanks every icon
+			// at once. Smaller, LRU-evicted caches stay warm.
+			dataCache?.sizeLimit = 300 * 1024 * 1024
+			imageCache.costLimit = 64 * 1024 * 1024
+			imageCache.countLimit = 400
 			$0.dataCache = dataCache
 			$0.imageCache = imageCache
 			$0.dataLoader = dataLoader
-			$0.dataCachePolicy = .automatic
-			$0.isStoringPreviewsInMemoryCache = false
+			// The same artwork is shown at many sizes (hero,
+			// shelf, icon, detail). `.automatic` stores only the
+			// processed size, so a second size after relaunch
+			// goes back to the network; `.storeAll` keeps the
+			// original beside the processed image, so every
+			// other size is reprocessed from disk offline.
+			$0.dataCachePolicy = .storeAll
+			$0.isStoringPreviewsInMemoryCache = true
 		}
 		
 		ImagePipeline.shared = pipeline

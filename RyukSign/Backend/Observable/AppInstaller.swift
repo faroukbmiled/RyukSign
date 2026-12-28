@@ -434,9 +434,16 @@ final class AppInstaller: ObservableObject {
 
 		if peak < 0.85, !replaced, started || !delivered, Self.detectsRejection {
 			FileLogger.error("iOS rejected \(app.identifier ?? "?") \(app.version ?? "?")", category: "install")
-			let message: String = started || after != nil
-				? .localized("iOS couldn't install the app. If a copy is already installed, delete it and try again.")
-				: .localized("iOS never started installing the app. Try again.")
+			// Different-team install-over is refused by iOS by design:
+			// name it and point at the working routes instead of the
+			// generic delete-and-retry.
+			let signedTeam = (app as? Signed).flatMap { CertTransfer.teamID(for: $0.certificate) }
+			let teamMismatch = before?.teamID != nil && signedTeam != nil && before?.teamID != signedTeam
+			let message: String = teamMismatch
+				? .localized("iOS refused: this app is installed under a different team, so it can't be replaced by this certificate. Use Re-sign Apps and install it as a copy, or delete the old app first (its data will be lost).")
+				: started || after != nil
+					? .localized("iOS couldn't install the app. If a copy is already installed, delete it and try again.")
+					: .localized("iOS never started installing the app. Try again.")
 			viewModel.status = .broken(Self.error(message))
 			return
 		}

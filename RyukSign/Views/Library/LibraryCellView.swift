@@ -6,8 +6,29 @@
 //
 
 import SwiftUI
+import Combine
 import NimbleExtensions
 import NimbleViews
+
+/// The three Library row shapes from the mockup the user
+/// picked between: A clean (one meta line), B boxed cards,
+/// C chips. Chips is the default he chose; the Settings
+/// picker (Appearance > Library) switches live via AppStorage.
+enum LibraryRowStyle: String, CaseIterable {
+	case clean
+	case cards
+	case chips
+
+	static let key = "WasmSign.libraryRowStyle"
+
+	var title: String {
+		switch self {
+		case .clean: .localized("Clean")
+		case .cards: .localized("Cards")
+		case .chips: .localized("Chips")
+		}
+	}
+}
 
 // MARK: - View
 struct LibraryCellView: View {
@@ -31,13 +52,24 @@ struct LibraryCellView: View {
 	var onSelectMore: (() -> Void)?
 	var size: Int64?
 	@State private var _openFailure: String?
-
 	/// OPEN only when iOS says a copy is actually installed
 	/// (signed ID or original ID); otherwise Sign/Install stays.
-	private var _isInstalled: Bool {
-		[app.identifier, app.originalIdentifier]
-			.compactMap { $0 }
-			.contains { UIApplication.isAppInstalled(with: $0) }
+	/// Resolved into state (not computed in body): the check
+	/// asks LSApplicationProxy too, because
+	/// `applicationIsInstalled:` alone no longer answers on
+	/// current iOS — that is why installed apps showed
+	/// Install here while app detail showed OPEN. Refreshed
+	/// on appear and on return to foreground, so installing
+	/// flips Install to OPEN without relaunching.
+	@State private var _isInstalled = false
+	@AppStorage(LibraryRowStyle.key)
+	private var _rowStyleRaw = LibraryRowStyle.chips.rawValue
+	private var _rowStyle: LibraryRowStyle {
+		LibraryRowStyle(rawValue: _rowStyleRaw) ?? .chips
+	}
+
+	private func _refreshInstalled() {
+		_isInstalled = AppOpener.isInstalled(anyOf: [app.identifier, app.originalIdentifier].compactMap { $0 })
 	}
 	
 	// MARK: Selections
@@ -78,34 +110,20 @@ struct LibraryCellView: View {
 				.accessibilityAddTraits(_isSelected ? .isSelected : [])
 			}
 			
-			FRAppIconView(app: app, size: 54)
+			// No per-row shadow: it forces an offscreen pass for
+			// every visible cell while scrolling.
+			FRAppIconView(app: app, size: 60)
 				.id(_offload.contains(app))
 			
 			VStack(alignment: .leading, spacing: 6) {
 				Text(app.name ?? .localized("Unknown"))
-					.font(.headline)
-					.lineLimit(2)
+					.font(.system(.body, design: .rounded).weight(.semibold))
+					.lineLimit(1)
 
-				// No empty row (and no stray spacing) while the size
-				// is still measuring or an imported app has no
-				// version/certificate chips yet.
+				// Meta in the chosen shape; no empty row while
+				// size is still measuring.
 				if app.version != nil || (size ?? 0) > 0 || certificate != nil {
-					HStack(spacing: 6) {
-						if let version = app.version {
-							// Version truncates first; size and
-							// certificate state stay whole.
-							_chip("v\(version)")
-								.layoutPriority(-1)
-						}
-						if let size, size > 0 {
-							_chip(size.formattedFileSize)
-								.fixedSize(horizontal: true, vertical: false)
-						}
-						if let certificate {
-							_certChip(certificate)
-								.fixedSize(horizontal: true, vertical: false)
-						}
-					}
+					_meta(certificate)
 				}
 
 				if let update, let onUpdate, !isEditing {
@@ -132,7 +150,7 @@ struct LibraryCellView: View {
 				_buttonActions(for: app)
 			}
 		}
-		.padding(isRegular ? NBSpacing.cellPadding : 0)
+		.padding(_rowStyle == .cards ? 12 : (isRegular ? NBSpacing.cellPadding : 0))
 		.background(_cellBackground(isRegular: isRegular, isEditing: isEditing))
 		.contentShape(Rectangle())
 		.onTapGesture {
@@ -144,6 +162,11 @@ struct LibraryCellView: View {
 			Button(.localized("OK"), role: .cancel) {}
 		} message: {
 			Text(_openFailure ?? "")
+		}
+		.onAppear { _refreshInstalled() }
+		.onChange(of: app.uuid) { _ in _refreshInstalled() }
+		.onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+			_refreshInstalled()
 		}
 		.swipeActions(edge: .trailing) {
 			if !isEditing {
@@ -174,10 +197,13 @@ struct LibraryCellView: View {
 	// Single row background so highlight and card share one shape/radius.
 	@ViewBuilder
 	private func _cellBackground(isRegular: Bool, isEditing: Bool) -> some View {
-		let radius = isRegular ? NBRadius.card : NBRadius.medium
+		let radius = (_rowStyle == .cards || isRegular) ? NBRadius.card : NBRadius.medium
 		let fill: Color = {
 			if isHighlighted { return Color.accentColor.opacity(0.3) }
 			if _isSelected && isEditing { return Color.accentColor.opacity(0.1) }
+			// B: every row its own flat boxed card (no shadow,
+			// blur or glass per row, so scrolling stays light).
+			if _rowStyle == .cards { return Color(.tertiarySystemFill) }
 			return isRegular ? Color(.quaternarySystemFill) : .clear
 		}()
 
@@ -186,36 +212,81 @@ struct LibraryCellView: View {
 			.animation(.easeInOut(duration: 0.3), value: isHighlighted)
 	}
 	
-	private func _chip(_ text: String) -> some View {
-		Text(text)
-			.font(.caption2.weight(.medium))
-			.foregroundStyle(.secondary)
-			.lineLimit(1)
-			.padding(.horizontal, 8)
-			.padding(.vertical, 4)
-			.background(Color(.quaternarySystemFill), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+	@ViewBuilder
+	private func _meta(_ certificate: CertificatePair?) -> some View {
+		switch _rowStyle {
+		case .clean, .cards:
+			// A/B: one quiet meta line, certificate state as a
+			// coloured dot + text — no chip boxes.
+			HStack(spacing: 5) {
+				if !_metaLine.isEmpty {
+					Text(_metaLine)
+						.font(.footnote).foregroundStyle(.secondary)
+						.lineLimit(1)
+						.environment(\.layoutDirection, .leftToRight)
+				}
+				if let certificate {
+					_certStatus(certificate)
+				}
+			}
+		case .chips:
+			// C: flat-filled equatable chips (version / size /
+			// certificate), kept cheap to scroll.
+			HStack(spacing: 5) {
+				if let version = app.version {
+					// Version truncates first; size and
+					// certificate state stay whole.
+					AppMetaChip(text: "v\(version)")
+						.equatable()
+						.layoutPriority(-1)
+				}
+				if let size, size > 0 {
+					AppMetaChip(text: size.formattedFileSize)
+						.equatable()
+						.fixedSize(horizontal: true, vertical: false)
+				}
+				if let certificate {
+					_certChip(certificate)
+						.fixedSize(horizontal: true, vertical: false)
+				}
+			}
+			.environment(\.layoutDirection, .leftToRight)
+		}
+	}
+
+	private var _metaLine: String {
+		var parts: [String] = []
+		if let version = app.version { parts.append("v\(version)") }
+		if let size, size > 0 { parts.append(size.formattedFileSize) }
+		return parts.joined(separator: " · ")
+	}
+
+	@ViewBuilder
+	private func _certStatus(_ certificate: CertificatePair) -> some View {
+		if certificate.revoked {
+			HStack(spacing: 4) {
+				Circle().fill(Color.red).frame(width: 7, height: 7)
+				Text(.localized("Revoked")).font(.footnote.weight(.semibold)).foregroundStyle(.red)
+			}.fixedSize()
+		} else if let certInfo = certificate.expiration?.expirationInfo() {
+			HStack(spacing: 4) {
+				Circle().fill(certInfo.color).frame(width: 7, height: 7)
+				Text(certInfo.formatted).font(.footnote.weight(.medium)).foregroundStyle(.secondary)
+			}.fixedSize()
+		}
 	}
 
 	@ViewBuilder
 	private func _certChip(_ certificate: CertificatePair) -> some View {
 		if certificate.revoked {
-			Text(.localized("Revoked"))
-				.font(.caption2.weight(.bold))
-				.foregroundStyle(.white)
-				.lineLimit(1)
-				.padding(.horizontal, 8)
-				.padding(.vertical, 4)
-				.background(Color.red, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+			AppMetaChip(text: .localized("Revoked"), style: .tinted(.red))
+				.equatable()
 		} else if let certInfo = certificate.expiration?.expirationInfo() {
-			Text(certInfo.formatted)
-				.font(.caption2.weight(.semibold))
-				.foregroundStyle(.white)
-				.lineLimit(1)
-				.padding(.horizontal, 8)
-				.padding(.vertical, 4)
-				.background(certInfo.color.opacity(0.85), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+			AppMetaChip(text: certInfo.formatted, style: .tinted(certInfo.color))
+				.equatable()
 		}
 	}
+
 }
 
 // MARK: - Extension: View
@@ -231,6 +302,13 @@ extension LibraryCellView {
 				selectedSigningAppPresenting = AnyApp(base: app)
 			}
 			.tint(.indigo)
+		} else if _isInstalled {
+			Button(.localized("Open"), systemImage: "app.badge.checkmark") {
+				AppOpener.open(entries: [app]) { failure in
+					if let failure { _openFailure = failure.message }
+				}
+			}
+			.tint(.green)
 		} else {
 			Button(.localized("Install"), systemImage: "square.and.arrow.down") {
 				InstallQueue.shared.enqueue(app)

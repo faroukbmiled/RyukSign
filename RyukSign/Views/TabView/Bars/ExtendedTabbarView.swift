@@ -74,14 +74,28 @@ struct ExtendedTabbarView: View {
             // iOS replaced the overflow with its More tab (seen
             // with Separate Tab on: 5 in bar + separate + hidden
             // extras = More). Max rendered: 5 in bar + separate.
-            ForEach(_renderedTabs, id: \.self) { placed in
-                // Separate-tab design: the user-picked sixth tab
-                // takes the system's detached role, so iOS itself
-                // puts it in a round glass button beside the bar
-                // on the other side, aligned with the bar (never
-                // floating above it), with the picked tab's own
-                // icon, title, page and badge.
-                if placed.tab == _tabPrefs.separateTab {
+            // Identity includes the separate role: with the plain
+            // tab identity, toggling Separate Tab kept the same
+            // UIKit tab and its role never changed on screen.
+            ForEach(_renderedTabs) { rendered in
+                let placed = rendered.placed
+                // Separate-tab design: the user-picked tab takes
+                // the system's detached role, so iOS itself puts
+                // it in a round glass button beside the bar on
+                // the other side, aligned with the bar (never
+                // floating above it), always visible, with the
+                // picked tab's own icon, title, page and badge.
+                // iOS 27 put the search role back inside the bar
+                // (v5.7 looked unchanged there); its prominent
+                // role is the detached circle for any tab.
+                if rendered.isSeparate, #available(iOS 27.0, *) {
+                    Tab(value: TabSelection.main(placed.tab), role: .prominent) {
+                        placed.tab.barPage(sizeClass: horizontalSizeClass)
+                    } label: {
+                        Label(placed.tab.title, systemImage: placed.tab.roundIcon)
+                    }
+                    .badge(_badges.count(for: placed.tab, downloads: _downloads.state))
+                } else if rendered.isSeparate {
                     Tab(value: TabSelection.main(placed.tab), role: .search) {
                         placed.tab.barPage(sizeClass: horizontalSizeClass)
                     } label: {
@@ -175,6 +189,8 @@ struct ExtendedTabbarView: View {
             selectedTab = _selection(for: tabSelection.selectedTab)
         }
         .onChange(of: _tabPrefs.barTabs) { _, tabs in _show(tabs) }
+        .onChange(of: _tabPrefs.separateTabEnabled) { _, _ in _syncSeparate() }
+        .onChange(of: _tabPrefs.separateTabChoice) { _, _ in _syncSeparate() }
         .onChange(of: tabSelection.selectedTab) { _, newValue in
             guard _tab(of: selectedTab) != newValue else { return }
             withAnimation(.easeInOut(duration: 0.3)) {
@@ -193,12 +209,37 @@ struct ExtendedTabbarView: View {
     /// round button. Rendering a sixth regular tab (stale
     /// state, separate tab in saved order, invalid choice)
     /// is what made iOS show its More tab.
-    private var _renderedTabs: [PlacedTab] {
+    private struct RenderedTab: Identifiable {
+        let placed: PlacedTab
+        let isSeparate: Bool
+        var id: String { "\(placed.tab.rawValue)-\(placed.index)-\(isSeparate ? "separate" : "bar")" }
+    }
+
+    private var _renderedTabs: [RenderedTab] {
         let separate = horizontalSizeClass == .compact ? _tabPrefs.separateTab : nil
-        let regular = Array(_visibleDefaultTabs.filter { $0 != separate }
+        // Held copy delays hiding the open tab (UIKit aborts
+        // otherwise), but the separate tab is appended from
+        // preferences regardless, so a stale held copy can
+        // never make the circle disappear.
+        let source = _visibleDefaultTabs
+        let regular = Array(source.filter { $0 != separate }
             .prefix(horizontalSizeClass == .compact ? TabBarPreferences.maxInBarTabs : TabBarPreferences.maxVisibleTabs))
         let ordered = regular + (separate.map { [$0] } ?? [])
-        return ordered.compactMap { tab in _tabPrefs.placedTabs.first { $0.tab == tab } }
+        return ordered.compactMap { tab in
+            _tabPrefs.placedTabs.first { $0.tab == tab }
+                .map { RenderedTab(placed: $0, isSeparate: tab == separate) }
+        }
+    }
+
+    /// Separate toggle/choice applies at once, not after leaving
+    /// Settings: move selection off a tab that leaves the bar,
+    /// then publish the new bar set immediately.
+    private func _syncSeparate() {
+        let tabs = _tabPrefs.barTabs
+        if case .main(let tab) = selectedTab, !tabs.contains(tab) {
+            selectedTab = .main(tabs.first ?? _tabPrefs.resolvedLaunchTab)
+        }
+        _visibleDefaultTabs = tabs
     }
 
     /// UIKit aborts when the open tab gets hidden, so it moves on first and hiding waits for that

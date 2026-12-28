@@ -23,7 +23,6 @@ struct HomeView: View {
 	@ObservedObject private var _sourcesVM = SourcesViewModel.shared
 	@ObservedObject private var _updates = AppUpdateChecker.shared
 	@ObservedObject private var _general = GeneralUpdatesModel.shared
-	@ObservedObject private var _telegram = TelegramFilesModel.shared
 	@ObservedObject private var _selfUpdate = SelfUpdateManager.shared
 	@ObservedObject private var _prefs = HomePreferences.shared
 	@State private var _showSelfUpdate = false
@@ -32,7 +31,6 @@ struct HomeView: View {
 	@AppStorage(WasmProfileStore.nameKey) private var _profileName = ""
 	@State private var _showProfileSettings = false
 	@State private var _showProfileEditor = false
-	@AppStorage("telegramPinnedChatIds") private var _pinnedRaw = ""
 	/// Hero presentation + custom background (Settings > Appearance).
 	@AppStorage(WasmHeroStyle.key) private var _heroStyleRaw = WasmHeroStyle.fullBleed.rawValue
 	@AppStorage(WasmBackgroundStore.pathKey) private var _bgPath = ""
@@ -74,6 +72,16 @@ struct HomeView: View {
 	/// black strip above it). 47 is the notched-iPhone default
 	/// until the first measurement lands.
 	@State private var _topSafeInset: CGFloat = 47
+	/// Measured window width. The vertical ScrollView proposes no
+	/// width to the hero, so without this the page sized itself
+	/// to the description's ideal (unwrapped) width and the text
+	/// ran off both edges of the screen instead of wrapping.
+	@State private var _viewportWidth: CGFloat = UIScreen.main.bounds.width
+	/// Finger-on-Home flag (reference box, deliberately not
+	/// @State/@Published: flipping it must not re-render Home
+	/// at the exact moment a scroll starts).
+	private final class _TouchFlag { var touching = false }
+	@State private var _touch = _TouchFlag()
 	@Environment(\.accessibilityReduceMotion) private var _reduceMotion
 	@Environment(\.layoutDirection) private var _layoutDirection
 	@Environment(\.colorScheme) private var _colorScheme
@@ -544,23 +552,6 @@ struct HomeView: View {
 		HomeView._cachedSections.top10 = out
 	}
 
-	private var _pinnedIds: [Int64] {
-		TelegramFilesModel.parsePinnedIds(_pinnedRaw)
-	}
-
-	/// Important channels: pinned first (in pin order), then the rest
-	/// by most files, minus channels hidden from Home. Capped light.
-	private var _importantChannels: [TelegramChatSummary] {
-		let byId = Dictionary(_telegram.chats.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-		let pinned = _pinnedIds.compactMap { byId[$0] }
-		let rest = _telegram.chats
-			.filter { !_pinnedIds.contains($0.id) }
-			.sorted { $0.fileCount > $1.fileCount }
-		return Array((pinned + rest)
-			.filter { !_prefs.hiddenChannels.contains($0.id) }
-			.prefix(10))
-	}
-
 	// MARK: - Body
 
 	var body: some View {
@@ -577,7 +568,6 @@ struct HomeView: View {
 					if let update = _selfUpdate.available { _selfUpdateBanner(update) }
 					_filterChips
 					if _filter == "For You" {
-						_certificateStrip
 						HomeDownloadingSection()
 						ForEach(_prefs.visibleSections) { section in
 							// Featured already rendered as the top hero.
@@ -600,6 +590,11 @@ struct HomeView: View {
 			}
 			.ignoresSafeArea(edges: _showsHero && _heroStyle == .fullBleed ? .top : [])
 			.background { _homeBackground }
+			.simultaneousGesture(
+				DragGesture(minimumDistance: 12)
+					.onChanged { _ in _touch.touching = true }
+					.onEnded { _ in _touch.touching = false }
+			)
 			.refreshable {
 				TelegramHaptics.tap()
 				await _sourcesVM.fetchSources(Array(_sources), refresh: true)
@@ -623,8 +618,12 @@ struct HomeView: View {
 		.background {
 			GeometryReader { proxy in
 				Color.clear
-					.onAppear { _topSafeInset = proxy.safeAreaInsets.top }
+					.onAppear {
+						_topSafeInset = proxy.safeAreaInsets.top
+						_viewportWidth = proxy.size.width
+					}
 					.onChange(of: proxy.safeAreaInsets.top) { _topSafeInset = $0 }
+					.onChange(of: proxy.size.width) { _viewportWidth = $0 }
 			}
 		}
 		// Light status-bar content over the hero artwork.
@@ -641,7 +640,9 @@ struct HomeView: View {
 	private func _sectionView(_ section: HomeSectionID) -> some View {
 		switch section {
 		case .featured:
-			if !_hero.isEmpty { _heroCarousel() }
+			if !_hero.isEmpty { _heroCarousel(horizontalInset: 40) }
+		case .certificates:
+			_certificateStrip
 		case .updates:
 			if !_updates.updates.isEmpty || !_general.newVersions.isEmpty { _updatesSection }
 		case .suggested:
@@ -1010,7 +1011,7 @@ struct HomeView: View {
 					if let image = snapshot.images[index] {
 						Image(uiImage: image).resizable().scaledToFill()
 							.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-							.blur(radius: 18)
+							.blur(radius: 12)
 							.opacity(light ? 0.55 : 0.95)
 					}
 				}
@@ -1031,11 +1032,11 @@ struct HomeView: View {
 				startPoint: .top, endPoint: .bottom)
 		}
 		.ignoresSafeArea()
-		.animation(_reduceMotion ? nil : .easeInOut(duration: 0.45),
+		.animation(_reduceMotion ? nil : .easeInOut(duration: 0.3),
 				   value: _currentHeroEntry?.id)
-		.animation(_reduceMotion ? nil : .easeInOut(duration: 0.45),
+		.animation(_reduceMotion ? nil : .easeInOut(duration: 0.3),
 				   value: hasCustom)
-		.animation(_reduceMotion ? nil : .easeInOut(duration: 0.45),
+		.animation(_reduceMotion ? nil : .easeInOut(duration: 0.3),
 				   value: _bgRevision)
 		.allowsHitTesting(false)
 		.accessibilityHidden(true)
@@ -1079,7 +1080,7 @@ struct HomeView: View {
 					}
 				}
 				.processors([.resize(width: 80)])
-				.blur(radius: 18)
+				.blur(radius: 12)
 				.saturation(_colorScheme == .dark ? 1.1 : 0.75)
 				.opacity(opacity)
 			}
@@ -1104,12 +1105,12 @@ struct HomeView: View {
 			WasmHomeTheme.navy.opacity(0.9)
 			if let image = _customBgImage {
 				Image(uiImage: image).resizable().scaledToFill()
-					.blur(radius: 18).saturation(0.55).opacity(0.8)
+					.blur(radius: 12).saturation(0.55).opacity(0.8)
 			} else if _bgPath.isEmpty, let url = URL(string: _bgURL), !_bgURL.isEmpty {
 				LazyImage(url: url) { state in
 					if let image = state.image {
 						image.resizable().scaledToFill()
-							.blur(radius: 18).saturation(0.55).opacity(0.8)
+							.blur(radius: 12).saturation(0.55).opacity(0.8)
 							.transition(.opacity)
 					}
 				}
@@ -1147,7 +1148,7 @@ struct HomeView: View {
 	/// Odysseus sections continue below.
 	private var _heroHeight: CGFloat { _heroStyle == .card ? 540 : 700 }
 
-	private func _heroCarousel(extendsIntoStatusBar: Bool = false) -> some View {
+	private func _heroCarousel(extendsIntoStatusBar: Bool = false, horizontalInset: CGFloat = 0) -> some View {
 		ZStack(alignment: .top) {
 			if _hero.isEmpty, let snapshot = _snapshot {
 				_snapshotCarousel(snapshot)
@@ -1197,7 +1198,8 @@ struct HomeView: View {
 				.accessibilityHidden(true)
 			}
 		}
-		.frame(maxWidth: .infinity)
+		.frame(width: max(0, _viewportWidth - horizontalInset
+					- (_heroStyle == .card ? 40 : 0)))
 		.frame(height: _heroHeight)
 		.clipShape(RoundedRectangle(cornerRadius: _heroStyle == .card ? 28 : 0, style: .continuous))
 		.padding(.horizontal, _heroStyle == .card ? 20 : 0)
@@ -1246,6 +1248,13 @@ struct HomeView: View {
 		guard !_reduceMotion, !_showProfileSettings, !_showSelfUpdate,
 			_hero.count > 1 else { return }
 		try? await Task.sleep(nanoseconds: 5_000_000_000)
+		// Never turn the page (and crossfade the whole-page
+		// background) under the user's finger mid-scroll:
+		// wait for the touch to end, then a short settle.
+		while _touch.touching {
+			try? await Task.sleep(nanoseconds: 400_000_000)
+			guard !Task.isCancelled else { return }
+		}
 		guard !Task.isCancelled else { return }
 		withAnimation(.easeInOut(duration: 0.45)) {
 			if _heroPage >= _hero.count - 1 {
@@ -1291,7 +1300,9 @@ struct HomeView: View {
 		let pool = _heroPool
 		let nextStart = min(_heroRotation + window.count, pool.count)
 		let upcoming = Array(pool[nextStart..<min(nextStart + 10, pool.count)])
-		let prefetch = (window + upcoming).compactMap { _heroArtworkURL($0) }
+		// Only the next few upcoming pages: warming 20 full-size
+		// screenshots competed with the images actually on screen.
+		let prefetch = upcoming.prefix(4).compactMap { _heroArtworkURL($0) }
 		HomeHeroSnapshotStore.save(items: items, page: _heroPage, prefetchURLs: prefetch)
 	}
 
@@ -1367,6 +1378,8 @@ struct HomeView: View {
 						.multilineTextAlignment(.center)
 						.lineLimit(1)
 						.minimumScaleFactor(0.7)
+						.truncationMode(.tail)
+						.frame(maxWidth: .infinity)
 				}
 				if !item.subtitle.isEmpty {
 					Text(item.subtitle)
@@ -1374,6 +1387,9 @@ struct HomeView: View {
 						.foregroundStyle(.white.opacity(0.75))
 						.multilineTextAlignment(.center)
 						.lineLimit(2)
+						.truncationMode(.tail)
+						.fixedSize(horizontal: false, vertical: true)
+						.frame(maxWidth: .infinity)
 				}
 				// Visual twin of the live GET pill; the real,
 				// tappable button replaces it with the catalog.
@@ -1385,7 +1401,7 @@ struct HomeView: View {
 					.padding(.top, 6)
 					.allowsHitTesting(false)
 			}
-			.padding(.horizontal, 28)
+			.padding(.horizontal, 32)
 			.padding(.bottom, _heroStyle == .card ? 44 : 52)
 			.frame(maxWidth: .infinity, alignment: .center)
 			.allowsHitTesting(false)
@@ -1460,6 +1476,8 @@ struct HomeView: View {
 					.multilineTextAlignment(.center)
 					.lineLimit(1)
 					.minimumScaleFactor(0.7)
+					.truncationMode(.tail)
+					.frame(maxWidth: .infinity)
 					.allowsHitTesting(false)
 				if !entry.subtitle.isEmpty {
 					Text(entry.subtitle)
@@ -1467,12 +1485,15 @@ struct HomeView: View {
 						.foregroundStyle(.white.opacity(0.75))
 						.multilineTextAlignment(.center)
 						.lineLimit(2)
+						.truncationMode(.tail)
+						.fixedSize(horizontal: false, vertical: true)
+						.frame(maxWidth: .infinity)
 						.allowsHitTesting(false)
 				}
 				_getButton(entry, style: .onImage)
 					.padding(.top, 6)
 			}
-			.padding(.horizontal, 28)
+			.padding(.horizontal, 32)
 			.padding(.bottom, _heroStyle == .card ? 44 : 52)
 			.frame(maxWidth: .infinity, alignment: .center)
 		}
@@ -1677,7 +1698,7 @@ struct HomeView: View {
 								Color.secondary.opacity(0.15)
 							}
 						}
-						.processors([.resize(width: 600)])
+						.processors([.resize(width: 512)])
 						.frame(width: 256, height: 132)
 						.clipped()
 					}
@@ -1754,14 +1775,13 @@ struct HomeView: View {
 				SourceAppsDetailView(source: entry.source, app: entry.app)
 			} label: {
 				HStack(spacing: 12) {
+					// No per-row shadow (offscreen pass per cell).
 					HomeAppIcon(url: entry.app.iconURL, size: 58)
-					VStack(alignment: .leading, spacing: 2) {
+					VStack(alignment: .leading, spacing: 3) {
 						Text(entry.name)
 							.font(.system(.body, design: .rounded).weight(.semibold))
 							.lineLimit(1)
-						Text(_tileMeta(entry))
-							.font(.caption).foregroundStyle(.secondary)
-							.lineLimit(1)
+						_metaChips(entry, includeCategory: false)
 					}
 				}
 				.contentShape(Rectangle())
@@ -1848,72 +1868,9 @@ struct HomeView: View {
 			section: .telegram,
 			seeAll: AnyView(TelegramFilesView())
 		) {
-			if _importantChannels.isEmpty {
-				NavigationLink {
-					TelegramFilesView()
-				} label: {
-					HStack(spacing: 12) {
-						Image(systemName: "paperplane.circle.fill")
-							.font(.largeTitle).foregroundStyle(.blue)
-						VStack(alignment: .leading, spacing: 2) {
-							Text(.localized("IPAs from Telegram")).font(.headline)
-							Text(_telegram.isRestoring
-								 ? .localized("Loading channels…")
-								 : _telegram.isConnected
-								 ? .localized("Pin channels to see them here")
-								 : .localized("Connect to browse channel files"))
-								.font(.subheadline).foregroundStyle(.secondary)
-						}
-						Spacer()
-						Image(systemName: "chevron.right").foregroundStyle(.secondary)
-					}
-					.padding(16)
-					.homeGlass(corner: 20)
-				}
-				.buttonStyle(PressableStyle())
-			} else {
-				ScrollView(.horizontal, showsIndicators: false) {
-					LazyHStack(spacing: 14) {
-						ForEach(_importantChannels) { chat in
-							// Straight into the channel, not the list.
-							NavigationLink {
-								TelegramChatFilesView(chat: chat)
-							} label: {
-								VStack(spacing: 8) {
-									ZStack(alignment: .topTrailing) {
-										ChannelAvatar(chat: chat, size: 58)
-										if _pinnedIds.contains(chat.id) {
-											Image(systemName: "pin.fill")
-												.font(.caption2.weight(.bold))
-												.foregroundStyle(.white)
-												.padding(4)
-												.background(Color.orange, in: Circle())
-												.offset(x: 4, y: -4)
-										}
-									}
-									Text(chat.title)
-										.font(.caption.weight(.semibold))
-										.lineLimit(1)
-										.frame(width: 76)
-									Text(String(format: .localized("%d files"), chat.fileCount))
-										.font(.caption2).foregroundStyle(.secondary)
-								}
-								.padding(12)
-								.homeGlass(corner: 20)
-							}
-							.buttonStyle(PressableStyle())
-							.contextMenu {
-								Button(.localized("Hide from Home"), systemImage: "eye.slash") {
-									_prefs.hideChannel(id: chat.id, title: chat.title)
-								}
-							}
-						}
-					}
-					.padding(.horizontal, 20)
-					.padding(.vertical, 4)
-				}
-				.padding(.horizontal, -20)
-			}
+			// Isolated: Telegram download-progress/chat updates
+			// re-render only this strip, never the whole Home.
+			HomeTelegramContent()
 		}
 	}
 
@@ -1945,7 +1902,7 @@ struct HomeView: View {
 							LazyImage(url: image) { state in
 								if let img = state.image { img.resizable().scaledToFill() }
 								else { LinearGradient(colors: [.blue, .purple], startPoint: .topLeading, endPoint: .bottomTrailing) }
-							}.processors([.resize(width: 900)])
+							}.processors([.resize(width: 720)])
 						}.clipped()
 					} else {
 						LinearGradient(colors: [.blue, .purple], startPoint: .topLeading, endPoint: .bottomTrailing).frame(height: 220)
@@ -1995,8 +1952,8 @@ struct HomeView: View {
 
 	// MARK: - Top 10 rank cards (Nuvio-inspired)
 
-	/// Horizontal rank poster cards: composed artwork (never a
-	/// plain screenshot), name + GET under it.
+	/// Horizontal rank poster cards: the app's own poster
+	/// full-bleed, name + GET under it.
 	private var _top10Section: some View {
 		_shelf(
 			HomeSectionID.top10.title,
@@ -2020,12 +1977,23 @@ struct HomeView: View {
 
 	private func _top10Card(_ entry: Entry, rank: Int) -> some View {
 		VStack(alignment: .leading, spacing: 8) {
-			NavigationLink {
-				SourceAppsDetailView(source: entry.source, app: entry.app)
-			} label: {
-				_Top10Poster(entry: entry, rank: rank)
+			ZStack(alignment: .bottomLeading) {
+				NavigationLink {
+					SourceAppsDetailView(source: entry.source, app: entry.app)
+				} label: {
+					_Top10Poster(entry: entry)
+				}
+				.buttonStyle(PressableStyle(scale: 0.97))
+				// Original numbering he liked: big white rounded
+				// rank overlapping the poster's bottom edge.
+				Text("\(rank)")
+					.font(.system(size: 72, weight: .black, design: .rounded))
+					.foregroundStyle(.white)
+					.shadow(color: .black.opacity(0.55), radius: 6, y: 2)
+					.offset(x: 6, y: 14)
+					.allowsHitTesting(false)
+					.accessibilityHidden(true)
 			}
-			.buttonStyle(PressableStyle(scale: 0.97))
 			HStack(spacing: 8) {
 				HomeAppIcon(url: entry.app.iconURL, size: 36)
 				VStack(alignment: .leading, spacing: 1) {
@@ -2060,8 +2028,9 @@ struct HomeView: View {
 		) {
 			VStack(alignment: .leading, spacing: 12) {
 				if !_categories.isEmpty { _categoriesRow }
+				// Instant swap: animating ten lazy rows on every
+				// category tap read as lag, not polish.
 				_entryList(_topApps, ranked: true)
-					.animation(.easeInOut(duration: 0.25), value: _category)
 			}
 		}
 	}
@@ -2155,7 +2124,7 @@ struct HomeView: View {
 			ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
 				_appRow(entry, rank: ranked ? index + 1 : nil, badge: badge?(entry))
 				if index < entries.count - 1 {
-					Divider().padding(.leading, ranked ? 100 : 70)
+					Divider().padding(.leading, ranked ? 104 : 74)
 				}
 			}
 		}
@@ -2170,12 +2139,12 @@ struct HomeView: View {
 				HStack(spacing: 14) {
 					if let rank {
 						Text("\(rank)")
-							.font(.title3.weight(.bold))
-							.foregroundStyle(.secondary)
-							.frame(width: 28)
+							.font(.system(.title3, design: .rounded).weight(.bold))
+							.foregroundStyle(rank <= 3 ? Color.accentColor : .secondary)
+							.frame(width: 30)
 					}
-					HomeAppIcon(url: entry.app.iconURL, size: 58)
-					VStack(alignment: .leading, spacing: 2) {
+					HomeAppIcon(url: entry.app.iconURL, size: 60)
+					VStack(alignment: .leading, spacing: 3) {
 						HStack(spacing: 6) {
 							Text(entry.name).font(.system(.body, design: .rounded).weight(.semibold)).lineLimit(1)
 							if let badge {
@@ -2191,11 +2160,7 @@ struct HomeView: View {
 								.font(.footnote).foregroundStyle(.secondary)
 								.lineLimit(1).truncationMode(.tail)
 						}
-						Text(_rowMeta(entry))
-							.font(.caption).foregroundStyle(.secondary)
-							.lineLimit(1).truncationMode(.tail)
-							.environment(\.layoutDirection, .leftToRight)
-							.multilineTextAlignment(.leading)
+						_metaChips(entry, includeCategory: true)
 					}
 				}
 				.contentShape(Rectangle())
@@ -2204,7 +2169,7 @@ struct HomeView: View {
 			Spacer(minLength: 8)
 			_getButton(entry)
 		}
-		.padding(.vertical, 10)
+		.padding(.vertical, 11)
 		.contextMenu { _rowMenu(entry) }
 	}
 
@@ -2218,6 +2183,28 @@ struct HomeView: View {
 		}
 		if let category = entry.app.category, !category.isEmpty { parts.append(category) }
 		return parts.joined(separator: " · ")
+	}
+
+	/// Option C chips for Home rows: flat-filled, equatable,
+	/// no glass/material/shadow per chip, so shelves and lists
+	/// stay smooth on iPhone 12. Category truncates first.
+	@ViewBuilder
+	private func _metaChips(_ entry: Entry, includeCategory: Bool) -> some View {
+		HStack(spacing: 5) {
+			if let version = entry.version {
+				AppMetaChip(text: "v\(version)").equatable()
+					.fixedSize(horizontal: true, vertical: false)
+			}
+			if entry.date != .distantPast, let dateText = entry.dateText, !dateText.isEmpty {
+				AppMetaChip(text: dateText).equatable()
+					.fixedSize(horizontal: true, vertical: false)
+			}
+			if includeCategory, let category = entry.app.category, !category.isEmpty {
+				AppMetaChip(text: category).equatable()
+					.layoutPriority(-1)
+			}
+		}
+		.environment(\.layoutDirection, .leftToRight)
 	}
 
 	private func _getButton(_ entry: Entry, style: HomeGetButton.Style = .standard) -> some View {
@@ -2275,6 +2262,105 @@ struct HomeView: View {
 	}
 }
 
+/// Telegram strip content, isolated from HomeView so the
+/// model's frequent publishes (chat sync, download progress)
+/// never re-render the hero/shelves while scrolling.
+private struct HomeTelegramContent: View {
+	@ObservedObject private var _telegram = TelegramFilesModel.shared
+	@ObservedObject private var _prefs = HomePreferences.shared
+	@AppStorage("telegramPinnedChatIds") private var _pinnedRaw = ""
+
+	private var _pinnedIds: [Int64] {
+		TelegramFilesModel.parsePinnedIds(_pinnedRaw)
+	}
+
+	/// Important channels: pinned first (in pin order), then the
+	/// rest by most files, minus channels hidden from Home.
+	private var _importantChannels: [TelegramChatSummary] {
+		let pinnedIds = _pinnedIds
+		let pinnedSet = Set(pinnedIds)
+		let byId = Dictionary(_telegram.chats.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+		let pinned = pinnedIds.compactMap { byId[$0] }
+		let rest = _telegram.chats
+			.filter { !pinnedSet.contains($0.id) }
+			.sorted { $0.fileCount > $1.fileCount }
+		return Array((pinned + rest)
+			.filter { !_prefs.hiddenChannels.contains($0.id) }
+			.prefix(10))
+	}
+
+	var body: some View {
+		let channels = _importantChannels
+		let pinnedSet = Set(_pinnedIds)
+		if channels.isEmpty {
+			NavigationLink {
+				TelegramFilesView()
+			} label: {
+				HStack(spacing: 12) {
+					Image(systemName: "paperplane.circle.fill")
+						.font(.largeTitle).foregroundStyle(.blue)
+					VStack(alignment: .leading, spacing: 2) {
+						Text(.localized("IPAs from Telegram")).font(.headline)
+						Text(_telegram.isRestoring
+							 ? .localized("Loading channels…")
+							 : _telegram.isConnected
+							 ? .localized("Pin channels to see them here")
+							 : .localized("Connect to browse channel files"))
+							.font(.subheadline).foregroundStyle(.secondary)
+					}
+					Spacer()
+					Image(systemName: "chevron.right").foregroundStyle(.secondary)
+				}
+				.padding(16)
+				.homeGlass(corner: 20)
+			}
+			.buttonStyle(PressableStyle())
+		} else {
+			ScrollView(.horizontal, showsIndicators: false) {
+				LazyHStack(spacing: 14) {
+					ForEach(channels) { chat in
+						// Straight into the channel, not the list.
+						NavigationLink {
+							TelegramChatFilesView(chat: chat)
+						} label: {
+							VStack(spacing: 8) {
+								ZStack(alignment: .topTrailing) {
+									ChannelAvatar(chat: chat, size: 58)
+									if pinnedSet.contains(chat.id) {
+										Image(systemName: "pin.fill")
+											.font(.caption2.weight(.bold))
+											.foregroundStyle(.white)
+											.padding(4)
+											.background(Color.orange, in: Circle())
+											.offset(x: 4, y: -4)
+									}
+								}
+								Text(chat.title)
+									.font(.caption.weight(.semibold))
+									.lineLimit(1)
+									.frame(width: 76)
+								Text(String(format: .localized("%d files"), chat.fileCount))
+									.font(.caption2).foregroundStyle(.secondary)
+							}
+							.padding(12)
+							.homeGlass(corner: 20)
+						}
+						.buttonStyle(PressableStyle())
+						.contextMenu {
+							Button(.localized("Hide from Home"), systemImage: "eye.slash") {
+								_prefs.hideChannel(id: chat.id, title: chat.title)
+							}
+						}
+					}
+				}
+				.padding(.horizontal, 20)
+				.padding(.vertical, 4)
+			}
+			.padding(.horizontal, -20)
+		}
+	}
+}
+
 // MARK: - Edit Home
 
 /// Reorder/hide Home sections and unhide apps, sources and channels.
@@ -2293,7 +2379,12 @@ struct EditHomeView: View {
 							get: { !_prefs.isSectionHidden(section) },
 							set: { _prefs.setSection(section, hidden: !$0) }
 						)) {
-							Label(section.title, systemImage: section.systemImage)
+							HStack(spacing: 8) {
+								Label(section.title, systemImage: section.systemImage)
+								if section == .certificates {
+									NewTag(setting: "home.certificatesSection")
+								}
+							}
 						}
 					}
 					.onMove { source, destination in
@@ -2756,32 +2847,48 @@ private struct _HeroIcon: View {
 	}
 }
 
-/// Top 10 poster: a composed piece of artwork, not a raw app
-/// screenshot. The app's own promotional artwork — the official
-/// App Store 512pt artwork when listed, else the source icon —
-/// fills the poster blurred and saturated as the backdrop, the
-/// sharp icon sits large in the middle with a glass ring and
-/// shadow, the rank looms huge behind it, and a tint-to-black
-/// gradient + top sheen finish it like a store poster. Apps
-/// with no artwork at all get a tint gradient + initial, so a
-/// poster is never blank or a dashed placeholder. Backdrop is
-/// decoded small (200pt) before the blur: ten posters scrolling
-/// must stay smooth on iPhone 12.
+/// Top 10 poster: the app's own poster itself, full-bleed —
+/// its source screenshots first, then its App Store listing
+/// screenshot when the source has none (or they fail to load).
+/// Only when there is no decent poster image at all does it
+/// fall back to the app's own colour with its icon centred on
+/// it — never a stretched/blurred icon pretending to be a
+/// poster, and never a letter while a poster is loading.
+/// A soft bottom shade keeps the rank readable; category rides
+/// as one small clear-glass capsule. Decoded at display size
+/// so ten posters scroll smooth on iPhone 12.
 private struct _Top10Poster: View {
 	let entry: HomeView.Entry
-	let rank: Int
-	@State private var _artwork: URL?
+	/// App Store listing screenshot, fetched only when the
+	/// source carries no poster of its own (or it failed).
+	@State private var _storePoster: URL?
+	@State private var _storeLookupDone = false
+	/// Poster URLs that failed to load; the chain advances
+	/// past them instead of giving up on the first failure.
+	@State private var _failed: Set<String> = []
 	@State private var _iconFailed = false
+	/// App Store icon, only when the source ships no icon for
+	/// the colour + icon fallback.
+	@State private var _artwork: URL?
 
+	/// Decent poster images, best first: the app's own source
+	/// screenshots, then its App Store screenshot.
 	private var _posterURL: URL? {
-		_artwork ?? (!_iconFailed ? entry.app.iconURL : nil)
+		(entry.app.currentScreenshotURLs.prefix(3) + [_storePoster].compactMap { $0 })
+			.first { !_failed.contains($0.absoluteString) }
+	}
+	private var _needsStorePoster: Bool {
+		entry.app.currentScreenshotURLs.prefix(3).allSatisfy {
+			_failed.contains($0.absoluteString)
+		}
 	}
 	private var _tint: Color { entry.app.tintColor ?? Color.indigo }
 
 	var body: some View {
 		ZStack {
-			// Backdrop: blurred promotional artwork over tint.
-			LinearGradient(colors: [_tint.opacity(0.95), WasmHomeTheme.navy],
+			// The app's own colour: backdrop while a poster
+			// loads, and the fallback itself when none exists.
+			LinearGradient(colors: [_tint, WasmHomeTheme.navy],
 						   startPoint: .topLeading, endPoint: .bottomTrailing)
 			if let url = _posterURL {
 				LazyImage(url: url) { state in
@@ -2789,91 +2896,87 @@ private struct _Top10Poster: View {
 						image.resizable().scaledToFill()
 					}
 				}
-				.processors([.resize(width: 200)])
-				.blur(radius: 16)
-				.saturation(1.25)
-				.opacity(0.9)
+				.processors([.resize(width: 360)])
+				
+				.transition(.opacity)
+			} else {
+				_fallback
 			}
-			// Tint wash + bottom shade so icon/rank always read.
-			LinearGradient(colors: [_tint.opacity(0.25), .clear,
-									.black.opacity(0.55)],
-						   startPoint: .top, endPoint: .bottom)
-			// Huge rank behind the icon.
-			Text("\(rank)")
-				.font(.system(size: rank >= 10 ? 118 : 132, weight: .black, design: .rounded))
-				.foregroundStyle(.white.opacity(0.22))
-				.shadow(color: .black.opacity(0.35), radius: 8, y: 3)
-				.offset(y: -6)
-			// Sharp icon, large, glass ring.
-			Group {
-				if let url = _posterURL {
-					LazyImage(url: url) { state in
-						if let image = state.image {
-							image.resizable().scaledToFill()
-						} else {
-							_letter
-						}
+			// Bottom shade only, so the rank reads; artwork
+			// stays clean everywhere else.
+			LinearGradient(colors: [.clear, .black.opacity(0.45)],
+						   startPoint: .center, endPoint: .bottom)
+			if let category = entry.app.category?.trimmingCharacters(in: .whitespaces),
+			   !category.isEmpty {
+				VStack {
+					HStack {
+						Text(category.capitalized)
+							.font(.system(.caption2, design: .rounded).weight(.bold))
+							.foregroundStyle(.white)
+							.lineLimit(1)
+							.padding(.horizontal, 8).padding(.vertical, 4)
+							.background(.ultraThinMaterial, in: Capsule())
+						Spacer(minLength: 0)
 					}
-					.processors([.resize(width: 300)])
-					
-				} else {
-					_letter
+					Spacer(minLength: 0)
 				}
+				.padding(10)
 			}
-			.frame(width: 92, height: 92)
-			.clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-			.overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-				.strokeBorder(.white.opacity(0.35), lineWidth: 0.8))
-			.shadow(color: .black.opacity(0.5), radius: 14, y: 8)
-			.offset(y: -14)
-			// Rank badge, top-leading.
-			VStack {
-				HStack {
-					Text("#\(rank)")
-						.font(.system(.caption, design: .rounded).weight(.black))
-						.foregroundStyle(.white)
-						.padding(.horizontal, 9).padding(.vertical, 4)
-						.background(.ultraThinMaterial, in: Capsule())
-						.overlay(Capsule().strokeBorder(.white.opacity(0.3), lineWidth: 0.6))
-					Spacer()
-				}
-				Spacer()
-				// App name on the poster itself, store-poster style.
-				Text(entry.name)
-					.font(.system(.headline, design: .rounded).weight(.bold))
-					.foregroundStyle(.white)
-					.lineLimit(2)
-					.multilineTextAlignment(.center)
-					.shadow(color: .black.opacity(0.6), radius: 5, y: 2)
-					.frame(maxWidth: .infinity)
-			}
-			.padding(10)
-			// Top sheen.
-			LinearGradient(colors: [.white.opacity(0.16), .clear],
-						   startPoint: .top, endPoint: .center)
-				.allowsHitTesting(false)
 		}
 		.frame(width: 150, height: 200)
 		.clipped()
 		.clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
 		.overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
-			.strokeBorder(.white.opacity(0.14), lineWidth: 0.7))
-		.shadow(color: .black.opacity(0.35), radius: 10, y: 5)
+			.strokeBorder(.white.opacity(0.16), lineWidth: 0.7))
+		.shadow(color: .black.opacity(0.3), radius: 6, y: 3)
+		.animation(.easeInOut(duration: 0.25), value: _posterURL)
 		.accessibilityHidden(true)
-		.task(id: entry.id) {
-			guard let bundleID = entry.app.id, !bundleID.isEmpty else { return }
-			// Official App Store promotional artwork wins over the
-			// source icon when the app is listed; cached per bundle.
+		// No poster from the source (none carried, or every
+		// one failed): ask the App Store listing for its own
+		// screenshot before settling for colour + icon.
+		// Cached on disk by AppStoreHelper, so this is a
+		// lookup only the first time each app is seen.
+		.task(id: _needsStorePoster) {
+			guard _needsStorePoster, !_storeLookupDone,
+				  let bundleID = entry.app.id, !bundleID.isEmpty else { return }
+			_storePoster = await AppStoreHelper.screenshots(for: bundleID).first
+			// Colour + icon fallback may still show (no store
+			// poster, or it fails to load): make sure the icon
+			// itself has a backup if the source icon is
+			// missing or fails. Cached, like the screenshots.
 			_artwork = await AppMetadataLookup.metadata(for: bundleID).artworkURL
+			_storeLookupDone = true
+		}
+	}
+
+	/// No decent poster image: the app's colour (the gradient
+	/// behind) with its own icon centred on it. The letter is
+	/// only for an app with no icon either.
+	private var _fallback: some View {
+		Group {
+			if let iconURL = (!_iconFailed ? entry.app.iconURL : nil) ?? _artwork {
+				LazyImage(url: iconURL) { state in
+					if let image = state.image {
+						image.resizable().scaledToFill()
+					} else {
+						_letter
+					}
+				}
+				.processors([.resize(width: 252)])
+				.frame(width: 84, height: 84)
+				.clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+				.overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+					.strokeBorder(.white.opacity(0.25), lineWidth: 0.7))
+				.shadow(color: .black.opacity(0.35), radius: 8, y: 4)
+			} else {
+				_letter
+			}
 		}
 	}
 
 	private var _letter: some View {
-		ZStack {
-			Color.white.opacity(0.16)
-			Text(String(entry.name.prefix(1)).uppercased())
-				.font(.system(size: 42, weight: .heavy, design: .rounded))
-				.foregroundStyle(.white)
-		}
+		Text(String(entry.name.prefix(1)).uppercased())
+			.font(.system(size: 56, weight: .heavy, design: .rounded))
+			.foregroundStyle(.white.opacity(0.9))
 	}
 }

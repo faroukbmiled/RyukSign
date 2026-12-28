@@ -39,8 +39,8 @@ jobs:
           paths:
             - ~/Library/Caches/org.swift.swiftpm
       - store_artifacts:
-          path: packages/RyukSign.ipa
-          destination: RyukSign-unsigned-ipa
+          path: packages/WasmSign.ipa
+          destination: WasmSign-unsigned-ipa
 
 workflows:
   build:
@@ -50,4 +50,3 @@ workflows:
           filters:
             branches:
               only: main
-              

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Prints the EscapeTrust.pastGuards entry for the guard inside a released IPA
 # Run it on the previous release whenever Tweaks/SandboxEscapeBlock changes
-#   scripts/guard-fingerprint.sh RyukSign.ipa
+#   scripts/guard-fingerprint.sh WasmSign.ipa
 set -euo pipefail
 
 SCAN="$(cd "$(dirname "$0")/.." && pwd)/RyukSign/Utilities/EscapeScan"

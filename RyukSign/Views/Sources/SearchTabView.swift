@@ -54,6 +54,12 @@ struct SearchTabView: View {
 	@State private var _isSearchingTelegram = false
 	@State private var _recents: [String] = []
 	@State private var _librarySheet: LibrarySheet?
+	/// Single app-detail push from Search. A NavigationLink in a
+	/// List with a simultaneous TapGesture can activate more than
+	/// once, stacking identical detail pages (the triple back
+	/// buttons); one explicit selection can only push once.
+	@State private var _selectedEntry: Entry?
+	@State private var _showSelectedEntry = false
 
 	private enum Scope: String, CaseIterable, Sendable {
 		case all, apps, sources, library, telegram
@@ -173,6 +179,11 @@ struct SearchTabView: View {
 				}
 			}
 			.listStyle(.plain)
+			.navigationDestination(isPresented: $_showSelectedEntry) {
+				if let entry = _selectedEntry {
+					SourceAppsDetailView(source: entry.source, app: entry.app)
+				}
+			}
 			.navigationTitle(.localized("Search"))
 			.searchable(text: $_query, placement: .navigationBarDrawer(displayMode: .always),
 						prompt: .localized("Apps, bundle IDs, developers…"))
@@ -365,12 +376,22 @@ struct SearchTabView: View {
 			if !_appResults.isEmpty {
 				Section(String(format: .localized("%d results"), _appResults.count)) {
 					ForEach(_appResults) { entry in
-						NavigationLink {
-							SourceAppsDetailView(source: entry.source, app: entry.app)
+						Button {
+							guard !_showSelectedEntry else { return }
+							_saveRecent(_appliedQuery)
+							_selectedEntry = entry
+							_showSelectedEntry = true
 						} label: {
-							_appRow(entry)
+							HStack {
+								_appRow(entry)
+								Spacer()
+								Image(systemName: "chevron.right")
+									.font(.caption.bold())
+									.foregroundStyle(.tertiary)
+							}
+							.contentShape(Rectangle())
 						}
-						.simultaneousGesture(TapGesture().onEnded { _saveRecent(_appliedQuery) })
+						.buttonStyle(.plain)
 					}
 				}
 			}
@@ -392,7 +413,6 @@ struct SearchTabView: View {
 							} label: {
 								_sourceRow(source)
 							}
-							.simultaneousGesture(TapGesture().onEnded { _saveRecent(_appliedQuery) })
 						} else {
 							_sourceRow(source)
 						}
@@ -556,7 +576,6 @@ struct SearchTabView: View {
 							}
 						}
 					}
-					.simultaneousGesture(TapGesture().onEnded { _saveRecent(_appliedQuery) })
 				}
 			}
 		}

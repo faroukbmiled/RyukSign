@@ -19,6 +19,8 @@ public class NBFetchService {
 		case noData
 		case httpError(Int)
 		case parsingError(Error)
+		/// 304 to a conditional request: the caller's cached copy is current.
+		case notModified
 
 		public var errorDescription: String? {
 			switch self {
@@ -27,6 +29,7 @@ public class NBFetchService {
 			case .noData: "No data received."
 			case .httpError(let code): "Server returned HTTP \(code)."
 			case .parsingError(let error): "Failed to parse data: \(error.localizedDescription)"
+			case .notModified: "Not modified."
 			}
 		}
 	}
@@ -52,7 +55,18 @@ extension NBFetchService {
 	public func fetch<T: Decodable>(
 		from url: URL,
 		headers: [String: String] = [:],
+		/// Validators from the previous response; sent as
+		/// If-None-Match / If-Modified-Since so an unchanged
+		/// catalog costs a 304 instead of a full download.
+		etag: String? = nil,
+		lastModified: String? = nil,
 		onData: ((Data) -> Void)? = nil,
+		/// Raw body plus the response's validators, for callers
+		/// that cache the catalog and revalidate it later.
+		onResponseData: ((Data, String?, String?) -> Void)? = nil,
+		/// Called (with the response's validators) on a 304,
+		/// before completion fails with `.notModified`.
+		onNotModified: ((String?, String?) -> Void)? = nil,
 		completion: @escaping (Result<T, Error>) -> Void
 	) {
 		DispatchQueue.global(qos: .userInitiated).async {
@@ -67,6 +81,14 @@ extension NBFetchService {
 				request.setValue(value, forHTTPHeaderField: key)
 			}
 
+			// Conditional revalidation (explicit headers win).
+			if let etag, request.value(forHTTPHeaderField: "If-None-Match") == nil {
+				request.setValue(etag, forHTTPHeaderField: "If-None-Match")
+			}
+			if let lastModified, request.value(forHTTPHeaderField: "If-Modified-Since") == nil {
+				request.setValue(lastModified, forHTTPHeaderField: "If-Modified-Since")
+			}
+
 			let task = URLSession.shared.dataTask(with: request) { data, response, error in
 				if let error = error {
 					Self.log.error("Request FAILED \(url.absoluteString, privacy: .public): \(error.localizedDescription, privacy: .public)")
@@ -74,7 +96,17 @@ extension NBFetchService {
 					return
 				}
 
-				let statusCode = (response as? HTTPURLResponse)?.statusCode ?? -1
+				let httpResponse = response as? HTTPURLResponse
+				let statusCode = httpResponse?.statusCode ?? -1
+				let responseETag = httpResponse?.value(forHTTPHeaderField: "ETag")
+				let responseLastModified = httpResponse?.value(forHTTPHeaderField: "Last-Modified")
+
+				if statusCode == 304 {
+					Self.log.debug("Request NOT MODIFIED \(url.absoluteString, privacy: .public)")
+					onNotModified?(responseETag, responseLastModified)
+					completion(.failure(NBFetchServiceError.notModified))
+					return
+				}
 
 				guard let data = data else {
 					Self.log.error("Request NO DATA \(url.absoluteString, privacy: .public) (HTTP \(statusCode, privacy: .public))")
@@ -99,6 +131,7 @@ extension NBFetchService {
 					let decodedData = try decoder.decode(T.self, from: data)
 					Self.log.debug("Request OK (HTTP \(statusCode, privacy: .public)) \(url.absoluteString, privacy: .public)")
 					onData?(data)
+					onResponseData?(data, responseETag, responseLastModified)
 					completion(.success(decodedData))
 				} catch {
 					let snippet = String(data: data.prefix(512), encoding: .utf8) ?? "<non-utf8 \(data.count) bytes>"

@@ -44,15 +44,18 @@ struct RowButton: View {
 	}
 }
 
+/// Apple Settings style row: coloured tile with a white SF
+/// Symbol, then the title (see SettingsIconTile).
 struct RowLabel: View {
 	let title: String
 	let systemImage: String
+	var color: Color?
 
 	var body: some View {
-		Label {
-			Text(title).foregroundColor(.primary)
-		} icon: {
-			Image(systemName: systemImage)
-		}
+		SettingsLabel(
+			title,
+			systemImage: systemImage,
+			color: color ?? .settingsTile(for: systemImage)
+		)
 	}
 }

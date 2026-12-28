@@ -136825,7 +136825,7 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "السيرفر (غير متاح)"
+            "value": "السيرفر (مش متاح)"
           }
         },
         "en": {
@@ -138732,6 +138732,91 @@
         }
       }
     },
+    "Library Rows": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "شكل صفوف المكتبة"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Library Rows"
+          }
+        }
+      }
+    },
+    "Clean": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نضيف"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clean"
+          }
+        }
+      }
+    },
+    "Cards": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "كروت"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cards"
+          }
+        }
+      }
+    },
+    "Chips": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "شيبس"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chips"
+          }
+        }
+      }
+    },
+    "Clean is one quiet line, Cards boxes every app, Chips shows version, size and certificate as pills. Applies to the Library right away.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "النضيف سطر واحد هادي، والكروت بيحط كل تطبيق في كارت، والشيبس بيبين الإصدار والحجم والشهادة في حبوب صغيرة. بيطبق على المكتبة على طول."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clean is one quiet line, Cards boxes every app, Chips shows version, size and certificate as pills. Applies to the Library right away."
+          }
+        }
+      }
+    },
     "Custom Background": {
       "extractionState": "manual",
       "localizations": {
@@ -139255,6 +139340,357 @@
           "stringUnit": {
             "state": "translated",
             "value": "Couldn't load the saved background"
+          }
+        }
+      }
+    },
+    "Different Team": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Team مختلف"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Different Team"
+          }
+        }
+      }
+    },
+    "%lld selected apps are installed under a different team. iOS refuses to install over them with this certificate, and their data can't be moved automatically.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld تطبيق متثبتين تحت Team مختلف. iOS بيرفض يثبّت فوقهم بالشهادة دي، وبياناتهم مش هتتنقل لوحدها."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld selected apps are installed under a different team. iOS refuses to install over them with this certificate, and their data can't be moved automatically."
+          }
+        }
+      }
+    },
+    "Install as Copy": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ثبّت كنسخة"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Install as Copy"
+          }
+        }
+      }
+    },
+    "Keep Bundle ID": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "خلّي نفس الـBundle ID"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Bundle ID"
+          }
+        }
+      }
+    },
+    "Install as Copy gives those apps a new bundle ID, so they install beside the old ones. The old app and its data stay untouched; the copy starts fresh. Move anything the app lets you export, then delete the old one yourself.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التثبيت كنسخة بيدي التطبيقات دي Bundle ID جديد، فتتثبت جنب القديمة. التطبيق القديم وبياناته زي ما هما، والنسخة بتبدأ من الصفر. انقل اللي التطبيق يسمحلك تصدّره، وبعدين امسح القديم بنفسك."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Install as Copy gives those apps a new bundle ID, so they install beside the old ones. The old app and its data stay untouched; the copy starts fresh. Move anything the app lets you export, then delete the old one yourself."
+          }
+        }
+      }
+    },
+    "Keep Bundle ID only works if you delete the old app yourself first, and its data is lost with it. Without deleting, iOS will refuse the install.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نفس الـBundle ID بيشتغل بس لو مسحت التطبيق القديم بنفسك الأول، وبياناته هتضيع معاه. من غير مسح، iOS هيرفض التثبيت."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Bundle ID only works if you delete the old app yourself first, and its data is lost with it. Without deleting, iOS will refuse the install."
+          }
+        }
+      }
+    },
+    "Installing over the same bundle ID keeps each app's data when the certificate is from the same team. A different team's certificate can't install over the old app; those apps get their own choice below. Data in app-group or team-shared containers, and keychain items tied to the old team, may not carry over.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التثبيت فوق نفس الـBundle ID بيحافظ على بيانات كل تطبيق لو الشهادة من نفس الـTeam. شهادة Team مختلف مش هتقدر تثبّت فوق التطبيق القديم، والتطبيقات دي ليها اختيار لوحدها تحت. بيانات الـapp-group والحاويات المشتركة وKeychain الـTeam القديم ممكن ما تتنقلش."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installing over the same bundle ID keeps each app's data when the certificate is from the same team. A different team's certificate can't install over the old app; those apps get their own choice below. Data in app-group or team-shared containers, and keychain items tied to the old team, may not carry over."
+          }
+        }
+      }
+    },
+    "%lld apps are on a different team and will install as copies beside the old ones, starting fresh.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld تطبيق على Team مختلف وهيتثبتوا كنسخ جنب القديمة، ويبدأوا من الصفر."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld apps are on a different team and will install as copies beside the old ones, starting fresh."
+          }
+        }
+      }
+    },
+    "%lld apps are on a different team: delete the old copies yourself first or iOS will refuse them.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld تطبيق على Team مختلف: امسح النسخ القديمة بنفسك الأول وإلا iOS هيرفضهم."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld apps are on a different team: delete the old copies yourself first or iOS will refuse them."
+          }
+        }
+      }
+    },
+    "Different team installed": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "متثبت بـTeam مختلف"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Different team installed"
+          }
+        }
+      }
+    },
+    "iOS refused: this app is installed under a different team, so it can't be replaced by this certificate. Use Re-sign Apps and install it as a copy, or delete the old app first (its data will be lost).": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS رفض: التطبيق ده متثبت تحت Team مختلف، فالشهادة دي مش هتقدر تبدّله. استخدم Re-sign Apps وثبّته كنسخة، أو امسح التطبيق القديم الأول (وبياناته هتضيع)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS refused: this app is installed under a different team, so it can't be replaced by this certificate. Use Re-sign Apps and install it as a copy, or delete the old app first (its data will be lost)."
+          }
+        }
+      }
+    },
+    "Alternate icons are not supported on this device": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الأيقونات البديلة مش مدعومة على الجهاز ده"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alternate icons are not supported on this device"
+          }
+        }
+      }
+    },
+    "The icon did not change. Try again": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الأيقونة ما اتغيرتش، جرب تاني"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The icon did not change. Try again"
+          }
+        }
+      }
+    },
+    "Font": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الخط"
+          }
+        }
+      }
+    },
+    "App Font": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "خط البرنامج"
+          }
+        }
+      }
+    },
+    "Design": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التصميم"
+          }
+        }
+      }
+    },
+    "Arabic Fonts": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "خطوط عربي"
+          }
+        }
+      }
+    },
+    "English Fonts": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "خطوط إنجليزي"
+          }
+        }
+      }
+    },
+    "Serif": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "سيريف"
+          }
+        }
+      }
+    },
+    "Monospaced": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مونوسبيس"
+          }
+        }
+      }
+    },
+    "Rounded is the default. The font applies across the whole app right away.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "المدوّر هو الأساسي، والخط بيطبق على البرنامج كله على طول."
+          }
+        }
+      }
+    },
+    "WasmSign closes itself after you tap Install, so the update applies.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign بيقفل نفسه بعد ما تدوس «ثبّت» عشان التحديث يتطبق."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WasmSign closes itself after you tap Install, so the update applies."
+          }
+        }
+      }
+    },
+    "Installs through a local server. Recommended for most people. Your choice never changes on its own.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بيثبت من سيرفر محلي، وده الأنسب لأغلب الناس. اختيارك مش هيتغير لوحده أبدًا."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installs through a local server. Recommended for most people. Your choice never changes on its own."
+          }
+        }
+      }
+    },
+    "Installs directly with a pairing file. Reliable, and needs no SSL certificate. Your choice never changes on its own.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بيثبت على طول بملف الربط، ثابت ومش محتاج شهادة SSL. اختيارك مش هيتغير لوحده أبدًا."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installs directly with a pairing file. Reliable, and needs no SSL certificate. Your choice never changes on its own."
           }
         }
       }

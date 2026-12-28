@@ -26,6 +26,9 @@ struct ReSignAppsView: View {
 	@State private var _runner: BatchJobRunner?
 	@State private var _showProgress = false
 	@State private var _certNames: [String: String] = [:]
+	/// Different-team transfers: install as a copy (old app + data kept)
+	/// or keep the bundle ID (only works after deleting the old app).
+	@State private var _installsAsCopy = true
 
 	// MARK: Fetch
 	@FetchRequest(
@@ -62,11 +65,23 @@ struct ReSignAppsView: View {
 		}
 	}
 
+	/// Selected apps installed under a different team than the target
+	/// certificate: iOS will refuse to install over them (see
+	/// CertTransfer). Only matters when installing after signing.
+	private var _mismatchedApps: [Signed] {
+		guard _installsAfterSigning else { return [] }
+		let team = CertTransfer.teamID(for: _targetCert())
+		return _selectedApps.filter {
+			CertTransfer.isTeamMismatch(identifier: $0.identifier, targetTeamID: team)
+		}
+	}
+
 	// MARK: Body
 	var body: some View {
 		Form {
 			_targetSection
 			_modeSection
+			_transferSection
 			_appsSection
 			_startSection
 		}
@@ -149,7 +164,37 @@ struct ReSignAppsView: View {
 			.labelsHidden()
 			.listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
 		} footer: {
-			Text(.localized("Installing over the same bundle ID keeps each app's data. Don't delete the old app first. Data in app-group or team-shared containers, and keychain items tied to the old team, may not carry over."))
+			Text(.localized("Installing over the same bundle ID keeps each app's data when the certificate is from the same team. A different team's certificate can't install over the old app; those apps get their own choice below. Data in app-group or team-shared containers, and keychain items tied to the old team, may not carry over."))
+		}
+	}
+
+	@ViewBuilder
+	private var _transferSection: some View {
+		if !_mismatchedApps.isEmpty {
+			NBSection(.localized("Different Team")) {
+				Label(
+					String.localized("%lld selected apps are installed under a different team. iOS refuses to install over them with this certificate, and their data can't be moved automatically.", arguments: _mismatchedApps.count),
+					systemImage: "exclamationmark.triangle.fill"
+				)
+				.font(.footnote)
+				.foregroundStyle(.orange)
+
+				Picker(.localized("Different Team"), selection: $_installsAsCopy) {
+					Text(.localized("Install as Copy")).tag(true)
+					Text(.localized("Keep Bundle ID")).tag(false)
+				}
+				.pickerStyle(.segmented)
+				.labelsHidden()
+
+				HStack {
+					Text(.localized("Install as Copy"))
+					NewTag(setting: "certTransfer")
+				}
+			} footer: {
+				Text(_installsAsCopy
+					? .localized("Install as Copy gives those apps a new bundle ID, so they install beside the old ones. The old app and its data stay untouched; the copy starts fresh. Move anything the app lets you export, then delete the old one yourself.")
+					: .localized("Keep Bundle ID only works if you delete the old app yourself first, and its data is lost with it. Without deleting, iOS will refuse the install."))
+			}
 		}
 	}
 
@@ -214,6 +259,9 @@ struct ReSignAppsView: View {
 			certName,
 			_installsAfterSigning
 				? " " + .localized("Each one installs over itself, so its data stays. App-group, team-shared and old-team keychain data may not carry over.")
+					+ (_mismatchedApps.isEmpty ? "" : " " + (_installsAsCopy
+						? .localized("%lld apps are on a different team and will install as copies beside the old ones, starting fresh.", arguments: _mismatchedApps.count)
+						: .localized("%lld apps are on a different team: delete the old copies yourself first or iOS will refuse them.", arguments: _mismatchedApps.count)))
 				: ""
 		)
 	}
@@ -270,7 +318,10 @@ struct ReSignAppsView: View {
 
 	@ViewBuilder
 	private func _statusLine(for app: Signed) -> some View {
-		if let cert = app.certificate {
+		if _installsAfterSigning,
+		   CertTransfer.isTeamMismatch(identifier: app.identifier, targetTeamID: CertTransfer.teamID(for: _targetCert())) {
+			_badge(.localized("Different team installed"), color: .orange)
+		} else if let cert = app.certificate {
 			if cert.revoked {
 				_badge(.localized("Revoked certificate"), color: .red)
 			} else if let expiration = cert.expiration, expiration < Date() {
@@ -347,6 +398,13 @@ struct ReSignAppsView: View {
 		}
 
 		options.appIdentifier = app.identifier
+		if _installsAfterSigning, _installsAsCopy, let identifier = app.identifier,
+		   CertTransfer.isTeamMismatch(identifier: identifier, targetTeamID: CertTransfer.teamID(for: _targetCert())) {
+			options.appIdentifier = CertTransfer.copyBundleID(
+				for: identifier,
+				targetTeamID: CertTransfer.teamID(for: _targetCert())
+			)
+		}
 		if options.appName == nil { options.appName = app.name }
 		options.appVersion = nil
 		options.post_deleteAppAfterSigned = false

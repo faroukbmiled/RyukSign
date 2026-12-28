@@ -1,0 +1,49 @@
+//
+//  AppMetaChip.swift
+//  RyukSign
+//
+//  Option C app-row chips, kept deliberately cheap to render:
+//  one Text on a flat colour fill. No material, glass, border,
+//  shadow or blur per chip — those force offscreen passes for
+//  every visible row and are what made chip rows feel heavy
+//  while scrolling on iPhone 12. Equatable so SwiftUI can skip
+//  re-rendering a chip whose text/style did not change.
+//
+
+import SwiftUI
+
+struct AppMetaChip: View, Equatable {
+	enum Style: Equatable {
+		/// Version / size / date / category.
+		case plain
+		/// Certificate state, tinted by health colour.
+		case tinted(Color)
+	}
+
+	let text: String
+	var style: Style = .plain
+
+	private var _foreground: Color {
+		switch style {
+		case .plain: .secondary
+		case .tinted: .white
+		}
+	}
+
+	private var _fill: Color {
+		switch style {
+		case .plain: Color(.quaternarySystemFill)
+		case .tinted(let color): color.opacity(0.85)
+		}
+	}
+
+	var body: some View {
+		Text(text)
+			.font(.caption2.weight(style == .plain ? .medium : .semibold))
+			.foregroundStyle(_foreground)
+			.lineLimit(1)
+			.padding(.horizontal, 7)
+			.frame(height: 20)
+			.background(_fill, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+	}
+}

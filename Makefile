@@ -45,7 +45,7 @@ $(SCHEMES):
 	ln -sf "$(STAGE)/Payload" Payload
 	
 	mkdir -p packages
-	zip -r1 "packages/$@.ipa" Payload
+	zip -r1 "packages/WasmSign.ipa" Payload
 
 maccatalyst:
 	xcodebuild \

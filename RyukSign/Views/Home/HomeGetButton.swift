@@ -9,6 +9,7 @@
 //
 
 import SwiftUI
+import Combine
 import AltSourceKit
 import NukeUI
 import NimbleExtensions
@@ -46,6 +47,12 @@ struct HomeGetButton: View {
 	@ObservedObject private var _downloads = DownloadManager.shared
 	@ObservedObject private var _checker = AppUpdateChecker.shared
 	@State private var _openFailure: String?
+	/// OPEN-vs-GET, resolved ONCE per appearance/library change
+	/// and cached. Computing it in body ran two Core Data
+	/// fetches (Storage.getAllApps) plus an installed-check for
+	/// EVERY pill on EVERY render — dozens of pills, re-rendered
+	/// on every download-progress tick, was Home's scroll hitch.
+	@State private var _isInstalled = false
 
 	private var _update: AppUpdate? {
 		guard let bundleID = app.id else { return nil }
@@ -55,14 +62,19 @@ struct HomeGetButton: View {
 			}
 	}
 
-	private var _isInLibrary: Bool {
-		guard let bundleID = app.id, _checker.libraryKeys.contains(bundleID) else { return false }
+	/// Cheap gate first: apps with no Library copy (almost
+	/// every pill) never touch Core Data at all.
+	private func _refreshInstalled() {
+		guard let bundleID = app.id, _checker.libraryKeys.contains(bundleID) else {
+			_isInstalled = false
+			return
+		}
 		// OPEN only when actually installed; a signed copy sitting
 		// in Library alone must show GET, not a failing OPEN.
 		let ids = Storage.shared.getAllApps()
 			.filter { $0.originalIdentifier == bundleID || $0.identifier == bundleID }
 			.flatMap { [$0.identifier, $0.originalIdentifier].compactMap { $0 } } + [bundleID]
-		return ids.contains { UIApplication.isAppInstalled(with: $0) }
+		_isInstalled = AppOpener.isInstalled(anyOf: ids)
 	}
 
 	private var _download: Download? {
@@ -71,12 +83,16 @@ struct HomeGetButton: View {
 	}
 
 	var body: some View {
-		Group {
-			if let download = _download {
+		let update = _update
+		let download = _download
+		let title = update != nil ? String.localized("UPDATE")
+			: _isInstalled ? String.localized("OPEN") : String.localized("GET")
+		return Group {
+			if let download {
 				DownloadProgressButton(download: download)
 					.frame(minWidth: 82, minHeight: 40)
 					.wasmGlassButton()
-			} else if let update = _update, !_checker.isAutomatic(update) {
+			} else if let update, !_checker.isAutomatic(update) {
 				// Several sources offer it and no rule picks one:
 				// UPDATE opens the picker instead of guessing.
 				NavigationLink {
@@ -90,23 +106,26 @@ struct HomeGetButton: View {
 					TelegramHaptics.tap()
 					_primaryAction()
 				} label: {
-					_pill(_title)
+					_pill(title)
 				}
 				.buttonStyle(PressableStyle(scale: 0.94))
 			}
 		}
+		.onAppear { _refreshInstalled() }
+		.onChange(of: _checker.libraryKeys) { _ in _refreshInstalled() }
+		.onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in _refreshInstalled() }
 		.contextMenu { _quickActions }
 		.alert(.localized("Couldn't open that app"), isPresented: Binding(get: { _openFailure != nil }, set: { if !$0 { _openFailure = nil } })) {
 			Button(.localized("OK"), role: .cancel) {}
 		} message: {
 			Text(_openFailure ?? "")
 		}
-		.accessibilityLabel(_title)
+		.accessibilityLabel(title)
 	}
 
 	private var _title: String {
 		if _update != nil { return .localized("UPDATE") }
-		if _isInLibrary { return .localized("OPEN") }
+		if _isInstalled { return .localized("OPEN") }
 		return .localized("GET")
 	}
 
@@ -120,9 +139,10 @@ struct HomeGetButton: View {
 	}
 
 	private func _primaryAction() {
+		_refreshInstalled()
 		if let update = _update {
 			DownloadManager.shared.startDownload(for: update.best.app, from: update.best.sourceID)
-		} else if _isInLibrary {
+		} else if _isInstalled {
 			_openInstalled()
 		} else {
 			DownloadManager.shared.startDownload(for: app, from: sourceID)
@@ -149,7 +169,7 @@ struct HomeGetButton: View {
 	private var _quickActions: some View {
 		if _download == nil {
 			Button(_title, systemImage: _update != nil ? "arrow.triangle.2.circlepath"
-				   : _isInLibrary ? "app.badge.checkmark" : "arrow.down.circle") {
+				   : _isInstalled ? "app.badge.checkmark" : "arrow.down.circle") {
 				_primaryAction()
 			}
 			Divider()

@@ -94,7 +94,12 @@ struct SourcesSettingsView: View {
 			}
 
 			NBSection(.localized("Cache")) {
-				Toggle(.localized("Keep Sources Offline"), isOn: $_cacheEnabled)
+				Toggle(isOn: $_cacheEnabled) {
+					HStack(spacing: 8) {
+						Text(.localized("Keep Sources Offline"))
+						NewTag(setting: "sources.cache")
+					}
+				}
 					.settingsAnchor(.localized("Keep Sources Offline"))
 
 				if _cacheEnabled {

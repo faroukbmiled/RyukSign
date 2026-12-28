@@ -93,6 +93,12 @@ struct UpdatesSettingsView: View {
 			NBSection(.localized("Options")) {
 				Toggle(.localized("Automatic Update Checks"), isOn: $_autoCheck)
 					.settingsAnchor(.localized("Automatic Update Checks"))
+				HStack(spacing: 6) {
+					Label(.localized("WasmSign closes itself after you tap Install, so the update applies."), systemImage: "power")
+						.font(.footnote)
+						.foregroundStyle(.secondary)
+					NewTag(setting: "selfUpdate.closeOnInstall")
+				}
 				Picker(.localized("Install Method"), selection: $_method) {
 					Text(.localized("IDevice")).tag(1)
 					Text(.localized("Server")).tag(0)

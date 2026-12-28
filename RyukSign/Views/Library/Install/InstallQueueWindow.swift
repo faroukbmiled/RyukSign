@@ -33,7 +33,7 @@ final class InstallQueueWindow {
 
 		_retries = 0
 
-		let host = UIHostingController(rootView: InstallQueueHostView())
+		let host = UIHostingController(rootView: InstallQueueHostView().wasmRootEnvironment())
 		host.view.backgroundColor = .clear
 		host.view.isOpaque = false
 

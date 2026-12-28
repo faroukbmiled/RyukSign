@@ -83,9 +83,30 @@ enum AppLanguage: String, CaseIterable {
 	/// attribute; already-presented views keep theirs until recreated.
 	static func applyUIKitDirection(_ language: AppLanguage) {
 		let attribute: UISemanticContentAttribute = language.isRightToLeft ? .forceRightToLeft : .forceLeftToRight
+		// Every UIKit surface, not just bars: hosted tables/lists,
+		// alerts, search, text fields and controls all flip with
+		// the language instead of keeping the launch direction.
 		UIView.appearance().semanticContentAttribute = attribute
 		UINavigationBar.appearance().semanticContentAttribute = attribute
 		UITabBar.appearance().semanticContentAttribute = attribute
+		UITableView.appearance().semanticContentAttribute = attribute
+		UICollectionView.appearance().semanticContentAttribute = attribute
+		UISearchBar.appearance().semanticContentAttribute = attribute
+		UITextField.appearance().semanticContentAttribute = attribute
+		UITextView.appearance().semanticContentAttribute = attribute
+		UILabel.appearance().semanticContentAttribute = attribute
+		UIButton.appearance().semanticContentAttribute = attribute
+		// Appearance proxies only affect views created later, so
+		// flip the windows already on screen and force a relayout.
+		for scene in UIApplication.shared.connectedScenes {
+			guard let windowScene = scene as? UIWindowScene else { continue }
+			for window in windowScene.windows {
+				window.semanticContentAttribute = attribute
+				window.rootViewController?.view.semanticContentAttribute = attribute
+				window.setNeedsLayout()
+				window.layoutIfNeeded()
+			}
+		}
 	}
 
 	// MARK: - First launch / migration

@@ -8,8 +8,9 @@
 import SwiftUI
 import NimbleViews
 
-/// Floating glass card centered over a dimmed backdrop, instead of a
-/// plain sheet: icon, version jump, scrolling release notes and the
+/// Floating glass card on its own: no sheet window and no dim/black
+/// backdrop behind it — the app stays fully visible around the card.
+/// Icon, version jump, scrolling release notes and the
 /// Update / Remind / Ignore actions in one chic card.
 struct SelfUpdateSheet: View {
 	let release: SelfUpdateRelease
@@ -57,8 +58,10 @@ struct SelfUpdateSheet: View {
 	var body: some View {
 		GeometryReader { geometry in
 			ZStack {
-				Color.black
-					.opacity(_appeared ? 0.45 : 0)
+				// Invisible tap catcher only: no dim, no black window.
+				// The card floats directly over the app behind it.
+				Color.clear
+					.contentShape(Rectangle())
 					.ignoresSafeArea()
 					.onTapGesture {
 						// Tapping outside is "remind me later"; while a
@@ -74,6 +77,7 @@ struct SelfUpdateSheet: View {
 			}
 			.frame(width: geometry.size.width, height: geometry.size.height)
 		}
+		.background(Color.clear)
 		.presentationDetents([.large])
 		.presentationDragIndicator(.hidden)
 		.modifier(_ClearPresentationBackground())
@@ -88,34 +92,32 @@ struct SelfUpdateSheet: View {
 	}
 
 	private func _notesMaxHeight(containerHeight: CGFloat) -> CGFloat {
-		// Keep the whole card on screen on small phones: the notes area
-		// is the flexible part, and a failure adds footer rows.
-		let base = min(max(containerHeight - 660, 90), 260)
-		return _failure == nil ? base : max(base - 70, 60)
+		// Compact header frees room: notes get the flexible space.
+		let base = min(max(containerHeight - 560, 140), 340)
+		return _failure == nil ? base : max(base - 70, 90)
 	}
 
 	// MARK: Card
 
 	private func _card(notesMaxHeight: CGFloat) -> some View {
-		ZStack(alignment: .topTrailing) {
-			VStack(spacing: 18) {
-				if _isWorking {
-					SelfUpdateProgressView(release: release)
-						.transition(.opacity)
-				} else {
-					_header
-					if !release.notes.isEmpty {
-						_notes(maxHeight: notesMaxHeight)
-					}
-					_footer
+		VStack(spacing: 16) {
+			if _isWorking {
+				HStack {
+					Spacer()
+					_closeButton
 				}
+				SelfUpdateProgressView(release: release)
+					.transition(.opacity)
+			} else {
+				_header
+				if !release.notes.isEmpty {
+					_notes(maxHeight: notesMaxHeight)
+				}
+				_footer
 			}
-			.animation(.easeInOut(duration: 0.3), value: _isWorking)
-			.padding(24)
-
-			_closeButton
-				.padding(14)
 		}
+		.animation(.easeInOut(duration: 0.3), value: _isWorking)
+		.padding(20)
 		.modifier(_UpdateCardGlass())
 		.overlay {
 			RoundedRectangle(cornerRadius: 32, style: .continuous)
@@ -156,62 +158,52 @@ struct SelfUpdateSheet: View {
 	// MARK: Header
 
 	private var _header: some View {
-		VStack(spacing: 14) {
-			ZStack {
-				// Watusi-style hero band: brand gradient with the app
-				// icon watermarked behind a ringed icon.
-				LinearGradient(
-					colors: [Color.accentColor.opacity(0.85), Color.teal.opacity(0.65), Color.indigo.opacity(0.55)],
-					startPoint: .topLeading,
-					endPoint: .bottomTrailing
-				)
-				Image.currentAppIcon
-					.resizable()
-					.scaledToFill()
-					.frame(width: 220, height: 220)
-					.opacity(0.16)
-					.blur(radius: 18)
-					.offset(x: 90, y: -30)
-				VStack(spacing: 10) {
-					Text(_title.uppercased())
-						.font(.caption2.weight(.heavy))
-						.kerning(1.2)
-						.foregroundStyle(.white)
-						.padding(.horizontal, 14)
-						.frame(minHeight: 30)
-						.wasmGlassSurface(corner: 11)
-					Image.currentAppIcon.appIconStyle(size: 72)
-						.overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.white.opacity(0.5), lineWidth: 1))
-						.shadow(color: .black.opacity(0.3), radius: 16, y: 8)
+		// Watusi-style compact header: icon, title and version in one
+		// row, close button inside the layout (never clipped), then a
+		// wrapping chip row. No tall empty gradient hero.
+		VStack(alignment: .leading, spacing: 14) {
+			HStack(alignment: .center, spacing: 14) {
+				Image.currentAppIcon.appIconStyle(size: 58)
+					.overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.7))
+				VStack(alignment: .leading, spacing: 3) {
+					Text(_releaseTitle)
+						.font(.title3.bold())
+						.lineLimit(1)
+						.minimumScaleFactor(0.8)
+					Text(_title)
+						.font(.subheadline.weight(.semibold))
+						.foregroundStyle(Color.accentColor)
 				}
-				.padding(.vertical, 20)
+				Spacer(minLength: 8)
+				_closeButton
 			}
-			.frame(maxWidth: .infinity)
-			.clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-
-			Text(_releaseTitle)
-				.font(.title2.bold())
-				.multilineTextAlignment(.center)
-				.lineLimit(2)
-
-			HStack(spacing: 8) {
-				if release.change != .reinstall {
-					_chip("v\(Bundle.main.version)", icon: "iphone")
-					Image(systemName: "arrow.right")
-						.font(.caption2.weight(.bold))
-						.foregroundStyle(.secondary)
-						.flipsForRightToLeftLayoutDirection(true)
+			// Chips wrap onto a second row instead of truncating.
+			VStack(alignment: .leading, spacing: 8) {
+				HStack(spacing: 8) {
+					if release.change != .reinstall {
+						_chip("v\(Bundle.main.version)", icon: "iphone")
+						Image(systemName: "arrow.right")
+							.font(.caption2.weight(.bold))
+							.foregroundStyle(.secondary)
+							.flipsForRightToLeftLayoutDirection(true)
+					}
+					_chip("v\(release.version)", icon: "sparkles", tinted: true)
+					Spacer(minLength: 0)
 				}
-				_chip("v\(release.version)", icon: "sparkles", tinted: true)
-				if release.assetSize > 0 {
-					_chip(ByteCountFormatter.string(fromByteCount: release.assetSize, countStyle: .file), icon: "arrow.down.circle")
-				}
-				if let date = release.publishedAt {
-					_chip(date.formatted(date: .abbreviated, time: .omitted), icon: "calendar")
+				if release.assetSize > 0 || release.publishedAt != nil {
+					HStack(spacing: 8) {
+						if release.assetSize > 0 {
+							_chip(ByteCountFormatter.string(fromByteCount: release.assetSize, countStyle: .file), icon: "arrow.down.circle")
+						}
+						if let date = release.publishedAt {
+							_chip(date.formatted(date: .abbreviated, time: .omitted), icon: "calendar")
+						}
+						Spacer(minLength: 0)
+					}
 				}
 			}
 		}
-		.frame(maxWidth: .infinity)
+		.frame(maxWidth: .infinity, alignment: .leading)
 	}
 
 	private func _chip(_ text: String, icon: String, tinted: Bool = false) -> some View {
@@ -219,6 +211,7 @@ struct SelfUpdateSheet: View {
 			.font(.caption.weight(.semibold))
 			.monospacedDigit()
 			.lineLimit(1)
+			.fixedSize(horizontal: true, vertical: false)
 			.foregroundStyle(tinted ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Color.secondary))
 			.padding(.horizontal, 12)
 			.frame(minHeight: 32)
@@ -232,29 +225,13 @@ struct SelfUpdateSheet: View {
 		VStack(alignment: .leading, spacing: 8) {
 			Label(.localized(release.change == .update ? "What's New" : "Release Notes"), systemImage: "list.bullet.rectangle")
 				.font(.headline)
-			ScrollView {
+			ScrollView(showsIndicators: true) {
 				MarkdownView(text: release.notes)
 					.foregroundStyle(.secondary)
 					.textSelection(.enabled)
 					.frame(maxWidth: .infinity, alignment: .leading)
 			}
 			.frame(maxHeight: maxHeight)
-			.mask {
-				// Fade the last line only when the notes actually scroll.
-				if release.notes.count > 280 {
-					LinearGradient(
-						stops: [
-							.init(color: .black, location: 0),
-							.init(color: .black, location: 0.86),
-							.init(color: .clear, location: 1),
-						],
-						startPoint: .top,
-						endPoint: .bottom
-					)
-				} else {
-					Color.black
-				}
-			}
 		}
 		.padding(14)
 		.background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
@@ -377,14 +354,18 @@ private struct _UpdateCardGlass: ViewModifier {
 	}
 }
 
-/// Lets the dimmed backdrop show the app behind the card.
+/// No sheet window at all: clear presentation background and square
+/// presentation corners, so only the floating card is visible and the
+/// app shows through everywhere around it.
 /// `presentationBackground` is iOS 16.4+; on 16.0–16.3 the sheet keeps
-/// its opaque background and the card floats on the dim color instead.
+/// its opaque background (no public API to clear it there).
 private struct _ClearPresentationBackground: ViewModifier {
 	@ViewBuilder
 	func body(content: Content) -> some View {
 		if #available(iOS 16.4, *) {
-			content.presentationBackground(.clear)
+			content
+				.presentationBackground(.clear)
+				.presentationCornerRadius(0)
 		} else {
 			content
 		}
