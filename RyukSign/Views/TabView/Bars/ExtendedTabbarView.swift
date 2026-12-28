@@ -70,13 +70,29 @@ struct ExtendedTabbarView: View {
         TabView(selection: tabSelectionBinding) {
             // UIKit crashes when a removed tab comes back, so they are only hidden
             ForEach(_tabPrefs.placedTabs, id: \.self) { placed in
-                Tab(value: TabSelection.main(placed.tab)) {
-                    placed.tab.barPage(extra: _tabPrefs.extraTab, sizeClass: horizontalSizeClass)
-                } label: {
-                    TabLabel(tab: placed.tab, status: _downloads.state, showsName: _tabPrefs.showsNames)
+                // Separate-tab design: the user-picked sixth tab
+                // takes the system's detached role, so iOS itself
+                // puts it in a round glass button beside the bar
+                // on the other side, aligned with the bar (never
+                // floating above it), with the picked tab's own
+                // icon, title, page and badge.
+                if placed.tab == _tabPrefs.separateTab {
+                    Tab(value: TabSelection.main(placed.tab), role: .search) {
+                        placed.tab.barPage(sizeClass: horizontalSizeClass)
+                    } label: {
+                        Label(placed.tab.title, systemImage: placed.tab.roundIcon)
+                    }
+                    .badge(_badges.count(for: placed.tab, downloads: _downloads.state))
+                    .hidden(!_visibleDefaultTabs.contains(placed.tab))
+                } else {
+                    Tab(value: TabSelection.main(placed.tab)) {
+                        placed.tab.barPage(sizeClass: horizontalSizeClass)
+                    } label: {
+                        TabLabel(tab: placed.tab, status: _downloads.state, showsName: _tabPrefs.showsNames)
+                    }
+                    .badge(_badges.count(for: placed.tab, downloads: _downloads.state))
+                    .hidden(!_visibleDefaultTabs.contains(placed.tab))
                 }
-                .badge(_badges.count(for: placed.tab, downloads: _downloads.state))
-                .hidden(!_visibleDefaultTabs.contains(placed.tab))
             }
 
             ForEach(TabEnum.customizableTabs, id: \.self) { tab in
@@ -142,7 +158,7 @@ struct ExtendedTabbarView: View {
         }
         .tabViewStyle(.sidebarAdaptable)
         .tabViewCustomization($customization)
-        .collapsesTabBar(_tabPrefs.collapses)
+        .collapsesTabBar(_tabPrefs.collapses || _tabPrefs.isSeparateTabActive)
         .sheet(isPresented: $_isAddingPresenting) {
             SourcesAddView()
                 .adaptiveSheetSizing(phone: [.medium])

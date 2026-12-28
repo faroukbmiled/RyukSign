@@ -13,22 +13,17 @@ import NukeUI
 /// App Store product-page previews: one large portrait card, the next
 /// peeking in from the trailing edge, snapping card-to-card.
 ///
-/// `scrollTargetBehavior` is iOS 17+, so the snap is manual (GeometryReader
-/// sizing + a direction-locked drag) and works on iOS 16. The drag is
-/// simultaneous with the page's vertical scroll view: a mostly-vertical
-/// swipe starting on a screenshot still scrolls the page, a mostly
-/// horizontal one drives the carousel.
+/// This is a native horizontal `ScrollView`, not a hand-rolled drag:
+/// UIKit owns the gesture arbitration with the page's vertical scroll
+/// view (direction lock, momentum, rubber-banding), so paging is smooth
+/// and a scroll that merely starts on a card can never end as a tap —
+/// the button's touch is cancelled the moment either axis scrolls, and
+/// only a deliberate tap opens the fullscreen viewer. On iOS 17+ the
+/// scroll view snaps card-to-card (`viewAligned`); on iOS 16 it free
+/// scrolls with the same native feel, just without the snap.
 struct AppStoreScreenshotCarousel: View {
     let screenshotURLs: [URL]
     let onSelect: (Int) -> Void
-
-    @Environment(\.layoutDirection) private var _layoutDirection
-    @State private var _index = 0
-    @State private var _dragX: CGFloat = 0
-    /// nil until the drag picks an axis, then true = carousel, false = page.
-    @State private var _isHorizontalDrag: Bool?
-    /// A swipe must not also tap the card it ends on.
-    @State private var _suppressTapUntil = Date.distantPast
 
     private static let _spacing: CGFloat = 12
     private static let _inset: CGFloat = 16
@@ -36,12 +31,6 @@ struct AppStoreScreenshotCarousel: View {
     /// iPhone preview ratio (9 : 19.5), as on the App Store.
     private static let _aspect: CGFloat = 9.0 / 19.5
     private static let _maxCardHeight: CGFloat = 540
-
-    /// +1 in LTR, -1 in RTL: flips the offset/drag math so the first
-    /// screenshot starts at the leading edge in both directions.
-    private var _direction: CGFloat {
-        _layoutDirection == .rightToLeft ? -1 : 1
-    }
 
     private static func _cardSize(containerWidth: CGFloat) -> CGSize {
         var width = min(containerWidth * 0.64, 272)
@@ -56,44 +45,46 @@ struct AppStoreScreenshotCarousel: View {
     var body: some View {
         GeometryReader { geometry in
             let cardSize = Self._cardSize(containerWidth: geometry.size.width)
-            let step = cardSize.width + Self._spacing
-            // Last card snaps to the trailing inset instead of the leading
-            // edge when the whole strip is shorter than one page of cards.
-            let contentWidth = Self._inset * 2
-                + cardSize.width * CGFloat(screenshotURLs.count)
-                + Self._spacing * CGFloat(max(screenshotURLs.count - 1, 0))
-            let maxIndexOffset = min(
-                CGFloat(max(screenshotURLs.count - 1, 0)) * step,
-                max(contentWidth - geometry.size.width, 0)
-            )
-            let restingOffset = -min(CGFloat(_index) * step, maxIndexOffset) * _direction
-
-            HStack(spacing: Self._spacing) {
-                ForEach(screenshotURLs.indices, id: \.self) { index in
-                    _card(url: screenshotURLs[index], index: index, size: cardSize)
-                }
-            }
-            .padding(.horizontal, Self._inset)
-            .frame(width: geometry.size.width, height: geometry.size.height, alignment: .leading)
-            .offset(x: restingOffset + _rubberBanded(_dragX, resting: restingOffset, maxIndexOffset: maxIndexOffset))
-            .contentShape(Rectangle())
-            .simultaneousGesture(_dragGesture(step: step))
+            _scrollView(cardSize: cardSize)
         }
         // Height follows the card width (0.64 of the container at the
         // preview ratio), capped like the card itself.
         .aspectRatio(1 / (0.64 / Self._aspect), contentMode: .fit)
         .frame(maxHeight: Self._maxCardHeight)
-        .clipped()
-        .onChange(of: screenshotURLs) { _ in
-            _index = 0
-            _dragX = 0
+    }
+
+    @ViewBuilder
+    private func _scrollView(cardSize: CGSize) -> some View {
+        let scrollView = ScrollView(.horizontal, showsIndicators: false) {
+            _stack(cardSize: cardSize)
+        }
+        if #available(iOS 17.0, *) {
+            scrollView
+                .scrollTargetBehavior(.viewAligned)
+                .contentMargins(.horizontal, Self._inset, for: .scrollContent)
+        } else {
+            scrollView
+        }
+    }
+
+    @ViewBuilder
+    private func _stack(cardSize: CGSize) -> some View {
+        let stack = LazyHStack(spacing: Self._spacing) {
+            ForEach(screenshotURLs.indices, id: \.self) { index in
+                _card(url: screenshotURLs[index], index: index, size: cardSize)
+            }
+        }
+        if #available(iOS 17.0, *) {
+            stack.scrollTargetLayout()
+        } else {
+            // No contentMargins before iOS 17: pad the strip instead.
+            stack.padding(.horizontal, Self._inset)
         }
     }
 
     @ViewBuilder
     private func _card(url: URL, index: Int, size: CGSize) -> some View {
         Button {
-            guard Date() >= _suppressTapUntil, abs(_dragX) < 12 else { return }
             onSelect(index)
         } label: {
             LazyImage(url: url) { state in
@@ -108,12 +99,14 @@ struct AppStoreScreenshotCarousel: View {
                     }
                 }
             }
+            .processors([.resize(width: size.width * 2)])
             .frame(width: size.width, height: size.height)
             .clipShape(RoundedRectangle(cornerRadius: Self._cornerRadius, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: Self._cornerRadius, style: .continuous)
                     .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
             }
+            .contentShape(RoundedRectangle(cornerRadius: Self._cornerRadius, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(
@@ -122,53 +115,6 @@ struct AppStoreScreenshotCarousel: View {
                 arguments: index + 1, screenshotURLs.count
             )
         )
-    }
-
-    private func _dragGesture(step: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 12)
-            .onChanged { value in
-                if _isHorizontalDrag == nil {
-                    _isHorizontalDrag = abs(value.translation.width) > abs(value.translation.height)
-                }
-                guard _isHorizontalDrag == true else { return }
-                _dragX = value.translation.width
-            }
-            .onEnded { value in
-                defer {
-                    _isHorizontalDrag = nil
-                    _dragX = 0
-                }
-                guard _isHorizontalDrag == true else { return }
-                if abs(value.translation.width) > 12 {
-                    _suppressTapUntil = Date().addingTimeInterval(0.35)
-                }
-                // Project the flick, then snap to the nearest card.
-                let projected = value.predictedEndTranslation.width
-                let delta = (-projected * _direction / step).rounded()
-                _move(to: _index + Int(delta))
-            }
-    }
-
-    private func _move(to newIndex: Int) {
-        let clamped = min(max(newIndex, 0), max(screenshotURLs.count - 1, 0))
-        withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) {
-            _index = clamped
-        }
-    }
-
-    /// Resistance past the first/last card, like a scroll view's bounce.
-    private func _rubberBanded(_ dragX: CGFloat, resting: CGFloat, maxIndexOffset: CGFloat) -> CGFloat {
-        let proposed = resting + dragX
-        let limit = maxIndexOffset * _direction
-        let lower = min(0, -limit)
-        let upper = max(0, -limit)
-        if proposed < lower {
-            return (lower - resting) + (proposed - lower) * 0.35
-        }
-        if proposed > upper {
-            return (upper - resting) + (proposed - upper) * 0.35
-        }
-        return dragX
     }
 }
 
@@ -309,10 +255,10 @@ struct ScreenshotPreviewView: View {
     }
 
     private var _dismissDrag: some Gesture {
-        DragGesture(minimumDistance: 18)
+        DragGesture(minimumDistance: 24)
             .onChanged { value in
                 if _isVerticalDrag == nil {
-                    _isVerticalDrag = abs(value.translation.height) > abs(value.translation.width)
+                    _isVerticalDrag = abs(value.translation.height) > abs(value.translation.width) * 1.4
                 }
                 guard _isVerticalDrag == true else { return }
                 _dragY = value.translation.height

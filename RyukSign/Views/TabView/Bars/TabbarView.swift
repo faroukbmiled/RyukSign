@@ -36,7 +36,7 @@ struct TabbarView: View {
     var body: some View {
         TabView(selection: tabSelectionBinding) {
             ForEach(_tabs, id: \.self) { placed in
-                placed.tab.barPage(extra: _tabPrefs.extraTab, sizeClass: _sizeClass)
+                placed.tab.barPage(sizeClass: _sizeClass)
                     .environmentObject(tabSelection)
                     .tabItem {
                         TabLabel(tab: placed.tab, status: _downloads.state, showsName: _tabPrefs.showsNames)

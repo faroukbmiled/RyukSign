@@ -16,7 +16,6 @@ enum DownloadBubble {
 struct DownloadBubbleOverlay: View {
 	@ObservedObject private var _manager = DownloadManager.shared
 	@ObservedObject private var _navigator = DownloadsNavigator.shared
-	@ObservedObject private var _tabs = TabBarPreferences.shared
 	@StateObject private var _model = DownloadsSummaryModel()
 	@AppStorage(DownloadBubble.sizeKey) private var _size = DownloadBubble.defaultSize
 
@@ -44,7 +43,7 @@ struct DownloadBubbleOverlay: View {
 		FloatingButton(
 			isShown: _isShown,
 			size: _size,
-			trailingClearance: _tabs.extraTab == nil ? 0 : ExtraTabButton.size + ExtraTabButton.margin,
+			trailingClearance: 0,
 			title: .localized("Downloads"),
 			onOpen: { _isOpen = true },
 			onDismiss: { _dismissed = _ids; _isDone = false }

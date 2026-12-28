@@ -27,9 +27,9 @@ struct AboutView: View {
 		.init(name: "Lakhan Lothiyi", desc: "AltStore Repositories", github: "llsc12"),
 	]
 
-	private let _sourceURL = "https://github.com/faroukbmiled/RyukSign"
+	private let _sourceURL = "https://github.com/MustafaMohammed12/WasmSign"
 	private let _upstreamURL = "https://github.com/claration/Feather"
-	private let _licenseURL = "https://github.com/faroukbmiled/RyukSign/blob/main/LICENSE"
+	private let _licenseURL = "https://github.com/MustafaMohammed12/WasmSign/blob/main/LICENSE"
 
 	// MARK: Body
 	var body: some View {

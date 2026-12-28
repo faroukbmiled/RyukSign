@@ -26,10 +26,9 @@ extension WhatsNewItem {
 		WhatsNewItem(page: .tabBar, setting: "tab.home", release: "4.9"),
 		WhatsNewItem(page: .tabBar, setting: "tab.files", release: "4.8"),
 		WhatsNewItem(page: .tabBar, setting: "tab.downloads", release: "4.8"),
-		WhatsNewItem(page: .tabBar, setting: "tab.extra", release: "4.8") { TabBarPreferences.hasExtra },
 		WhatsNewItem(page: .tabBar, setting: "tab.names", release: "4.8"),
 		WhatsNewItem(page: .tabBar, setting: "tab.collapses", release: "4.8") {
-			if #available(iOS 26.0, *) { TabBarPreferences.hasExtra } else { false }
+			if #available(iOS 26.0, *) { TabBarPreferences.isPhone } else { false }
 		},
 		WhatsNewItem(page: .installation, setting: "connection", release: "4.8") {
 			InstallConnection.available.count > 1 && UserDefaults.standard.integer(forKey: "Feather.installationMethod") == 1

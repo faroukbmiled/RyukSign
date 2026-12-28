@@ -9,7 +9,7 @@ import SwiftUI
 import AltSourceKit
 
 extension Color {
-	static let defaultUserTintHex = "#B496DC"
+	static let defaultUserTintHex = "#848ef9"
 
 	static var userTint: Color {
 		Color(hex: UserDefaults.standard.string(forKey: "Feather.userTintColor") ?? defaultUserTintHex)

@@ -201,11 +201,14 @@ final class BackupManager {
 		"RyukSign.defaultImportFolderBookmark", // security-scoped, dead on another install
 		"Feather.downloadBubblePositionX",
 		"Feather.downloadBubblePositionY",
+		"Feather.webManager.pass", // secret, never in a plain settings export
+		"wasm.profileImagePath", // device-local file path; image itself is not backed up
 	]
 
 	/// Keys outside the app prefixes that are still ours to restore.
 	private static let _settingAllowlist: Set<String> = [
 		"telegramPinnedChatIds", // pinned Telegram channels/groups
+		"telegramPinnedNotifications",
 	]
 
 	static func isBackupableSettingKey(_ key: String) -> Bool {
@@ -213,6 +216,7 @@ final class BackupManager {
 		guard _settingPrefixes.contains(where: { key.hasPrefix($0) }) else { return false }
 		if _settingDenylist.contains(key) { return false }
 		if key.hasPrefix("Feather.certHash.") { return false }
+		if key.hasPrefix("RyukSign.importFolderBookmark.") { return false }
 		return true
 	}
 

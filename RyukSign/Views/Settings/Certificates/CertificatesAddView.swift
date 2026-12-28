@@ -100,9 +100,13 @@ extension CertificatesAddView {
 			provisionURL: provisionURL,
 			p12Password: _p12Password,
 			certificateName: _certificateName
-		) { _ in
-			Toast.success(.localized("Certificate added"), systemImage: "checkmark.seal.fill")
-			dismiss()
+		) { error in
+			if let error {
+				Toast.error(error.localizedDescription, duration: .sticky)
+			} else {
+				Toast.success(.localized("Certificate added"), systemImage: "checkmark.seal.fill")
+				dismiss()
+			}
 		}
 	}
 }

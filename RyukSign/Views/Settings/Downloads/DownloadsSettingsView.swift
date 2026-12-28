@@ -147,8 +147,7 @@ private struct DownloadDisplayPreview: View {
 	private static let _status = DownloadStatus.State(phase: .downloading, count: 1, step: 10)
 
 	private var _bottom: CGFloat {
-		let clearance = prefs.extraTab == nil ? 0 : ExtraTabButton.size + ExtraTabButton.margin
-		return AppPreviewMetrics.barHeight + FloatingButtonStage.margin + clearance
+		AppPreviewMetrics.barHeight + FloatingButtonStage.margin
 	}
 
 	var body: some View {

@@ -23,6 +23,7 @@ struct SourceAppsDetailView: View {
 	@State private var _isScreenshotPreviewPresented: Bool = false
 	@State private var _selectedScreenshotIndex: Int = 0
 	@State private var _appStoreScreenshots: [URL] = []
+	@State private var _appStoreBannerURL: URL?
 	@State private var _metadata = AppMetadataLookup.Metadata()
 	@State private var _moreFromSource: [ASRepository.App] = []
 	@State private var _moreFromDeveloper: [RelatedApp] = []
@@ -35,10 +36,34 @@ struct SourceAppsDetailView: View {
 		var id: String { (source.id ?? source.name ?? "") + "/" + app.currentUniqueId }
 	}
 
+	/// "More from <source>" without repeating apps already shown in
+	/// "More by <developer>". When the developer is the source itself
+	/// (e.g. TubeVault), the two sections were identical — this leaves
+	/// only one of them.
+	/// Identity for dedupe: bundle ID, else normalized name.
+	/// (currentUniqueId embeds a per-decode UUID for versions[]
+	/// catalogs, so it cannot dedupe across sections/sources.)
+	private static func _dedupeKey(_ app: ASRepository.App) -> String {
+		app.id ?? app.currentName.lowercased()
+	}
+
+	private var _moreFromSourceDeduped: [ASRepository.App] {
+		let shown = Set(_moreFromDeveloper.map { Self._dedupeKey($0.app) })
+		guard !shown.isEmpty else { return Array(_moreFromSource.prefix(15)) }
+		return Array(_moreFromSource.filter { !shown.contains(Self._dedupeKey($0)) }.prefix(15))
+	}
+
 	/// Source screenshots, falling back to the App Store listing's.
 	private var _displayScreenshotURLs: [URL] {
 		let own = app.currentScreenshotURLs
 		return own.isEmpty ? _appStoreScreenshots : own
+	}
+
+	/// Top banner: the app's original App Store artwork, falling
+	/// back to the app's own screenshot — never a blurred color
+	/// gradient and never a blown-up square icon.
+	private var _bannerURL: URL? {
+		_appStoreBannerURL ?? app.currentScreenshotURLs.first
 	}
 	
 	var currentDownload: Download? {
@@ -54,11 +79,36 @@ struct SourceAppsDetailView: View {
 		ScrollView {
 			if #available(iOS 18, *) {
 				_header().flexibleHeaderContent()
+			} else {
+				// Fixed-height banner slot (no pop-in when the
+				// artwork lands), same top gradient as iOS 18.
+				ZStack {
+					Color(.secondarySystemBackground)
+					if let bannerURL = _bannerURL {
+						LazyImage(url: bannerURL) { state in
+							if let image = state.image {
+								image.resizable()
+									.aspectRatio(contentMode: .fill)
+							}
+						}
+					}
+					LinearGradient(colors: [.black.opacity(0.35), .clear],
+								   startPoint: .top, endPoint: .center)
+				}
+				.frame(maxWidth: .infinity)
+				.frame(height: 220)
+				.clipped()
 			}
 			Color.clear.frame(height: 0)
-				.task {
-					guard app.currentScreenshotURLs.isEmpty, let bundleId = app.id else { return }
-					_appStoreScreenshots = await AppStoreHelper.screenshots(for: bundleId)
+				.task(id: app.currentUniqueId) {
+					_appStoreBannerURL = nil
+					_appStoreScreenshots = []
+					guard let bundleId = app.id else { return }
+					async let banner = AppStoreHelper.bannerURL(for: bundleId)
+					if app.currentScreenshotURLs.isEmpty {
+						_appStoreScreenshots = await AppStoreHelper.screenshots(for: bundleId)
+					}
+					_appStoreBannerURL = await banner
 				}
 			
 			VStack(alignment: .leading, spacing: 10) {
@@ -142,9 +192,7 @@ struct SourceAppsDetailView: View {
 				Divider()
 				_infoPills(app: app)
 				Divider()
-				_watchRow
-				Divider()
-                
+
                 let screenshotURLs = _displayScreenshotURLs
                 if !screenshotURLs.isEmpty {
                     NBSection(.localized("Screenshots")) {
@@ -297,9 +345,9 @@ struct SourceAppsDetailView: View {
 					Divider()
 				}
 
-				if !_moreFromSource.isEmpty {
+				if !_moreFromSourceDeduped.isEmpty {
 					NBSection(.localized("More from %@", arguments: source.name ?? .localized("this source"))) {
-						_relatedRow(_moreFromSource.map { RelatedApp(source: source, app: $0) })
+						_relatedRow(_moreFromSourceDeduped.map { RelatedApp(source: source, app: $0) })
 					}
 					Divider()
 				}
@@ -336,7 +384,10 @@ struct SourceAppsDetailView: View {
 								.fill(Color(.quaternarySystemFill))
 						)
 					}
+					Divider()
 				}
+
+				_watchRow
 			}
 			.padding([.horizontal, .bottom])
 			.padding(.top, {
@@ -395,12 +446,11 @@ struct SourceAppsDetailView: View {
 		Image("App_Unknown").appIconStyle(size: 111, isCircle: false)
 	}
 	
+	/// Neutral banner placeholder while artwork loads (or when
+	/// none exists) — never a blown-up placeholder icon.
 	var standardHeader: some View {
-		Image("App_Unknown")
-			.resizable()
-			.aspectRatio(contentMode: .fill)
+		Color(.secondarySystemBackground)
 			.frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
-			.clipped()
 	}
 }
 
@@ -410,8 +460,8 @@ extension SourceAppsDetailView {
 	@ViewBuilder
 	private func _header() -> some View {
 		ZStack {
-			if let iconURL = source.currentIconURL {
-				LazyImage(url: iconURL) { state in
+			if let bannerURL = _bannerURL {
+				LazyImage(url: bannerURL) { state in
 					if let image = state.image {
 						image.resizable()
 							.aspectRatio(contentMode: .fill)
@@ -424,19 +474,17 @@ extension SourceAppsDetailView {
 			} else {
 				standardHeader
 			}
-			
-			NBVariableBlurView()
-				.rotationEffect(.degrees(-180))
-				.overlay(
-					LinearGradient(
-						gradient: Gradient(colors: [
-							Color.black.opacity(0.8),
-							Color.black.opacity(0)
-						]),
-						startPoint: .top,
-						endPoint: .bottom
-					)
-				)
+
+			// Light top gradient only, so the toolbar buttons stay
+			// readable over the real banner artwork.
+			LinearGradient(
+				gradient: Gradient(colors: [
+					Color.black.opacity(0.45),
+					Color.black.opacity(0)
+				]),
+				startPoint: .top,
+				endPoint: .center
+			)
 		}
 	}
 	
@@ -621,7 +669,7 @@ extension SourceAppsDetailView {
 					if aSame != bSame { return aSame }
 					return ($0.currentDate?.date ?? .distantPast) > ($1.currentDate?.date ?? .distantPast)
 				}
-				.prefix(15)
+				.prefix(30)
 		)
 
 		// More by this developer across every loaded source. Scanned once
@@ -642,7 +690,8 @@ extension SourceAppsDetailView {
 						   repo.id == ownSourceID, repo.name == ownSourceName {
 							continue
 						}
-						let key = (repo.id ?? repo.name ?? "") + "/" + candidate.currentUniqueId
+						// One row per app, whichever source wins.
+						let key = candidate.id ?? candidate.currentName.lowercased()
 						guard seen.insert(key).inserted else { continue }
 						out.append(RelatedApp(source: repo, app: candidate))
 					}

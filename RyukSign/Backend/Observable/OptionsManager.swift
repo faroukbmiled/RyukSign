@@ -291,8 +291,8 @@ extension Options {
 		injectPath = try c.decodeIfPresent(InjectPath.self, forKey: .injectPath) ?? d.injectPath
 		injectFolder = try c.decodeIfPresent(InjectFolder.self, forKey: .injectFolder) ?? d.injectFolder
 		ppqString = try c.decodeIfPresent(String.self, forKey: .ppqString) ?? d.ppqString
-		ppqProtection = (try? c.decode(PPQProtection.self, forKey: .ppqProtection)) ?? d.ppqProtection
 		dynamicProtection = try c.decodeIfPresent(Bool.self, forKey: .dynamicProtection) ?? d.dynamicProtection
+		ppqProtection = (try? c.decode(PPQProtection.self, forKey: .ppqProtection)) ?? (dynamicProtection ? .default : d.ppqProtection)
 		identifiers = try c.decodeIfPresent([String: String].self, forKey: .identifiers) ?? d.identifiers
 		displayNames = try c.decodeIfPresent([String: String].self, forKey: .displayNames) ?? d.displayNames
 		injectionFiles = try c.decodeIfPresent([URL].self, forKey: .injectionFiles) ?? d.injectionFiles

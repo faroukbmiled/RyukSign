@@ -7,14 +7,13 @@
 import SwiftUI
 
 struct VariedTabbarView: View {
-	@ObservedObject private var _prefs = TabBarPreferences.shared
-
 	init() {}
 
+	// Always the original native tab bar. The separate-tab design
+	// only uses the system's own detached round button beside the
+	// bar plus its minimize behaviour (see ExtendedTabbarView).
 	var body: some View {
-		if _prefs.isShrinkedActive {
-			ShrinkedTabbarView()
-		} else if #available(iOS 18, *) {
+		if #available(iOS 18, *) {
 			ExtendedTabbarView()
 		} else {
 			TabbarView()

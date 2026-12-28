@@ -23,7 +23,7 @@ final class TabSelectionObserver: ObservableObject {
 
 	func open(_ tab: TabEnum) {
 		let prefs = TabBarPreferences.shared
-		if prefs.barTabs.contains(tab) || (prefs.isShrinkedActive && prefs.shrinkedSelectableTabs.contains(tab)) {
+		if prefs.barTabs.contains(tab) {
 			presentedTab = nil
 			selectedTab = tab
 		} else if isSheetVisible {

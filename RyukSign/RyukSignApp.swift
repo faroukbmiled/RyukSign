@@ -59,8 +59,15 @@ struct RyukSignApp: App {
         Trash.purge()
 
         // Enable liquid glass on iOS 19+
-        if #available(iOS 19.0, *) {
+        if #available(iOS 19.0, *),
+           UserDefaults.standard.object(forKey: "com.apple.SwiftUI.IgnoreSolariumLinkedOnCheck") == nil {
             UserDefaults.standard.set(true, forKey: "com.apple.SwiftUI.IgnoreSolariumLinkedOnCheck")
+        }
+        // Settings lockout guard: never leave both shortcuts off.
+        if !UserDefaults.standard.bool(forKey: "wasm.profileButtonEnabled"),
+           UserDefaults.standard.object(forKey: "wasm.profileButtonEnabled") != nil,
+           !UserDefaults.standard.bool(forKey: "wasm.longPressHomeSettings") {
+            UserDefaults.standard.set(true, forKey: "wasm.profileButtonEnabled")
         }
 
         // Hosted UIKit lists skip scroll edge tracking.

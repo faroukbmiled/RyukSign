@@ -182,15 +182,21 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		guard let available, UpdateNotifications.isEnabled else { return }
 		let defaults = UserDefaults.standard
 		guard defaults.string(forKey: Keys.notifiedTag) != available.tag else { return }
-		defaults.set(available.tag, forKey: Keys.notifiedTag)
 		let content = UNMutableNotificationContent()
-		content.title = .localized("Wasm Update Available")
+		content.title = .localized("WasmSign Update Available")
 		let date = available.publishedAt?.formatted(date: .abbreviated, time: .shortened) ?? ""
-		content.body = .localized("%@ is available (%@). Open Wasm to update.", arguments: available.version, date)
+		content.body = .localized("%@ is available (%@). Open WasmSign to update.", arguments: available.version, date)
 		content.sound = .default
 		NotificationRouter.configure(content, kind: .selfUpdate, route: .selfUpdate)
-		try? await UNUserNotificationCenter.current().add(
-			UNNotificationRequest(identifier: "ryuksign-update.\(available.tag)", content: content, trigger: nil))
+		// Only remember the tag after the post succeeds, so a
+		// failed/unauthorized attempt can retry next wake.
+		do {
+			try await UNUserNotificationCenter.current().add(
+				UNNotificationRequest(identifier: "ryuksign-update.\(available.tag)", content: content, trigger: nil))
+			defaults.set(available.tag, forKey: Keys.notifiedTag)
+		} catch {
+			Logger.misc.error("Self-update notification failed: \(error.localizedDescription)")
+		}
 	}
 
 	@MainActor

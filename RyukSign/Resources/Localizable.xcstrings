@@ -126450,16 +126450,6 @@
         }
       }
     },
-    "Shrinked Tab Bar": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "تاب بار مصغّر"
-          }
-        }
-      }
-    },
     "Separate Circular Tab": {
       "localizations": {
         "ar": {
@@ -135390,7 +135380,7 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "تاب الدوران"
+            "value": "تاب البحث"
           }
         },
         "en": {
@@ -136693,22 +136683,6 @@
         }
       }
     },
-    "Wasm Update Available": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "في تحديث لوسم"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wasm Update Available"
-          }
-        }
-      }
-    },
     "Wasm Updates": {
       "localizations": {
         "ar": {
@@ -136791,23 +136765,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "مثبت"
-          }
-        }
-      }
-    },
-    "%@ is available (%@). Open Wasm to update.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ is available (%@). Open Wasm to update."
-          }
-        },
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ متاح (%@). افتح Wasm عشان تحدث."
           }
         }
       }
@@ -138275,7 +138232,7 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "في تحديث لWasmSign"
+            "value": "في تحديث لوسم ساين"
           }
         },
         "en": {
@@ -138293,6 +138250,367 @@
           "stringUnit": {
             "state": "translated",
             "value": "الإعدادات بتتفتح بس من زرار البروفايل أو بضغطة مطولة على تاب الهوم. مفيش تاب إعدادات، فتاب الهوم دايمًا موجود وطريقة واحدة على الأقل منهم شغالة."
+          }
+        }
+      }
+    },
+    "%@ is available (%@). Open WasmSign to update.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is available (%@). Open WasmSign to update."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ متاح (%@). افتح وسم ساين عشان تحدّث."
+          }
+        }
+      }
+    },
+    "%u app updates in WasmSign: %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%u تحديثات تطبيقات في وسم ساين: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%u app updates in WasmSign: %@"
+          }
+        }
+      }
+    },
+    "%u new releases in WasmSign: %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%u إصدارات جديدة في وسم ساين: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%u new releases in WasmSign: %@"
+          }
+        }
+      }
+    },
+    "%u source news items in WasmSign: %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%u أخبار مصادر في وسم ساين: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%u source news items in WasmSign: %@"
+          }
+        }
+      }
+    },
+    "%u watched app updates in WasmSign: %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%u تحديثات لتطبيقات متابعها في وسم ساين: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%u watched app updates in WasmSign: %@"
+          }
+        }
+      }
+    },
+    "%u new Telegram files in WasmSign: %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%u ملفات تيليجرام جديدة في وسم ساين: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%u new Telegram files in WasmSign: %@"
+          }
+        }
+      }
+    },
+    "%u certificate alerts in WasmSign: %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%u تنبيهات شهادات في وسم ساين: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%u certificate alerts in WasmSign: %@"
+          }
+        }
+      }
+    },
+    "%u WasmSign updates: %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%u تحديثات لوسم ساين: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%u WasmSign updates: %@"
+          }
+        }
+      }
+    },
+    "%u downloads in WasmSign: %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%u تحميلات في وسم ساين: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%u downloads in WasmSign: %@"
+          }
+        }
+      }
+    },
+    "%u pairing alerts in WasmSign: %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%u تنبيهات اقتران في وسم ساين: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%u pairing alerts in WasmSign: %@"
+          }
+        }
+      }
+    },
+    "Off-Bar Tabs": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تابات إضافية"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off-Bar Tabs"
+          }
+        }
+      }
+    },
+    "Six tabs maximum, all inside the bar. Hide one before showing another.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ست تابات بالكتير، كلهم جوه البار. اخفي واحدة قبل ما تظهر غيرها."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Six tabs maximum, all inside the bar. Hide one before showing another."
+          }
+        }
+      }
+    },
+    "Tabs that are off stay here: turn one on above to swap it into the bar, or open it directly.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التابات المقفولة موجودة هنا: شغل واحدة فوق عشان تدخل البار مكان غيرها، أو افتحها على طول."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tabs that are off stay here: turn one on above to swap it into the bar, or open it directly."
+          }
+        }
+      }
+    },
+    "Separate Tab": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تاب منفصل"
+          }
+        }
+      }
+    },
+    "Hold a tab and drag to reorder. Five tabs sit in the native bar; with Separate Tab on, a sixth sits in its own round button beside the bar. Hide one before showing another.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "امسك التاب واسحبها عشان ترتبها. خمس تابات جوه البار الأصلي، ومع التاب المنفصل السادسة بتبقى في زرار دائري لوحدها جنب البار. اخفي واحدة قبل ما تظهر غيرها."
+          }
+        }
+      }
+    },
+    "Separate Tab keeps five tabs in the original iOS bar and puts the tab you pick in its own round button beside the bar, on the other side, aligned with it. On iOS 26 the bar also minimizes while you scroll. On older iOS the picked tab stays in the bar.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التاب المنفصل بيخلي خمس تابات في بار iOS الأصلي وبيحط التاب اللي تختارها في زرار دائري لوحدها جنب البار على الناحية التانية ومحاذي ليه. على iOS 26 البار بيصغّر وانت بتسكرول كمان. على iOS أقدم التاب المختارة بتفضل جوه البار."
+          }
+        }
+      }
+    },
+    "Source News": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أخبار المصادر"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Source News"
+          }
+        }
+      }
+    },
+    "Profile Name": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اسم البروفايل"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profile Name"
+          }
+        }
+      }
+    },
+    "Your name": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اسمك"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your name"
+          }
+        }
+      }
+    },
+    "Tap to edit your profile": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "دوس عشان تعدّل بروفايلك"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap to edit your profile"
+          }
+        }
+      }
+    },
+    "Edit Profile": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعديل البروفايل"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit Profile"
+          }
+        }
+      }
+    },
+    "Shown with your profile picture in Settings and on Home.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بيظهر مع صورة بروفايلك في الإعدادات وفي الهوم."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shown with your profile picture in Settings and on Home."
+          }
+        }
+      }
+    },
+    "Opens Settings. Long-press to edit your profile.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بيفتح الإعدادات. دوس مطولًا عشان تعدّل بروفايلك."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens Settings. Long-press to edit your profile."
           }
         }
       }

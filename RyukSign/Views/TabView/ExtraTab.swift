@@ -22,16 +22,12 @@ private extension EnvironmentValues {
 
 extension TabEnum {
 	@ViewBuilder
-	func barPage(extra: TabEnum?, sizeClass: UserInterfaceSizeClass?) -> some View {
-		if TabBarPreferences.hasExtra {
-			Self.view(for: self)
-				.modifier(ExtraTabOverlay(tab: extra))
-				.environment(\.horizontalSizeClass, sizeClass)
-				.background { HomeTabLongPressSetup() }
-		} else {
-			Self.view(for: self)
-				.background { HomeTabLongPressSetup() }
-		}
+	func barPage(sizeClass: UserInterfaceSizeClass?) -> some View {
+		// No floating tab ever: every visible tab (six maximum)
+		// sits inside the native bar itself.
+		Self.view(for: self)
+			.environment(\.horizontalSizeClass, sizeClass)
+			.background { HomeTabLongPressSetup() }
 	}
 
 	var sheetPage: some View {
@@ -70,7 +66,7 @@ private struct TabPage: ViewModifier {
 			}
 		}
 		.background {
-			if isRoot, !_closes, TabBarPreferences.hasExtra { TabPageSetup() }
+			if isRoot, !_closes, TabBarPreferences.isPhone { TabPageSetup() }
 		}
 	}
 }
@@ -97,9 +93,9 @@ private struct TabPageSetup: UIViewRepresentable {
 			guard let navigation = page.compactMap({ $0 as? UINavigationController ?? $0.navigationController }).first else { return }
 			_container = navigation.splitViewController ?? navigation
 			_updateBar()
-			_changes = Publishers.Merge(BottomBarMetrics.shared.$height.map { _ in }, TabBarPreferences.shared.objectWillChange)
+			_changes = TabBarPreferences.shared.objectWillChange
 				.receive(on: DispatchQueue.main)
-				.sink { [weak self] in self?._update() }
+				.sink { [weak self] in self?._updateBar() }
 		}
 
 		override func traitCollectionDidChange(_ previous: UITraitCollection?) {
@@ -107,10 +103,6 @@ private struct TabPageSetup: UIViewRepresentable {
 			_updateBar()
 		}
 
-		private func _update() {
-			_updateBar()
-			_updateRoom()
-		}
 
 		/// The bar is the stock system bar again; clear any size-class
 		/// override an older build left on it.
@@ -121,145 +113,6 @@ private struct TabPageSetup: UIViewRepresentable {
 			}
 		}
 
-		/// Lets the last row scroll clear of the button, SwiftUI insets don't reach pushed pages
-		private func _updateRoom() {
-			let isShown = TabBarPreferences.shared.extraTab != nil && BottomBarMetrics.shared.height == 0
-			let room = isShown ? ExtraTabButton.size + ExtraTabButton.margin : 0
-			guard let _container, _container.additionalSafeAreaInsets.bottom != room else { return }
-			UIView.animate(withDuration: 0.3) {
-				_container.additionalSafeAreaInsets.bottom = room
-				_container.view.layoutIfNeeded()
-			}
-		}
-	}
-}
-
-/// Sits over the whole navigation stack, so it stays on pushed pages and only makes room for bottom bars
-private struct ExtraTabOverlay: ViewModifier {
-	let tab: TabEnum?
-	@ObservedObject private var _bottomBar = BottomBarMetrics.shared
-
-	private var _shown: TabEnum? { _bottomBar.height > 0 ? nil : tab }
-
-	func body(content: Content) -> some View {
-		content
-			.overlay {
-				ZStack(alignment: .bottomTrailing) {
-					Color.clear.allowsHitTesting(false)
-					if let _shown { ExtraTabButton(tab: _shown).transition(.scale(scale: 0.5).combined(with: .opacity)) }
-				}
-				.animation(.smooth, value: _shown)
-				.ignoresSafeArea(.keyboard)
-			}
-	}
-}
-
-/// Floats above the tab bar and drops next to it once it collapses
-struct ExtraTabButton: View {
-	static let size: CGFloat = 54
-	static let margin: CGFloat = 12
-
-	let tab: TabEnum
-	private let _badges = TabBadges()
-	@ObservedObject private var _downloads = DownloadStatus.shared
-	@ObservedObject private var _collapse = TabBarCollapse.shared
-	@State private var _home = CGRect.zero
-	@State private var _suppressNextTap = false
-
-	/// Mirrors the collapsed bar on the other side
-	private var _offset: CGSize {
-		guard let bar = _collapse.frame, _home != .zero else { return .zero }
-		return CGSize(width: UIScreen.main.bounds.width - bar.midX - _home.midX, height: bar.midY - _home.midY)
-	}
-
-	var body: some View {
-		Button {
-			if _suppressNextTap { _suppressNextTap = false } else {
-				TabSelectionObserver.shared.open(tab)
-			}
-		} label: {
-			ExtraTabFace(tab: tab, badge: _badges.count(for: tab, downloads: _downloads.state), downloads: _downloads.state)
-		}
-		.buttonStyle(.plain)
-		.simultaneousGesture(
-			LongPressGesture(minimumDuration: 0.45).onEnded { _ in
-				guard tab == .home,
-					  UserDefaults.standard.object(forKey: "wasm.longPressHomeSettings") as? Bool ?? true
-				else { return }
-				_suppressNextTap = true
-				UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-				TabSelectionObserver.shared.open(.settings)
-			}
-		)
-		.accessibilityLabel(tab.title)
-		.scaleEffect(_collapse.frame.map { $0.height / Self.size } ?? 1)
-		.offset(_offset)
-		.animation(.spring(response: 0.4, dampingFraction: 0.8), value: _collapse.frame)
-		.background { TabBarFinder() }
-		.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { _home = $0 }
-		.padding(.trailing, 20)
-		.padding(.bottom, Self.margin)
-	}
-}
-
-struct ExtraTabFace: View {
-	let tab: TabEnum
-	var badge = 0
-	var downloads = DownloadStatus.State()
-
-	private var _isRunning: Bool { tab == .downloads && downloads.isActive }
-	private var _symbol: String { _isRunning ? downloads.phase.icon : tab.roundIcon }
-
-	var body: some View {
-		ZStack {
-			if _isRunning {
-				DownloadPhaseRing(tint: .primary, progress: downloads.progress, isWaiting: downloads.isWaiting, size: ExtraTabButton.size - 12)
-					.transition(.scale(scale: 0.8).combined(with: .opacity))
-			}
-			Image(systemName: _symbol)
-				.symbolVariant(.fill)
-				.font(.system(size: _isRunning ? 17 : 22, weight: tab.roundIcon == tab.icon ? .medium : .semibold))
-				.foregroundStyle(.primary)
-				.id(_symbol)
-				.transition(.scale(scale: 0.6).combined(with: .opacity))
-		}
-			.animation(.smooth, value: _isRunning)
-			.animation(.smooth, value: _symbol)
-			.frame(width: ExtraTabButton.size, height: ExtraTabButton.size)
-			.contentShape(Circle())
-			.modifier(FloatingSurface())
-			.overlay(alignment: .topTrailing) {
-				if badge > 0 {
-					Text(verbatim: "\(badge)")
-						.font(.system(size: 12, weight: .semibold))
-						.foregroundStyle(.white)
-						.padding(.horizontal, 5)
-						.frame(minWidth: 19, minHeight: 19)
-						.background(.red, in: Capsule())
-				}
-			}
-	}
-}
-
-/// Looks like the tab bar it belongs to
-struct FloatingSurface: ViewModifier {
-	func body(content: Content) -> some View {
-		#if compiler(>=6.2)
-		if #available(iOS 26.0, *) {
-			content.glassEffect(.regular.interactive(), in: .circle)
-		} else {
-			_material(content)
-		}
-		#else
-		_material(content)
-		#endif
-	}
-
-	private func _material(_ content: Content) -> some View {
-		content
-			.background(.regularMaterial, in: Circle())
-			.overlay(Circle().strokeBorder(.primary.opacity(0.08), lineWidth: 0.5))
-			.shadow(color: .black.opacity(0.16), radius: 10, y: 4)
 	}
 }
 

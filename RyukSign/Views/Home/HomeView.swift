@@ -29,6 +29,7 @@ struct HomeView: View {
 	@State private var _showSelfUpdate = false
 	/// App Store-style profile button next to the bell (Settings toggle).
 	@AppStorage("wasm.profileButtonEnabled") private var _profileButtonEnabled = true
+	@AppStorage(WasmProfileStore.nameKey) private var _profileName = ""
 	@State private var _showProfileSettings = false
 	@State private var _showProfileEditor = false
 	@AppStorage("telegramPinnedChatIds") private var _pinnedRaw = ""
@@ -39,9 +40,14 @@ struct HomeView: View {
 	) private var _sources: FetchedResults<AltSource>
 
 	@State private var _category: String?
-	@State private var _search = ""
 	@State private var _filter = "For You"
 	@State private var _heroPage = 0
+	/// Offset into the hero pool: advances each full cycle so the
+	/// ~10 visible cards keep changing instead of staying fixed.
+	@State private var _heroRotation = 0
+	@Environment(\.accessibilityReduceMotion) private var _reduceMotion
+	@Environment(\.layoutDirection) private var _layoutDirection
+	@Environment(\.colorScheme) private var _colorScheme
 
 	// MARK: - Real data, derived
 
@@ -93,7 +99,6 @@ struct HomeView: View {
 		var topAll: [Entry] = []
 	}
 	@State private var _sections = Sections()
-	@State private var _searchResults: [Entry] = []
 
 	private var _entries: [Entry] { _sections.entries }
 	private var _categories: [(name: String, count: Int)] { _sections.categories }
@@ -110,7 +115,19 @@ struct HomeView: View {
 		return out
 	}
 
-	private var _hero: [Entry] { _visible(_sections.hero) }
+	/// Larger rotating pool (featured + newest, games/apps mixed).
+	private var _heroPool: [Entry] { _visible(_sections.hero) }
+	/// About 10 cards at a time, taken as a wrapping window over
+	/// the pool. The window moves on every full auto-advance cycle
+	/// (and the pool itself is rebuilt on every source update), so
+	/// the hero keeps surfacing different apps/games, never a
+	/// fixed set. Swiping still moves between the visible cards.
+	private var _hero: [Entry] {
+		let pool = _heroPool
+		guard pool.count > 10 else { return pool }
+		let start = _heroRotation % pool.count
+		return (0..<10).map { pool[(start + $0) % pool.count] }
+	}
 	private var _suggested: [Entry] { _visible(_sections.suggested, limit: 12) }
 	private var _news: [(source: ASRepository, sourceKey: String, item: ASRepository.News)] {
 		_sections.news.filter { !_prefs.hiddenSources.contains($0.sourceKey) }
@@ -137,6 +154,7 @@ struct HomeView: View {
 			hasher.combine(repo.apps.first?.currentVersion)
 		}
 		hasher.combine(SourceCollections.shared.hiddenApps.count)
+		hasher.combine(_sourcesVM.isFinished)
 		return hasher.finalize()
 	}
 
@@ -146,6 +164,15 @@ struct HomeView: View {
 				(repo, alt.identifier, alt.sourceURL.flatMap { GitHubSource.parse($0) } != nil)
 			}
 		let globallyHidden = SourceCollections.shared.hiddenApps
+		// Hero is intentionally NOT fixed: no persisted/daily set.
+		// The pool is rebuilt from the live catalog on every source
+		// update (new apps surface immediately) and the visible
+		// window rotates through it. Clear the old daily-cache keys
+		// left by the short-lived stable-hero build.
+		let defaults = UserDefaults.standard
+		defaults.removeObject(forKey: "wasm.hero.cachedIDs")
+		defaults.removeObject(forKey: "wasm.hero.cachedDay")
+		defaults.removeObject(forKey: "wasm.hero.cachedSources")
 		let built = await Task.detached(priority: .userInitiated) { () -> Sections in
 			var out = Sections()
 			var entries: [Entry] = []
@@ -174,7 +201,12 @@ struct HomeView: View {
 				}
 			}
 			out.entries = entries
-			let byDate = entries.sorted { $0.date > $1.date }
+			// Deterministic: date ties break by id, so the same catalog
+			// always yields the same order regardless of load order.
+			let byDate = entries.sorted {
+				if $0.date != $1.date { return $0.date > $1.date }
+				return $0.id < $1.id
+			}
 			// Hero: full-bleed paging cards mixing games and apps.
 			// Featured first, then newest with real artwork; alternate
 			// game / app so swiping shows both, deduped by bundle id.
@@ -190,10 +222,14 @@ struct HomeView: View {
 				guard heroSeen.insert(key).inserted else { continue }
 				if isGame(e) { games.append(e) } else { apps.append(e) }
 			}
+			// Rotating pool, not a fixed set: keep up to 40
+			// candidates (featured + newest first, so fresh releases
+			// enter at the front on every source refresh) and let
+			// the visible ~10-card window cycle through them.
 			var hero: [Entry] = []
-			while hero.count < 6, !games.isEmpty || !apps.isEmpty {
+			while hero.count < 40, !games.isEmpty || !apps.isEmpty {
 				if !apps.isEmpty { hero.append(apps.removeFirst()) }
-				if hero.count < 6, !games.isEmpty { hero.append(games.removeFirst()) }
+				if hero.count < 40, !games.isEmpty { hero.append(games.removeFirst()) }
 			}
 			out.hero = hero
 			var seen = Set<String>()
@@ -253,20 +289,6 @@ struct HomeView: View {
 		}.value
 		guard !Task.isCancelled else { return }
 		_sections = built
-		_runSearch()
-	}
-
-	private func _runSearch() {
-		let q = _search.trimmingCharacters(in: .whitespaces).lowercased()
-		guard !q.isEmpty else { _searchResults = []; return }
-		var out: [Entry] = []
-		for e in _sections.entries
-		where (e.nameLower.contains(q) || e.sourceLower.contains(q))
-			&& !_prefs.isAppHidden(appKey: e.appKey, sourceKey: e.sourceKey) {
-			out.append(e)
-			if out.count >= 20 { break }
-		}
-		_searchResults = out
 	}
 
 	private var _pinnedIds: [Int64] {
@@ -295,14 +317,11 @@ struct HomeView: View {
 				LazyVStack(alignment: .leading, spacing: 0) {
 					if _showsHero {
 						_heroCarousel
-						_heroBelowHeader
 					} else {
 						_header
 					}
 					if let update = _selfUpdate.available { _selfUpdateBanner(update) }
-					_searchBar
 					_filterChips
-					if !_searchResults.isEmpty { _searchSection }
 					if _filter == "For You" {
 						_certificateStrip
 						HomeDownloadingSection()
@@ -324,7 +343,7 @@ struct HomeView: View {
 				.padding(.horizontal, 20)
 				.padding(.bottom, 110)
 			}
-			.background(WasmHomeTheme.midnight.ignoresSafeArea())
+			.background { _homeBackground }
 			.refreshable {
 				TelegramHaptics.tap()
 				await _sourcesVM.fetchSources(Array(_sources), refresh: true)
@@ -336,9 +355,6 @@ struct HomeView: View {
 			}
 			.task { await _sourcesVM.fetchSources(Array(_sources)) }
 			.task(id: _sourcesKey) { await _rebuildSections() }
-			.onChange(of: _search) { _ in _runSearch() }
-			.onChange(of: _prefs.hiddenApps) { _ in _runSearch() }
-			.onChange(of: _prefs.hiddenSources) { _ in _runSearch() }
 		}
 		}
 		.sheet(isPresented: $_showProfileSettings) {
@@ -403,31 +419,24 @@ struct HomeView: View {
 
 	// MARK: - Header
 
+	/// Compact top row when the hero is not showing (another
+	/// filter): bell + profile only, no date/Today text block,
+	/// so Home goes straight into chips and sections. Search
+	/// lives in the Search tab, not on Home.
 	private var _header: some View {
-		HStack(alignment: .top, spacing: 12) {
-			_headerText
-			Spacer()
+		HStack(alignment: .center, spacing: 12) {
 			_notificationsBell()
+			Spacer()
 			if _profileButtonEnabled { _profileButton }
 		}
 		.padding(.top, 8)
 	}
 
-	/// Full-bleed hero shows only on For You, outside search, and
-	/// only while the Featured section is not hidden in Edit Home.
+	/// Full-bleed hero shows only on For You, and only while the
+	/// Featured section is not hidden in Edit Home.
 	private var _showsHero: Bool {
-		_filter == "For You" && _search.isEmpty && !_hero.isEmpty
+		_filter == "For You" && !_hero.isEmpty
 			&& _prefs.visibleSections.contains(.featured)
-	}
-
-	/// Today text, kept below the hero (bell/profile live
-	/// in the hero corners instead of this row).
-	private var _heroBelowHeader: some View {
-		HStack(alignment: .top, spacing: 12) {
-			_headerText
-			Spacer()
-		}
-		.padding(.top, 18)
 	}
 
 	/// Notifications bell; opens the Updates page. Badge counts
@@ -449,7 +458,7 @@ struct HomeView: View {
 						.foregroundStyle(.white)
 						.padding(.horizontal, 6).padding(.vertical, 2)
 						.background(Color.red, in: Capsule())
-						.offset(x: 6, y: -6)
+						.offset(x: _layoutDirection == .rightToLeft ? -6 : 6, y: -6)
 				}
 			}
 		}
@@ -465,14 +474,14 @@ struct HomeView: View {
 			TelegramHaptics.tap()
 			_showProfileSettings = true
 		} label: {
-			WasmProfileAvatarView(size: 42)
+			WasmProfileAvatarView(size: 34)
 				.padding(4)
 				.background(.ultraThinMaterial, in: Circle())
 				.overlay(Circle().strokeBorder(.white.opacity(0.35), lineWidth: 0.7))
 		}
 		.buttonStyle(PressableStyle(scale: 0.92))
 		.contextMenu {
-			Button(.localized("Change Profile Picture"), systemImage: "person.crop.circle.badge.plus") {
+			Button(.localized("Edit Profile"), systemImage: "person.crop.circle.badge.plus") {
 				_showProfileEditor = true
 			}
 			if WasmProfileStore.hasImage {
@@ -481,36 +490,8 @@ struct HomeView: View {
 				}
 			}
 		}
-		.accessibilityLabel(.localized("Profile"))
-		.accessibilityHint(.localized("Opens Settings. Long-press to change your picture."))
-	}
-
-	private var _headerText: some View {
-		VStack(alignment: .leading, spacing: 2) {
-			Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide)).uppercased())
-				.font(.caption.weight(.semibold))
-				.foregroundStyle(.secondary)
-			Text(.localized("Today"))
-				.font(.system(.largeTitle, design: .rounded).weight(.bold))
-			if _general.badgeCount > 0 {
-				Text(String(format: .localized("%d updates waiting for you"), _general.badgeCount))
-					.font(.subheadline).foregroundStyle(.secondary)
-			}
-		}
-	}
-
-	private var _searchBar: some View {
-		HStack(spacing: 8) {
-			Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-			TextField(.localized("Apps, sources, channels…"), text: $_search)
-				.textInputAutocapitalization(.never).autocorrectionDisabled()
-			if !_search.isEmpty {
-				Button { _search = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
-			}
-		}
-		.padding(.horizontal, 14).padding(.vertical, 11)
-		.background(WasmHomeTheme.navyRaised, in: RoundedRectangle(cornerRadius: WasmHomeTheme.chipRadius, style: .continuous))
-		.padding(.top, 14)
+		.accessibilityLabel(WasmProfileStore.displayName.isEmpty ? .localized("Profile") : WasmProfileStore.displayName)
+		.accessibilityHint(.localized("Opens Settings. Long-press to edit your profile."))
 	}
 
 	private var _filterChips: some View {
@@ -531,13 +512,9 @@ struct HomeView: View {
 		}
 		.frame(height: 52)
 		.padding(.horizontal, -20)
-		.padding(.top, 8)
-	}
-
-	private var _searchSection: some View {
-		_shelf(.localized("Results"), subtitle: nil) {
-			_entryList(_searchResults)
-		}
+		// Straight from the hero into the chips with one clean
+		// gap; tighter under the compact bell/profile row.
+		.padding(.top, _showsHero ? 18 : 8)
 	}
 
 	// MARK: - Certificate card
@@ -555,7 +532,7 @@ struct HomeView: View {
 				HStack(spacing: 16) {
 					_certificateRing(cert: cert, days: days, status: status)
 					VStack(alignment: .leading, spacing: 3) {
-						Text(verbatim: String.localized("Certificate").uppercased())
+						Text(verbatim: .localized("Certificate").uppercased())
 							.font(.caption2.weight(.bold))
 							.foregroundStyle(status.color)
 							.kerning(1.1)
@@ -696,6 +673,73 @@ struct HomeView: View {
 		.frame(width: 58, height: 58)
 	}
 
+	// MARK: - Ambient hero background (Nuvio-style)
+
+	/// The hero entry currently on screen, if any.
+	private var _currentHeroEntry: Entry? {
+		guard _showsHero, _hero.indices.contains(_heroPage) else { return nil }
+		return _hero[_heroPage]
+	}
+
+	/// Whole-Home background that follows the hero: the current
+	/// hero app's artwork, heavily blurred and darkened under a
+	/// gradient into the midnight theme, crossfading smoothly
+	/// whenever the hero page changes (swipe or auto-advance) —
+	/// the ambient-backdrop idea popularised by Nuvio, written
+	/// from scratch here. The artwork is decoded tiny (200pt)
+	/// before the blur, so the crossfade stays cheap on iPhone 12
+	/// and the sections below stay readable over it.
+	@ViewBuilder
+	private var _homeBackground: some View {
+		ZStack {
+			WasmHomeTheme.midnight
+			if let entry = _currentHeroEntry {
+				_ambientArtwork(entry)
+					.id(entry.id)
+					.transition(.opacity)
+			}
+			// Readability scrim: lighter behind the hero itself,
+			// settling into midnight where the sections scroll.
+			LinearGradient(
+				colors: _colorScheme == .dark
+					? [.black.opacity(0.18), .black.opacity(0.45),
+					   WasmHomeTheme.midnight.opacity(0.88)]
+					: [.white.opacity(0.25), .white.opacity(0.55),
+					   WasmHomeTheme.midnight.opacity(0.92)],
+				startPoint: .top, endPoint: .bottom)
+		}
+		.ignoresSafeArea()
+		.animation(_reduceMotion ? nil : .easeInOut(duration: 0.35),
+				   value: _currentHeroEntry?.id)
+		.allowsHitTesting(false)
+		.accessibilityHidden(true)
+	}
+
+	/// Blurred, darkened hero artwork filling the page. Falls
+	/// back to the app's tint colour while the image loads (or
+	/// when a source ships no artwork at all).
+	@ViewBuilder
+	private func _ambientArtwork(_ entry: Entry) -> some View {
+		ZStack {
+			(entry.app.tintColor ?? WasmHomeTheme.navy)
+				.opacity(0.55)
+			if let url = entry.app.currentScreenshotURLs.first ?? entry.app.iconURL {
+				LazyImage(url: url) { state in
+					if let image = state.image {
+						image.resizable().scaledToFill()
+							.transition(.opacity)
+					}
+				}
+				.processors([.resize(width: 200)])
+				.blur(radius: 30)
+				.saturation(1.25)
+				.opacity(0.8)
+			}
+		}
+		.frame(maxWidth: .infinity, maxHeight: .infinity)
+		.clipped()
+	}
+
 	// MARK: - Featured (full-bleed hero carousel)
 
 	/// Soon Store-style hero: full-bleed app/game cards you swipe
@@ -721,7 +765,7 @@ struct HomeView: View {
 				Spacer()
 				if _profileButtonEnabled { _profileButton }
 			}
-			.padding(.horizontal, 20)
+			.padding(.horizontal, 40)
 			.padding(.top, 14)
 
 			// Page dots, bottom centre over the scrim.
@@ -735,6 +779,7 @@ struct HomeView: View {
 					}
 				}
 				.padding(.bottom, 14)
+				.allowsHitTesting(false)
 				.animation(.easeInOut(duration: 0.25), value: _heroPage)
 				.accessibilityHidden(true)
 			}
@@ -748,8 +793,40 @@ struct HomeView: View {
 		.onChange(of: _hero.count) { count in
 			if _heroPage >= count { _heroPage = max(0, count - 1) }
 		}
+		// Constantly changing hero: auto-advance every few seconds;
+		// a manual swipe restarts the timer (page is in the key).
+		.task(id: _heroAutoAdvanceKey) { await _autoAdvanceHero() }
 		.accessibilityElement(children: .contain)
 		.accessibilityLabel(.localized("Featured"))
+	}
+
+	/// Restart key for the auto-advance timer: any page change
+	/// (auto or manual swipe), rotation, pool refresh, or sheet
+	/// opening/closing resets the countdown.
+	private var _heroAutoAdvanceKey: String {
+		"\(_heroPage)-\(_heroRotation)-\(_hero.count)-"
+			+ "\(_hero.first?.id ?? "")-\(_showProfileSettings)-\(_showSelfUpdate)"
+	}
+
+	/// Advance one card; at the end of the visible ~10, jump back
+	/// to the first card AND rotate the window to the next batch
+	/// from the pool, so different apps/games keep surfacing.
+	/// Paused for Reduce Motion and while a sheet covers Home.
+	private func _autoAdvanceHero() async {
+		guard !_reduceMotion, !_showProfileSettings, !_showSelfUpdate,
+			_hero.count > 1 else { return }
+		try? await Task.sleep(nanoseconds: 5_000_000_000)
+		guard !Task.isCancelled else { return }
+		withAnimation(.easeInOut(duration: 0.45)) {
+			if _heroPage >= _hero.count - 1 {
+				_heroPage = 0
+				if _heroPool.count > _hero.count {
+					_heroRotation = (_heroRotation + _hero.count) % _heroPool.count
+				}
+			} else {
+				_heroPage += 1
+			}
+		}
 	}
 
 	/// One full-bleed hero page: real screenshot artwork (icon
@@ -775,6 +852,8 @@ struct HomeView: View {
 					.padding(.horizontal, 12).padding(.vertical, 6)
 					.background(.ultraThinMaterial, in: Capsule())
 					.overlay(Capsule().strokeBorder(.white.opacity(0.25), lineWidth: 0.7))
+					.lineLimit(1)
+					.truncationMode(.tail)
 				Text(entry.name)
 					.font(.system(size: 36, weight: .bold, design: .rounded))
 					.foregroundStyle(.white)
@@ -804,8 +883,9 @@ struct HomeView: View {
 				}
 				.padding(.top, 8)
 			}
-			.padding(.horizontal, 24)
+			.padding(.horizontal, 44)
 			.padding(.bottom, 42)
+			.frame(maxWidth: .infinity, alignment: .leading)
 		}
 		.frame(maxWidth: .infinity)
 		.frame(height: 540)
@@ -1673,6 +1753,19 @@ private struct HomeDownloadingSection: View {
 enum WasmProfileStore {
 	static let pathKey = "wasm.profileImagePath"
 	static let urlKey = "wasm.profileImageURL"
+	static let nameKey = "wasm.profileName"
+
+	/// The user's chosen profile name, trimmed; empty when unset.
+	static var displayName: String {
+		(UserDefaults.standard.string(forKey: nameKey) ?? "")
+			.trimmingCharacters(in: .whitespacesAndNewlines)
+	}
+
+	/// Up to two initials for the avatar placeholder.
+	static func initials(for name: String) -> String {
+		name.split(separator: " ").prefix(2)
+			.compactMap { $0.first }.map(String.init).joined().uppercased()
+	}
 
 	static var hasImage: Bool {
 		let defaults = UserDefaults.standard
@@ -1757,6 +1850,7 @@ struct WasmProfileAvatarView: View {
 	var size: CGFloat = 42
 	@AppStorage(WasmProfileStore.pathKey) private var _path = ""
 	@AppStorage(WasmProfileStore.urlKey) private var _url = ""
+	@AppStorage(WasmProfileStore.nameKey) private var _name = ""
 	@State private var _image: UIImage?
 
 	var body: some View {
@@ -1798,10 +1892,16 @@ struct WasmProfileAvatarView: View {
 			LinearGradient(colors: [Color(red: 0.05, green: 0.65, blue: 0.6),
 									Color(red: 0.25, green: 0.35, blue: 0.9)],
 						   startPoint: .topLeading, endPoint: .bottomTrailing)
-			Image(systemName: "person.fill")
-				.font(.system(size: size * 0.5, weight: .medium))
-				.foregroundStyle(.white.opacity(0.95))
-				.offset(y: size * 0.06)
+			if WasmProfileStore.initials(for: _name).isEmpty {
+				Image(systemName: "person.fill")
+					.font(.system(size: size * 0.5, weight: .medium))
+					.foregroundStyle(.white.opacity(0.95))
+					.offset(y: size * 0.06)
+			} else {
+				Text(verbatim: WasmProfileStore.initials(for: _name))
+					.font(.system(size: size * 0.38, weight: .semibold, design: .rounded))
+					.foregroundStyle(.white.opacity(0.95))
+			}
 		}
 	}
 }
@@ -1814,6 +1914,7 @@ struct WasmProfileEditorView: View {
 	@Environment(\.dismiss) private var _dismiss
 	@AppStorage(WasmProfileStore.pathKey) private var _path = ""
 	@AppStorage(WasmProfileStore.urlKey) private var _url = ""
+	@AppStorage(WasmProfileStore.nameKey) private var _name = ""
 	@State private var _pickerItem: PhotosPickerItem?
 	@State private var _showPicker = false
 	@State private var _link = ""
@@ -1835,6 +1936,21 @@ struct WasmProfileEditorView: View {
 					.frame(maxWidth: .infinity)
 					.padding(.vertical, 10)
 					.listRowBackground(Color.clear)
+				}
+
+				Section {
+					HStack(spacing: 10) {
+						Image(systemName: "person.text.rectangle").foregroundStyle(.secondary)
+						TextField(.localized("Profile Name"), text: $_name)
+							.textContentType(.name)
+							.autocorrectionDisabled()
+							.submitLabel(.done)
+							.onSubmit { _name = WasmProfileStore.displayName }
+					}
+				} header: {
+					Text(.localized("Profile Name"))
+				} footer: {
+					Text(.localized("Shown with your profile picture in Settings and on Home."))
 				}
 
 				Section {
@@ -1887,7 +2003,7 @@ struct WasmProfileEditorView: View {
 					}
 				}
 			}
-			.navigationTitle(.localized("Profile Picture"))
+			.navigationTitle(.localized("Profile"))
 			.navigationBarTitleDisplayMode(.inline)
 			.toolbar {
 				ToolbarItem(placement: .topBarTrailing) {

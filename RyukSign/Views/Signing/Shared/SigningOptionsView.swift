@@ -214,16 +214,6 @@ struct SigningOptionsView: View {
 			Text(.localized("Extensions are widgets, share sheets, rich notifications and Watch apps.") + "\n\n" + .localized("Removing the provisioning file will exclude the mobileprovision file from being embedded inside of the application when signing, to help prevent any detection."))
 		}
 		
-		Section {
-			_toggle(
-				.localized("Force Localize"),
-				systemImage: "character.bubble",
-				isOn: $options.changeLanguageFilesForCustomDisplayName,
-				temporaryValue: temporaryOptions?.changeLanguageFilesForCustomDisplayName
-			)
-		} footer: {
-			Text(.localized("By default, localized titles for the app won't be changed, however this option overrides it."))
-		}
 		
 		if (temporaryOptions == nil) {
 			NBSection(.localized("Pre Signing")) {

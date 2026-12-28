@@ -23,6 +23,13 @@ struct AppStoreHelper {
 		let bundleId: String
 		let screenshotUrls: [String]?
 		let ipadScreenshotUrls: [String]?
+		let artworkUrl512: String?
+		let artworkUrl100: String?
+	}
+
+	/// Storefront for lookups, so non-US-only apps still resolve.
+	private static var _country: String {
+		Locale.current.region?.identifier ?? "US"
 	}
 
 	// MARK: - Public Methods
@@ -60,23 +67,58 @@ struct AppStoreHelper {
 		if let cached = _screenshotCache[bundleId] { return cached }
 		guard
 			let encoded = bundleId.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
-			let url = URL(string: "https://itunes.apple.com/lookup?bundleId=\(encoded)")
+			let url = URL(string: "https://itunes.apple.com/lookup?bundleId=\(encoded)&country=\(Self._country)")
 		else { return [] }
 		guard
 			let (data, _) = try? await URLSession.shared.data(from: url),
 			let response = try? JSONDecoder().decode(AppStoreResponse.self, from: data),
 			let app = response.results.first
 		else { return [] }
-		let urls = ((app.screenshotUrls ?? []) + (app.ipadScreenshotUrls ?? []))
-			.compactMap { URL(string: $0) }
+		// iPhone shots for the portrait carousel; iPad shots only
+		// when the listing has no iPhone ones (they crop badly).
+		let shots = (app.screenshotUrls?.isEmpty == false)
+			? app.screenshotUrls ?? [] : app.ipadScreenshotUrls ?? []
+		let urls = shots.compactMap { URL(string: $0) }
 		_screenshotCache[bundleId] = urls
 		return urls
+	}
+
+	private static var _bannerCache: [String: URL] = [:]
+
+	/// Original App Store artwork for the app-page banner: the listing's
+	/// own screenshot (iPad first — closest to a landscape banner), then
+	/// its 512pt artwork. Cached in memory and UserDefaults so the
+	/// banner is instant on later visits; nil when not listed.
+	static func bannerURL(for bundleId: String) async -> URL? {
+		if let cached = _bannerCache[bundleId] { return cached }
+		let defaultsKey = "appStoreBannerURL.\(bundleId)"
+		if let stored = UserDefaults.standard.string(forKey: defaultsKey),
+		   let url = URL(string: stored) {
+			_bannerCache[bundleId] = url
+			return url
+		}
+		guard
+			let encoded = bundleId.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+			let url = URL(string: "https://itunes.apple.com/lookup?bundleId=\(encoded)&country=\(Self._country)"),
+			let (data, _) = try? await URLSession.shared.data(from: url),
+			let response = try? JSONDecoder().decode(AppStoreResponse.self, from: data),
+			let app = response.results.first
+		else { return nil }
+		let candidate = app.ipadScreenshotUrls?.first
+			?? app.screenshotUrls?.first
+			?? app.artworkUrl512
+			?? app.artworkUrl100
+		guard let candidate, let banner = URL(string: candidate) else { return nil }
+		_bannerCache[bundleId] = banner
+		UserDefaults.standard.set(candidate, forKey: defaultsKey)
+		return banner
 	}
 
 	// MARK: - Private Methods
 
 	private static func fetchAppStoreURL(for bundleId: String, completion: @escaping (Result<String, AppStoreError>) -> Void) {
-		let urlString = "https://itunes.apple.com/lookup?bundleId=\(bundleId)"
+		let encoded = bundleId.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? bundleId
+		let urlString = "https://itunes.apple.com/lookup?bundleId=\(encoded)&country=\(Self._country)"
 
 		guard let url = URL(string: urlString) else {
 			completion(.failure(.invalidBundleId))

@@ -108,7 +108,7 @@ enum UpdateNotifications {
 
 		guard await ensureAuthorization() else { return }
 
-		if background {
+		if background || !(UserDefaults.standard.object(forKey: AppUpdateChecker.launchCheckKey) as? Bool ?? true) {
 			await SourcesViewModel.shared.refreshStale(Storage.shared.getSources())
 		} else {
 			await SourcesViewModel.shared.fetchSources(Storage.shared.getSources(), refresh: true)

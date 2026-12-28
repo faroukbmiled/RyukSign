@@ -120,30 +120,63 @@ private final class HomeTabLongPress: NSObject, UIGestureRecognizerDelegate {
 		Self.isEnabled && _isOnHomeTab(touch)
 	}
 
+	func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+
 	@objc private func _openSettings(_ gesture: UILongPressGestureRecognizer) {
 		guard gesture.state == .began else { return }
 		UIImpactFeedbackGenerator(style: .medium).impactOccurred()
 		TabSelectionObserver.shared.open(.settings)
 	}
 
-	/// Same button identification as SourcesReselect: bar buttons are
-	/// in item order, mirrored in RTL. Bails when the counts disagree
-	/// (collapsed iOS 26 bar, sidebar) rather than guessing.
+	/// The iOS 18+ bar keeps button views for hidden tabs too, so
+	/// counting controls against visible items always mismatched
+	/// and the press was silently dropped. Identify Home from the
+	/// visible controls instead, falling back to equal segments
+	/// across their extent when the structure is unfamiliar
+	/// (iOS 26 glass bar).
 	private func _isOnHomeTab(_ touch: UITouch) -> Bool {
 		guard
 			let bar = _controller?.tabBar, !bar.isHidden,
-			let view = touch.view, view.isDescendant(of: bar),
-			let button = sequence(first: view, next: \.superview).first(where: { $0 is UIControl }) as? UIControl,
-			let items = bar.items
+			let view = touch.view, view.isDescendant(of: bar)
 		else { return false }
-		let buttons = (button.superview?.subviews ?? []).filter { $0 is UIControl }
-			.sorted { $0.frame.minX < $1.frame.minX }
-		let tabs = TabBarPreferences.shared.barTabs
-		guard buttons.count == items.count, tabs.count == items.count,
-			  let homeIndex = tabs.firstIndex(of: .home)
-		else { return false }
+		// Only the tabs inside the bar: the separate round button
+		// beside it is not one of the bar's segments.
+		let tabs = TabBarPreferences.shared.inBarTabs
+		guard let homeIndex = tabs.firstIndex(of: .home), !tabs.isEmpty else { return false }
 		let isRTL = bar.effectiveUserInterfaceLayoutDirection == .rightToLeft
-		return buttons[isRTL ? buttons.count - 1 - homeIndex : homeIndex] === button
+		let visualHomeIndex = isRTL ? tabs.count - 1 - homeIndex : homeIndex
+
+		let controls = _visibleControls(in: bar)
+		if controls.count == tabs.count {
+			return controls[visualHomeIndex] === sequence(first: view, next: \.superview)
+				.first(where: { $0 is UIControl })
+		}
+
+		let extent = controls.reduce(CGRect.null) { $0.union($1.convert($1.bounds, to: bar)) }
+		let area = extent.isNull ? bar.bounds : extent
+		guard area.width > 0 else { return false }
+		let x = touch.location(in: bar).x - area.minX
+		guard x >= 0, x <= area.width else { return false }
+		let segment = min(tabs.count - 1, max(0, Int(x / (area.width / CGFloat(tabs.count)))))
+		return segment == visualHomeIndex
+	}
+
+	/// Outermost visible controls in the bar, left to right.
+	private func _visibleControls(in view: UIView) -> [UIControl] {
+		var found: [UIControl] = []
+		func walk(_ current: UIView) {
+			for subview in current.subviews where !subview.isHidden && subview.alpha > 0.01 {
+				if let control = subview as? UIControl, control.bounds.width > 10, control.bounds.height > 10 {
+					found.append(control)
+				} else {
+					walk(subview)
+				}
+			}
+		}
+		walk(view)
+		return found.sorted {
+			$0.convert($0.bounds, to: view).minX < $1.convert($1.bounds, to: view).minX
+		}
 	}
 }
 

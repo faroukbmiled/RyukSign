@@ -102,7 +102,7 @@ enum AppLanguage: String, CaseIterable {
 	///   honoured on the next launch.
 	static func prepareAtLaunch() {
 		let defaults = UserDefaults.standard
-		let appleLanguage = (defaults.array(forKey: "AppleLanguages")?.first as? String)
+		let appleLanguage = ((Bundle.main.bundleIdentifier.flatMap { defaults.persistentDomain(forName: $0) }?["AppleLanguages"] as? [String])?.first)
 			.flatMap { AppLanguage(rawValue: String($0.prefix(2))) }
 			.flatMap { $0 == .system ? nil : $0 }
 

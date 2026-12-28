@@ -41,6 +41,19 @@ extension UIApplication {
 		return function(workspaceObject, selector, identifier as NSString)
 	}
 
+	/// Whether an app with this bundle ID is actually installed.
+	static public func isAppInstalled(with identifier: String) -> Bool {
+		let className = "LSApplicationWorkspace"
+		guard let workspaceClass = NSClassFromString(className) as? NSObject.Type,
+			  let workspace = workspaceClass.perform(NSSelectorFromString("defaultWorkspace"))?.takeUnretainedValue() as? NSObject
+		else { return false }
+		let selector = NSSelectorFromString("applicationIsInstalled:")
+		guard workspace.responds(to: selector) else { return false }
+		typealias Function = @convention(c) (AnyObject, Selector, NSString) -> Bool
+		let function = unsafeBitCast(workspace.method(for: selector), to: Function.self)
+		return function(workspace, selector, identifier as NSString)
+	}
+
 	/// Returns install progress for a bundle identifier (0.0 – 1.0)
 	/// - Parameters:
 	///   - identifier: Bundle identifier

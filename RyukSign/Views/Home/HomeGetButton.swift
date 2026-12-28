@@ -56,8 +56,13 @@ struct HomeGetButton: View {
 	}
 
 	private var _isInLibrary: Bool {
-		guard let bundleID = app.id else { return false }
-		return _checker.libraryKeys.contains(bundleID)
+		guard let bundleID = app.id, _checker.libraryKeys.contains(bundleID) else { return false }
+		// OPEN only when actually installed; a signed copy sitting
+		// in Library alone must show GET, not a failing OPEN.
+		let ids = Storage.shared.getAllApps()
+			.filter { $0.originalIdentifier == bundleID || $0.identifier == bundleID }
+			.flatMap { [$0.identifier, $0.originalIdentifier].compactMap { $0 } } + [bundleID]
+		return ids.contains { UIApplication.isAppInstalled(with: $0) }
 	}
 
 	private var _download: Download? {
@@ -69,7 +74,11 @@ struct HomeGetButton: View {
 		Group {
 			if let download = _download {
 				DownloadProgressButton(download: download)
-					.frame(minWidth: 74, minHeight: 30)
+					.frame(minWidth: 82, minHeight: 40)
+					.background(
+						style == .onImage ? Color.white : WasmHomeTheme.navyRaised,
+						in: Capsule()
+					)
 			} else if let update = _update, !_checker.isAutomatic(update) {
 				// Several sources offer it and no rule picks one:
 				// UPDATE opens the picker instead of guessing.
@@ -109,7 +118,7 @@ struct HomeGetButton: View {
 			.font(.system(.subheadline, design: .rounded).weight(.bold))
 			.foregroundStyle(style == .onImage ? Color.black : Color.accentColor)
 			.padding(.horizontal, 22)
-			.frame(minWidth: 82, minHeight: 34)
+			.frame(minWidth: 82, minHeight: 40)
 			.background(
 				style == .onImage ? Color.white : WasmHomeTheme.navyRaised,
 				in: Capsule()

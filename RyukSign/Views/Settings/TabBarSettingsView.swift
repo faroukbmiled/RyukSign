@@ -9,7 +9,6 @@ import NimbleViews
 // MARK: - View
 struct TabBarSettingsView: View {
 	@ObservedObject private var _prefs = TabBarPreferences.shared
-	@AppStorage("Feather.showSourcesUpdateBadge") private var _showsUpdateBadge = true
 	@AppStorage(TabBarPreferences.profileButtonKey) private var _profileButtonEnabled = true
 	@AppStorage(TabBarPreferences.longPressHomeSettingsKey) private var _longPressHomeSettings = true
 
@@ -29,33 +28,20 @@ struct TabBarSettingsView: View {
 				.pickerStyle(.menu)
 				.tint(.secondary)
 
-				if TabBarPreferences.hasExtra {
-					Picker(selection: Binding(get: { _prefs.extra }, set: _prefs.setExtra)) {
-						Text(.localized("None")).tag(TabEnum?.none)
-						ForEach(_prefs.visibleTabs) { tab in
-							Text(tab.title).tag(Optional(tab))
-						}
-					} label: {
-						_label(.localized("Floating Tab"), "rectangle.inset.bottomright.filled", "tab.extra")
-					}
-					.pickerStyle(.menu)
-					.tint(.secondary)
-					.settingsAnchor(.localized("Floating Tab"))
-				}
 
-				if TabBarPreferences.hasExtra {
-					Toggle(isOn: $_prefs.shrinked) {
-						_label(.localized("Shrinked Tab Bar"), "capsule", "tab.shrinked")
+				if TabBarPreferences.isPhone {
+					Toggle(isOn: $_prefs.separateTabEnabled) {
+						_label(.localized("Separate Tab"), "circle.dashed", "tab.separate")
 					}
-					.settingsAnchor(.localized("Shrinked Tab Bar"))
+					.settingsAnchor(.localized("Separate Tab"))
 
-					if _prefs.shrinked {
-						Picker(selection: $_prefs.shrinkedSeparateTab) {
-							ForEach(_prefs.orderedTabs) { tab in
+					if _prefs.separateTabEnabled {
+						Picker(selection: $_prefs.separateTabChoice) {
+							ForEach(_prefs.orderedTabs.filter { $0 != .home }) { tab in
 								Text(tab.title).tag(tab)
 							}
 						} label: {
-							_label(.localized("Separate Circular Tab"), "circle", "tab.shrinkedSeparate")
+							_label(.localized("Separate Circular Tab"), "circle", "tab.separateChoice")
 						}
 						.pickerStyle(.menu)
 						.tint(.secondary)
@@ -63,25 +49,13 @@ struct TabBarSettingsView: View {
 					}
 				}
 
-				Toggle(isOn: Binding(
-					get: { !_prefs.isHidden(.search) },
-					set: { _prefs.setHidden(.search, !$0) }
-				)) {
-					_label(.localized("Search Tab"), "magnifyingglass", "tab.search")
-				}
-				.disabled(!_prefs.canShow(.search))
-				.settingsAnchor(.localized("Search Tab"))
 
-				Toggle(isOn: $_showsUpdateBadge) {
-					_label(.localized("Update Count Badge"), "app.badge.checkmark", "tab.badge")
-				}
-				.settingsAnchor(.localized("Update Count Badge"))
 
 				Toggle(isOn: $_prefs.showsNames) {
 					_label(.localized("Show Names"), "textformat", "tab.names")
 				}
 				.settingsAnchor(.localized("Show Names"))
-				if #available(iOS 26.0, *), TabBarPreferences.hasExtra {
+				if #available(iOS 26.0, *), TabBarPreferences.isPhone {
 					Toggle(isOn: $_prefs.collapses) {
 						_label(.localized("Shrink While Scrolling"), "arrow.down.right.and.arrow.up.left", "tab.collapses")
 					}
@@ -116,15 +90,33 @@ struct TabBarSettingsView: View {
 
 			NBSection(.localized("Tabs")) {
 				ForEach(_prefs.listedTabs, id: \.self) { tab in
-					_row(for: tab, isExtra: tab == _prefs.extra)
-						.moveDisabled(tab == _prefs.extra)
+					_row(for: tab)
 						.settingsAnchor(tab.title)
 				}
 				.onMove { source, destination in
 					_prefs.move(from: source, to: destination)
 				}
 			} footer: {
-				Text(.localized("Hold a tab and drag to reorder. Six tabs maximum: five in the bar plus the floating tab. Hide one before showing another."))
+				Text(.localized("Hold a tab and drag to reorder. Five tabs sit in the native bar; with Separate Tab on, a sixth sits in its own round button beside the bar. Hide one before showing another."))
+			}
+
+			if !_offBarTabs.isEmpty {
+				NBSection(.localized("Off-Bar Tabs")) {
+					ForEach(_offBarTabs, id: \.self) { tab in
+						Button {
+							TabSelectionObserver.shared.open(tab)
+						} label: {
+							HStack {
+								Label(tab.title, systemImage: tab.icon)
+								Spacer()
+								Text(.localized("Open")).foregroundStyle(.secondary)
+							}
+						}
+						.settingsAnchor(tab.title)
+					}
+				} footer: {
+					Text(.localized("Tabs that are off stay here: turn one on above to swap it into the bar, or open it directly."))
+				}
 			}
 
 			Section {
@@ -139,9 +131,15 @@ struct TabBarSettingsView: View {
 		}
 	}
 
+	/// Tabs not on show right now (off, or waiting while the
+	/// separate design keeps five in the bar plus one beside it).
+	private var _offBarTabs: [TabEnum] {
+		_prefs.orderedTabs.filter { !_prefs.barTabs.contains($0) }
+	}
+
 	private var _note: String? {
-		let limit: String? = TabBarPreferences.hasExtra ? .localized("The floating tab sits above the bar. Pick None to keep every tab in the bar.") : nil
-		let notes = [limit, _prefs.delayNote].compactMap { $0 }
+		let separate: String? = _prefs.separateTabEnabled ? .localized("Separate Tab keeps five tabs in the original iOS bar and puts the tab you pick in its own round button beside the bar, on the other side, aligned with it. On iOS 26 the bar also minimizes while you scroll. On older iOS the picked tab stays in the bar.") : nil
+		let notes = [separate, _prefs.delayNote].compactMap { $0 }
 		return notes.isEmpty ? nil : notes.joined(separator: " ")
 	}
 
@@ -164,7 +162,7 @@ struct TabBarSettingsView: View {
 		}
 	}
 
-	private func _row(for tab: TabEnum, isExtra: Bool) -> some View {
+	private func _row(for tab: TabEnum) -> some View {
 		HStack(spacing: 12) {
 			if _prefs.isHideable(tab) {
 				Toggle(isOn: Binding(
@@ -174,25 +172,21 @@ struct TabBarSettingsView: View {
 					Label {
 						HStack(spacing: 8) {
 							Text(tab.title)
-							if isExtra { _extraMark }
 							NewTag(setting: "tab.\(tab.rawValue)")
 						}
 					} icon: {
 						Image(systemName: tab.icon)
 					}
-					.opacity(isExtra ? 0.5 : 1)
 				}
 				.disabled(!_prefs.canShow(tab))
 			} else {
 				Label {
 					HStack(spacing: 8) {
 						Text(tab.title)
-						if isExtra { _extraMark }
 					}
 				} icon: {
 					Image(systemName: tab.icon)
 				}
-				.opacity(isExtra ? 0.5 : 1)
 				Spacer()
 				Image(systemName: "lock")
 					.font(.caption)
@@ -201,12 +195,8 @@ struct TabBarSettingsView: View {
 
 			Image(systemName: "line.3.horizontal")
 				.foregroundStyle(.tertiary)
-				.opacity(isExtra ? 0 : 1)
 				.accessibilityHidden(true)
 		}
 	}
 
-	private var _extraMark: some View {
-		Text(.localized("Floating")).font(.footnote).foregroundStyle(.secondary)
-	}
 }

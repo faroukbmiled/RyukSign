@@ -15,9 +15,10 @@ struct AppPreview<Header: View, Overlay: View>: View {
 	@ViewBuilder var header: () -> Header
 	@ViewBuilder var overlay: () -> Overlay
 
-	private var _extra: TabEnum? { TabBarPreferences.hasExtra ? prefs.extra : nil }
 	private var _isFloating: Bool { if #available(iOS 26.0, *) { true } else { false } }
-	private var _bar: [TabEnum] { prefs.visibleTabs.filter { $0 != _extra } }
+	/// Five tabs inside the bar; the separate sixth previews as
+	/// its own round button beside the bar, never above it.
+	private var _bar: [TabEnum] { prefs.inBarTabs }
 	private var _selected: TabEnum { _bar.contains(prefs.resolvedLaunchTab) ? prefs.resolvedLaunchTab : _bar.first ?? .library }
 
 	var body: some View {
@@ -27,23 +28,25 @@ struct AppPreview<Header: View, Overlay: View>: View {
 		}
 		.frame(height: 262, alignment: .top)
 		.overlay(alignment: .bottom) {
-			SampleTabBar(tabs: _bar, selected: _selected, showsNames: prefs.showsNames, downloads: downloads)
-				.frame(height: AppPreviewMetrics.barHeight, alignment: _isFloating ? .center : .top)
-				.background { if !_isFloating { Rectangle().fill(.bar) } }
-				.overlay(alignment: .topTrailing) {
-					if let _extra {
-						ExtraTabFace(tab: _extra, downloads: downloads)
-							.offset(x: -20, y: -ExtraTabButton.size - 10)
-							.transition(.scale.combined(with: .opacity))
-							.id(_extra)
-					}
+			HStack(spacing: 10) {
+				SampleTabBar(tabs: _bar, selected: _selected, showsNames: prefs.showsNames, downloads: downloads)
+				if let separate = prefs.separateTab {
+					Image(systemName: separate.roundIcon)
+						.font(.body.weight(.semibold))
+						.frame(width: 52, height: 52)
+						.background(.bar, in: Circle())
+						.overlay { Circle().strokeBorder(.primary.opacity(0.12)) }
 				}
+			}
+			.padding(.horizontal, prefs.separateTab == nil ? 0 : 14)
+			.frame(height: AppPreviewMetrics.barHeight, alignment: _isFloating ? .center : .top)
+			.background { if !_isFloating { Rectangle().fill(.bar) } }
 		}
 		.overlay { overlay() }
 		.background(Color(.systemBackground))
 		.clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
 		.overlay { RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(.primary.opacity(0.12)) }
-		.animation(.smooth, value: _extra)
+		.animation(.smooth, value: _bar)
 		.allowsHitTesting(false)
 		.accessibilityHidden(true)
 		.listRowInsets(EdgeInsets())
