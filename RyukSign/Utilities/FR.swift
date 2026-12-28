@@ -88,7 +88,9 @@ enum FR {
 		// combination is what made updates demand a fresh Telegram
 		// login. Pin every self-sign to the running app's identity.
 		let ownIdentifiers: Set<String> = ["ryuk2.anoxclan.com", Bundle.main.bundleIdentifier ?? ""]
-		if ownIdentifiers.contains(app.originalIdentifier ?? "") || ownIdentifiers.contains(app.identifier ?? "") {
+		let isSelf = ownIdentifiers.contains(app.originalIdentifier ?? "")
+			|| ownIdentifiers.contains(app.identifier ?? "")
+		if isSelf {
 			options.appIdentifier = Bundle.main.bundleIdentifier
 			options.ppqProtection = .disabled
 			options.keychainIsolation = false
@@ -123,7 +125,10 @@ enum FR {
 
 			let handler = SigningHandler(app: app, options: options, escapeReview: escapeReview)
 			handler.appCertificate = certificate
-			handler.appIcon = options.appName == "WasmSign" && ownIdentifiers.contains(app.originalIdentifier ?? "") ? nil : icon
+			// Imported (unsigned) copies often have no originalIdentifier,
+			// only identifier — checking originalIdentifier alone let the
+			// remembered blank icon through and wiped the shipped icons.
+			handler.appIcon = isSelf ? nil : icon
 
 			do {
 				try await handler.copy()

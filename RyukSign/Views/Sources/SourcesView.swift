@@ -146,7 +146,19 @@ struct SourcesView: View {
 			},
 			isSourcesRoot: isRoot,
 			title: title,
-			favoritesOnly: favoritesOnly
+			favoritesOnly: favoritesOnly,
+			// The Telegram shelf belongs to Sources itself, not
+			// to the list layout: every home mode (All /
+			// Favorites / group) shows it, not only .list.
+			showsTelegramShelf: isRoot,
+			onOpenTelegramChannel: { chat in
+				_telegramChatID = chat.id
+				_showsTelegram = true
+			},
+			onSeeAllTelegram: {
+				_telegramChatID = nil
+				_showsTelegram = true
+			}
 		)
 	}
 
@@ -176,7 +188,10 @@ struct SourcesView: View {
 			if _isGrid {
 				ScrollView {
 					LazyVStack(spacing: 12) { _sections }
-						.padding(.horizontal)
+						// 20 to match the shelf/list content inset;
+						// the default 16 left grid tiles and the
+						// shelf header on different margins.
+						.padding(.horizontal, 20)
 						.padding(.bottom)
 				}
 			} else {
@@ -184,9 +199,10 @@ struct SourcesView: View {
 			}
 		}
 		.pinnedSearch(text: $_searchText, prompt: .localized("Search"))
-		.overlay {
-			emptyStateView
-		}
+		// No full-screen empty overlay: it covered the Telegram
+		// shelf (and its taps) whenever no source matched. The
+		// empty/search states render as rows under the shelf.
+		.animation(.snappy, value: _isEditMode)
 		.tabPage()
 		.toolbar {
 			toolbarContent
@@ -221,12 +237,33 @@ struct SourcesView: View {
 
 	@ViewBuilder
 	private var _sections: some View {
-		Section {
-			NavigationLink { TelegramFilesView() } label: {
-				Label(.localized("Telegram"), systemImage: "paperplane.fill")
+		// Telegram first, same shelf as Home: pinned channels first,
+		// photo cards, See All, tap opens the channel directly.
+		// Collapsed away in edit mode (with the collections):
+		// selection is about the repository rows, and a disabled
+		// shelf + collections block pushed them off screen.
+		if _searchText.isEmpty && !_isEditMode {
+			Section {
+				TelegramChannelsShelf()
+					// Grid container already pads 20; the shelf
+					// pads its own content 20 for list mode, so
+					// cancel the double inset in grid mode.
+					.padding(.horizontal, _isGrid ? -20 : 0)
+					.listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
+					.listRowBackground(Color.clear)
+					.listRowSeparator(.hidden)
 			}
+			.transition(.opacity.combined(with: .move(edge: .top)))
 		}
-		if !_filteredSources.isEmpty {
+		if _filteredSources.isEmpty {
+			Section {
+				emptyStateView
+					.listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
+					.listRowBackground(Color.clear)
+					.listRowSeparator(.hidden)
+			}
+		} else {
+			if !_isEditMode {
 			Section {
 				if !_isGrid {
 					_allRepositoriesItem()
@@ -241,7 +278,8 @@ struct SourcesView: View {
 					CollectionTileGrid { _collectionItems }
 				}
 			}
-			.disabled(_isEditMode)
+			.transition(.opacity.combined(with: .move(edge: .top)))
+			}
 
 			repositoriesSection
 		}
@@ -508,8 +546,20 @@ struct SourcesView: View {
 
 	@ViewBuilder
 	private var emptyStateView: some View {
-		if _filteredSources.isEmpty {
+		if !_searchText.isEmpty {
+			// A search with no matches is not "no repositories":
+			// say so, and do not offer Add Source for it.
+			NBContentUnavailable(
+				.localized("No Results"),
+				systemImage: "magnifyingglass",
+				description: .localized("No sources match your search.")
+			)
+			.frame(maxWidth: .infinity)
+			.padding(.vertical, 24)
+		} else if _sources.isEmpty {
 			NoRepositoriesView { _isAddingPresenting = true }
+				.frame(maxWidth: .infinity)
+				.padding(.vertical, 24)
 		}
 	}
 
@@ -761,6 +811,140 @@ extension SourcesView {
 			case .added: "calendar"
 			}
 		}
+	}
+}
+
+/// Telegram shelf at the top of Sources — same cards as Home:
+/// pinned channels first (in pin order), then the rest by most
+/// files. Photo, pin badge, name, file count; See All opens the
+/// full Telegram page and tapping a card opens that channel.
+struct TelegramChannelsShelf: View {
+	/// Set when the shelf lives in the apps table header (Sources
+	/// home modes), where there is no SwiftUI navigation context
+	/// for NavigationLink: taps route through the owner instead.
+	var onOpenChannel: ((TelegramChatSummary) -> Void)?
+	var onSeeAll: (() -> Void)?
+	@ObservedObject private var _telegram = TelegramFilesModel.shared
+	@AppStorage("telegramPinnedChatIds") private var _pinnedRaw = ""
+
+	@ViewBuilder
+	private func _link<Label: View>(
+		chat: TelegramChatSummary?,
+		@ViewBuilder label: () -> Label
+	) -> some View {
+		if let chat, let onOpenChannel {
+			Button { onOpenChannel(chat) } label: { label() }
+		} else if chat == nil, let onSeeAll {
+			Button { onSeeAll() } label: { label() 		}}  else {
+			NavigationLink {
+				if let chat {
+					TelegramChatFilesView(chat: chat)
+				} else {
+					TelegramFilesView()
+				}
+			} label: { label() }		}
+	}
+
+	private var _pinnedIds: [Int64] {
+		TelegramFilesModel.parsePinnedIds(_pinnedRaw)
+	}
+
+	private var _channels: [TelegramChatSummary] {
+		let byId = Dictionary(_telegram.chats.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+		let pinned = _pinnedIds.compactMap { byId[$0] }
+		let rest = _telegram.chats
+			.filter { !_pinnedIds.contains($0.id) }
+			.sorted { $0.fileCount > $1.fileCount }
+		return Array((pinned + rest).prefix(10))
+	}
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: 12) {
+			HStack(alignment: .firstTextBaseline) {
+				VStack(alignment: .leading, spacing: 2) {
+					Text(.localized("Telegram"))
+						.font(.title2.weight(.bold))
+					Text(.localized("Important channels — pinned first"))
+						.font(.subheadline)
+						.foregroundStyle(.secondary)
+				}
+				Spacer()
+				_link(chat: nil) {
+					Text(.localized("See All"))
+						.font(.subheadline.weight(.semibold))
+				}
+			}
+			.padding(.horizontal, 20)
+
+			if _channels.isEmpty {
+				// Loading is its own state: while the saved
+				// session restores, the shelf used to claim
+				// "Connect to browse" at a connected user.
+				_link(chat: nil) {
+					HStack(spacing: 12) {
+						if _telegram.isRestoring {
+							ProgressView()
+								.frame(width: 40, height: 40)
+						} else {
+							Image(systemName: "paperplane.circle.fill")
+								.font(.largeTitle).foregroundStyle(.blue)
+						}
+						VStack(alignment: .leading, spacing: 2) {
+							Text(.localized("IPAs from Telegram")).font(.headline)
+							Text(_telegram.isRestoring
+							     ? .localized("Loading channels…")
+							     : _telegram.isConnected
+							     ? .localized("Pin channels to see them here")
+							     : .localized("Connect to browse channel files"))
+								.font(.subheadline).foregroundStyle(.secondary)
+						}
+						Spacer()
+						Image(systemName: "chevron.right").foregroundStyle(.secondary)
+					}
+					.padding(16)
+					.homeGlass(corner: 24)
+				}
+				.buttonStyle(PressableStyle())
+				.padding(.horizontal, 20)
+			} else {
+				ScrollView(.horizontal, showsIndicators: false) {
+					LazyHStack(spacing: 14) {
+						ForEach(_channels) { chat in
+							_link(chat: chat) {
+								VStack(spacing: 10) {
+									ZStack(alignment: .topTrailing) {
+										ChannelAvatar(chat: chat, size: 92)
+										if _pinnedIds.contains(chat.id) {
+											Image(systemName: "pin.fill")
+												.font(.footnote.weight(.bold))
+												.foregroundStyle(.white)
+												.padding(7)
+												.background(Color.orange, in: Circle())
+												.offset(x: 6, y: -6)
+										}
+									}
+									Text(chat.title)
+										.font(.subheadline.weight(.semibold))
+										.foregroundStyle(.primary)
+										.lineLimit(1)
+									Text(String(format: .localized("%d files"), chat.fileCount))
+										.font(.subheadline)
+										.foregroundStyle(.secondary)
+								}
+								.frame(width: 148)
+								.padding(.vertical, 18)
+								.padding(.horizontal, 10)
+								.homeGlass(corner: 28)
+							}
+							.buttonStyle(PressableStyle())
+						}
+					}
+					.padding(.horizontal, 20)
+					.padding(.vertical, 4)
+				}
+			}
+		}
+		.padding(.vertical, 6)
 	}
 }
 

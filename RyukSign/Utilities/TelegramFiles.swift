@@ -853,9 +853,19 @@ final class TelegramFilesModel: ObservableObject {
 	private static let _pinnedLastCheckKey = "telegramPinnedFileLastCheck"
 	private var isCheckingPinned = false
 
+	/// Parse the stored pin list, de-duplicated in pin order.
+	/// A raw value with a repeated id (backup restore, older
+	/// build, double pin) used to surface the same channel
+	/// twice in every shelf/list — duplicate ForEach identities.
+	static func parsePinnedIds(_ raw: String) -> [Int64] {
+		var seen = Set<Int64>()
+		return raw.split(separator: ",")
+			.compactMap { Int64($0.trimmingCharacters(in: .whitespaces)) }
+			.filter { seen.insert($0).inserted }
+	}
+
 	static var pinnedChatIds: [Int64] {
-		(UserDefaults.standard.string(forKey: pinnedIdsKey) ?? "")
-			.split(separator: ",").compactMap { Int64($0) }
+		parsePinnedIds(UserDefaults.standard.string(forKey: pinnedIdsKey) ?? "")
 	}
 	var pinnedNotificationsEnabled: Bool {
 		get { UserDefaults.standard.bool(forKey: Self.pinnedNotificationsKey) }

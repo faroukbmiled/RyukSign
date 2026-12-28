@@ -37,7 +37,7 @@ struct TabBarSettingsView: View {
 
 					if _prefs.separateTabEnabled {
 						Picker(selection: $_prefs.separateTabChoice) {
-							ForEach(_prefs.orderedTabs.filter { $0 != .home }) { tab in
+							ForEach(TabBarPreferences.hideableTabs.filter { _prefs.orderedTabs.contains($0) }) { tab in
 								Text(tab.title).tag(tab)
 							}
 						} label: {

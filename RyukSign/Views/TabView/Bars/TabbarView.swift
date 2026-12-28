@@ -35,7 +35,9 @@ struct TabbarView: View {
 
     var body: some View {
         TabView(selection: tabSelectionBinding) {
-            ForEach(_tabs, id: \.self) { placed in
+            // Never render more than five: a sixth regular tab
+            // is exactly what makes iOS show its More tab.
+            ForEach(Array(_tabs.prefix(TabBarPreferences.maxInBarTabs)), id: \.self) { placed in
                 placed.tab.barPage(sizeClass: _sizeClass)
                     .environmentObject(tabSelection)
                     .tabItem {

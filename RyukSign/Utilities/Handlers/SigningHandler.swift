@@ -84,6 +84,43 @@ final class SigningHandler: NSObject {
 		
 		SigningLog.shared.info(.localized("Applying modifications"))
 
+		// Ground truth from the bundle itself, not database fields:
+		// every route (manual, batch, re-sign, self-update, auto)
+		// funnels through here, so WasmSign identity is enforced
+		// here even if a caller bypassed FR.signPackageFile or the
+		// remembered settings renamed it "Wasm" with a blank icon.
+		// iOS takes the notification name/icon from the installed
+		// copy, which is exactly what kept showing "Wasm" + grid.
+		let bundleIdentifier = infoDictionary["CFBundleIdentifier"] as? String ?? ""
+		let executable = infoDictionary["CFBundleExecutable"] as? String ?? ""
+		let isSelf = bundleIdentifier == "ryuk2.anoxclan.com"
+			|| bundleIdentifier == Bundle.main.bundleIdentifier
+			|| _app.originalIdentifier == "ryuk2.anoxclan.com"
+			|| _app.identifier == "ryuk2.anoxclan.com"
+			|| executable == "RyukSign"
+		if isSelf {
+			_options.appIdentifier = Bundle.main.bundleIdentifier
+			_options.appName = "WasmSign"
+			_options.ppqProtection = .disabled
+			_options.keychainIsolation = false
+			_options.removeAppGroups = false
+			_options.removeExtensions = false
+			var overrides = _options.infoPlistOverrideDict
+			for key in ["CFBundleName", "CFBundleDisplayName", "CFBundleIcons", "CFBundleIcons~ipad", "CFBundleIdentifier"] {
+				overrides.removeValue(forKey: key)
+			}
+			_options.infoPlistOverrideDict = overrides
+			_options.infoPlistRemovals = (_options.infoPlistRemovals ?? []).filter {
+				!["CFBundleName", "CFBundleDisplayName", "CFBundleIcons", "CFBundleIcons~ipad", "CFBundleIdentifier"].contains($0)
+			}
+			appIcon = nil
+			_options.removeFiles = _options.removeFiles.filter {
+				!["Assets.car", "Info.plist"].contains($0)
+					&& !$0.hasPrefix("AppIcon")
+					&& !$0.hasPrefix("Wasm")
+			}
+		}
+
 		if
 			let identifier = _options.appIdentifier,
 			let oldIdentifier = infoDictionary["CFBundleIdentifier"] as? String
@@ -93,6 +130,11 @@ final class SigningHandler: NSObject {
 		}
 
 		try await _modifyDict(using: infoDictionary, with: _options, to: movedAppPath)
+
+		if isSelf {
+			_forceWasmSignIdentity(infoDictionary, in: movedAppPath)
+			try infoDictionary.write(to: movedAppPath.appendingPathComponent("Info.plist"))
+		}
 
 		if let version = _options.appVersion {
 			SigningLog.shared.info(.localized("Setting version to %@", arguments: version))
@@ -377,6 +419,44 @@ extension SigningHandler {
 
 	private func _isTeamIdentifier(_ value: String) -> Bool {
 		value.count == 10 && value.allSatisfy { $0.isUppercase && $0.isLetter || $0.isNumber }
+	}
+
+	/// Installed copy always reads WasmSign with the teal primary
+	/// icon. Alternates are rebuilt in full: a previously mangled
+	/// copy may ship only FRIcon (blank), and iOS keeps the chosen
+	/// alternate across updates — a dangling alternate name is
+	/// another path to the blank grid icon in notifications.
+	private func _forceWasmSignIdentity(_ infoDictionary: NSMutableDictionary, in app: URL) {
+		infoDictionary["CFBundleName"] = "WasmSign"
+		infoDictionary["CFBundleDisplayName"] = "WasmSign"
+
+		let alternateNames = [
+			"WasmTeal", "WasmDark", "WasmPeach", "WasmPastel", "WasmMint",
+			"WasmAurora", "WasmSunset", "WasmOcean", "WasmRose",
+			"RyukSign", "RyukSignWhite", "RyukSignBlack", "RyukSignV2",
+			"RyukSignClassic", "RyukSignOG", "Feather", "Wing",
+			"Donor", "V0", "V1", "V1Mac", "V2Mac"
+		]
+		var alternates: [String: Any] = [:]
+		for name in alternateNames {
+			alternates[name] = ["CFBundleIconFiles": [name], "UIPrerenderedIcon": false]
+		}
+		let icons: [String: Any] = [
+			"CFBundlePrimaryIcon": [
+				"CFBundleIconFiles": ["AppIcon"],
+				"CFBundleIconName": "AppIcon",
+				"UIPrerenderedIcon": false
+			],
+			"CFBundleAlternateIcons": alternates
+		]
+		infoDictionary["CFBundleIcons"] = icons
+		infoDictionary["CFBundleIcons~ipad"] = icons
+
+		// Stale blank replacement icons from an older signing.
+		for file in ["FRIcon60x60@2x.png", "FRIcon60x60@3x.png",
+		             "FRIcon76x76@2x~ipad.png", "FRIcon83.5x83.5@2x~ipad.png"] {
+			try? _fileManager.removeItem(at: app.appendingPathComponent(file))
+		}
 	}
 
 	private func _modifyDict(using infoDictionary: NSMutableDictionary, with options: Options, to app: URL) async throws {

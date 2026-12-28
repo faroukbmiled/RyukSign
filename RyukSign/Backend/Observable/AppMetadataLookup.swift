@@ -30,6 +30,7 @@ enum AppMetadataLookup {
 		var releaseDate: Date?
 		var sellerName: String?
 		var trackName: String?
+		var artworkURL: URL?
 	}
 
 	private struct _Response: Decodable {
@@ -48,6 +49,7 @@ enum AppMetadataLookup {
 			let currentVersionReleaseDate: String?
 			let sellerName: String?
 			let trackName: String?
+			let artworkUrl512: String?
 		}
 		let results: [Result]
 	}
@@ -83,7 +85,8 @@ enum AppMetadataLookup {
 			appDescription: first.description,
 			releaseDate: first.currentVersionReleaseDate.flatMap { iso.date(from: $0) },
 			sellerName: first.sellerName,
-			trackName: first.trackName
+			trackName: first.trackName,
+			artworkURL: first.artworkUrl512.flatMap(URL.init(string:))
 		)
 		_cache[bundleID] = metadata
 		return metadata

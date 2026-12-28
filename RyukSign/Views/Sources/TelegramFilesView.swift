@@ -25,7 +25,7 @@ struct TelegramFilesView: View {
 	enum ChannelSort: String, CaseIterable { case files = "Most files", name = "Name" }
 
 	private var pinnedIds: [Int64] {
-		pinnedIdsRaw.split(separator: ",").compactMap { Int64($0) }
+		TelegramFilesModel.parsePinnedIds(pinnedIdsRaw)
 	}
 	private func isPinned(_ chat: TelegramChatSummary) -> Bool { pinnedIds.contains(chat.id) }
 	private var pinnedChannels: [TelegramChatSummary] {
@@ -159,18 +159,16 @@ struct TelegramFilesView: View {
 			if connected { withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { showAccount = false } }
 		}
 		.onChange(of: model.chats) { _ in _openDeepLinkedChat() }
-		.navigationDestination(isPresented: Binding(get: { _deepLinkedChat != nil }, set: { if !$0 { _deepLinkedChat = nil } })) { if let chat = _deepLinkedChat {
+		.background(NavigationLink(destination: Group { if let chat = _deepLinkedChat {
 			TelegramChatFilesView(chat: chat)
-		}
-	}
-	}
+		} }, isActive: Binding(get: { _deepLinkedChat != nil }, set: { if !$0 { _deepLinkedChat = nil } })) { EmptyView() })	}
+
 	private func _openDeepLinkedChat() {
 		guard _deepLinkedChat == nil, let initialChatID,
 		      let chat = model.chats.first(where: { $0.id == initialChatID })
 		else { return }
 		_deepLinkedChat = chat
 	}
-	
 
 	@ViewBuilder
 	private func channelRow(_ chat: TelegramChatSummary, index: Int) -> some View {

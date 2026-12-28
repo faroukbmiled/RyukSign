@@ -10,6 +10,7 @@ import AltSourceKit
 import NimbleViews
 import NimbleExtensions
 import CoreData
+import UIKit
 
 struct DownloadButtonView: View {
 	let app: ASRepository.App
@@ -18,6 +19,9 @@ struct DownloadButtonView: View {
 	@ObservedObject private var _updateChecker = AppUpdateChecker.shared
 
 	@State private var installedApp: InstalledAppInfo? = nil
+	@State private var matchingEntries: [AppInfoPresentable] = []
+	@State private var isActuallyInstalled = false
+	@State private var openFailure: String?
 	@State private var isCheckingInstalled = true
 	@State private var hasAppeared = false
 
@@ -66,6 +70,8 @@ struct DownloadButtonView: View {
 				if _hasUpdate {
 					UpdateCapsuleButton(action: _download)
 						.transition(.scale.combined(with: .opacity))
+				} else if isActuallyInstalled {
+					_openButton
 				} else if installedApp.isDowngrade {
 					_pill(.localized("Get"), systemImage: "clock.arrow.circlepath", style: .quiet, action: _download)
 				} else {
@@ -73,6 +79,8 @@ struct DownloadButtonView: View {
 						tabSelection.navigateToLibraryWithHighlight(uuid: installedApp.uuid)
 					}
 				}
+			} else if isActuallyInstalled {
+				_openButton
 			} else if !isCheckingInstalled {
 				_pill(.localized("Get"), systemImage: "arrow.down.circle", action: _download)
 			}
@@ -90,8 +98,38 @@ struct DownloadButtonView: View {
 		.onChange(of: importedApps.count) { _ in
 			checkIfInstalled()
 		}
+		.onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+			checkIfInstalled()
+		}
+		.alert(.localized("Couldn't open that app"), isPresented: Binding(get: { openFailure != nil }, set: { if !$0 { openFailure = nil } })) {
+			Button(.localized("OK"), role: .cancel) {}
+		} message: {
+			Text(openFailure ?? "")
+		}
 		.animation(hasAppeared ? .easeInOut(duration: 0.25) : nil, value: downloadManager.getDownload(by: app.currentUniqueId) != nil)
 		.animation(hasAppeared ? .easeInOut(duration: 0.25) : nil, value: installedApp != nil)
+	}
+
+	/// OPEN replaces the dead Signed/Imported pill when iOS
+	/// confirms a copy is really on the device (signed bundle-ID
+	/// variants included). Clear glass, actually opens.
+	private var _openButton: some View {
+		Button {
+			NBHaptic.tap()
+			AppOpener.open(entries: matchingEntries, extraIDs: [app.id ?? ""]) { failure in
+				if let failure { openFailure = failure.message }
+			}
+		} label: {
+			Text(.localized("OPEN"))
+				.font(.headline.bold())
+				.foregroundStyle(Color.accentColor)
+				.lineLimit(1)
+				.padding(.horizontal, 14)
+				.frame(minHeight: 40)
+				.wasmGlassButton(corner: 14)
+		}
+		.buttonStyle(.borderless)
+		.transition(.scale.combined(with: .opacity))
 	}
 
 	private func _pill(_ title: String, systemImage: String? = nil, style: RowPill.Style = .plain, action: @escaping () -> Void) -> some View {
@@ -128,12 +166,18 @@ struct DownloadButtonView: View {
         }
 
         func identifiersMatch(_ sourceId: String, _ storedId: String?, _ originalId: String?) -> Bool {
-            if let originalId = originalId, sourceId == originalId { return true }
-            if let storedId = storedId, sourceId == storedId { return true }
+            // Signed copies often carry a variant bundle ID
+            // (original ID plus a team/suffix component), so a
+            // dotted-prefix match counts, not just exact equality.
+            for id in [originalId, storedId].compactMap({ $0 }) where !id.isEmpty {
+                if id == sourceId || id.hasPrefix(sourceId + ".") || sourceId.hasPrefix(id + ".") {
+                    return true
+                }
+            }
             return false
         }
 
-        var candidates: [(uuid: String, name: String, version: String?, type: InstalledAppInfo.AppType)] = []
+        var candidates: [(uuid: String, name: String, version: String?, type: InstalledAppInfo.AppType, entry: AppInfoPresentable)] = []
 
         for s in signedApps {
             let identifierMatch = !appBundleId.isEmpty &&
@@ -141,7 +185,7 @@ struct DownloadButtonView: View {
             let nameMatch = (s.name ?? "").lowercased() == appNameLower
 
             if identifierMatch || nameMatch {
-                candidates.append((s.uuid ?? "", s.name ?? "", s.version, .signed))
+                candidates.append((s.uuid ?? "", s.name ?? "", s.version, .signed, s))
             }
         }
 
@@ -151,7 +195,7 @@ struct DownloadButtonView: View {
             let nameMatch = (i.name ?? "").lowercased() == appNameLower
 
             if identifierMatch || nameMatch {
-                candidates.append((i.uuid ?? "", i.name ?? "", i.version, .imported))
+                candidates.append((i.uuid ?? "", i.name ?? "", i.version, .imported, i))
             }
         }
 
@@ -165,6 +209,21 @@ struct DownloadButtonView: View {
             )
         } else {
             installedApp = nil
+        }
+
+        // Actually installed = iOS confirms any candidate ID
+        // (signed variant, original, or source ID) is on device.
+        // A signed copy merely sitting in Library is not enough.
+        matchingEntries = candidates.map(\.entry)
+        var ids: [String] = []
+        for entry in matchingEntries {
+            for id in [entry.identifier, entry.originalIdentifier].compactMap({ $0 }) where !id.isEmpty && !ids.contains(id) {
+                ids.append(id)
+            }
+        }
+        if !appBundleId.isEmpty, !ids.contains(appBundleId) { ids.append(appBundleId) }
+        isActuallyInstalled = ids.contains {
+            UIApplication.isAppInstalled(with: $0) || InstalledAppState.current(for: $0) != nil
         }
 
         isCheckingInstalled = false

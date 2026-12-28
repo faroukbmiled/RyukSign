@@ -227,11 +227,18 @@ enum WasmHeroStyle: String, CaseIterable {
 
 /// User-chosen Home background (photo or image link), stored like
 /// the profile picture: file in Documents, defaults keep the name
-/// and the source link. When set it replaces the ambient hero
-/// artwork behind Home (still blurred/darkened for readability).
+/// and the source link. When set it sits UNDER the ambient hero
+/// artwork (muted), so the page always stays harmonised with the
+/// hero on screen instead of the photo replacing it.
 enum WasmBackgroundStore {
 	static let pathKey = "wasm.backgroundImagePath"
 	static let urlKey = "wasm.backgroundImageURL"
+	/// Bumped on every save/remove. Views observe this via
+	/// `@AppStorage`, so the Settings preview, its remove button
+	/// and the Home background repaint immediately when the
+	/// background changes — even if the new photo somehow lands
+	/// on the same path/URL values as the old one.
+	static let revisionKey = "wasm.backgroundRevision"
 
 	static var hasImage: Bool {
 		let defaults = UserDefaults.standard
@@ -260,7 +267,7 @@ enum WasmBackgroundStore {
 		let rendered = UIGraphicsImageRenderer(size: size, format: format)
 			.image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
 		guard let data = rendered.jpegData(compressionQuality: 0.85) else { return false }
-		let name = "wasm-background-\(Int(Date().timeIntervalSince1970 * 1000)).jpg"
+		let name = "wasm-background-\(UUID().uuidString).jpg"
 		let file = URL.documentsDirectory.appendingPathComponent(name)
 		guard (try? data.write(to: file, options: .atomic)) != nil else { return false }
 		let defaults = UserDefaults.standard
@@ -270,6 +277,7 @@ enum WasmBackgroundStore {
 		}
 		defaults.set(name, forKey: pathKey)
 		defaults.set(sourceURL ?? "", forKey: urlKey)
+		defaults.set(UUID().uuidString, forKey: revisionKey)
 		return true
 	}
 
@@ -281,6 +289,7 @@ enum WasmBackgroundStore {
 		}
 		defaults.removeObject(forKey: pathKey)
 		defaults.removeObject(forKey: urlKey)
+		defaults.set(UUID().uuidString, forKey: revisionKey)
 	}
 
 	/// Downloads an external image link as the background. Only

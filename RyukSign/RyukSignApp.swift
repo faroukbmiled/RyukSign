@@ -61,9 +61,31 @@ struct RyukSignApp: App {
         // Categories must exist before any background notification is
         // posted, or iOS collapses them into the generic summary.
         NotificationRouter.registerCategories()
-        if !UserDefaults.standard.bool(forKey: "wasm.notifications.v56Reset") {
-            UserDefaults.standard.set(true, forKey: "wasm.notifications.v56Reset")
+        if !UserDefaults.standard.bool(forKey: "wasm.notifications.v57Reset") {
+            UserDefaults.standard.set(true, forKey: "wasm.notifications.v57Reset")
             UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+        }
+        // Self-heal a dangling alternate icon: iOS keeps the chosen
+        // alternate across updates, and if an older signing wiped
+        // its files/declaration the system shows the blank grid in
+        // notifications. Reset only when broken (or "WasmTeal",
+        // which is the primary teal icon now) — valid choices stay.
+        if let alternate = UIApplication.shared.alternateIconName {
+            let known: Set<String> = [
+                "WasmDark", "WasmPeach", "WasmPastel", "WasmMint",
+                "WasmAurora", "WasmSunset", "WasmOcean", "WasmRose",
+                "RyukSign", "RyukSignWhite", "RyukSignBlack", "RyukSignV2",
+                "RyukSignClassic", "RyukSignOG", "Feather", "Wing",
+                "Donor", "V0", "V1", "V1Mac", "V2Mac"
+            ]
+            let fileExists = ["@3x.png", "@2x.png", ".png"].contains {
+                FileManager.default.fileExists(
+                    atPath: Bundle.main.bundleURL.appendingPathComponent(alternate + $0).path
+                )
+            }
+            if alternate == "WasmTeal" || !known.contains(alternate) || !fileExists {
+                UIApplication.shared.setAlternateIconName(nil) { _ in }
+            }
         }
 
         // Enable liquid glass on iOS 19+
@@ -77,6 +99,12 @@ struct RyukSignApp: App {
            !UserDefaults.standard.bool(forKey: "wasm.longPressHomeSettings") {
             UserDefaults.standard.set(true, forKey: "wasm.profileButtonEnabled")
         }
+
+        // Instant Home: start decoding the on-disk catalogs
+        // before the first frame, not in onAppear after it.
+        // The hero snapshot paints meanwhile; fresh data
+        // replaces it behind the scenes.
+        Task { await SourcesViewModel.shared.preloadCachedSources(Storage.shared.getSources()) }
 
         // Hosted UIKit lists skip scroll edge tracking.
         if #unavailable(iOS 26) {

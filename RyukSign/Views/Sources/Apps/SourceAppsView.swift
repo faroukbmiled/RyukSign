@@ -98,6 +98,15 @@ struct SourceAppsView: View {
     var isSourcesRoot = false
     var title: String?
     var favoritesOnly = false
+    /// Telegram shelf in the table header (Sources home modes:
+    /// All / Favorites / group), same shelf as the list layout.
+    var showsTelegramShelf = false
+    var onOpenTelegramChannel: ((TelegramChatSummary) -> Void)?
+    var onSeeAllTelegram: (() -> Void)?
+    // Observed so the table header re-measures when channels
+    // load / pins change (shelf height changes with content).
+    @ObservedObject private var _telegram = TelegramFilesModel.shared
+    @AppStorage("telegramPinnedChatIds") private var _pinnedRaw = ""
     
     private var _updates: [AppUpdate] {
         favoritesOnly ? [] : updateChecker.updates(in: Set(object.compactMap(\.identifier)))
@@ -250,6 +259,10 @@ struct SourceAppsView: View {
     private func tableView(for sources: [ASRepository], insets: EdgeInsets) -> some View {
         SourceAppsTableRepresentableView(
             tabs: _listTabs,
+            showsTelegramShelf: showsTelegramShelf && _searchText.isEmpty,
+            telegramShelfKey: "\(_telegram.chats.count)-\(_telegram.isRestoring)-\(_telegram.isConnected)-\(_pinnedRaw)",
+            onOpenTelegramChannel: onOpenTelegramChannel,
+            onSeeAllTelegram: onSeeAllTelegram,
             pinnedTitle: _pinnedTitle,
             sources: sources,
             sourcesVersion: _sourcesVersion,

@@ -12,6 +12,12 @@ import CoreData
 // MARK: - Representable
 struct SourceAppsTableRepresentableView: UIViewRepresentable {
     let tabs: SourceTabBarView?
+    var showsTelegramShelf = false
+    /// Changes when shelf content/height may change, so the
+    /// header is re-measured instead of clipping the shelf.
+    var telegramShelfKey = ""
+    var onOpenTelegramChannel: ((TelegramChatSummary) -> Void)?
+    var onSeeAllTelegram: (() -> Void)?
     let pinnedTitle: PinnedTitle
     let sources: [ASRepository]
     let sourcesVersion: Int
@@ -66,14 +72,32 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
 
     func setupTableHeader(_ tableView: UITableView, context: Context) {
         let coordinator = context.coordinator
-        let header = SourceListHeader(tabs: tabs, news: coordinator.news)
+        let header = SourceListHeader(
+            tabs: tabs,
+            news: coordinator.news,
+            showsTelegramShelf: showsTelegramShelf,
+            onOpenTelegramChannel: onOpenTelegramChannel,
+            onSeeAllTelegram: onSeeAllTelegram)
         coordinator.headerHost.rootView = header
 
-        let height = header.height
-        guard coordinator.headerHeight != height else { return }
+        // The shelf's height depends on its content (loading /
+        // empty card / channel cards, Dynamic Type), so measure
+        // the hosted view instead of trusting a fixed constant.
+        // Without a width yet (makeUIView) fall back to the
+        // fixed tabs+news height; updateUIView re-measures.
+        let width = tableView.bounds.width
+        let height: CGFloat
+        if width > 0 {
+            height = coordinator.headerHost.sizeThatFits(
+                in: CGSize(width: width, height: .greatestFiniteMagnitude)).height
+        } else {
+            height = header.height
+        }
+        let key = "\(height)-\(width)-\(telegramShelfKey)-\(showsTelegramShelf)"
+        guard coordinator.headerKey != key else { return }
+        coordinator.headerKey = key
         coordinator.headerHeight = height
 
-        // The table has no width yet while it's being made
         DispatchQueue.main.async {
             let view = coordinator.headerHost.view!
             view.backgroundColor = .clear
@@ -192,6 +216,7 @@ extension SourceAppsTableRepresentableView {
         var news: [ASRepository.News] = []
         let headerHost = UIHostingController(rootView: SourceListHeader(tabs: nil, news: []))
         var headerHeight: CGFloat = 0
+        var headerKey = ""
 
         var lastScrollToAppId: String?
         weak var uiTableView: UITableView?
@@ -471,11 +496,21 @@ extension SourceAppsTableRepresentableView {
 struct SourceListHeader: View {
     let tabs: SourceTabBarView?
     let news: [ASRepository.News]
+    var showsTelegramShelf = false
+    var onOpenTelegramChannel: ((TelegramChatSummary) -> Void)?
+    var onSeeAllTelegram: (() -> Void)?
 
+    /// Fixed part only; the shelf is measured (see
+    /// setupTableHeader) because its height is content-driven.
     var height: CGFloat { (tabs == nil ? 0 : SourceTabBarView.height) + (news.isEmpty ? 0 : 161) }
 
     var body: some View {
         VStack(spacing: 0) {
+            if showsTelegramShelf {
+                TelegramChannelsShelf(
+                    onOpenChannel: onOpenTelegramChannel,
+                    onSeeAll: onSeeAllTelegram)
+            }
             tabs
             if !news.isEmpty { SourceNewsView(news: news).frame(height: 161) }
         }

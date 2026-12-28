@@ -35,6 +35,8 @@ struct RowPill: View {
 		.foregroundStyle(_foreground)
 		.padding(.horizontal, 16)
 		.frame(minHeight: 38)
-		.wasmGlassButton(corner: 14)
+		// Clear glass has no tint fill, so prominent (UPDATE) is
+		// told apart by the accent ring, not a stronger fill.
+		.wasmGlassButton(corner: 14, emphasized: style == .prominent)
 	}
 }

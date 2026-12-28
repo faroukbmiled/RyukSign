@@ -331,16 +331,6 @@ struct SourceAppsDetailView: View {
 
 						_compatibilityRow
 
-						if !_languageNames.isEmpty {
-							VStack(alignment: .leading, spacing: 4) {
-								Text(.localized("Languages"))
-									.foregroundStyle(.secondary)
-								Text(_languageNames.joined(separator: ", "))
-							}
-							.frame(maxWidth: .infinity, alignment: .leading)
-							Divider()
-						}
-
 						if let bundleId = app.id {
 							_infoRow(title: .localized("Identifier"), value: bundleId)
 						}
@@ -395,41 +385,6 @@ struct SourceAppsDetailView: View {
 					Divider()
 				}
 
-				if let appPermissions = app.appPermissions {
-					NBSection(.localized("Permissions")) {
-						Group {
-							if let entitlements = appPermissions.entitlements {
-								NBTitleWithSubtitleView(
-									title: .localized("Entitlements"),
-									subtitle: entitlements.map(\.name).joined(separator: "\n")
-								)
-							} else {
-								Text(.localized("No Entitlements listed."))
-									.font(.subheadline)
-									.foregroundStyle(.secondary)
-							}
-							if let privacyItems = appPermissions.privacy {
-								ForEach(privacyItems, id: \.self) { item in
-									NBTitleWithSubtitleView(
-										title: item.name,
-										subtitle: item.usageDescription
-									)
-								}
-							} else {
-								Text(.localized("No Privacy Permissions listed."))
-									.font(.subheadline)
-									.foregroundStyle(.secondary)
-							}
-						}
-						.padding()
-						.background(
-							RoundedRectangle(cornerRadius: 18, style: .continuous)
-								.fill(Color(.quaternarySystemFill))
-						)
-					}
-					Divider()
-				}
-
 				_watchRow
 			}
 			.padding([.horizontal, .bottom])
@@ -446,6 +401,12 @@ struct SourceAppsDetailView: View {
 		_topBar
 		}
 		.toolbar(.hidden, for: .navigationBar)
+		// Hiding the navigation bar makes SwiftUI/UIKit disable the
+		// native interactive pop gesture, so edge-swipe back died on
+		// this page. Re-enable it underneath the hidden bar; UIKit
+		// puts the gesture on the leading edge, so it follows the
+		// layout direction (left edge in LTR, right edge in RTL).
+		.background(InteractivePopEnabler())
 		.fullScreenCover(isPresented: $_isScreenshotPreviewPresented) {
 			let screenshotURLs = _displayScreenshotURLs
 			if !screenshotURLs.isEmpty {
@@ -792,11 +753,13 @@ extension SourceAppsDetailView {
 			.buttonStyle(.plain)
 			.accessibilityLabel(.localized("Back"))
 			Spacer()
-			HStack(spacing: 18) {
+			HStack(spacing: 4) {
 				Button { _collections.toggleFavorite(app, in: source) } label: {
 					Image(systemName: _collections.isFavorite(app, in: source) ? "star.fill" : "star")
 						.font(.headline)
 						.foregroundStyle(.white)
+						.frame(width: 40, height: 44)
+						.contentShape(Rectangle())
 				}
 				.accessibilityLabel(_collections.isFavorite(app, in: source) ? .localized("Unfavorite") : .localized("Favorite"))
 				Button {
@@ -811,12 +774,15 @@ extension SourceAppsDetailView {
 					Image(systemName: "square.and.arrow.up")
 						.font(.headline)
 						.foregroundStyle(.white)
+						.frame(width: 40, height: 44)
+						.contentShape(Rectangle())
 				}
 				.accessibilityLabel(.localized("Share"))
 			}
-			.padding(.horizontal, 20)
+			.padding(.horizontal, 8)
 			.frame(height: 44)
-			.wasmGlassButton(corner: 22)
+			// Container surface: star/share inside are the buttons.
+			.wasmGlassSurface(corner: 22)
 		}
 		.padding(.horizontal, 16)
 		.padding(.top, 8)
@@ -949,6 +915,73 @@ extension SourceAppsDetailView {
 		}
 	}
 
+}
+
+/// Restores the native interactive pop (edge-swipe back) that
+/// hiding the navigation bar disables. The gesture itself is
+/// UIKit's own, so its edge follows the layout direction:
+/// swipe from the left in LTR, from the right in RTL.
+private struct InteractivePopEnabler: UIViewRepresentable {
+	func makeCoordinator() -> Coordinator { Coordinator() }
+
+	func makeUIView(context: Context) -> ProbeView {
+		let view = ProbeView()
+		view.isUserInteractionEnabled = false
+		view.onWindow = { [weak view] in
+			guard let view else { return }
+			context.coordinator.enable(from: view)
+		}
+		return view
+	}
+
+	func updateUIView(_ view: ProbeView, context: Context) {
+		// SwiftUI may re-disable the gesture when the hidden bar is
+		// re-applied; re-assert after this update pass settles.
+		DispatchQueue.main.async { context.coordinator.enable(from: view) }
+	}
+
+	final class ProbeView: UIView {
+		var onWindow: (() -> Void)?
+		override func didMoveToWindow() {
+			super.didMoveToWindow()
+			if window != nil { onWindow?() }
+		}
+	}
+
+	final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+		// Shared so the gesture's (weak) delegate outlives this page;
+		// its only rule — never pop the root — is safe stack-wide.
+		static let shared = Coordinator()
+		private weak var navigationController: UINavigationController?
+
+		func enable(from view: UIView) {
+			guard
+				let controller = view.nearestViewController,
+				let navigation = controller.navigationController,
+				let gesture = navigation.interactivePopGestureRecognizer
+			else { return }
+			Self.shared.navigationController = navigation
+			gesture.isEnabled = true
+			// The stock delegate refuses to begin while the bar is
+			// hidden; ours only refuses at the root of the stack.
+			gesture.delegate = Self.shared
+		}
+
+		func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+			(navigationController?.viewControllers.count ?? 0) > 1
+		}
+	}
+}
+
+private extension UIView {
+	var nearestViewController: UIViewController? {
+		var responder: UIResponder? = self
+		while let current = responder {
+			if let controller = current as? UIViewController { return controller }
+			responder = current.next
+		}
+		return nil
+	}
 }
 
 // MARK: - ASRepository.App Link Tag Helpers

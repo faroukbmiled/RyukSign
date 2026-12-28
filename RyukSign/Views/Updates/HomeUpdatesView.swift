@@ -212,7 +212,7 @@ struct HomeUpdatesView: View {
 	) private var _sources: FetchedResults<AltSource>
 
 	private var _channels: [TelegramChatSummary] {
-		let pinned = _pinnedRaw.split(separator: ",").compactMap { Int64($0) }
+		let pinned = TelegramFilesModel.parsePinnedIds(_pinnedRaw)
 		let byId = Dictionary(_telegram.chats.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 		let pinnedChats = pinned.compactMap { byId[$0] }
 		let rest = _telegram.chats

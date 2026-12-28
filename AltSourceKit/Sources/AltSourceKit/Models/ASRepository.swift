@@ -184,6 +184,10 @@ extension ASRepository {
 		public var screenshotURLs: [URL]?
 		
 		public var marketplaceID: String?
+		/// Real download count when the source provides one
+		/// (GitHub release assets, or downloadCount/downloads/
+		/// download_count/totalDownloads in source JSON).
+		public var downloadCount: Int64?
 
 		public struct Screenshots: Decodable, Hashable, Sendable {
 			public var iPhone: [URL]?
@@ -323,6 +327,14 @@ extension ASRepository {
 			self.beta =
 				(try? container.decodeIfPresent(Bool.self, forKey: .beta)) ?? false
 
+			func count(_ key: CodingKeys) -> Int64? {
+				(try? container.decodeIfPresent(Int64.self, forKey: key)) ?? nil
+					?? ((try? container.decodeIfPresent(String.self, forKey: key)) ?? nil)
+						.flatMap { Int64($0.filter { $0.isNumber }) }
+			}
+			self.downloadCount = count(.downloadCount) ?? count(.downloads)
+				?? count(.downloadCountSnake) ?? count(.totalDownloads)
+
 			self.permissions = try container.decodeIfPresent(
 				[Permission].self,
 				forKey: .permissions
@@ -406,6 +418,8 @@ extension ASRepository {
 			case permissions, appPermissions
 			case screenshots, screenshotURLs
 			case marketplaceID
+			case downloadCount, downloads, totalDownloads
+			case downloadCountSnake = "download_count"
 		}
 		
 		public var currentAppVersion: Version? {
@@ -436,6 +450,14 @@ extension ASRepository {
 			currentAppVersion?.date ?? versionDate ?? date
 		}
 		
+		/// Best known real download count: app-level, else the
+		/// sum across versions that carry one.
+		public var currentDownloadCount: Int64? {
+			if let downloadCount, downloadCount > 0 { return downloadCount }
+			let versions = (versions ?? []).compactMap(\.downloadCount).filter { $0 > 0 }
+			return versions.isEmpty ? nil : versions.reduce(0, +)
+		}
+
 		public var currentDescription: String? {
 			subtitle ?? localizedDescription
 		}
@@ -469,6 +491,7 @@ extension ASRepository {
 			public var downloadURL: URL?
 			public var size: UInt?
 			public var minOSVersion: OSVersion?
+			public var downloadCount: Int64?
 
 			public init(from decoder: any Decoder) throws {
 				let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -498,6 +521,9 @@ extension ASRepository {
 					OSVersion.self,
 					forKey: .minOSVersion
 				)
+				self.downloadCount =
+					((try? container.decodeIfPresent(Int64.self, forKey: .downloadCount)) ?? nil)
+					?? ((try? container.decodeIfPresent(Int64.self, forKey: .downloadCountSnake)) ?? nil)
 			}
 
 			static public func < (lhs: Self, rhs: Self) -> Bool {
@@ -508,7 +534,8 @@ extension ASRepository {
 			public enum CodingKeys: String, CodingKey {
 				case version
 				case build = "buildVersion"
-				case date, localizedDescription, downloadURL, size, minOSVersion
+				case date, localizedDescription, downloadURL, size, minOSVersion, downloadCount
+				case downloadCountSnake = "download_count"
 			}
 		}
 	}

@@ -179,7 +179,7 @@ struct SelfUpdateSheet: View {
 						.foregroundStyle(.white)
 						.padding(.horizontal, 14)
 						.frame(minHeight: 30)
-						.wasmGlassButton(corner: 11)
+						.wasmGlassSurface(corner: 11)
 					Image.currentAppIcon.appIconStyle(size: 72)
 						.overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.white.opacity(0.5), lineWidth: 1))
 						.shadow(color: .black.opacity(0.3), radius: 16, y: 8)
@@ -222,7 +222,8 @@ struct SelfUpdateSheet: View {
 			.foregroundStyle(tinted ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Color.secondary))
 			.padding(.horizontal, 12)
 			.frame(minHeight: 32)
-			.wasmGlassButton(corner: 12)
+			// Static info chip, not a button.
+			.wasmGlassSurface(corner: 12)
 	}
 
 	// MARK: Notes

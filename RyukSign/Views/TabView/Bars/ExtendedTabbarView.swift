@@ -74,7 +74,7 @@ struct ExtendedTabbarView: View {
             // iOS replaced the overflow with its More tab (seen
             // with Separate Tab on: 5 in bar + separate + hidden
             // extras = More). Max rendered: 5 in bar + separate.
-            ForEach(_tabPrefs.placedTabs.filter { _visibleDefaultTabs.contains($0.tab) }, id: \.self) { placed in
+            ForEach(_renderedTabs, id: \.self) { placed in
                 // Separate-tab design: the user-picked sixth tab
                 // takes the system's detached role, so iOS itself
                 // puts it in a round glass button beside the bar
@@ -162,6 +162,10 @@ struct ExtendedTabbarView: View {
         }
         .tabViewStyle(.sidebarAdaptable)
         .tabViewCustomization($customization)
+        // Exactly the shrinked look (Odysseus): the separate
+        // circular tab is always visible beside the bar, and
+        // scrolling shrinks the bar itself to a compact capsule
+        // next to it. The circle never waits for a scroll.
         .collapsesTabBar(_tabPrefs.collapses || _tabPrefs.isSeparateTabActive)
         .sheet(isPresented: $_isAddingPresenting) {
             SourcesAddView()
@@ -182,6 +186,19 @@ struct ExtendedTabbarView: View {
                 tabSelection.selectedTab = tab
             }
         }
+    }
+
+    /// Hard render cap: at most five regular tabs in the
+    /// native bar, plus the separate tab LAST in its detached
+    /// round button. Rendering a sixth regular tab (stale
+    /// state, separate tab in saved order, invalid choice)
+    /// is what made iOS show its More tab.
+    private var _renderedTabs: [PlacedTab] {
+        let separate = horizontalSizeClass == .compact ? _tabPrefs.separateTab : nil
+        let regular = Array(_visibleDefaultTabs.filter { $0 != separate }
+            .prefix(horizontalSizeClass == .compact ? TabBarPreferences.maxInBarTabs : TabBarPreferences.maxVisibleTabs))
+        let ordered = regular + (separate.map { [$0] } ?? [])
+        return ordered.compactMap { tab in _tabPrefs.placedTabs.first { $0.tab == tab } }
     }
 
     /// UIKit aborts when the open tab gets hidden, so it moves on first and hiding waits for that

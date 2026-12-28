@@ -236,14 +236,23 @@ extension View {
 /// Real clear Liquid Glass button: `.clear.interactive()` on
 /// iOS 26, clear ultra-thin material before that. No tint, no
 /// gradient, no fake highlight — the system glass does the work.
+/// `interactive: false` is for static containers (selection bars,
+/// chip groups, info pills): clear glass that must not react to
+/// touches meant for the real buttons inside it. `emphasized`
+/// adds an accent ring — with clear glass and no tint fill, ring
+/// + accent text is the only visible selected/prominent state.
 struct WasmGlassButton: ViewModifier {
 	var corner: CGFloat = 16
+	var interactive: Bool = true
+	var emphasized: Bool = false
 
 	func body(content: Content) -> some View {
 		#if compiler(>=6.2)
 		if #available(iOS 26.0, *) {
 			content
-				.glassEffect(.clear.interactive(), in: .rect(cornerRadius: corner))
+				.glassEffect(interactive ? Glass.clear.interactive() : Glass.clear,
+							 in: .rect(cornerRadius: corner))
+				.overlay(_ring)
 				.contentShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
 		} else { _material(content) }
 		#else
@@ -251,28 +260,48 @@ struct WasmGlassButton: ViewModifier {
 		#endif
 	}
 
+	@ViewBuilder
+	private var _ring: some View {
+		if emphasized {
+			RoundedRectangle(cornerRadius: corner, style: .continuous)
+				.strokeBorder(Color.accentColor, lineWidth: 1.5)
+		}
+	}
+
 	private func _material(_ content: Content) -> some View {
 		content
 			.background(.ultraThinMaterial,
 						in: RoundedRectangle(cornerRadius: corner, style: .continuous))
+			// Primary hairline, not white: a white edge is invisible
+			// on the light-mode surfaces these buttons mostly sit on.
 			.overlay(RoundedRectangle(cornerRadius: corner, style: .continuous)
-				.strokeBorder(.white.opacity(0.35), lineWidth: 0.7))
+				.strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.7))
+			.overlay(_ring)
 			.contentShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
 	}
 }
 
 extension View {
-	func wasmGlassButton(corner: CGFloat = 16) -> some View {
-		modifier(WasmGlassButton(corner: corner))
+	func wasmGlassButton(corner: CGFloat = 16, emphasized: Bool = false) -> some View {
+		modifier(WasmGlassButton(corner: corner, emphasized: emphasized))
+	}
+
+	/// Clear glass surface for non-button containers.
+	func wasmGlassSurface(corner: CGFloat = 16) -> some View {
+		modifier(WasmGlassButton(corner: corner, interactive: false))
 	}
 }
 
 /// Clear Liquid Glass circle, like the App Store profile button.
+/// Pass `interactive: false` when the circle is decoration inside
+/// another button (glass-on-glass must not both react).
 struct ClearGlassCircle: ViewModifier {
+	var interactive: Bool = true
+
 	func body(content: Content) -> some View {
 		#if compiler(>=6.2)
 		if #available(iOS 26.0, *) {
-			content.glassEffect(.clear.interactive(), in: .circle)
+			content.glassEffect(interactive ? Glass.clear.interactive() : Glass.clear, in: .circle)
 		} else { _material(content) }
 		#else
 		_material(content)
@@ -281,7 +310,7 @@ struct ClearGlassCircle: ViewModifier {
 	private func _material(_ content: Content) -> some View {
 		content
 			.background(.ultraThinMaterial, in: Circle())
-			.overlay(Circle().strokeBorder(.white.opacity(0.35), lineWidth: 0.7))
+			.overlay(Circle().strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.7))
 			.shadow(color: .black.opacity(0.12), radius: 8, y: 4)
 	}
 }

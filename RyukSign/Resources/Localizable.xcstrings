@@ -138817,19 +138817,19 @@
         }
       }
     },
-    "Full Screen runs the hero behind the status bar; Card keeps it in a rounded card. A custom background replaces the hero artwork behind Home.": {
+    "Full Screen runs the hero behind the status bar; Card keeps it in a rounded card. A custom background blends under the hero artwork, so Home always matches the hero.": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "الشاشة الكاملة بتخلي الهيرو ورا شريط الحالة، والكارت بيخليه في كارت مدور. الخلفية المخصصة بتحل محل صورة الهيرو ورا الهوم."
+            "value": "الشاشة الكاملة بتخلي الهيرو ورا شريط الحالة، والكارت بيخليه في كارت مدور. الخلفية المخصصة بتندمج تحت صورة الهيرو، فالهوم دايمًا ماشي مع الهيرو."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Full Screen runs the hero behind the status bar; Card keeps it in a rounded card. A custom background replaces the hero artwork behind Home."
+            "value": "Full Screen runs the hero behind the status bar; Card keeps it in a rounded card. A custom background blends under the hero artwork, so Home always matches the hero."
           }
         }
       }
@@ -139034,6 +139034,227 @@
           "stringUnit": {
             "state": "translated",
             "value": "From the App Store listing"
+          }
+        }
+      }
+    },
+    "Expiring": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "قربت تنتهي"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expiring"
+          }
+        }
+      }
+    },
+    "Ready to install": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جاهزة للتثبيت"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ready to install"
+          }
+        }
+      }
+    },
+    "Waiting to be signed": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مستنية التوقيع"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting to be signed"
+          }
+        }
+      }
+    },
+    "Sorted by %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مترتبة بـ %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sorted by %@"
+          }
+        }
+      }
+    },
+    "Applying…": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بيتطبق…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applying…"
+          }
+        }
+      }
+    },
+    "Background applied": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الخلفية اتطبقت"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Background applied"
+          }
+        }
+      }
+    },
+    "No Expiring Certificates": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مفيش شهادات قربت تنتهي"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Expiring Certificates"
+          }
+        }
+      }
+    },
+    "No signed app certificate is revoked, expired, or expiring within 30 days.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مفيش تطبيق موقّع شهادته ملغية أو منتهية أو هتنتهي خلال 30 يوم."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No signed app certificate is revoked, expired, or expiring within 30 days."
+          }
+        }
+      }
+    },
+    "No Imported Apps": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مفيش تطبيقات مستوردة"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Imported Apps"
+          }
+        }
+      }
+    },
+    "Apps you import will appear here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التطبيقات اللي هتستوردها هتظهر هنا."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps you import will appear here."
+          }
+        }
+      }
+    },
+    "Loading channels…": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بنحمّل القنوات…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading channels…"
+          }
+        }
+      }
+    },
+    "No sources match your search.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مافيش مصادر مطابقة لبحثك."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No sources match your search."
+          }
+        }
+      }
+    },
+    "Couldn't load the saved background": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "معرفناش نحمّل الخلفية المحفوظة"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load the saved background"
           }
         }
       }

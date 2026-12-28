@@ -31,6 +31,11 @@ struct LibraryView: View {
     @State private var _selectedScope: Scope = .all
     @AppStorage("RyukSign.librarySort") private var _sortRaw = ""
     @State private var _sizes: [String: Int64] = [:]
+    /// Signature (signed + date) each cached size was measured for,
+    /// so a re-signed/updated app at the same UUID gets re-measured
+    /// instead of keeping its old size chip and size-sort position.
+    @State private var _sizeSignatures: [String: String] = [:]
+    @State private var _expiringOnly = false
 
     @State private var scrollProxy: ScrollViewProxy?
     
@@ -59,10 +64,17 @@ struct LibraryView: View {
     }
 
     private var _canReorder: Bool {
+        // Reorder rewrites sortIndex for the visible rows only, so
+        // it is only safe when a section shows all of its apps:
+        // no search, manual sort, and no subset filter (Updates /
+        // Expiring). Signed/Imported scope alone is fine — that
+        // section still lists every app of its kind.
         _searchText.isEmpty && _sortRaw.isEmpty
+            && _selectedScope != .updates && !_expiringOnly
     }
 
     private func _matches(_ app: AppInfoPresentable) -> Bool {
+        if _expiringOnly, !_isExpiring(app) { return false }
         if _selectedScope == .updates, _update(for: app) == nil { return false }
         let query = _searchText.trimmingCharacters(in: .whitespaces)
         return query.isEmpty || (app.name?.localizedCaseInsensitiveContains(query) ?? false)
@@ -80,8 +92,22 @@ struct LibraryView: View {
         _selectedScope != .signed
     }
     
-    private var hasNoContent: Bool {
-        filteredSignedApps.isEmpty && filteredImportedApps.isEmpty
+    private var _totalCount: Int { _signedApps.count + _importedApps.count }
+    private var _updatesCount: Int {
+        ((Array(_signedApps) as [AppInfoPresentable]) + (Array(_importedApps) as [AppInfoPresentable])).filter { _update(for: $0) != nil }.count
+    }
+    private var _expiringCount: Int { _signedApps.filter { _isExpiring($0) }.count }
+
+    private func _isExpiring(_ app: AppInfoPresentable) -> Bool {
+        guard app.isSigned, let cert = Storage.shared.getCertificate(from: app) else { return false }
+        if cert.revoked { return true }
+        guard let expiration = cert.expiration else { return false }
+        return expiration.timeIntervalSinceNow < 30 * 24 * 3600
+    }
+
+    private var _sortLabel: String {
+        if _sortRaw == Self._updatesFirst { return .localized("Updates First") }
+        return _sort?.label ?? .localized("Manual")
     }
 
     // MARK: Body
@@ -123,44 +149,11 @@ struct LibraryView: View {
                         }
                     }
 
-                    ToolbarItem(placement: .topBarTrailing) {
-                        if !_editMode.isEditing {
-                            Menu {
-                                Picker(.localized("Show"), selection: $_selectedScope) {
-                                    ForEach(Scope.allCases, id: \.displayName) { scope in
-                                        Label(scope.displayName, systemImage: scope.systemImage).tag(scope)
-                                    }
-                                }
-                                Section {
-                                    Picker(.localized("Sort By"), selection: $_sortRaw) {
-                                        Label(.localized("Manual"), systemImage: "hand.draw").tag("")
-                                        Label(.localized("Updates First"), systemImage: "arrow.down.circle").tag(Self._updatesFirst)
-                                        ForEach(ItemSortOption.allCases) { option in
-                                            Label(option.label, systemImage: option.systemImage).tag(option.rawValue)
-                                        }
-                                    }
-                                    .pickerStyle(.menu)
-                                }
-                                Section {
-                                    Toggle(isOn: $_showsUpdates) {
-                                        Label(.localized("Show Updates"), systemImage: "arrow.down.circle")
-                                    }
-                                }
-                                Section {
-                                    Button(.localized("History"), systemImage: "clock") {
-                                        _isHistoryPresenting = true
-                                    }
-                                }
-                            } label: {
-                                Image(systemName: "line.3.horizontal.decrease")
-                                    .accessibilityLabel(String.localized("Options"))
-                            }
-                        }
-                    }
                 }
                 .safeAreaInset(edge: .bottom) {
                     if _editMode.isEditing {
                         selectionActionBar
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
                 }
                 .environment(\.editMode, $_editMode)
@@ -200,7 +193,7 @@ struct LibraryView: View {
                         _selectedAppUUIDs.removeAll()
                     }
                 }
-                .task(id: _sort == .sizeLargest ? _signedApps.count + _importedApps.count : -1) {
+                .task(id: _sizeTaskID) {
                     await _loadSizes()
                 }
         }
@@ -211,16 +204,9 @@ struct LibraryView: View {
     private var mainContent: some View {
         ScrollViewReader { proxy in
             NBListAdaptable {
-                if !hasNoContent {
-                    appsListContent
-                }
+                appsListContent
             }
             .searchable(text: $_searchText, placement: .platform())
-            .compatSearchScopes($_selectedScope) {
-                ForEach(Scope.allCases, id: \.displayName) { scope in
-                    Text(scope.displayName).tag(scope)
-                }
-            }
             .scrollDismissesKeyboard(.interactively)
             .onAppear {
                 scrollProxy = proxy
@@ -233,22 +219,50 @@ struct LibraryView: View {
                 }
             }
         }
-        .overlay {
-            if hasNoContent {
-                emptyStateView
-            }
-        }
     }
     
     // MARK: Apps List Content
     @ViewBuilder
     private var appsListContent: some View {
-        if !filteredSignedApps.isEmpty, shouldShowSignedSection {
-            signedAppsSection
-        }
+        // Filtered once per render: the computed properties re-sort
+        // on every access and the sections/empty check each read them.
+        let signed = filteredSignedApps
+        let imported = filteredImportedApps
 
-        if !filteredImportedApps.isEmpty, shouldShowImportedSection {
-            importedAppsSection
+        Section {
+            // One row, not three: in the regular-size grid the
+            // header stays a single cell instead of three columns,
+            // and the summary/filter/sort stack keeps its spacing.
+            VStack(alignment: .leading, spacing: 10) {
+                _summaryHeader
+                _filterChips
+                _sortRow
+            }
+        }
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 2, trailing: 0))
+
+        if signed.isEmpty && imported.isEmpty {
+            // A row under the header, not an overlay: the summary
+            // cards and filter chips stay visible and tappable so
+            // an empty Updates/Expiring filter is never a dead end,
+            // and nothing is drawn over the header.
+            Section {
+                emptyStateView
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 24)
+            }
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+        } else {
+            if !signed.isEmpty, shouldShowSignedSection {
+                signedAppsSection(signed)
+            }
+
+            if !imported.isEmpty, shouldShowImportedSection {
+                importedAppsSection(imported)
+            }
         }
     }
     
@@ -261,7 +275,8 @@ struct LibraryView: View {
             isHighlighted: app.uuid == tabSelection.highlightedAppUUID,
             update: _showsUpdates || _selectedScope == .updates ? _update(for: app) : nil,
             onUpdate: _startUpdate,
-            onSelectMore: { _beginSelection(with: app) }
+            onSelectMore: { _beginSelection(with: app) },
+            size: app.uuid.flatMap { _sizes[$0] }
         )
     }
 
@@ -273,21 +288,22 @@ struct LibraryView: View {
 
     // MARK: Signed Apps Section
     @ViewBuilder
-    private var signedAppsSection: some View {
-        let selectedSignedCount = filteredSignedApps.filter { app in
+    private func signedAppsSection(_ apps: [Signed]) -> some View {
+        let selectedSignedCount = apps.filter { app in
             guard let uuid = app.uuid else { return false }
             return _selectedAppUUIDs.contains(uuid)
         }.count
 
         let sectionTitle = _editMode.isEditing && selectedSignedCount > 0
-            ? "\(selectedSignedCount) selected"
-            : filteredSignedApps.count.description
+            ? .localized("%lld selected", arguments: selectedSignedCount)
+            : "\(apps.count) • " + .localized("Ready to install")
 
         NBSection(
             .localized("Signed"),
-            secondary: sectionTitle
+            secondary: sectionTitle,
+            systemName: "signature"
         ) {
-            ForEach(filteredSignedApps, id: \.uuid) { app in
+            ForEach(apps, id: \.uuid) { app in
                 _cell(for: app)
                     .compatMatchedTransitionSource(id: app.uuid ?? "", ns: _namespace)
                     .id(app.uuid)
@@ -298,21 +314,22 @@ struct LibraryView: View {
 
     // MARK: Imported Apps Section
     @ViewBuilder
-    private var importedAppsSection: some View {
-        let selectedImportedCount = filteredImportedApps.filter { app in
+    private func importedAppsSection(_ apps: [Imported]) -> some View {
+        let selectedImportedCount = apps.filter { app in
             guard let uuid = app.uuid else { return false }
             return _selectedAppUUIDs.contains(uuid)
         }.count
 
         let sectionTitle = _editMode.isEditing && selectedImportedCount > 0
-            ? "\(selectedImportedCount) selected"
-            : filteredImportedApps.count.description
+            ? .localized("%lld selected", arguments: selectedImportedCount)
+            : "\(apps.count) • " + .localized("Waiting to be signed")
 
         NBSection(
             .localized("Imported"),
-            secondary: sectionTitle
+            secondary: sectionTitle,
+            systemName: "square.and.arrow.down"
         ) {
-            ForEach(filteredImportedApps, id: \.uuid) { app in
+            ForEach(apps, id: \.uuid) { app in
                 _cell(for: app)
                     .compatMatchedTransitionSource(id: app.uuid ?? "", ns: _namespace)
                     .id(app.uuid)
@@ -321,34 +338,204 @@ struct LibraryView: View {
         }
     }
 
+
+    // MARK: Summary / Filters / Sort
+    private var _summaryHeader: some View {
+        HStack(spacing: 10) {
+            _summaryCard(count: _totalCount, label: .localized("Apps"), color: .primary,
+                         selected: _selectedScope == .all && !_expiringOnly) {
+                _expiringOnly = false; _selectedScope = .all
+            }
+            _summaryCard(count: _updatesCount, label: .localized("Updates"), color: .accentColor,
+                         selected: _selectedScope == .updates && !_expiringOnly) {
+                _expiringOnly = false; _selectedScope = .updates
+            }
+            // Expiring is a filter of its own (no chip below matches
+            // it), so its card carries the selected state.
+            _summaryCard(count: _expiringCount, label: .localized("Expiring"), color: .orange,
+                         selected: _expiringOnly) {
+                _selectedScope = .signed; _expiringOnly = true
+            }
+        }
+    }
+
+    private func _summaryCard(count: Int, label: String, color: Color, selected: Bool,
+                              action: @escaping () -> Void) -> some View {
+        Button {
+            withAnimation { action() }
+        } label: {
+            VStack(spacing: 2) {
+                Text("\(count)")
+                    .font(.title2.bold())
+                    .monospacedDigit()
+                    .foregroundStyle(color)
+                Text(label)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 12)
+            .wasmGlassButton(corner: 18, emphasized: selected)
+        }
+        .buttonStyle(.borderless)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var _filterChips: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(Scope.allCases, id: \.self) { scope in
+                        let selected = _selectedScope == scope && !_expiringOnly
+                        Button {
+                            withAnimation { _expiringOnly = false; _selectedScope = scope }
+                        } label: {
+                            Label(scope.displayName, systemImage: scope.systemImage)
+                                .font(.subheadline.weight(.semibold))
+                                .lineLimit(1)
+                                .foregroundStyle(selected ? Color.accentColor : .primary)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 10)
+                                .wasmGlassButton(corner: 14, emphasized: selected)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                        .id(scope)
+                    }
+                }
+                // Ring stroke sits on the chip edge; keep it and the
+                // glass from clipping against the scroll bounds.
+                .padding(.vertical, 2)
+            }
+            // The selected chip can start off-screen (large text,
+            // long localized labels, Updates chosen from a card).
+            .onAppear { proxy.scrollTo(_selectedScope, anchor: .center) }
+            .onChange(of: _selectedScope) { scope in
+                withAnimation { proxy.scrollTo(scope, anchor: .center) }
+            }
+        }
+    }
+
+    private var _sortRow: some View {
+        Menu {
+            Picker(.localized("Sort By"), selection: $_sortRaw) {
+                Label(.localized("Manual"), systemImage: "hand.draw").tag("")
+                Label(.localized("Updates First"), systemImage: "arrow.down.circle").tag(Self._updatesFirst)
+                ForEach(ItemSortOption.allCases) { option in
+                    Label(option.label, systemImage: option.systemImage).tag(option.rawValue)
+                }
+            }
+            .pickerStyle(.menu)
+            Section {
+                Toggle(isOn: $_showsUpdates) {
+                    Label(.localized("Show Updates"), systemImage: "arrow.down.circle")
+                }
+            }
+            Section {
+                Button(.localized("History"), systemImage: "clock") {
+                    _isHistoryPresenting = true
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.up.arrow.down")
+                Text(verbatim: .localized("Sorted by %@", arguments: _sortLabel))
+                    .lineLimit(1)
+                Image(systemName: "chevron.down").font(.caption2)
+                Spacer()
+            }
+            .font(.caption.weight(.medium))
+            .foregroundStyle(.secondary)
+            // Full-width, finger-sized tap target: caption text
+            // alone was a ~20pt row and the spacer was dead space.
+            .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+    }
+
     // MARK: Empty State View
     @ViewBuilder
     private var emptyStateView: some View {
+        // Every empty reason gets its own message: an empty Signed
+        // scope or Expiring filter used to fall through to the
+        // branded "No Apps / import your first IPA" view even with
+        // a full library behind the filter.
         if !_searchText.isEmpty {
-            NBContentUnavailable(.localized("No Results"), systemImage: "magnifyingglass", description: "")
+            NBContentUnavailable(
+                .localized("No Results"),
+                systemImage: "magnifyingglass",
+                description: .localized("No apps match your search.")
+            ) { _showAllButton }
+        } else if _expiringOnly {
+            NBContentUnavailable(
+                .localized("No Expiring Certificates"),
+                systemImage: "checkmark.shield",
+                description: .localized("No signed app certificate is revoked, expired, or expiring within 30 days.")
+            ) { _showAllButton }
         } else if _selectedScope == .updates {
             NBContentUnavailable(
                 .localized("Up to Date"),
                 systemImage: "checkmark.circle",
                 description: .localized("No newer version in your sources.")
-            ) {}
-        } else {
+            ) { _showAllButton }
+        } else if _totalCount == 0 {
             _noAppsView
+        } else if _selectedScope == .signed {
+            NBContentUnavailable(
+                .localized("No Signed Apps"),
+                systemImage: "signature",
+                description: .localized("Apps you sign or install show up here.")
+            ) { _showAllButton }
+        } else {
+            NBContentUnavailable(
+                .localized("No Imported Apps"),
+                systemImage: "square.and.arrow.down",
+                description: .localized("Apps you import will appear here.")
+            ) { _showAllButton }
         }
     }
 
+    private var _showAllButton: some View {
+        Button {
+            withAnimation {
+                _searchText = ""
+                _expiringOnly = false
+                _selectedScope = .all
+            }
+        } label: {
+            Text(.localized("Show All"))
+                .font(.headline)
+                .foregroundStyle(Color.accentColor)
+                .padding(.horizontal, 22)
+                .padding(.vertical, 12)
+                .wasmGlassButton(corner: 16)
+        }
+        .buttonStyle(.borderless)
+    }
+
     private var _noAppsView: some View {
-        NBContentUnavailable(
-            .localized("No Apps"),
-            systemImage: "questionmark.app.fill",
-            description: .localized("Get started by importing your first IPA file.")
-        ) {
+        VStack(spacing: 16) {
+            Image(systemName: "w.square.fill")
+                .font(.system(size: 64))
+                .foregroundStyle(Color.accentColor)
+            Text(.localized("No Apps"))
+                .font(.title2.bold())
+            Text(.localized("Get started by importing your first IPA file."))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
             Menu {
                 importMenuActions
             } label: {
-                NBButton(.localized("Import"), style: .text)
+                Label(.localized("Import"), systemImage: "square.and.arrow.down")
+                    .font(.headline)
+                    .padding(.horizontal, 22)
+                    .padding(.vertical, 12)
+                    .wasmGlassButton(corner: 16)
             }
         }
+        .padding(32)
     }
     
     // MARK: Selection Action Bar
@@ -378,16 +565,21 @@ struct LibraryView: View {
                 Image(systemName: "trash")
                     .accessibilityLabel(String.localized("Delete"))
                     .font(.body.weight(.medium))
-                    .frame(height: 34)
-                    .padding(.horizontal, 14)
+                    .foregroundStyle(.red)
+                    .frame(width: 48, height: 40)
+                    .wasmGlassButton(corner: 14)
+                    .opacity(_selectedAppUUIDs.isEmpty ? 0.35 : 1)
             }
-            .buttonStyle(.bordered)
-            .tint(.red)
+            .buttonStyle(.borderless)
             .disabled(_selectedAppUUIDs.isEmpty)
         }
-        .padding(.horizontal)
-        .padding(.vertical, 10)
-        .background(.bar)
+        .padding(12)
+        // Surface, not button: the bar itself is not tappable, and
+        // interactive glass here reacted to touches meant for the
+        // buttons inside it.
+        .wasmGlassSurface(corner: 24)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
         .reportsBottomBarHeight()
     }
 
@@ -398,16 +590,21 @@ struct LibraryView: View {
         isDisabled: Bool = false,
         action: @escaping () -> Void
     ) -> some View {
+        let disabled = isDisabled || _selectedAppUUIDs.isEmpty
         Button(action: action) {
             Label(title, systemImage: systemImage)
                 .font(.subheadline.weight(.medium))
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
                 .frame(maxWidth: .infinity)
-                .frame(height: 34)
+                .frame(height: 40)
+                .wasmGlassButton(corner: 14)
+                // Clear glass has no disabled look of its own; the
+                // old borderedProminent style dimmed automatically.
+                .opacity(disabled ? 0.35 : 1)
         }
-        .buttonStyle(.borderedProminent)
-        .disabled(isDisabled || _selectedAppUUIDs.isEmpty)
+        .buttonStyle(.borderless)
+        .disabled(disabled)
     }
 
     // MARK: Import Menu Actions
@@ -487,8 +684,10 @@ extension LibraryView {
     }
 
     private func _endSelection() {
-        _selectedAppUUIDs.removeAll()
-        _editMode = .inactive
+        withAnimation {
+            _selectedAppUUIDs.removeAll()
+            _editMode = .inactive
+        }
     }
     
     private func getAllApps() -> [AppInfoPresentable] {
@@ -506,17 +705,19 @@ extension LibraryView {
     }
 
     private var areAllAppsSelected: Bool {
-        let allApps = getAllApps()
-        let allUUIDs = Set(allApps.compactMap { $0.uuid })
-        return !allUUIDs.isEmpty && _selectedAppUUIDs == allUUIDs
+        let allUUIDs = Set(getAllApps().compactMap { $0.uuid })
+        // Subset, not equality: apps selected before a filter hid
+        // them still count as selected, and Select All must toggle
+        // the visible rows without dropping the hidden selection.
+        return !allUUIDs.isEmpty && allUUIDs.isSubset(of: _selectedAppUUIDs)
     }
 
     private func selectAllApps() {
+        let allUUIDs = Set(getAllApps().compactMap { $0.uuid })
         if areAllAppsSelected {
-            _selectedAppUUIDs.removeAll()
+            _selectedAppUUIDs.subtract(allUUIDs)
         } else {
-            let allApps = getAllApps()
-            _selectedAppUUIDs = Set(allApps.compactMap { $0.uuid })
+            _selectedAppUUIDs.formUnion(allUUIDs)
         }
     }
 }
@@ -548,20 +749,51 @@ extension LibraryView {
             .map(\.app)
     }
 
-    private func _loadSizes() async {
-        guard _sort == .sizeLargest else { return }
-
+    /// Identity of everything a size chip depends on. The old
+    /// count-only task id missed same-count changes (delete + add,
+    /// imported -> signed) and never refreshed a changed app.
+    private var _sizeTaskID: String {
         let apps: [AppInfoPresentable] = Array(_signedApps) + Array(_importedApps)
-        let missing = apps.compactMap { app -> (String, URL)? in
-            guard let uuid = app.uuid, _sizes[uuid] == nil, let dir = Storage.shared.getUuidDirectory(for: app) else { return nil }
-            return (uuid, dir)
+        return apps.map { _sizeSignature(for: $0) }.joined(separator: ",")
+    }
+
+    private func _sizeSignature(for app: AppInfoPresentable) -> String {
+        "\(app.uuid ?? "")|\(app.isSigned)|\(app.date?.timeIntervalSince1970 ?? 0)"
+    }
+
+    private func _loadSizes() async {
+        let apps: [AppInfoPresentable] = Array(_signedApps) + Array(_importedApps)
+        let currentUUIDs = Set(apps.compactMap { $0.uuid })
+        // Prune deleted apps so the caches cannot grow forever or
+        // resurrect a size for a reused UUID.
+        _sizes = _sizes.filter { currentUUIDs.contains($0.key) }
+        _sizeSignatures = _sizeSignatures.filter { currentUUIDs.contains($0.key) }
+
+        let stale = apps.compactMap { app -> (String, String, URL)? in
+            guard let uuid = app.uuid else { return nil }
+            let signature = _sizeSignature(for: app)
+            guard _sizes[uuid] == nil || _sizeSignatures[uuid] != signature,
+                  let dir = Storage.shared.getUuidDirectory(for: app) else { return nil }
+            return (uuid, signature, dir)
         }
-        guard !missing.isEmpty else { return }
+        guard !stale.isEmpty else { return }
 
         let sizes = await Task.detached(priority: .userInitiated) {
-            missing.reduce(into: [String: Int64]()) { $0[$1.0] = FileManager.default.allocatedSize(at: $1.1) }
+            stale.reduce(into: [String: Int64]()) { $0[$1.0] = FileManager.default.allocatedSize(at: $1.2) }
         }.value
-        _sizes.merge(sizes) { $1 }
+        // The library may have changed while measuring; only keep
+        // results whose signature still matches the live app.
+        let liveApps: [AppInfoPresentable] = Array(_signedApps) + Array(_importedApps)
+        let live = Dictionary(
+            liveApps.compactMap { app in app.uuid.map { ($0, _sizeSignature(for: app)) } },
+            uniquingKeysWith: { first, _ in first }
+        )
+        for (uuid, signature, _) in stale where live[uuid] == signature {
+            if let size = sizes[uuid] {
+                _sizes[uuid] = size
+                _sizeSignatures[uuid] = signature
+            }
+        }
     }
 
     enum Scope: CaseIterable {

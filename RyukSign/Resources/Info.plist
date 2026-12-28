@@ -194,6 +194,42 @@
 				<key>UIPrerenderedIcon</key>
 				<false/>
 			</dict>
+			<key>WasmAurora</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>WasmAurora</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
+			<key>WasmSunset</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>WasmSunset</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
+			<key>WasmOcean</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>WasmOcean</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
+			<key>WasmRose</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>WasmRose</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
 			<key>Wing</key>
 			<dict>
 				<key>CFBundleIconFiles</key>
@@ -273,6 +309,8 @@
 			<array>
 				<string>AppIcon</string>
 			</array>
+			<key>CFBundleIconName</key>
+			<string>AppIcon</string>
 			<key>UIPrerenderedIcon</key>
 			<false/>
 		</dict>
@@ -371,6 +409,42 @@
 				<key>UIPrerenderedIcon</key>
 				<false/>
 			</dict>
+			<key>WasmAurora</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>WasmAurora</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
+			<key>WasmSunset</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>WasmSunset</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
+			<key>WasmOcean</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>WasmOcean</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
+			<key>WasmRose</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>WasmRose</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
 			<key>Wing</key>
 			<dict>
 				<key>CFBundleIconFiles</key>
@@ -450,6 +524,8 @@
 			<array>
 				<string>AppIcon</string>
 			</array>
+			<key>CFBundleIconName</key>
+			<string>AppIcon</string>
 			<key>UIPrerenderedIcon</key>
 			<false/>
 		</dict>
@@ -515,7 +591,14 @@
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>UILaunchScreen</key>
-	<false/>
+	<dict>
+		<key>UIColorName</key>
+		<string>WasmSplashBackground</string>
+		<key>UIImageName</key>
+		<string>WasmSplash</string>
+		<key>UIImageRespectsSafeAreaInsets</key>
+		<true/>
+	</dict>
 	<key>UTExportedTypeDeclarations</key>
 	<array>
 		<dict>

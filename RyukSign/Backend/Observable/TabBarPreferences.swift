@@ -54,6 +54,7 @@ final class TabBarPreferences: ObservableObject {
 	}
 
 	private let _key = "Feather.tabBarPreferences"
+	private var _isNormalizing = false
 
 	private struct Stored: Codable {
 		var order: [String]
@@ -142,7 +143,10 @@ final class TabBarPreferences: ObservableObject {
 			self.hidden = loadedHidden
 		}
 
-		_normalize()
+		_normalize(migrateSixth: true)
+		// Persist the migration (e.g. six saved tabs turning
+		// Separate Tab on) so the fixed state survives relaunch.
+		_save()
 	}
 
 	// MARK: Derived
@@ -188,10 +192,14 @@ final class TabBarPreferences: ObservableObject {
 		return isSeparateTabActive ? Self.maxVisibleTabs : Self.maxInBarTabs
 	}
 
-	/// True when no more tabs can be shown.
+	/// True when no more tabs can be shown. Six tabs total on
+	/// iPhone: five in the native bar plus the separate one
+	/// beside it, so a sixth can always be shown (it turns
+	/// Separate Tab on instead of becoming iOS's More tab).
 	var isAtTabLimit: Bool {
-		let inBar = visibleTabs.filter { $0 != separateTab }.count
-		return inBar >= (Self.isPhone ? Self.maxInBarTabs : Self.maxVisibleTabs)
+		if !Self.isPhone { return visibleTabs.count >= Self.maxVisibleTabs }
+		if #available(iOS 26.0, *) { return visibleTabs.count >= Self.maxVisibleTabs }
+		return visibleTabs.count >= Self.maxInBarTabs
 	}
 
 	func canShow(_ tab: TabEnum) -> Bool {
@@ -244,7 +252,13 @@ final class TabBarPreferences: ObservableObject {
 			.map { PlacedTab(index: $1 == .settings ? -1 : $0, tab: $1) }
 	}
 
-	var placedBarTabs: [PlacedTab] { placedTabs.filter { barTabs.contains($0.tab) } }
+	/// Bar order, separate tab LAST: the system's detached
+	/// (search-role) button only separates when it is the
+	/// final tab; rendering it in saved order left six regular
+	/// tabs in the bar and iOS replaced the overflow with More.
+	var placedBarTabs: [PlacedTab] {
+		barTabs.compactMap { tab in placedTabs.first { $0.tab == tab } }
+	}
 
 	func isHideable(_ tab: TabEnum) -> Bool {
 		Self.hideableTabs.contains(tab)
@@ -266,9 +280,22 @@ final class TabBarPreferences: ObservableObject {
 
 	func setHidden(_ tab: TabEnum, _ value: Bool) {
 		guard isHideable(tab) else { return }
-		// Locked at the native cap: hide one before showing another.
 		if !value, isHidden(tab), isAtTabLimit { return }
-		if value { hidden.insert(tab) } else { hidden.remove(tab) }
+		if value {
+			hidden.insert(tab)
+		} else {
+			// Showing a sixth tab turns Separate Tab on by
+			// default, with that tab in the round button beside
+			// the bar (always visible, like Odysseus) — never
+			// six inside the bar, never More.
+			if Self.isPhone, visibleTabs.count >= Self.maxInBarTabs {
+				if #available(iOS 26.0, *) {
+					separateTabChoice = tab
+					separateTabEnabled = true
+				}
+			}
+			hidden.remove(tab)
+		}
 		_normalize()
 		_save()
 	}
@@ -299,12 +326,30 @@ final class TabBarPreferences: ObservableObject {
 
 	// MARK: Internal
 
-	private func _normalize() {
+	private func _normalize(migrateSixth: Bool = false) {
+		guard !_isNormalizing else { return }
+		_isNormalizing = true
+		defer { _isNormalizing = false }
+		// An invalid separate choice (e.g. Settings, picked in
+		// an older build) silently deactivated the separate
+		// button and left six regular tabs -> More. Repair it.
+		if !Self.hideableTabs.contains(separateTabChoice) { separateTabChoice = .search }
 		// Migrate any stored state where Settings was a visible
 		// tab: it is reachable only via Home shortcuts now.
 		hidden.insert(.settings)
 		hidden.remove(.home)
 		order = orderedTabs
+		// Migrate saved state with six tabs selected but
+		// Separate Tab off: turn it on, sixth tab beside the
+		// bar, instead of trimming it or showing More.
+		if migrateSixth, Self.isPhone, visibleTabs.count > Self.maxInBarTabs, !separateTabEnabled {
+			if #available(iOS 26.0, *) {
+				if !visibleTabs.contains(separateTabChoice) {
+					separateTabChoice = visibleTabs[Self.maxInBarTabs]
+				}
+				separateTabEnabled = true
+			}
+		}
 		// Trim any over-limit state (legacy six-in-bar, or the
 		// separate tab turned off) down to the native cap, keeping
 		// the earliest tabs in order. Home is first, never trimmed.

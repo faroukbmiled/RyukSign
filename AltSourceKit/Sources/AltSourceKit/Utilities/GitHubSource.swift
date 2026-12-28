@@ -102,6 +102,9 @@ public enum GitHubSource {
 			var name: String
 			var size: Int64?
 			var browserDownloadUrl: URL?
+			/// Real per-asset download count from the GitHub API
+			/// (download_count, snake-case converted).
+			var downloadCount: Int64?
 		}
 	}
 
@@ -144,7 +147,7 @@ public enum GitHubSource {
 
 		// Group IPA assets across releases by normalised asset name,
 		// so each app carries its full version history.
-		struct Entry { var displayName: String; var versions: [[String: Any]]; var beta: Bool }
+		struct Entry { var displayName: String; var versions: [[String: Any]]; var beta: Bool; var downloads: Int64 = 0 }
 		var order: [String] = []
 		var grouped: [String: Entry] = [:]
 		var news: [[String: Any]] = []
@@ -175,7 +178,9 @@ public enum GitHubSource {
 				var entry = grouped[key] ?? Entry(
 					displayName: stem, versions: [], beta: release.prerelease == true)
 				if grouped[key] == nil { order.append(key) }
+				entry.downloads += asset.downloadCount ?? 0
 				entry.versions.append([
+					"downloadCount": asset.downloadCount ?? 0,
 					"version": version,
 					"date": release.publishedAt ?? "",
 					"localizedDescription": release.body ?? "",
@@ -206,6 +211,7 @@ public enum GitHubSource {
 				"iconURL": icon?.absoluteString ?? "",
 				"screenshotURLs": screenshots.map(\.absoluteString),
 				"beta": entry.beta,
+				"downloadCount": entry.downloads,
 				"versions": entry.versions,
 			]
 		}

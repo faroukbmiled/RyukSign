@@ -50,7 +50,8 @@ struct SelectionActionBar: View {
 		}
 		.padding(.vertical, 10)
 		.padding(.horizontal, 6)
-		.wasmGlassButton(corner: 22)
+		// Non-interactive surface: the actions inside are the buttons.
+		.wasmGlassSurface(corner: 22)
 		.padding(.horizontal, 12)
 		.padding(.bottom, 6)
 		.reportsBottomBarHeight()

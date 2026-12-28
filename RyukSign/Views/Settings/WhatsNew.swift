@@ -19,6 +19,14 @@ struct WhatsNewItem {
 extension WhatsNewItem {
 	// Tags expire on their own once the app moves past `release`, so this list never needs pruning
 	static let all: [WhatsNewItem] = [
+		// v5.7: every new/changed settings item gets a NEW tag
+		// beside it (and on its Settings row) until seen; add an
+		// entry here + NewTag(setting:) beside the control for
+		// each future batch.
+		WhatsNewItem(page: .appearance, setting: "heroStyle", release: "5.7"),
+		WhatsNewItem(page: .appearance, setting: "customBackground", release: "5.7"),
+		WhatsNewItem(page: .appIcon, setting: "appIcon.newIcons", release: "5.7"),
+		WhatsNewItem(page: .notifications, release: "5.7"),
 		WhatsNewItem(page: .tabBar, setting: "tab.profileButton", release: "5.3"),
 		WhatsNewItem(page: .tabBar, setting: "tab.longPressHome", release: "5.3"),
 		WhatsNewItem(page: .reSignApps, release: "5.0"),

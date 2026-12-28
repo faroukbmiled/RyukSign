@@ -25,15 +25,100 @@ extension AppIconView {
 		}
 	}
 
+	private static let _imageCache = NSCache<NSString, UIImage>()
+
 	static func altImage(_ name: String?) -> UIImage {
+		let key = (name ?? "WasmTeal") as NSString
+		if let cached = _imageCache.object(forKey: key) { return cached }
 		let base = Bundle.main.bundleURL.appendingPathComponent(name ?? "WasmTeal").path
-		return UIImage(contentsOfFile: base + "@3x.png") ?? UIImage(contentsOfFile: base + "@2x.png") ?? UIImage()
+		let image = UIImage(contentsOfFile: base + "@3x.png")
+			?? UIImage(contentsOfFile: base + "@2x.png") ?? UIImage()
+		_imageCache.setObject(image, forKey: key)
+		return image
 	}
 }
 
 // MARK: - View
 struct AppIconView: View {
-	@State private var _currentIcon = UIApplication.shared.alternateIconName
+	// The checkmark is driven by local state updated optimistically on tap:
+	// `alternateIconName` can lag behind `setAlternateIconName`'s completion,
+	// and re-reading it there used to leave the indicator on the old icon.
+	@State private var _currentIcon = AppIconView._normalized(UIApplication.shared.alternateIconName)
+	@State private var _pendingIcon: String?? = nil
+	/// When the last change was confirmed by the system. For a
+	/// few seconds after that, `alternateIconName` can still read
+	/// the old value (e.g. when the system alert dismisses and
+	/// the scene reactivates), so sync must not revert the
+	/// checkmark during that window.
+	@State private var _lastConfirmedAt: Date?
+	// Mirror + revision so other surfaces observing these keys refresh too.
+	@AppStorage("wasm.selectedAppIcon") private var _storedIcon = ""
+	@AppStorage("wasm.selectedAppIconRevision") private var _iconRevision = ""
+	@Environment(\.scenePhase) private var _scenePhase
+
+	/// The primary icon is the teal mark; an older build could
+	/// have left "WasmTeal" as the alternate name, which matches
+	/// no row (the teal row's key is nil) and would leave the
+	/// list with no checkmark at all.
+	static func _normalized(_ name: String?) -> String? {
+		name == "WasmTeal" ? nil : name
+	}
+
+	private func _syncFromSystem() {
+		guard _pendingIcon == nil else { return }
+		let actual = Self._normalized(UIApplication.shared.alternateIconName)
+		if _currentIcon != actual {
+			if let confirmed = _lastConfirmedAt,
+			   Date().timeIntervalSince(confirmed) < 10 {
+				// System value still lagging behind a confirmed
+				// change: keep the checkmark, re-check shortly.
+				Task { @MainActor in
+					try? await Task.sleep(nanoseconds: 2_000_000_000)
+					_syncFromSystem()
+				}
+				return
+			}
+			withAnimation(.easeInOut(duration: 0.2)) { _currentIcon = actual }
+		}
+		_storedIcon = actual ?? ""
+	}
+
+	private func _select(_ icon: AltIcon) {
+		guard UIApplication.shared.supportsAlternateIcons else { return }
+		guard _pendingIcon == nil, _currentIcon != icon.key else {
+			_syncFromSystem()
+			return
+		}
+		let previous = _currentIcon
+		_pendingIcon = .some(icon.key)
+		withAnimation(.easeInOut(duration: 0.2)) { _currentIcon = icon.key }
+		// Watchdog: if the completion never arrives, don't leave
+		// every row disabled with a stuck spinner.
+		Task { @MainActor in
+			try? await Task.sleep(nanoseconds: 20_000_000_000)
+			if _pendingIcon == .some(icon.key) {
+				_pendingIcon = nil
+				_syncFromSystem()
+			}
+		}
+		UIApplication.shared.setAlternateIconName(icon.key) { error in
+			DispatchQueue.main.async {
+				_pendingIcon = nil
+				if let error {
+					Toast.error(error.localizedDescription)
+					withAnimation(.easeInOut(duration: 0.2)) {
+						_currentIcon = Self._normalized(UIApplication.shared.alternateIconName) ?? previous
+					}
+				} else {
+					// Trust the requested key; the system value may still lag.
+					_lastConfirmedAt = Date()
+					withAnimation(.easeInOut(duration: 0.2)) { _currentIcon = icon.key }
+					_storedIcon = icon.key ?? ""
+					_iconRevision = UUID().uuidString
+				}
+			}
+		}
+	}
 
 	// dont translate
 	var sections: [(title: String, icons: [AltIcon])] = [
@@ -42,7 +127,11 @@ struct AppIconView: View {
 			AltIcon(displayName: "WasmSign Dark", author: "Mustafa", key: "WasmDark"),
 			AltIcon(displayName: "WasmSign Peach", author: "Mustafa", key: "WasmPeach"),
 			AltIcon(displayName: "WasmSign Pastel", author: "Mustafa", key: "WasmPastel"),
-			AltIcon(displayName: "WasmSign Mint", author: "Mustafa", key: "WasmMint")
+			AltIcon(displayName: "WasmSign Mint", author: "Mustafa", key: "WasmMint"),
+			AltIcon(displayName: "WasmSign Aurora", author: "Mustafa", key: "WasmAurora"),
+			AltIcon(displayName: "WasmSign Sunset", author: "Mustafa", key: "WasmSunset"),
+			AltIcon(displayName: "WasmSign Ocean", author: "Mustafa", key: "WasmOcean"),
+			AltIcon(displayName: "WasmSign Rose", author: "Mustafa", key: "WasmRose")
 		]),
 		("RyukSign", [
 			AltIcon(displayName: "RyukSign", author: "Ryuk", key: "RyukSign"),
@@ -76,6 +165,11 @@ struct AppIconView: View {
 				}
 			}
 		}
+		.animation(.easeInOut(duration: 0.2), value: _currentIcon)
+		.onAppear { _syncFromSystem() }
+		.onChange(of: _scenePhase) { phase in
+			if phase == .active { _syncFromSystem() }
+		}
 	}
 }
 
@@ -86,12 +180,7 @@ extension AppIconView {
 		icon: AppIconView.AltIcon
 	) -> some View {
 		Button {
-			UIApplication.shared.setAlternateIconName(icon.key) { error in
-				DispatchQueue.main.async {
-					if let error { Toast.error(error.localizedDescription) }
-					_currentIcon = UIApplication.shared.alternateIconName
-				}
-			}
+			_select(icon)
 		} label: {
 			HStack(spacing: 18) {
 				Image(uiImage: icon.image)
@@ -103,10 +192,30 @@ extension AppIconView {
 					linelimit: 0
 				)
 
-				if _currentIcon == icon.key {
-					Image(systemName: "checkmark").bold()
+				if ["WasmAurora", "WasmSunset", "WasmOcean", "WasmRose"].contains(icon.key ?? "") {
+					NewTag(setting: "appIcon.newIcons")
 				}
+
+				Spacer()
+
+				// Always in the layout so the indicator visibly moves
+				// instead of popping in after the system catches up.
+				ZStack {
+					if _pendingIcon == .some(icon.key) {
+						ProgressView()
+					} else {
+						Image(systemName: "checkmark.circle.fill")
+							.font(.title3)
+							.foregroundStyle(Color.accentColor)
+							.opacity(_currentIcon == icon.key ? 1 : 0)
+							.scaleEffect(_currentIcon == icon.key ? 1 : 0.6)
+					}
+				}
+				.frame(width: 24, height: 24)
+				.animation(.easeInOut(duration: 0.2), value: _currentIcon)
 			}
+			.contentShape(Rectangle())
 		}
+		.disabled(_pendingIcon != nil)
 	}
 }
