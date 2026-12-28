@@ -96,7 +96,7 @@ struct LibraryAppMenu: View {
 	private var _appActions: some View {
 		if app.isSigned, let id = app.identifier {
 			Button(.localized("Open"), systemImage: "app.badge.checkmark") {
-				UIApplication.openApp(with: id)
+				AppOpener.open(entries: [app]) { _ in }
 			}
 		}
 		if _offload.contains(app) {

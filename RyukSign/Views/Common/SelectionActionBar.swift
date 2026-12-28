@@ -50,12 +50,7 @@ struct SelectionActionBar: View {
 		}
 		.padding(.vertical, 10)
 		.padding(.horizontal, 6)
-		.background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-		.overlay(
-			RoundedRectangle(cornerRadius: 22, style: .continuous)
-				.strokeBorder(Color.primary.opacity(0.08))
-		)
-		.shadow(color: .black.opacity(0.18), radius: 14, y: 4)
+		.wasmGlassButton(corner: 22)
 		.padding(.horizontal, 12)
 		.padding(.bottom, 6)
 		.reportsBottomBarHeight()

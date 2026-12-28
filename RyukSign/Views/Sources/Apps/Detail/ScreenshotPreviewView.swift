@@ -226,7 +226,7 @@ struct ScreenshotPreviewView: View {
                         .font(.body.weight(.bold))
                         .foregroundStyle(.white)
                         .frame(width: 36, height: 36)
-                        .background(.ultraThinMaterial, in: Circle())
+                        .modifier(ClearGlassCircle())
                         .environment(\.colorScheme, .dark)
                 }
                 .accessibilityLabel(String.localized("Close"))

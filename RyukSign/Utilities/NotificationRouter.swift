@@ -151,6 +151,7 @@ enum NotificationRouter {
 	/// notification banners with its own title/body instead of iOS
 	/// collapsing a burst into one generic summary.
 	static func configure(_ content: UNMutableNotificationContent, kind: Kind, route: Route) {
+		registerCategories()
 		content.categoryIdentifier = kind.rawValue
 		content.threadIdentifier = kind.thread + "." + route.threadSuffix
 		content.summaryArgument = route.summaryArgument ?? content.title

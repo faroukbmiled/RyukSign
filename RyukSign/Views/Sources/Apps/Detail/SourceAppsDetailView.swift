@@ -65,17 +65,18 @@ struct SourceAppsDetailView: View {
 	private var _bannerURL: URL? {
 		_appStoreBannerURL ?? app.currentScreenshotURLs.first
 	}
-	
+
 	var currentDownload: Download? {
 		downloadManager.getDownload(by: app.currentUniqueId)
 	}
-	
+
 	var source: ASRepository
 	var app: ASRepository.App
 	/// Picks this app instead of downloading it
 	var choice: SourceChoice? = nil
-	
+
     var body: some View {
+		ZStack(alignment: .top) {
 		ScrollView {
 			if #available(iOS 18, *) {
 				_header().flexibleHeaderContent()
@@ -96,7 +97,7 @@ struct SourceAppsDetailView: View {
 								   startPoint: .top, endPoint: .center)
 				}
 				.frame(maxWidth: .infinity)
-				.frame(height: 220)
+				.frame(height: 300)
 				.clipped()
 			}
 			Color.clear.frame(height: 0)
@@ -110,7 +111,7 @@ struct SourceAppsDetailView: View {
 					}
 					_appStoreBannerURL = await banner
 				}
-			
+
 			VStack(alignment: .leading, spacing: 10) {
 				HStack(spacing: 10) {
 					if let iconURL = app.iconURL {
@@ -127,8 +128,8 @@ struct SourceAppsDetailView: View {
 
 					VStack(alignment: .leading, spacing: 2) {
 						Text(app.currentName)
-							.font(.title2)
-							.fontWeight(.semibold)
+							.font(.title)
+							.fontWeight(.bold)
 							.foregroundColor(.primary)
 						Text(app.currentDescription ?? .localized("An awesome application"))
 							.font(.subheadline)
@@ -176,10 +177,9 @@ struct SourceAppsDetailView: View {
 									}
 									.font(.headline.bold())
 									.foregroundStyle(Color.accentColor)
-									.padding(.horizontal, 16)
-									.padding(.vertical, 6)
-									.background(Color(uiColor: .quaternarySystemFill))
-									.clipShape(Capsule())
+									.padding(.horizontal, 18)
+									.frame(minHeight: 38)
+									.wasmGlassButton(corner: 14)
 								}
 								.buttonStyle(.borderless)
 							}
@@ -188,28 +188,30 @@ struct SourceAppsDetailView: View {
 					.lineLimit(2)
 					.frame(maxWidth: .infinity, alignment: .leading)
 				}
-				
+
 				Divider()
 				_infoPills(app: app)
 				Divider()
+				_infoStrip
+				Divider()
 
-                let screenshotURLs = _displayScreenshotURLs
-                if !screenshotURLs.isEmpty {
-                    NBSection(.localized("Screenshots")) {
-                        _screenshots(screenshotURLs: screenshotURLs)
-                    }
-                    
-                    Divider()
-                }
-				
+				if !_events.isEmpty {
+					NBSection(.localized("Events")) {
+						ForEach(_events) { event in
+							_eventCard(event)
+						}
+					}
+					Divider()
+				}
+
 				if
-					let currentVer = app.currentVersion,
-					let whatsNewDesc = app.currentAppVersion?.localizedDescription
+					let currentVer = app.currentVersion ?? _metadata.version,
+					let whatsNewDesc = app.currentAppVersion?.localizedDescription ?? _metadata.releaseNotes
 				{
 					NBSection(.localized("What's New")) {
 						AppVersionInfo(
 							version: currentVer,
-							date: app.currentDate?.date,
+							date: app.currentDate?.date ?? _metadata.releaseDate,
 							description: whatsNewDesc
 						)
                         if let versions = app.versions {
@@ -222,11 +224,20 @@ struct SourceAppsDetailView: View {
                             }
                         }
 					}
-					
+
 					Divider()
 				}
-				
-				if let appDesc = app.cleanedLocalizedDescription {
+
+                let screenshotURLs = _displayScreenshotURLs
+                if !screenshotURLs.isEmpty {
+                    NBSection(.localized("Screenshots")) {
+                        _screenshots(screenshotURLs: screenshotURLs)
+                    }
+
+                    Divider()
+                }
+
+				if let appDesc = app.cleanedLocalizedDescription ?? _metadata.appDescription {
 					NBSection(.localized("Description")) {
 						VStack(alignment: .leading, spacing: 2) {
 							ExpandableText(text: appDesc, lineLimit: 3)
@@ -254,23 +265,55 @@ struct SourceAppsDetailView: View {
 
 					Divider()
 				}
-                
+
+				if let rating = _metadata.rating {
+					NBSection(.localized("Ratings & Reviews")) {
+						HStack(alignment: .firstTextBaseline, spacing: 12) {
+							Text(String(format: "%.1f", rating))
+								.font(.system(size: 56, weight: .bold, design: .rounded))
+							VStack(alignment: .leading, spacing: 4) {
+								_stars(rating)
+								if let count = _metadata.ratingCount {
+									Text(String.localized("%@ Ratings", arguments: Self._compactCount(count)))
+										.font(.subheadline)
+										.foregroundStyle(.secondary)
+								}
+								Text(.localized("From the App Store listing"))
+									.font(.caption)
+									.foregroundStyle(.secondary)
+							}
+							Spacer()
+						}
+					}
+					Divider()
+				}
+
                 NBSection(.localized("Information")) {
                     VStack(spacing: 12) {
                         if let sourceName = source.name {
                             _infoRow(title: .localized("Source"), value: sourceName)
                         }
 
-						if let developer = app.developer {
+						if let developer = app.developer ?? _metadata.developer {
 							_infoRow(title: .localized("Developer"), value: developer)
+						}
+
+						if let seller = _metadata.sellerName, seller != (app.developer ?? _metadata.developer) {
+							_infoRow(title: .localized("Seller"), value: seller)
 						}
 
 						if let size = app.size {
 							_infoRow(title: .localized("Size"), value: size.formattedByteCount)
+						} else if let bytes = _metadata.fileSizeBytes {
+							_infoRow(title: .localized("Size"), value: bytes.formattedByteCount)
 						}
 
-						if let category = app.category {
+						if let category = app.category ?? _metadata.genre {
                             _infoRow(title: .localized("Category"), value: category.capitalized)
+						}
+
+						if let age = _metadata.ageRating {
+							_infoRow(title: .localized("Age Rating"), value: age)
 						}
 
 						if let version = app.currentVersion {
@@ -337,7 +380,7 @@ struct SourceAppsDetailView: View {
 						}
 					}
                 }
-				
+
 				if !_moreFromDeveloper.isEmpty, let developer = app.developer {
 					NBSection(.localized("More by %@", arguments: developer)) {
 						_relatedRow(_moreFromDeveloper)
@@ -400,28 +443,9 @@ struct SourceAppsDetailView: View {
 		}
 		.flexibleHeaderScrollView()
 		.shouldSetInset()
-		.toolbar {
-			NBToolbarButton(
-				_collections.isFavorite(app, in: source) ? .localized("Unfavorite") : .localized("Favorite"),
-				systemImage: _collections.isFavorite(app, in: source) ? "star.fill" : "star",
-				placement: .topBarTrailing
-			) {
-				_collections.toggleFavorite(app, in: source)
-			}
-			NBToolbarButton(
-				.localized("Share"),
-				systemImage: "square.and.arrow.up",
-				placement: .topBarTrailing
-			) {
-				let sharedString = """
-				\(app.currentName) - \(app.currentVersion ?? "0")
-				\(app.currentDescription ?? .localized("An awesome application"))
-				---
-				\(source.website?.absoluteString ?? source.name ?? "")
-				"""
-				UIActivityViewController.show(activityItems: [sharedString])
-			}
+		_topBar
 		}
+		.toolbar(.hidden, for: .navigationBar)
 		.fullScreenCover(isPresented: $_isScreenshotPreviewPresented) {
 			let screenshotURLs = _displayScreenshotURLs
 			if !screenshotURLs.isEmpty {
@@ -441,11 +465,11 @@ struct SourceAppsDetailView: View {
             }
         }
     }
-	
+
 	var standardIcon: some View {
 		Image("App_Unknown").appIconStyle(size: 111, isCircle: false)
 	}
-	
+
 	/// Neutral banner placeholder while artwork loads (or when
 	/// none exists) — never a blown-up placeholder icon.
 	var standardHeader: some View {
@@ -487,7 +511,7 @@ extension SourceAppsDetailView {
 			)
 		}
 	}
-	
+
 	@ViewBuilder
 	private func _infoPills(app: ASRepository.App) -> some View {
 		let pillItems = _buildPills(from: app)
@@ -504,7 +528,7 @@ extension SourceAppsDetailView {
 			}
 		}
 	}
-	
+
 	// MARK: Watchlist
 
 	@ViewBuilder
@@ -720,14 +744,14 @@ extension SourceAppsDetailView {
 		if let minimum = _minimumOSVersion {
 			pills.append(NBPillItem(title: "iOS \(minimum)+", icon: "iphone", color: .secondary))
 		}
-		
+
 		if let size = app.size {
 			pills.append(NBPillItem(title: size.formattedByteCount, icon: "archivebox", color: .secondary))
 		}
-		
+
 		return pills
 	}
-	
+
 	@ViewBuilder
 	private func _infoRow(title: String, value: String) -> some View {
 		LabeledContent(title, value: value)
@@ -740,7 +764,7 @@ extension SourceAppsDetailView {
 			}
 		Divider()
 	}
-	
+
 	@ViewBuilder
 	private func _screenshots(screenshotURLs: [URL]) -> some View {
 		// App Store-style snap carousel, bleeding to the screen edges;
@@ -751,6 +775,180 @@ extension SourceAppsDetailView {
 		}
 		.padding(.horizontal, -16)
 	}
+
+	// MARK: App Store clone pieces
+
+	/// Glass back / star / share over the banner, like the App Store.
+	@ViewBuilder
+	private var _topBar: some View {
+		HStack {
+			Button { dismiss() } label: {
+				Image(systemName: "chevron.backward")
+					.font(.headline.bold())
+					.foregroundStyle(.white)
+					.frame(width: 44, height: 44)
+					.wasmGlassButton(corner: 22)
+			}
+			.buttonStyle(.plain)
+			.accessibilityLabel(.localized("Back"))
+			Spacer()
+			HStack(spacing: 18) {
+				Button { _collections.toggleFavorite(app, in: source) } label: {
+					Image(systemName: _collections.isFavorite(app, in: source) ? "star.fill" : "star")
+						.font(.headline)
+						.foregroundStyle(.white)
+				}
+				.accessibilityLabel(_collections.isFavorite(app, in: source) ? .localized("Unfavorite") : .localized("Favorite"))
+				Button {
+					let sharedString = """
+					\(app.currentName) - \(app.currentVersion ?? "0")
+					\(app.currentDescription ?? .localized("An awesome application"))
+					---
+					\(source.website?.absoluteString ?? source.name ?? "")
+					"""
+					UIActivityViewController.show(activityItems: [sharedString])
+				} label: {
+					Image(systemName: "square.and.arrow.up")
+						.font(.headline)
+						.foregroundStyle(.white)
+				}
+				.accessibilityLabel(.localized("Share"))
+			}
+			.padding(.horizontal, 20)
+			.frame(height: 44)
+			.wasmGlassButton(corner: 22)
+		}
+		.padding(.horizontal, 16)
+		.padding(.top, 8)
+	}
+
+	/// Source news pinned to this app = App Store "Events".
+	/// Real source data only; empty when the source has none.
+	private var _events: [ASRepository.News] {
+		guard let id = app.id else { return [] }
+		return (source.news ?? []).filter { $0.appID == id }
+	}
+
+	@ViewBuilder
+	private func _eventCard(_ event: ASRepository.News) -> some View {
+		VStack(alignment: .leading, spacing: 8) {
+			if let imageURL = event.imageURL ?? event.allImageURLs.first {
+				LazyImage(url: imageURL) { state in
+					if let image = state.image {
+						image.resizable().aspectRatio(contentMode: .fill)
+					} else {
+						Color(.secondarySystemBackground)
+					}
+				}
+				.frame(height: 200)
+				.frame(maxWidth: .infinity)
+				.clipped()
+				.clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+			}
+			Text(event.title).font(.headline)
+			if !event.caption.isEmpty {
+				Text(event.caption)
+					.font(.subheadline)
+					.foregroundStyle(.secondary)
+			}
+		}
+		.onTapGesture {
+			if let url = event.url { UIApplication.shared.open(url) }
+		}
+	}
+
+	/// App Store info strip: ratings / age / category / developer /
+	/// language / size. App Store data when listed, source data as
+	/// fallback, cells omitted when neither knows — never faked.
+	@ViewBuilder
+	private var _infoStrip: some View {
+		ScrollView(.horizontal, showsIndicators: false) {
+			HStack(spacing: 0) {
+				if let rating = _metadata.rating {
+					_stripCell(
+						header: _metadata.ratingCount.map { String.localized("%@ Ratings", arguments: Self._compactCount($0)) } ?? .localized("Ratings"),
+						value: String(format: "%.1f", rating),
+						footer: nil, stars: rating)
+				}
+				if let age = _metadata.ageRating {
+					_stripCell(header: .localized("Age Rating"), value: age,
+							   footer: .localized("Years"), stars: nil)
+				}
+				if let category = app.category ?? _metadata.genre {
+					_stripCell(header: .localized("Category"), value: nil,
+							   footer: category.capitalized, stars: nil, symbol: "square.grid.2x2")
+				}
+				if let developer = app.developer ?? _metadata.developer {
+					_stripCell(header: .localized("Developer"), value: nil,
+							   footer: developer, stars: nil, symbol: "person.crop.square")
+				}
+				if let language = _languageNames.first {
+					_stripCell(header: .localized("Language"), value: _languageNames.count > 1 ? "+\(_languageNames.count - 1)" : language,
+							   footer: _languageNames.count > 1 ? language : nil, stars: nil)
+				}
+				if let size = app.size ?? _metadata.fileSizeBytes {
+					_stripCell(header: .localized("Size"), value: size.formattedByteCount,
+							   footer: nil, stars: nil)
+				}
+			}
+			.padding(.horizontal)
+		}
+		.padding(.horizontal, -16)
+	}
+
+	@ViewBuilder
+	private func _stripCell(header: String, value: String?, footer: String?,
+							stars: Double?, symbol: String? = nil) -> some View {
+		VStack(spacing: 3) {
+			Text(header.uppercased())
+				.font(.caption2.weight(.semibold))
+				.foregroundStyle(.secondary)
+				.lineLimit(1)
+			if let value {
+				Text(value)
+					.font(.title3.weight(.bold))
+					.lineLimit(1)
+			} else if let symbol {
+				Image(systemName: symbol)
+					.font(.title3)
+					.foregroundStyle(.secondary)
+					.frame(height: 24)
+			}
+			if let stars {
+				_stars(stars).font(.caption2)
+			} else if let footer {
+				Text(footer)
+					.font(.caption)
+					.foregroundStyle(.secondary)
+					.lineLimit(1)
+			}
+		}
+		.frame(minWidth: 96)
+		.padding(.vertical, 4)
+		.overlay(alignment: .trailing) {
+			Divider().frame(height: 44)
+		}
+	}
+
+	@ViewBuilder
+	private func _stars(_ rating: Double) -> some View {
+		HStack(spacing: 2) {
+			ForEach(1...5, id: \.self) { i in
+				Image(systemName: rating >= Double(i) - 0.25 ? "star.fill"
+					  : (rating >= Double(i) - 0.75 ? "star.leadinghalf.filled" : "star"))
+					.foregroundStyle(.secondary)
+			}
+		}
+	}
+
+	private static func _compactCount(_ count: Int) -> String {
+		switch count {
+		case ..<1_000: return "\(count)"
+		case ..<1_000_000: return String(format: "%.1fK", Double(count) / 1_000)
+		default: return String(format: "%.1fM", Double(count) / 1_000_000)
+		}
+	}
+
 }
 
 // MARK: - ASRepository.App Link Tag Helpers

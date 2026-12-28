@@ -111,7 +111,7 @@ private struct InstallStatusView: View {
 				}
 			} else if viewModel.isCompleted {
 				Button {
-					UIApplication.openApp(with: app.identifier ?? "")
+					AppOpener.open(entries: [app]) { _ in }
 				} label: {
 					NBButton("Open", systemImage: "", style: .text)
 				}

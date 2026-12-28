@@ -8,6 +8,7 @@
 //
 
 import SwiftUI
+import UIKit
 
 /// One reorderable/hideable block on Home. The certificate strip and the
 /// downloading strip are fixed utility rows and are not sections.
@@ -21,6 +22,7 @@ enum HomeSectionID: String, CaseIterable, Identifiable {
 	case gitHub
 	case telegram
 	case topApps
+	case top10
 
 	var id: String { rawValue }
 
@@ -35,6 +37,7 @@ enum HomeSectionID: String, CaseIterable, Identifiable {
 		case .gitHub: return .localized("GitHub Releases")
 		case .telegram: return .localized("Telegram")
 		case .topApps: return .localized("Top Apps")
+		case .top10: return .localized("Top 10")
 		}
 	}
 
@@ -49,6 +52,7 @@ enum HomeSectionID: String, CaseIterable, Identifiable {
 		case .gitHub: return "chevron.left.forwardslash.chevron.right"
 		case .telegram: return "paperplane"
 		case .topApps: return "chart.bar"
+		case .top10: return "trophy"
 		}
 	}
 
@@ -56,7 +60,7 @@ enum HomeSectionID: String, CaseIterable, Identifiable {
 	/// story first, then what's actionable, then browsing shelves.
 	static let defaultOrder: [HomeSectionID] = [
 		.featured, .updates, .suggested, .recentlyAdded, .todayNews,
-		.topSources, .gitHub, .telegram, .topApps,
+		.topSources, .gitHub, .telegram, .top10, .topApps,
 	]
 }
 
@@ -196,5 +200,101 @@ final class HomePreferences: ObservableObject {
 		for key in [Key.order, Key.hiddenSections, Key.hiddenApps, Key.hiddenSources, Key.hiddenChannels] {
 			_defaults.removeObject(forKey: key)
 		}
+	}
+}
+
+
+// MARK: - Hero style + custom background (Nuvio-inspired)
+
+/// How the Home hero is presented. Full-bleed is the Nuvio look
+/// (artwork behind the status bar); Card keeps the same carousel
+/// inside a rounded card with page margins.
+enum WasmHeroStyle: String, CaseIterable {
+	case fullBleed
+	case card
+
+	static let key = "wasm.heroStyle"
+	static var current: WasmHeroStyle {
+		WasmHeroStyle(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .fullBleed
+	}
+	var title: String {
+		switch self {
+		case .fullBleed: return .localized("Full Screen")
+		case .card: return .localized("Card")
+		}
+	}
+}
+
+/// User-chosen Home background (photo or image link), stored like
+/// the profile picture: file in Documents, defaults keep the name
+/// and the source link. When set it replaces the ambient hero
+/// artwork behind Home (still blurred/darkened for readability).
+enum WasmBackgroundStore {
+	static let pathKey = "wasm.backgroundImagePath"
+	static let urlKey = "wasm.backgroundImageURL"
+
+	static var hasImage: Bool {
+		let defaults = UserDefaults.standard
+		return !(defaults.string(forKey: pathKey) ?? "").isEmpty
+			|| !(defaults.string(forKey: urlKey) ?? "").isEmpty
+	}
+
+	static func loadImage(path: String) -> UIImage? {
+		guard !path.isEmpty else { return nil }
+		let file = URL.documentsDirectory
+			.appendingPathComponent((path as NSString).lastPathComponent)
+		return UIImage(contentsOfFile: file.path)
+	}
+
+	/// Caps at 1600px on the long side and stores as JPEG. A fresh
+	/// file name every save so `@AppStorage` observers repaint.
+	@discardableResult
+	static func save(_ image: UIImage, sourceURL: String? = nil) -> Bool {
+		let longest = max(image.size.width, image.size.height)
+		guard longest > 0 else { return false }
+		let scale = min(1, 1600 / longest)
+		let size = CGSize(width: image.size.width * scale,
+						  height: image.size.height * scale)
+		let format = UIGraphicsImageRendererFormat()
+		format.scale = 1
+		let rendered = UIGraphicsImageRenderer(size: size, format: format)
+			.image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+		guard let data = rendered.jpegData(compressionQuality: 0.85) else { return false }
+		let name = "wasm-background-\(Int(Date().timeIntervalSince1970 * 1000)).jpg"
+		let file = URL.documentsDirectory.appendingPathComponent(name)
+		guard (try? data.write(to: file, options: .atomic)) != nil else { return false }
+		let defaults = UserDefaults.standard
+		if let old = defaults.string(forKey: pathKey), !old.isEmpty, old != name {
+			try? FileManager.default.removeItem(
+				at: URL.documentsDirectory.appendingPathComponent((old as NSString).lastPathComponent))
+		}
+		defaults.set(name, forKey: pathKey)
+		defaults.set(sourceURL ?? "", forKey: urlKey)
+		return true
+	}
+
+	static func remove() {
+		let defaults = UserDefaults.standard
+		if let old = defaults.string(forKey: pathKey), !old.isEmpty {
+			try? FileManager.default.removeItem(
+				at: URL.documentsDirectory.appendingPathComponent((old as NSString).lastPathComponent))
+		}
+		defaults.removeObject(forKey: pathKey)
+		defaults.removeObject(forKey: urlKey)
+	}
+
+	/// Downloads an external image link as the background. Only
+	/// http(s), size-capped, must really decode as an image.
+	static func download(from link: String) async -> Bool {
+		let trimmed = link.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard let url = URL(string: trimmed),
+			  ["http", "https"].contains(url.scheme?.lowercased() ?? "")
+		else { return false }
+		guard let (data, response) = try? await URLSession.shared.data(from: url),
+			  (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
+			  data.count <= 25 * 1024 * 1024,
+			  let image = UIImage(data: data)
+		else { return false }
+		return await MainActor.run { save(image, sourceURL: trimmed) }
 	}
 }

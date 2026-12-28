@@ -68,8 +68,13 @@ struct ExtendedTabbarView: View {
 
     var body: some View {
         TabView(selection: tabSelectionBinding) {
-            // UIKit crashes when a removed tab comes back, so they are only hidden
-            ForEach(_tabPrefs.placedTabs, id: \.self) { placed in
+            // Only tabs that are actually on show are rendered.
+            // Rendering every tab and hiding the extras still
+            // counts them toward the native bar's capacity, so
+            // iOS replaced the overflow with its More tab (seen
+            // with Separate Tab on: 5 in bar + separate + hidden
+            // extras = More). Max rendered: 5 in bar + separate.
+            ForEach(_tabPrefs.placedTabs.filter { _visibleDefaultTabs.contains($0.tab) }, id: \.self) { placed in
                 // Separate-tab design: the user-picked sixth tab
                 // takes the system's detached role, so iOS itself
                 // puts it in a round glass button beside the bar
@@ -83,7 +88,6 @@ struct ExtendedTabbarView: View {
                         Label(placed.tab.title, systemImage: placed.tab.roundIcon)
                     }
                     .badge(_badges.count(for: placed.tab, downloads: _downloads.state))
-                    .hidden(!_visibleDefaultTabs.contains(placed.tab))
                 } else {
                     Tab(value: TabSelection.main(placed.tab)) {
                         placed.tab.barPage(sizeClass: horizontalSizeClass)
@@ -91,11 +95,10 @@ struct ExtendedTabbarView: View {
                         TabLabel(tab: placed.tab, status: _downloads.state, showsName: _tabPrefs.showsNames)
                     }
                     .badge(_badges.count(for: placed.tab, downloads: _downloads.state))
-                    .hidden(!_visibleDefaultTabs.contains(placed.tab))
                 }
             }
 
-            ForEach(TabEnum.customizableTabs, id: \.self) { tab in
+            ForEach(horizontalSizeClass == .compact ? [] : TabEnum.customizableTabs, id: \.self) { tab in
                 Tab(tab.title, systemImage: tab.icon, value: TabSelection.customizable(tab)) {
                     TabEnum.view(for: tab)
                 }
@@ -105,6 +108,7 @@ struct ExtendedTabbarView: View {
                 .hidden(horizontalSizeClass == .compact)
             }
 
+            if horizontalSizeClass != .compact {
             TabSection("Sources") {
                 Tab(.localized("All Repositories"), systemImage: TabEnum.sources.icon, value: TabSelection.allRepositories) {
                     NavigationStack {
@@ -154,7 +158,7 @@ struct ExtendedTabbarView: View {
                 }
             }
             .defaultVisibility(.hidden, for: .tabBar)
-            .hidden(horizontalSizeClass == .compact)
+            }
         }
         .tabViewStyle(.sidebarAdaptable)
         .tabViewCustomization($customization)

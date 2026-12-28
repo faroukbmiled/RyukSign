@@ -37,15 +37,15 @@ struct HomeGetButton: View {
 	var onHideSourceFromHome: (() -> Void)?
 
 	enum Style {
-		/// Gray capsule with accent text, like the App Store.
+		/// Clear glass rounded rectangle, primary text.
 		case standard
-		/// White capsule for use over hero artwork.
+		/// Clear glass over hero artwork, white text.
 		case onImage
 	}
 
 	@ObservedObject private var _downloads = DownloadManager.shared
 	@ObservedObject private var _checker = AppUpdateChecker.shared
-	@State private var _openFailed = false
+	@State private var _openFailure: String?
 
 	private var _update: AppUpdate? {
 		guard let bundleID = app.id else { return nil }
@@ -75,10 +75,7 @@ struct HomeGetButton: View {
 			if let download = _download {
 				DownloadProgressButton(download: download)
 					.frame(minWidth: 82, minHeight: 40)
-					.background(
-						style == .onImage ? Color.white : WasmHomeTheme.navyRaised,
-						in: Capsule()
-					)
+					.wasmGlassButton()
 			} else if let update = _update, !_checker.isAutomatic(update) {
 				// Several sources offer it and no rule picks one:
 				// UPDATE opens the picker instead of guessing.
@@ -99,10 +96,10 @@ struct HomeGetButton: View {
 			}
 		}
 		.contextMenu { _quickActions }
-		.alert(.localized("Couldn't open that app"), isPresented: $_openFailed) {
+		.alert(.localized("Couldn't open that app"), isPresented: Binding(get: { _openFailure != nil }, set: { if !$0 { _openFailure = nil } })) {
 			Button(.localized("OK"), role: .cancel) {}
 		} message: {
-			Text(.localized("It may not be installed anymore. Showing it in your Library instead."))
+			Text(_openFailure ?? "")
 		}
 		.accessibilityLabel(_title)
 	}
@@ -116,14 +113,10 @@ struct HomeGetButton: View {
 	private func _pill(_ title: String) -> some View {
 		Text(title)
 			.font(.system(.subheadline, design: .rounded).weight(.bold))
-			.foregroundStyle(style == .onImage ? Color.black : Color.accentColor)
+			.foregroundStyle(style == .onImage ? Color.white : Color.primary)
 			.padding(.horizontal, 22)
-			.frame(minWidth: 82, minHeight: 40)
-			.background(
-				style == .onImage ? Color.white : WasmHomeTheme.navyRaised,
-				in: Capsule()
-			)
-			.contentShape(Capsule())
+			.frame(minWidth: 82, minHeight: 44)
+			.wasmGlassButton()
 	}
 
 	private func _primaryAction() {
@@ -136,27 +129,19 @@ struct HomeGetButton: View {
 		}
 	}
 
-	/// OPEN: launch the signed copy when there is one; otherwise show
-	/// the library entry (an imported IPA can't be launched).
+	/// OPEN: private workspace first, then the app's URL schemes;
+	/// failure shows the exact reason.
 	private func _openInstalled() {
-		guard let bundleID = app.id else { _openFailed = true; return }
+		guard let bundleID = app.id else { return }
 		let matches = Storage.shared.getAllApps().filter {
 			$0.originalIdentifier == bundleID || $0.identifier == bundleID
 		}
-		// Signed copy first; try every identifier it may be installed
-		// under (signed id, original id, source bundle id).
-		var candidates: [String] = []
-		for entry in matches.sorted(by: { $0.isSigned && !$1.isSigned }) {
-			for id in [entry.identifier, entry.originalIdentifier] {
-				if let id, !id.isEmpty, !candidates.contains(id) { candidates.append(id) }
+		AppOpener.open(entries: matches, extraIDs: [bundleID]) { failure in
+			guard let failure else { return }
+			_openFailure = failure.message
+			if let uuid = matches.first?.uuid {
+				TabSelectionObserver.shared.navigateToLibraryWithHighlight(uuid: uuid)
 			}
-		}
-		if !candidates.contains(bundleID) { candidates.append(bundleID) }
-		for id in candidates where UIApplication.openApp(with: id) { return }
-		// Never fail silently: say so and show the Library entry.
-		_openFailed = true
-		if let uuid = matches.first?.uuid {
-			TabSelectionObserver.shared.navigateToLibraryWithHighlight(uuid: uuid)
 		}
 	}
 
@@ -246,6 +231,40 @@ struct HomeGlass: ViewModifier {
 
 extension View {
 	func homeGlass(corner: CGFloat) -> some View { modifier(HomeGlass(corner: corner)) }
+}
+
+/// Real clear Liquid Glass button: `.clear.interactive()` on
+/// iOS 26, clear ultra-thin material before that. No tint, no
+/// gradient, no fake highlight — the system glass does the work.
+struct WasmGlassButton: ViewModifier {
+	var corner: CGFloat = 16
+
+	func body(content: Content) -> some View {
+		#if compiler(>=6.2)
+		if #available(iOS 26.0, *) {
+			content
+				.glassEffect(.clear.interactive(), in: .rect(cornerRadius: corner))
+				.contentShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+		} else { _material(content) }
+		#else
+		_material(content)
+		#endif
+	}
+
+	private func _material(_ content: Content) -> some View {
+		content
+			.background(.ultraThinMaterial,
+						in: RoundedRectangle(cornerRadius: corner, style: .continuous))
+			.overlay(RoundedRectangle(cornerRadius: corner, style: .continuous)
+				.strokeBorder(.white.opacity(0.35), lineWidth: 0.7))
+			.contentShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+	}
+}
+
+extension View {
+	func wasmGlassButton(corner: CGFloat = 16) -> some View {
+		modifier(WasmGlassButton(corner: corner))
+	}
 }
 
 /// Clear Liquid Glass circle, like the App Store profile button.

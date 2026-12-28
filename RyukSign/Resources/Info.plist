@@ -9,6 +9,10 @@
 		<string>ryuk.app.Feather.background.maintenance</string>
 		<string>ryuk.app.Feather.background.refresh</string>
 	</array>
+	<key>CFBundleDisplayName</key>
+	<string>WasmSign</string>
+	<key>CFBundleName</key>
+	<string>WasmSign</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>

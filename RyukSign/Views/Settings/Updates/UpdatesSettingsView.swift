@@ -95,7 +95,7 @@ struct UpdatesSettingsView: View {
 					.settingsAnchor(.localized("Automatic Update Checks"))
 				Picker(.localized("Install Method"), selection: $_method) {
 					Text(.localized("IDevice")).tag(1)
-					Text(_manager.isServerConfigured ? .localized("Server") : .localized("Server (Unavailable)")).tag(0)
+					Text(.localized("Server")).tag(0)
 				}
 				.settingsAnchor(.localized("Install Method"))
 				Picker(.localized("Signing Certificate"), selection: $_certUUID) {
@@ -108,9 +108,7 @@ struct UpdatesSettingsView: View {
 			} footer: {
 				VStack(alignment: .leading, spacing: 6) {
 					Text(_method == 0
-						 ? (_manager.isServerConfigured
-							? .localized("Server: your certificate is sent over HTTPS, the update is signed remotely, and iOS installs it. No pairing file needed.")
-							: .localized("Server isn't set up yet, so updates use IDevice locally until a server is configured."))
+						 ? .localized("Server: the update is signed on-device, served by WasmSign's built-in local server, and iOS installs it after its prompt. No pairing file needed, and your certificate never leaves the device. Server type (Fully Local / Semi Local) is in Installation settings.")
 						 : .localized("IDevice: the update is signed on-device and installed over a pairing file."))
 					Text(.localized("Sign with the certificate you first installed WasmSign with, or iOS won't update it in place."))
 				}

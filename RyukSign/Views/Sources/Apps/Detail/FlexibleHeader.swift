@@ -73,10 +73,8 @@ extension View {
 	
 	@ViewBuilder
 	func shouldSetInset() -> some View {
-		if #available(iOS 18, *) {
-			self.ignoresSafeArea(edges: .top)
-		} else {
-			self
-		}
+		// Banner artwork runs into the status bar on every iOS,
+		// like the App Store; glass buttons overlay below it.
+		self.ignoresSafeArea(edges: .top)
 	}
 }

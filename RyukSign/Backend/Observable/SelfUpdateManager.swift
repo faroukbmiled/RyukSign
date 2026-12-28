@@ -87,6 +87,7 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 	private var _isShown = false
 	private var _downloadEntry: Download?
 	private var _downloadTask: URLSessionDownloadTask?
+	private var _lastSignedUpdate: Signed?
 
 	private override init() {
 		super.init()
@@ -111,25 +112,19 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 
 	var method: SelfUpdateMethod {
 		get {
-			// Default is local iDevice; a saved Server preference
-			// stays visible/selectable and falls back to iDevice
-			// at update time until a server is configured.
+			// Default is local iDevice; Server uses the built-in
+			// local OTA server and needs no pairing file.
 			SelfUpdateMethod(rawValue: UserDefaults.standard.integer(forKey: Keys.method)) ?? .idevice
 		}
 		set { UserDefaults.standard.set(newValue.rawValue, forKey: Keys.method); objectWillChange.send() }
 	}
 
-	var serverBaseURL: URL? {
-		guard
-			let url = Bundle.main.url(forResource: "SelfUpdateConfig", withExtension: "plist"),
-			let dict = NSDictionary(contentsOf: url),
-			let base = (dict["ServerBaseURL"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
-			!base.isEmpty
-		else { return nil }
-		return URL(string: base)
-	}
-
-	var isServerConfigured: Bool { serverBaseURL != nil }
+	/// Original Feather/RyukSign Server method: no external signing
+	/// server exists. The update is signed on-device, then served by
+	/// the app's built-in local OTA server (Fully Local TLS, or Semi
+	/// Local with a hosted manifest) and iOS installs it from the
+	/// itms-services prompt. The certificate never leaves the device.
+	var isServerConfigured: Bool { true }
 
 	var hasPairing: Bool {
 		InstallConnection.current.isPaired
@@ -381,12 +376,6 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 			return
 		}
 
-		// Auto-switch: server method with no server configured can
-		// never work, so fall back to the local iDevice flow instead
-		// of dead-ending. Likewise point the Library installer at
-		// iDevice when pairing exists, so installing the signed
-		// update from the Library works in one tap.
-		if method == .server, !isServerConfigured { method = .idevice }
 		if hasPairing {
 			UserDefaults.standard.set(1, forKey: "Feather.installationMethod")
 		}
@@ -403,10 +392,21 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		defer { keepAlive.stop() }
 
 		do {
-			if method == .server, isServerConfigured {
-				let installed = try await installViaServer(release: release, certificate: certificate)
-				guard !Task.isCancelled else { return }
-				_finish(installed ? .done : .idle)
+			if method == .server {
+				do {
+					let installed = try await installViaServer(release: release, certificate: certificate)
+					guard !Task.isCancelled else { return }
+					if installed { _finish(.done); return }
+					throw NSError(domain: "SelfUpdate", code: -8, userInfo: [NSLocalizedDescriptionKey: String.localized("iOS didn't start the server install.")])
+				} catch {
+					// Honest fallback: signed build is in the Library;
+					// with pairing, install it locally instead.
+					guard !Task.isCancelled else { return }
+					FileLogger.error("Server update failed, falling back: \(Self.describe(error))", category: "update")
+					guard hasPairing, let signed = _lastSignedUpdate else { throw error }
+					let installed = try await installSignedViaIDevice(signed)
+					_finish(installed ? .done : .signedReady)
+				}
 			} else {
 				// Local flow: download (visible in Downloads) -> Library ->
 				// sign with remembered certificate/settings -> install.
@@ -442,17 +442,45 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 
 	@MainActor
 	private func installViaServer(release: SelfUpdateRelease, certificate: CertificatePair) async throws -> Bool {
-		phase = .signing
-		let installURL = try await requestServerSign(version: release.version, certificate: certificate)
-		try Task.checkCancellation()
+		// Replicates the original Feather Server install: sign
+		// on-device, archive, serve manifest+payload from the
+		// built-in local server, open the itms-services link and
+		// let iOS prompt/install. No pairing file needed; the
+		// signing certificate is never uploaded anywhere.
+		let signed = try await prepareSignedUpdate(release: release, fallbackCertificate: certificate)
 		phase = .installing
-		guard await UIApplication.shared.open(installURL) else { return false }
-		return await pollInstallProgress()
+		let viewModel = InstallerStatusViewModel(isIdevice: false)
+		let handler = ArchiveHandler(app: signed, viewModel: viewModel)
+		try await handler.move()
+		let package = try await handler.archive()
+		try Task.checkCancellation()
+
+		let server = try ServerInstaller(app: signed, viewModel: viewModel)
+		server.packageUrl = package
+		if server.getServerMethod() == 1 {
+			server.manifestUrl = await ManifestService.resolve(for: signed, payload: server.payloadEndpoint)
+		}
+		if let failure = server.startupError { throw failure }
+		if let failure = await server.selfCheck() { throw failure }
+		try Task.checkCancellation()
+
+		let link = server.getServerMethod() == 1 ? server.iTunesLinkExternal : server.iTunesLink
+		guard let link, let url = URL(string: link) else {
+			throw NSError(domain: "SelfUpdate", code: -6, userInfo: [NSLocalizedDescriptionKey: String.localized("Could not build the installation link, check your connection and try again.")])
+		}
+		FileLogger.log("Server update \(release.version): opening OTA install link", category: "update")
+		guard await UIApplication.shared.open(url) else {
+			// Fall back to the server's own redirect page.
+			guard await UIApplication.shared.open(server.pageEndpoint) else { return false }
+			return await pollInstallProgress(keepingAlive: server)
+		}
+		return await pollInstallProgress(keepingAlive: server)
 	}
 
 	/// False when the install never starts, like after a dismissed prompt
 	@MainActor
-	private func pollInstallProgress() async -> Bool {
+	private func pollInstallProgress(keepingAlive server: ServerInstaller? = nil) async -> Bool {
+		_ = server // local OTA server must outlive the install prompt
 		guard let bundleId = Bundle.main.bundleIdentifier else { return false }
 		var started = false
 		var ticks = 0
@@ -481,6 +509,16 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 	/// silently replace itself).
 	@MainActor
 	private func installLocally(release: SelfUpdateRelease, fallbackCertificate: CertificatePair) async throws -> Bool {
+		let signed = try await prepareSignedUpdate(release: release, fallbackCertificate: fallbackCertificate)
+		guard hasPairing else {
+			FileLogger.log("Update \(release.version) signed and ready in Library (no pairing)", category: "update")
+			return false
+		}
+		return try await installSignedViaIDevice(signed)
+	}
+
+	@MainActor
+	private func prepareSignedUpdate(release: SelfUpdateRelease, fallbackCertificate: CertificatePair) async throws -> Signed {
 		guard let url = release.downloadURL else {
 			throw NSError(domain: "SelfUpdate", code: -1,
 						  userInfo: [NSLocalizedDescriptionKey: String.localized("This release has no downloadable IPA.")])
@@ -547,14 +585,13 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		}
 		store.save(options: options, certificateUUID: certificate.uuid, icon: nil, for: imported)
 		try Task.checkCancellation()
+		_lastSignedUpdate = signed
+		return signed
+	}
 
-		guard hasPairing else {
-			// Signed build stays in the Library; installing needs the
-			// pairing/local-install setup, then one tap there.
-			FileLogger.log("Update \(release.version) signed and ready in Library (no pairing)", category: "update")
-			return false
-		}
-
+	@MainActor
+	private func installSignedViaIDevice(_ signed: Signed) async throws -> Bool {
+		guard hasPairing else { return false }
 		phase = .installing
 		let viewModel = InstallerStatusViewModel(isIdevice: true)
 		let progress = viewModel.objectWillChange
@@ -575,103 +612,6 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 			try await InstallationProxy(viewModel: viewModel).install(at: package, suspend: true)
 		}
 		return true
-	}
-
-	// MARK: - Server signing
-
-	private func requestServerSign(version: String, certificate: CertificatePair) async throws -> URL {
-		guard let base = serverBaseURL else {
-			throw NSError(domain: "SelfUpdate", code: -4,
-						  userInfo: [NSLocalizedDescriptionKey: String.localized("The updater server isn't available in this build.")])
-		}
-		guard
-			let p12URL = Storage.shared.getFile(.certificate, from: certificate),
-			let provisionURL = Storage.shared.getFile(.provision, from: certificate),
-			let p12Data = try? Data(contentsOf: p12URL),
-			let provisionData = try? Data(contentsOf: provisionURL)
-		else {
-			throw NSError(domain: "SelfUpdate", code: -5,
-						  userInfo: [NSLocalizedDescriptionKey: String.localized("Selected certificate files are missing.")])
-		}
-
-		let boundary = "RyukSign-\(UUID().uuidString)"
-		var body = Data()
-		func field(_ name: String, _ value: String) {
-			body.append("--\(boundary)\r\n")
-			body.append("Content-Disposition: form-data; name=\"\(name)\"\r\n\r\n")
-			body.append("\(value)\r\n")
-		}
-		func file(_ name: String, _ filename: String, _ data: Data) {
-			body.append("--\(boundary)\r\n")
-			body.append("Content-Disposition: form-data; name=\"\(name)\"; filename=\"\(filename)\"\r\n")
-			body.append("Content-Type: application/octet-stream\r\n\r\n")
-			body.append(data)
-			body.append("\r\n")
-		}
-
-		field("version", version)
-		field("bundleId", Bundle.main.bundleIdentifier ?? "")
-		field("p12password", certificate.password ?? "")
-		file("p12", "certificate.p12", p12Data)
-		file("provision", "profile.mobileprovision", provisionData)
-		body.append("--\(boundary)--\r\n")
-
-		var request = URLRequest(url: base.appendingPathComponent("ryuksign/sign"))
-		request.httpMethod = "POST"
-		request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
-
-		var lastError: Error = NSError(domain: "SelfUpdate", code: -6,
-									   userInfo: [NSLocalizedDescriptionKey: String.localized("The updater server returned no install link.")])
-
-		for attempt in 0..<2 {
-			let data: Data, response: URLResponse
-			do {
-				(data, response) = try await URLSession.shared.upload(for: request, from: body)
-			} catch {
-				lastError = error
-				if attempt == 0 { try? await Task.sleep(nanoseconds: 2_000_000_000); continue }
-				throw error
-			}
-
-			let status = (response as? HTTPURLResponse)?.statusCode ?? -1
-			let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-
-			if (200..<300).contains(status) {
-				guard let install = json?["install"] as? String, let url = URL(string: install) else {
-					throw NSError(domain: "SelfUpdate", code: -6,
-								  userInfo: [NSLocalizedDescriptionKey: String.localized("The updater server returned no install link.")])
-				}
-				return url
-			}
-
-			let rawBody = String(data: data, encoding: .utf8)?.prefix(300) ?? ""
-			FileLogger.error("sign HTTP \(status): \(rawBody)", category: "update")
-			let code = json?["error"] as? String
-			lastError = NSError(domain: "SelfUpdate", code: status,
-								userInfo: [NSLocalizedDescriptionKey: Self.serverErrorMessage(status: status, code: code)])
-
-			let transient = [500, 502, 503].contains(status)
-			if transient && attempt == 0 {
-				try? await Task.sleep(nanoseconds: 2_000_000_000)
-				continue
-			}
-			throw lastError
-		}
-		throw lastError
-	}
-
-	private static func serverErrorMessage(status: Int, code: String?) -> String {
-		switch code {
-		case "unknown_version", "bad_version": return .localized("That version isn't a published release.")
-		case "bad_cert": return .localized("Couldn't read your certificate. Check the certificate and its password.")
-		case "bad_provision", "missing_provision": return .localized("Couldn't read your provisioning profile.")
-		case "missing_p12": return .localized("Selected certificate files are missing.")
-		case "bundle_not_allowed": return .localized("This build isn't permitted by the updater server.")
-		case "rate_limited": return .localized("The updater is busy. Try again in a moment.")
-		default:
-			if status == 429 { return .localized("The updater is busy. Try again in a moment.") }
-			return .localized("The update couldn't be prepared. Please try again.")
-		}
 	}
 
 	// MARK: - Download

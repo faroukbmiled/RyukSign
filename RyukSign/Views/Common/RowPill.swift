@@ -19,15 +19,8 @@ struct RowPill: View {
 	private var _foreground: Color {
 		switch style {
 		case .plain: .accentColor
-		case .prominent: .white
-		case .quiet: .secondary
-		}
-	}
-
-	private var _background: Color {
-		switch style {
-		case .plain, .quiet: Color(.quaternarySystemFill)
 		case .prominent: .accentColor
+		case .quiet: .secondary
 		}
 	}
 
@@ -40,9 +33,8 @@ struct RowPill: View {
 		.lineLimit(1)
 		.fixedSize()
 		.foregroundStyle(_foreground)
-		.padding(.horizontal, 14)
-		.padding(.vertical, 6)
-		.background(_background, in: Capsule())
-		.contentShape(Capsule())
+		.padding(.horizontal, 16)
+		.frame(minHeight: 38)
+		.wasmGlassButton(corner: 14)
 	}
 }

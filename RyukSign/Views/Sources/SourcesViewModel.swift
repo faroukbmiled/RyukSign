@@ -39,6 +39,39 @@ final class SourcesViewModel: ObservableObject {
 		sources.first { $0.value.id == repository.id && $0.value.name == repository.name }?.key.identifier
 	}
 
+	/// Instant Home: publish the on-disk cached catalogs right
+	/// away (parallel decode, no network) so Home paints on the
+	/// first frame; the normal stale-refresh then updates behind
+	/// it. No-op when something is already loaded.
+	@MainActor
+	func preloadCachedSources(_ sourcesArray: [AltSource]) async {
+		guard sources.isEmpty, SourceCache.isEnabled else { return }
+		let items: [(AltSource, URL)] = sourcesArray.compactMap { source in
+			source.sourceURL.map { (source, RyukSignAPI.catalogURL(for: $0)) }
+		}
+		guard !items.isEmpty else { return }
+		let decoded: [(Int, ASRepository)] = await withTaskGroup(
+			of: (Int, ASRepository)?.self
+		) { group in
+			for (index, item) in items.enumerated() {
+				let url = item.1
+				group.addTask(priority: .userInitiated) {
+					guard let hit = SourceCache.data(for: url),
+						  let repo = try? JSONDecoder().decode(ASRepository.self, from: hit.data)
+					else { return nil }
+					return (index, repo)
+				}
+			}
+			var out: [(Int, ASRepository)] = []
+			for await hit in group { if let hit { out.append(hit) } }
+			return out
+		}
+		guard sources.isEmpty, !decoded.isEmpty else { return }
+		var working: [AltSource: ASRepository] = [:]
+		for (index, repo) in decoded { working[items[index].0] = repo }
+		sources = working
+	}
+
 	@MainActor
 	func reload(_ changed: [AltSource]) async {
 		for url in changed.compactMap(\.sourceURL) {

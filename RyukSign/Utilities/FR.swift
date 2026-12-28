@@ -94,6 +94,19 @@ enum FR {
 			options.keychainIsolation = false
 			options.removeAppGroups = false
 			options.removeExtensions = false
+			// Remembered settings from an older build renamed the app
+			// to "Wasm" and replaced its icon with a blank placeholder,
+			// which is what notifications then showed. Self-signing
+			// always keeps the shipped name and icon.
+			options.appName = "WasmSign"
+			var overrides = options.infoPlistOverrideDict
+			for key in ["CFBundleName", "CFBundleDisplayName", "CFBundleIcons", "CFBundleIcons~ipad"] {
+				overrides.removeValue(forKey: key)
+			}
+			options.infoPlistOverrideDict = overrides
+			options.infoPlistRemovals = (options.infoPlistRemovals ?? []).filter {
+				!["CFBundleName", "CFBundleDisplayName", "CFBundleIcons", "CFBundleIcons~ipad"].contains($0)
+			}
 		}
 		Task.detached {
 			let log = SigningLog.shared
@@ -110,7 +123,7 @@ enum FR {
 
 			let handler = SigningHandler(app: app, options: options, escapeReview: escapeReview)
 			handler.appCertificate = certificate
-			handler.appIcon = icon
+			handler.appIcon = options.appName == "WasmSign" && ownIdentifiers.contains(app.originalIdentifier ?? "") ? nil : icon
 
 			do {
 				try await handler.copy()

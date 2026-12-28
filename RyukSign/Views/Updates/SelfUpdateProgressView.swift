@@ -26,7 +26,7 @@ struct SelfUpdateProgressView: View {
 	}
 
 	private var _steps: [Step] {
-		(_manager.method == .server && _manager.isServerConfigured) ? [.sign, .install] : [.download, .prepare, .sign, .install]
+		[.download, .prepare, .sign, .install]
 	}
 
 	private var _current: Int {
@@ -68,6 +68,24 @@ struct SelfUpdateProgressView: View {
 					.contentTransition(.opacity)
 			}
 
+			VStack(spacing: 8) {
+				ProgressView(value: min(1, (Double(_current) + (_fraction ?? 0)) / Double(_steps.count)))
+					.progressViewStyle(.linear)
+					.tint(Color.accentColor)
+					.animation(.easeInOut(duration: 0.35), value: _fraction)
+				HStack {
+					Text(_steps[min(_current, _steps.count - 1)].title)
+						.font(.caption.weight(.semibold))
+						.foregroundStyle(.secondary)
+					Spacer()
+					Text(min(1, (Double(_current) + (_fraction ?? 0)) / Double(_steps.count)), format: .percent.precision(.fractionLength(0)))
+						.font(.caption.weight(.bold))
+						.monospacedDigit()
+						.foregroundStyle(Color.accentColor)
+				}
+			}
+			.frame(maxWidth: 420)
+
 			VStack(spacing: 0) {
 				ForEach(Array(_steps.enumerated()), id: \.offset) { index, step in
 					_row(step, index: index)
@@ -86,7 +104,7 @@ struct SelfUpdateProgressView: View {
 	private var _hint: String? {
 		guard _manager.phase == .installing || _manager.phase == .signedReady else { return nil }
 		return _manager.phase == .signedReady ? .localized("Signed and ready in the Library.")
-			: _manager.method == .server && _manager.isServerConfigured && _manager.installProgress == 0
+			: _manager.method == .server && _manager.installProgress == 0
 			? .localized("Tap Install when iOS asks.")
 			: .localized("WasmSign closes when it's done.")
 	}

@@ -190,34 +190,50 @@ enum TelegramKeychain {
 		}
 	}
 
-	static func get(_ key: String) -> String? {
+	/// The mirror lives in the same container as the TDLib database, so
+	/// it is authoritative: a Keychain value from a different access
+	/// group (e.g. a freshly generated dbKey after a re-sign) must
+	/// never overwrite the mirrored key that actually opens the DB —
+	/// that overwrite is what caused "401 Wrong database encryption
+	/// key" with no way back.
+	static func mirroredValue(for key: String) -> String? {
+		lock.lock(); defer { lock.unlock() }
+		let value = mirror()[key]
+		return (value?.isEmpty == false) ? value : nil
+	}
+
+	static func keychainValue(for key: String) -> String? {
 		var query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
 			kSecAttrService as String: service, kSecAttrAccount as String: key]
 		query[kSecReturnData as String] = true
 		query[kSecMatchLimit as String] = kSecMatchLimitOne
 		var out: CFTypeRef?
-		if SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess,
-		   let data = out as? Data,
-		   let value = String(data: data, encoding: .utf8), !value.isEmpty {
-			// Keep the mirror current for values saved before it existed.
-			lock.lock()
-			var values = mirror()
-			if values[key] != value {
-				values[key] = value
-				writeMirror(values)
-			}
-			lock.unlock()
-			return value
-		}
+		guard SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess,
+		      let data = out as? Data,
+		      let value = String(data: data, encoding: .utf8), !value.isEmpty
+		else { return nil }
+		return value
+	}
 
-		lock.lock()
-		let mirrored = mirror()[key]
-		lock.unlock()
-		guard let mirrored, !mirrored.isEmpty else { return nil }
-		// Keychain group changed across a re-sign: restore into the
-		// current group so the next update finds it either way.
-		set(mirrored, for: key)
-		return mirrored
+	static func get(_ key: String) -> String? {
+		if let mirrored = mirroredValue(for: key) {
+			// Restore into the current Keychain group so the next
+			// update finds it either way.
+			if keychainValue(for: key) != mirrored { set(mirrored, for: key) }
+			return mirrored
+		}
+		guard let value = keychainValue(for: key) else { return nil }
+		// Seed the mirror for values saved before it existed.
+		set(value, for: key)
+		return value
+	}
+
+	/// Drop the database key + session flag but keep apiId/apiHash/phone,
+	/// so an unrecoverable database can be reset and the user only has
+	/// to enter a fresh login code once.
+	static func resetSessionPreservingCredentials() {
+		set(nil, for: "dbKey")
+		set(nil, for: "sessionReady")
 	}
 }
 
@@ -307,16 +323,73 @@ final class LiveTelegramClient: TelegramClientAdapter {
 		return client
 	}
 
+	private var lastUsedKey: Data?
+
 	private func encryptionKey() -> Data {
-		if let saved = TelegramKeychain.get("dbKey"), let data = Data(base64Encoded: saved) { return data }
+		if let saved = TelegramKeychain.get("dbKey"), let data = Data(base64Encoded: saved) {
+			lastUsedKey = data
+			return data
+		}
 		var bytes = [UInt8](repeating: 0, count: 32)
 		_ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
 		let data = Data(bytes)
 		TelegramKeychain.set(data.base64EncodedString(), for: "dbKey")
+		lastUsedKey = data
 		return data
 	}
 
+	private static func isWrongDatabaseKey(_ error: Swift.Error) -> Bool {
+		guard let td = error as? TDLibKit.Error else { return false }
+		return td.code == 401 && td.message.localizedCaseInsensitiveContains("encryption key")
+	}
+
+	private func discardClient() async {
+		if let client { _ = try? await client.close() }
+		client = nil; manager = nil; configured = false
+	}
+
+	/// "401 Wrong database encryption key": the saved key no longer
+	/// opens the on-disk database (keychain group changed across a
+	/// re-sign). Recover once — first with the mirrored key if it
+	/// differs from the one just tried, otherwise reset the database
+	/// cleanly (credentials kept) so login prompts for a code once
+	/// instead of looping on the raw error forever.
 	func login(credentials: TelegramCredentials, code: String?, password: String?) async throws {
+		do {
+			try await loginAttempt(credentials: credentials, code: code, password: password)
+		} catch let error where Self.isWrongDatabaseKey(error) {
+			await discardClient()
+			if let mirrored = TelegramKeychain.mirroredValue(for: "dbKey"),
+			   let mirroredData = Data(base64Encoded: mirrored),
+			   mirroredData != lastUsedKey {
+				TelegramKeychain.set(mirrored, for: "dbKey")
+				do {
+					try await loginAttempt(credentials: credentials, code: code, password: password)
+					return
+				} catch let retryError where Self.isWrongDatabaseKey(retryError) {
+					await discardClient()
+				}
+			}
+			// Unrecoverable: wipe only the Telegram database, keep
+			// apiId/apiHash/phone, and start a fresh login. This
+			// throws needCode/needPassword, which surfaces the
+			// Connect card exactly once.
+			// The mirror lives inside the database directory, so
+			// capture the credentials before wiping and restore
+			// them after — the user re-enters only a login code.
+			let savedCredentials = ["apiId", "apiHash", "phone"].compactMap { key in
+				TelegramKeychain.get(key).map { (key, $0) }
+			}
+			let dir = URL.applicationSupportDirectory.appendingPathComponent("Telegram", isDirectory: true)
+			try? FileManager.default.removeItem(at: dir)
+			TelegramKeychain.resetSessionPreservingCredentials()
+			for (key, value) in savedCredentials { TelegramKeychain.set(value, for: key) }
+			lastUsedKey = nil
+			try await loginAttempt(credentials: credentials, code: code, password: password)
+		}
+	}
+
+	private func loginAttempt(credentials: TelegramCredentials, code: String?, password: String?) async throws {
 		let apiIdText = credentials.apiId.filter(\.isNumber)
 		let apiHash = credentials.apiHash.trimmingCharacters(in: .whitespacesAndNewlines)
 		var phone = credentials.phone.filter { $0.isNumber || $0 == "+" }
@@ -600,8 +673,11 @@ final class LiveTelegramClient: TelegramClientAdapter {
 
 func telegramErrorMessage(_ error: Swift.Error) -> String {
 	if let td = error as? TDLibKit.Error {
-		return td.code == 406 ? String.localized("Telegram error 406.")
-			: String.localized("Telegram error %lld: %@", arguments: td.code, td.message)
+		if td.code == 406 { return String.localized("Telegram error 406.") }
+		if td.code == 401 && td.message.localizedCaseInsensitiveContains("encryption key") {
+			return String.localized("Telegram session was reset. Enter the login code to connect again.")
+		}
+		return String.localized("Telegram error %lld: %@", arguments: td.code, td.message)
 	}
 	return error.localizedDescription
 }

@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UserNotifications
 import Nuke
 import IDeviceSwift
 import BackgroundTasks
@@ -57,6 +58,13 @@ struct RyukSignApp: App {
             DownloadManager.keepRecentKey: true
         ])
         Trash.purge()
+        // Categories must exist before any background notification is
+        // posted, or iOS collapses them into the generic summary.
+        NotificationRouter.registerCategories()
+        if !UserDefaults.standard.bool(forKey: "wasm.notifications.v56Reset") {
+            UserDefaults.standard.set(true, forKey: "wasm.notifications.v56Reset")
+            UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+        }
 
         // Enable liquid glass on iOS 19+
         if #available(iOS 19.0, *),
@@ -127,6 +135,8 @@ struct RyukSignApp: App {
                 }
             }
             .onAppear {
+                // Instant Home: cached catalogs first, refresh behind.
+                Task { await SourcesViewModel.shared.preloadCachedSources(Storage.shared.getSources()) }
                 UIApplication.topViewController()?.view.window?.tintColor = UIColor(Color.userTint)
                 ToastWindowManager.shared.ensure()
                 UIUserInterfaceStyle.saved.apply()

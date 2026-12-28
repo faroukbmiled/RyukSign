@@ -90,7 +90,7 @@ struct SelfUpdateSheet: View {
 	private func _notesMaxHeight(containerHeight: CGFloat) -> CGFloat {
 		// Keep the whole card on screen on small phones: the notes area
 		// is the flexible part, and a failure adds footer rows.
-		let base = min(max(containerHeight - 580, 90), 260)
+		let base = min(max(containerHeight - 660, 90), 260)
 		return _failure == nil ? base : max(base - 70, 60)
 	}
 
@@ -116,9 +116,9 @@ struct SelfUpdateSheet: View {
 			_closeButton
 				.padding(14)
 		}
-		.background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+		.modifier(_UpdateCardGlass())
 		.overlay {
-			RoundedRectangle(cornerRadius: 28, style: .continuous)
+			RoundedRectangle(cornerRadius: 32, style: .continuous)
 				.strokeBorder(
 					LinearGradient(
 						colors: [Color.white.opacity(0.35), Color.primary.opacity(0.08)],
@@ -128,7 +128,7 @@ struct SelfUpdateSheet: View {
 					lineWidth: 1
 				)
 		}
-		.shadow(color: .black.opacity(0.28), radius: 32, y: 14)
+		.shadow(color: .black.opacity(0.32), radius: 36, y: 16)
 	}
 
 	@ViewBuilder
@@ -136,9 +136,9 @@ struct SelfUpdateSheet: View {
 		if _isCancellable {
 			Button(.localized("Cancel")) { _manager.endFlow() }
 				.font(.subheadline.weight(.semibold))
-				.padding(.horizontal, 14)
-				.padding(.vertical, 7)
-				.background(.ultraThinMaterial, in: Capsule())
+				.padding(.horizontal, 16)
+				.frame(minHeight: 36)
+				.wasmGlassButton(corner: 13)
 		} else {
 			Button {
 				dismiss()
@@ -146,8 +146,8 @@ struct SelfUpdateSheet: View {
 				Image(systemName: "xmark")
 					.font(.footnote.weight(.bold))
 					.foregroundStyle(.secondary)
-					.frame(width: 30, height: 30)
-					.background(Color.primary.opacity(0.08), in: Circle())
+					.frame(width: 34, height: 34)
+					.wasmGlassButton(corner: 12)
 			}
 			.accessibilityLabel(String.localized(_isWorking ? "Hide" : "Close"))
 		}
@@ -156,54 +156,80 @@ struct SelfUpdateSheet: View {
 	// MARK: Header
 
 	private var _header: some View {
-		VStack(spacing: 10) {
-			Text(_title.uppercased())
-				.font(.caption.weight(.bold))
-				.foregroundStyle(Color.accentColor)
-				.padding(.horizontal, 12)
-				.padding(.vertical, 5)
-				.background(Color.accentColor.opacity(0.14), in: Capsule())
-
-			Image.currentAppIcon.appIconStyle(size: 72)
-				.shadow(color: .black.opacity(0.18), radius: 12, y: 6)
+		VStack(spacing: 14) {
+			ZStack {
+				// Watusi-style hero band: brand gradient with the app
+				// icon watermarked behind a ringed icon.
+				LinearGradient(
+					colors: [Color.accentColor.opacity(0.85), Color.teal.opacity(0.65), Color.indigo.opacity(0.55)],
+					startPoint: .topLeading,
+					endPoint: .bottomTrailing
+				)
+				Image.currentAppIcon
+					.resizable()
+					.scaledToFill()
+					.frame(width: 220, height: 220)
+					.opacity(0.16)
+					.blur(radius: 18)
+					.offset(x: 90, y: -30)
+				VStack(spacing: 10) {
+					Text(_title.uppercased())
+						.font(.caption2.weight(.heavy))
+						.kerning(1.2)
+						.foregroundStyle(.white)
+						.padding(.horizontal, 14)
+						.frame(minHeight: 30)
+						.wasmGlassButton(corner: 11)
+					Image.currentAppIcon.appIconStyle(size: 72)
+						.overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.white.opacity(0.5), lineWidth: 1))
+						.shadow(color: .black.opacity(0.3), radius: 16, y: 8)
+				}
+				.padding(.vertical, 20)
+			}
+			.frame(maxWidth: .infinity)
+			.clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
 
 			Text(_releaseTitle)
-				.font(.title3.bold())
+				.font(.title2.bold())
 				.multilineTextAlignment(.center)
 				.lineLimit(2)
 
 			HStack(spacing: 8) {
 				if release.change != .reinstall {
-					Text(Bundle.main.version)
-						.foregroundStyle(.secondary)
+					_chip("v\(Bundle.main.version)", icon: "iphone")
 					Image(systemName: "arrow.right")
 						.font(.caption2.weight(.bold))
 						.foregroundStyle(.secondary)
+						.flipsForRightToLeftLayoutDirection(true)
 				}
-				Text(release.version)
-					.fontWeight(.semibold)
-					.foregroundStyle(Color.accentColor)
+				_chip("v\(release.version)", icon: "sparkles", tinted: true)
+				if release.assetSize > 0 {
+					_chip(ByteCountFormatter.string(fromByteCount: release.assetSize, countStyle: .file), icon: "arrow.down.circle")
+				}
 				if let date = release.publishedAt {
-					Text(verbatim: "·")
-						.foregroundStyle(.secondary)
-					Text(date.formatted(date: .abbreviated, time: .omitted))
-						.foregroundStyle(.secondary)
+					_chip(date.formatted(date: .abbreviated, time: .omitted), icon: "calendar")
 				}
 			}
-			.font(.subheadline)
-			.monospacedDigit()
-			.padding(.horizontal, 14)
-			.padding(.vertical, 7)
-			.background(Color.primary.opacity(0.06), in: Capsule())
 		}
 		.frame(maxWidth: .infinity)
+	}
+
+	private func _chip(_ text: String, icon: String, tinted: Bool = false) -> some View {
+		Label(text, systemImage: icon)
+			.font(.caption.weight(.semibold))
+			.monospacedDigit()
+			.lineLimit(1)
+			.foregroundStyle(tinted ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Color.secondary))
+			.padding(.horizontal, 12)
+			.frame(minHeight: 32)
+			.wasmGlassButton(corner: 12)
 	}
 
 	// MARK: Notes
 
 	private func _notes(maxHeight: CGFloat) -> some View {
 		VStack(alignment: .leading, spacing: 8) {
-			Text(.localized(release.change == .update ? "What's New" : "Release Notes"))
+			Label(.localized(release.change == .update ? "What's New" : "Release Notes"), systemImage: "list.bullet.rectangle")
 				.font(.headline)
 			ScrollView {
 				MarkdownView(text: release.notes)
@@ -229,6 +255,9 @@ struct SelfUpdateSheet: View {
 				}
 			}
 		}
+		.padding(14)
+		.background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+		.overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.7))
 		.frame(maxWidth: .infinity, alignment: .leading)
 	}
 
@@ -273,17 +302,16 @@ struct SelfUpdateSheet: View {
 			Button {
 				_manager.beginUpdate(to: release)
 			} label: {
-				Text(_failure == nil ? _actionTitle : .localized("Try Again"))
+				Label(_failure == nil ? _actionTitle : .localized("Try Again"), systemImage: "arrow.down.app.fill")
 					.font(.headline)
+					.foregroundStyle(Color.accentColor)
 					.lineLimit(1)
 					.minimumScaleFactor(0.8)
 					.frame(maxWidth: .infinity)
-					.frame(height: 52)
+					.frame(height: 58)
+					.wasmGlassButton(corner: 20)
 			}
-			.buttonStyle(.borderedProminent)
-			.buttonBorderShape(.capsule)
-			.controlSize(.large)
-			.shadow(color: Color.accentColor.opacity(0.35), radius: 14, y: 6)
+			.buttonStyle(PressableStyle(scale: 0.98))
 
 			if offersReminders, _failure == nil {
 				HStack(spacing: 10) {
@@ -324,11 +352,27 @@ struct SelfUpdateSheet: View {
 				.lineLimit(1)
 				.minimumScaleFactor(0.8)
 				.frame(maxWidth: .infinity)
-				.frame(height: 46)
-				.background(Color.primary.opacity(0.07), in: Capsule())
+				.frame(height: 50)
+				.wasmGlassButton(corner: 17)
 		}
 		.buttonStyle(.plain)
 		.foregroundStyle(role == .destructive ? AnyShapeStyle(Color.red) : AnyShapeStyle(Color.primary))
+	}
+}
+
+/// Real Liquid Glass on iOS 26, material glass before that.
+private struct _UpdateCardGlass: ViewModifier {
+	func body(content: Content) -> some View {
+		#if compiler(>=6.2)
+		if #available(iOS 26.0, *) {
+			content.glassEffect(.regular, in: .rect(cornerRadius: 32))
+		} else { _material(content) }
+		#else
+		_material(content)
+		#endif
+	}
+	private func _material(_ content: Content) -> some View {
+		content.background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 32, style: .continuous))
 	}
 }
 

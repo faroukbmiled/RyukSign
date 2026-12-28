@@ -65,10 +65,9 @@ final class AppInstaller: ObservableObject {
 		guard _completion == nil, !_hasFinished else { return }
 		_completion = completion
 
-		guard _isSharing || app.identifier != Bundle.main.bundleIdentifier! || _installationMethod == 1 else {
-			_finish(.failure(Self.error(.localized("To update %@ itself, switch Installation Type to iDevice in Settings, connect pairing, then install again.", arguments: Bundle.main.name))))
-			return
-		}
+		// Self-install is allowed with both methods: iDevice over
+		// pairing, or Server via the built-in local OTA server
+		// (original Feather method) where iOS prompts to install.
 
 		_statusObserver = viewModel.$status
 			.receive(on: DispatchQueue.main)
@@ -143,7 +142,7 @@ final class AppInstaller: ObservableObject {
 	}
 
 	private func _switchToServer() throws {
-		guard LoopbackVPN.usesServerOnMobileData, app.identifier != Bundle.main.bundleIdentifier else {
+		guard LoopbackVPN.usesServerOnMobileData else {
 			throw Self.error(LoopbackVPN.mobileDataMessage)
 		}
 		FileLogger.log("blocked on mobile data, using the server method", category: "install")

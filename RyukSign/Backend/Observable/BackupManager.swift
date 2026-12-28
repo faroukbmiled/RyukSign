@@ -203,6 +203,7 @@ final class BackupManager {
 		"Feather.downloadBubblePositionY",
 		"Feather.webManager.pass", // secret, never in a plain settings export
 		"wasm.profileImagePath", // device-local file path; image itself is not backed up
+		"wasm.backgroundImagePath", // same: local file, link still backs up
 	]
 
 	/// Keys outside the app prefixes that are still ours to restore.
