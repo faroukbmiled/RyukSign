@@ -27,7 +27,7 @@ $(SCHEMES):
 	    ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES=NO \
 	    SUPPORTS_MACCATALYST=NO \
 	    COMPILER_INDEX_STORE_ENABLE=NO \
-	    SWIFT_COMPILATION_MODE=incremental \
+	    SWIFT_COMPILATION_MODE=wholemodule COPY_PHASE_STRIP=YES STRIP_INSTALLED_PRODUCT=YES \
 	    DEBUG_INFORMATION_FORMAT=dwarf \
 	    RYUKSIGN_BUILD_COMMIT="$$(git rev-parse --short=7 HEAD 2>/dev/null || echo unknown)" \
 	    RYUKSIGN_BUILD_DATE="$$(date -u +%Y%m%d%H%M)"
@@ -45,7 +45,7 @@ $(SCHEMES):
 	ln -sf "$(STAGE)/Payload" Payload
 	
 	mkdir -p packages
-	zip -r1 "packages/WasmSign.ipa" Payload
+	zip -r9 "packages/WasmSign.ipa" Payload
 
 maccatalyst:
 	xcodebuild \
