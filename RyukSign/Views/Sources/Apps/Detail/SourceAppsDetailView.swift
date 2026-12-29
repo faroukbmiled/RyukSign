@@ -329,20 +329,23 @@ extension SourceAppsDetailView {
 	@ViewBuilder
 	private var _appTitleBlock: some View {
 		VStack(alignment: .leading, spacing: 2) {
+			// Title always complete (v6.6): wraps/shrinks to
+			// fit beside the icon, never truncated.
 			Text(app.currentName)
-				.font(.wasm(.title))
-				.fontWeight(.bold)
+				.font(.wasm(size: app.currentName.count > 28 ? 20 : 24, weight: .bold))
 				.foregroundColor(.primary)
+				.lineLimit(nil)
+				.minimumScaleFactor(0.7)
+				.fixedSize(horizontal: false, vertical: true)
 			Text(verbatim: _headerDescription)
 				.font(.wasm(.subheadline))
 				.foregroundColor(.secondary)
+				.lineLimit(2)
 
 			Spacer()
 
 			_appActionRow
 		}
-			.lineLimit(2)
-			.truncationMode(.tail)
 			.fixedSize(horizontal: false, vertical: true)
 			.frame(maxWidth: .infinity, alignment: .leading)
 			.layoutPriority(1)
