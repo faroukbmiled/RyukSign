@@ -158,7 +158,7 @@ extension SettingsView {
 
         NBSection(String.localized("Profile")) {
             HStack(spacing: 10) {
-                SettingsLabel(String.localized("Profile Name"), systemImage: "person.text.rectangle.fill", color: .blue)
+                SettingsLabel(String.localized("Profile Name"), systemImage: "person.text.rectangle", color: .blue)
                 Spacer()
                 TextField(String.localized("Your name"), text: $_profileName)
                     .multilineTextAlignment(.trailing)
@@ -218,7 +218,7 @@ extension SettingsView {
 
         NBSection(String.localized("Sources & Updates")) {
             NavigationLink { TelegramFilesView() } label: {
-                SettingsLabel(String.localized("IPAs from Telegram"), systemImage: "paperplane.fill", color: .blue)
+                SettingsLabel(String.localized("IPAs from Telegram"), systemImage: "paperplane", color: .blue)
             }
             _link(.sources)
             _link(.appUpdates)
@@ -247,7 +247,7 @@ extension SettingsView {
             _showProfileEditor = true
         } label: {
             HStack {
-                SettingsLabel(String.localized("Profile Picture"), systemImage: "person.crop.circle.fill", color: .gray)
+                SettingsLabel(String.localized("Profile Picture"), systemImage: "person.crop.circle", color: .blue)
                 Spacer()
                 Image(systemName: "chevron.right")
                     .font(.wasm(.caption).weight(.semibold))
@@ -383,7 +383,7 @@ extension SettingsView {
                     UIApplication.open(FileManager.default.certificates.toSharedDocumentsURL()!)
                 }
             } label: {
-                RowLabel(title: .localized("Open in Files"), systemImage: "folder.fill", color: .blue)
+                RowLabel(title: .localized("Open in Files"), systemImage: "folder", color: .blue)
             }
         }
     }

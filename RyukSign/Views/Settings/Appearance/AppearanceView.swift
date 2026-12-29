@@ -123,7 +123,7 @@ struct AppearanceView: View {
 						Text(verbatim: .localized("Hero Sources"))
 						NewTag(setting: "heroSources")
 						Spacer()
-						Text(_heroSourcesRaw.isEmpty ? .localized("All") : "\(_heroSourcesRaw.split(separator: ",").count)/2")
+						Text(_heroSourcesRaw.isEmpty ? .localized("All") : "\(min(_heroSourcesRaw.split(separator: ",").count, 3))/3")
 							.foregroundStyle(.secondary)
 					}
 				}
@@ -340,30 +340,47 @@ struct AppearanceView: View {
 
 
 extension AppearanceView {
-	/// Pick up to 2 sources for the hero (empty = all).
+	/// Pick up to 3 sources for the hero (empty = all).
+	/// At 3 chosen, every unchosen source is locked
+	/// (disabled, lock shown) until one is deselected —
+	/// never silently swapped out.
 	var _heroSourcesPicker: some View {
 		NBList(String.localized("Hero Sources")) {
 			NBSection(String.localized("Hero Sources")) {
 				ForEach(_heroSourceOptions, id: \.key) { option in
+					let isPicked = _heroPicked.contains(option.key)
+					let isLocked = !isPicked && _heroPicked.count >= 3
 					Button {
 						_toggleHeroSource(option.key)
 					} label: {
 						HStack {
-							Text(option.name).foregroundStyle(.primary)
+							Text(option.name)
+								.foregroundStyle(isLocked ? .secondary : .primary)
 							Spacer()
-							if _heroPicked.contains(option.key) {
+							if isPicked {
 								Image(systemName: "checkmark").foregroundStyle(Color.wasmSeeAll)
+							} else if isLocked {
+								Image(systemName: "lock.fill")
+									.font(.wasm(.footnote))
+									.foregroundStyle(.secondary)
 							}
 						}
+						.opacity(isLocked ? 0.55 : 1)
 					}
+					.disabled(isLocked)
+					.accessibilityAddTraits(isPicked ? .isSelected : [])
 				}
 			} footer: {
-				Text(verbatim: .localized("Choose up to 2 sources for the hero. None chosen means every source."))
+				Text(verbatim: String(
+					format: .localized("%d/3 selected. Choose up to 3 sources for the hero. None chosen means every source."),
+					min(_heroPicked.count, 3)))
 			}
 		}
 	}
 
-	var _heroPicked: [String] { _heroSourcesRaw.split(separator: ",").map(String.init) }
+	var _heroPicked: [String] {
+		Array(_heroSourcesRaw.split(separator: ",").prefix(3).map(String.init))
+	}
 
 	var _heroSourceOptions: [(key: String, name: String)] {
 		var seen = Set<String>()
@@ -379,10 +396,12 @@ extension AppearanceView {
 		var picked = _heroPicked
 		if picked.contains(key) {
 			picked.removeAll { $0 == key }
-		} else if picked.count < 2 {
+		} else if picked.count < 3 {
 			picked.append(key)
 		} else {
-			picked = [picked[1], key]
+			// Full: locked rows are disabled, and a tap that
+			// somehow lands changes nothing.
+			return
 		}
 		_heroSourcesRaw = picked.joined(separator: ",")
 	}

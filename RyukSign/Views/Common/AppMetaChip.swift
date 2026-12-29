@@ -45,6 +45,7 @@ struct AppMetaChip: View, Equatable {
 			.font(.wasm(.caption2).weight(style == .plain ? .medium : .semibold))
 			.foregroundStyle(_foreground)
 			.lineLimit(1)
+			.minimumScaleFactor(0.7)
 			.truncationMode(.tail)
 			.padding(.horizontal, 6)
 			.frame(height: 18)

@@ -21,6 +21,9 @@ struct ToastSettingsView: View {
 	@AppStorage(ToastPreferences.timerBarKey) private var _timerBar = false
 	@AppStorage(ToastPreferences.hapticsKey) private var _haptics = true
 	@State private var _sampleKind: ToastKind = .success
+	@ObservedObject private var _keepAlive = BackgroundKeepAlive.shared
+	@AppStorage(BackgroundKeepAlive.enabledKey) private var _keepAliveEnabled = false
+	@AppStorage(BackgroundKeepAlive.methodKey) private var _keepAliveMethod: BackgroundKeepAlive.Method = .audio
 
 	private var _sample: ToastItem {
 		ToastItem(
@@ -41,6 +44,28 @@ struct ToastSettingsView: View {
 				}
 			} footer: {
 				Text(verbatim: .localized("Notifications about downloads, imports and signing while WasmSign isn't open. Live Activities stay on."))
+			}
+
+			NBSection(String.localized("Stay Running in Background")) {
+				Toggle(isOn: $_keepAliveEnabled) {
+					_label(String.localized("Keep WasmSign Running"), systemImage: "waveform", newTag: "keepAlive")
+				}
+				.settingsAnchor(String.localized("Keep WasmSign Running"))
+				.onChange(of: _keepAliveEnabled) { BackgroundKeepAlive.shared.setEnabled($0) }
+				if _keepAliveEnabled {
+					Picker(selection: $_keepAliveMethod) {
+						ForEach(BackgroundKeepAlive.Method.allCases, id: \.self) { method in
+							Label(method.title, systemImage: method.systemImage).tag(method)
+						}
+					} label: {
+						_label(String.localized("Method"), systemImage: _keepAliveMethod.systemImage, newTag: "keepAliveMethod")
+					}
+					.pickerStyle(.segmented)
+					.settingsAnchor(String.localized("Method"))
+					.onChange(of: _keepAliveMethod) { BackgroundKeepAlive.shared.setMethod($0) }
+				}
+			} footer: {
+				Text(verbatim: String.localized("Keeps WasmSign alive in the background with silent audio or low-accuracy location (your location is never stored or sent), checking for updates every 15 minutes and notifying you without reopening the app. Location needs Always location access and shows the location indicator. This uses extra battery the whole time it is on, and force-quitting WasmSign from the app switcher stops it until you open the app again.") + (_keepAlive.isRunning ? " " + String.localized("Running now.") : "") + (_keepAlive.lastError.map { " " + $0 } ?? ""))
 			}
 
 			NBSection(String.localized("In the App")) {

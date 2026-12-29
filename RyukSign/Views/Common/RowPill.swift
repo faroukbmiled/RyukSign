@@ -9,7 +9,7 @@ import SwiftUI
 
 struct RowPill: View {
 	enum Style {
-		case plain, prominent, quiet
+		case plain, prominent, quiet, update
 	}
 
 	let title: String
@@ -18,9 +18,9 @@ struct RowPill: View {
 
 	private var _foreground: Color {
 		switch style {
-		case .plain: .wasmAction
-		case .prominent: .wasmAction
-		case .quiet: Color.wasmAction.opacity(0.55)
+		case .plain, .prominent: .primary
+		case .quiet: Color.primary.opacity(0.55)
+		case .update: .white
 		}
 	}
 
@@ -35,8 +35,12 @@ struct RowPill: View {
 		.foregroundStyle(_foreground)
 		.padding(.horizontal, 16)
 		.frame(minHeight: 38)
-		// Clear glass has no tint fill, so prominent (UPDATE) is
-		// told apart by the monochrome ring, not a stronger fill.
-		.wasmGlassButton(corner: 14, emphasized: style == .prominent)
+		// Plain/prominent/quiet: clear interactive glass
+		// harmonious with the background, adaptive primary
+		// ink (prominent adds the monochrome ring). UPDATE
+		// stays green glass with white ink, everywhere.
+		.wasmGlassButton(corner: 14,
+						 emphasized: style == .prominent,
+						 tone: style == .update ? .updateGreen : .adaptive)
 	}
 }

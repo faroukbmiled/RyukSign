@@ -67,39 +67,42 @@ enum SettingsPage: CaseIterable {
 		}
 	}
 
-	/// Filled SF Symbols, the way iOS Settings draws them white
-	/// on a coloured tile (see SettingsIconTile).
+	/// Cute, simple outline SF Symbols (modern Apple style),
+	/// drawn in the row colour on a soft tint of it — see
+	/// SettingsIconTile, which adapts tint depth to
+	/// light/dark mode. No filled glyphs.
 	var systemImage: String {
 		switch self {
-		case .about: "info.circle.fill"
-		case .appearance: "paintpalette.fill"
+		case .about: "info.circle"
+		case .appearance: "paintpalette"
 		case .language: "globe"
-		case .appIcon: "app.fill"
-		case .tabBar: "rectangle.bottomthird.inset.filled"
-		case .notifications: "bell.badge.fill"
-		case .confirmations: "hand.raised.fill"
-		case .sources: "square.stack.3d.up.fill"
-		case .downloads: "arrow.down.circle.fill"
+		case .appIcon: "app.dashed"
+		case .tabBar: "rectangle.split.3x1"
+		case .notifications: "bell.badge"
+		case .confirmations: "hand.raised"
+		case .sources: "square.stack.3d.up"
+		case .downloads: "arrow.down.circle"
 		case .selfUpdates: "arrow.triangle.2.circlepath"
 		case .appUpdates: "app.badge.checkmark"
-		case .library: "books.vertical.fill"
-		case .certificates: "checkmark.seal.fill"
-		case .reSignApps: "arrow.triangle.2.circlepath"
+		case .library: "books.vertical"
+		case .certificates: "checkmark.seal"
+		case .reSignApps: "arrow.2.squarepath"
 		case .signingOptions: "signature"
-		case .tweaks: "wrench.and.screwdriver.fill"
+		case .tweaks: "wrench.and.screwdriver"
 		case .installation: "arrow.down.app"
-		case .filesCompression: "archivebox.fill"
+		case .filesCompression: "archivebox"
 		case .webManager: "externaldrive.badge.wifi"
 		case .storage: "internaldrive"
-		case .history: "clock.fill"
-		case .logs: "list.bullet.rectangle.fill"
+		case .history: "clock"
+		case .logs: "list.bullet.rectangle"
 		case .backup: "clock.arrow.circlepath"
-		case .reset: "trash.fill"
+		case .reset: "trash"
 		}
 	}
 
-	/// Tile colour per page, from Apple's system palette the way
-	/// iOS Settings assigns one colour per row.
+	/// Symbol/tint colour per page, from Apple's system
+	/// palette — one harmonious colour per row, adapted to
+	/// light/dark by SettingsIconTile.
 	var iconColor: Color {
 		switch self {
 		case .about, .tabBar, .storage, .logs: .gray

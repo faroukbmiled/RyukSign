@@ -32,9 +32,10 @@ final class HomeHeroTransitionModel: ObservableObject {
 
 	func update(fractionalPage value: CGFloat) {
 		let clamped = max(0, value)
-		// Sub-0.2%-of-a-page jitter must not invalidate anything;
-		// at 0.002 steps the blend still moves ~500 times per page.
-		guard !isLive || abs(clamped - fractionalPage) >= 0.002 else { return }
+		// 1%-of-a-page steps: the ambient blend still moves
+		// ~100 times per page, but the full-screen background
+		// host no longer re-renders ~500 times per swipe.
+		guard !isLive || abs(clamped - fractionalPage) >= 0.01 else { return }
 		fractionalPage = clamped
 		isLive = true
 	}
@@ -118,10 +119,63 @@ private struct _HeroSnap: ViewModifier {
 	}
 }
 
-struct HomeView: View {
-	@ObservedObject private var _sourcesVM = SourcesViewModel.shared
+/// Updates-shelf gate, isolated so AppUpdateChecker /
+/// GeneralUpdatesModel publishes re-render only the shelf
+/// (and only when it appears/disappears or its content
+/// changes), never the whole Home page mid-scroll.
+private struct _HomeUpdatesGate<Content: View>: View {
 	@ObservedObject private var _updates = AppUpdateChecker.shared
 	@ObservedObject private var _general = GeneralUpdatesModel.shared
+	@ViewBuilder var content: (Bool) -> Content
+	var body: some View {
+		content(!_updates.updates.isEmpty || !_general.newVersions.isEmpty)
+	}
+}
+
+/// Notifications bell with its badge, isolated for the
+/// same reason: a badge recount re-renders this 44pt
+/// circle only.
+private struct _HomeNotificationsBell: View {
+	let onHero: Bool
+	@ObservedObject private var _general = GeneralUpdatesModel.shared
+	@Environment(\.layoutDirection) private var _layoutDirection
+
+	var body: some View {
+		NavigationLink {
+			HomeUpdatesView()
+		} label: {
+			Image(systemName: "bell.fill")
+				.font(.wasm(size: 19, weight: .medium))
+				.foregroundStyle(onHero ? Color.black : Color.wasmAction)
+				.frame(width: 44, height: 44)
+				.modifier(ClearGlassCircle(tone: onHero ? .onDark : .adaptive))
+				.overlay(alignment: .topTrailing) {
+					if _general.badgeCount > 0 {
+						Text("\(_general.badgeCount)")
+							.font(.wasm(.caption2).weight(.bold))
+							.foregroundStyle(.white)
+							.padding(.horizontal, 6).padding(.vertical, 2)
+							.background(Color.red, in: Capsule())
+							.offset(x: _layoutDirection == .rightToLeft ? -6 : 6, y: -6)
+					}
+				}
+		}
+		.buttonStyle(PressableStyle(scale: 0.92))
+		.accessibilityLabel(String.localized("Notifications"))
+	}
+}
+
+struct HomeView: View {
+	// Deliberately NOT @ObservedObject for the catalog /
+	// updates / general models: observing them here meant
+	// every publish (a catalog landing, a badge recount)
+	// re-rendered the whole Home page mid-scroll. Catalog
+	// publishes bump _catalogRevision via onReceive below
+	// (the rebuild key), the bell badge and the Updates
+	// shelf observe their models in isolated subviews, and
+	// everything else reads the shared models directly.
+	private var _sourcesVM: SourcesViewModel { SourcesViewModel.shared }
+	@State private var _catalogRevision = 0
 	@ObservedObject private var _selfUpdate = SelfUpdateManager.shared
 	@ObservedObject private var _prefs = HomePreferences.shared
 	@State private var _showSelfUpdate = false
@@ -182,7 +236,7 @@ struct HomeView: View {
 	/// Persisted, so a relaunch continues through the pool
 	/// instead of restarting on the same first ten apps.
 	@AppStorage("wasm.hero.rotation") private var _heroRotation = 0
-	/// Hero sources picker (max 2 sourceKeys, comma-joined;
+	/// Hero sources picker (max 3 sourceKeys, comma-joined;
 	/// empty = every source). Settings > Appearance > Home.
 	@AppStorage("wasm.hero.sources") private var _heroSourcesRaw = ""
 	/// Status-bar height, measured from the root geometry, so the
@@ -279,13 +333,16 @@ struct HomeView: View {
 		let name: String
 		let subtitle: String
 		let version: String?
-		/// Formatted on demand for the shelf rows that show it:
-		/// relative-date formatting for every app in every
-		/// catalog, on every rebuild, was measurable launch cost
-		/// for text almost none of those entries ever display.
-		var dateText: String? {
-			date == .distantPast ? nil : date.formatted(.relative(presentation: .named))
-		}
+		/// Relative-date text, formatted once when the entry
+		/// is built (off-main in the rebuild). Formatting it
+		/// in the row body meant every visible row paid a
+		/// relative-date format on every scroll render.
+		let dateText: String?
+		/// True when this entry's source is one of the user's
+		/// games sources (name/subtitle says games, or most
+		/// of its catalog is filed under game categories).
+		/// Games to Try is sourced from those first.
+		let fromGamesSource: Bool
 		/// Real download count from the source, when it has one.
 		let downloads: Int64?
 		/// Name with version suffixes/punctuation stripped, so
@@ -302,6 +359,22 @@ struct HomeView: View {
 		}
 	}
 
+
+	/// Is this one of the user's games sources? Its name,
+	/// id or subtitle says so as a whole word ("iOS Games",
+	/// "GameHub"), or — checked by the caller, which has
+	/// the catalog — most of its apps are filed under game
+	/// categories. Description is deliberately not read: a
+	/// general source mentioning "apps and games" is not a
+	/// games source.
+	static func _isGamesSource(name: String?, id: String?, subtitle: String?) -> Bool {
+		let text = [name, id, subtitle].compactMap { $0 }
+			.joined(separator: " ").lowercased()
+		let words = Set(text.split { !$0.isLetter && !$0.isNumber }
+			.map(String.init))
+		return !words.isDisjoint(with: ["game", "games", "gaming", "gamez",
+									   "gamehub", "gameshub"])
+	}
 
 	/// Games to Try admits REAL games only, built on actual
 	/// games-library signals — never "any app that landed in
@@ -477,7 +550,10 @@ struct HomeView: View {
 	/// Large diverse rotating pool (see _rebuildSections).
 	private var _heroPool: [Entry] {
 		let all = _visible(_sections.hero)
-		let picked = _heroSourcesRaw.split(separator: ",").map(String.init)
+		// At most 3 hero sources, even if an older build or
+		// a restored backup stored more.
+		let picked = Set(_heroSourcesRaw.split(separator: ",")
+			.prefix(3).map(String.init))
 		guard !picked.isEmpty else { return all }
 		let filtered = all.filter { picked.contains($0.sourceKey) || ($0.sourceID.map { picked.contains($0) } ?? false) }
 		return filtered.isEmpty ? all : filtered
@@ -550,13 +626,10 @@ struct HomeView: View {
 	}
 
 	private var _sourcesKey: Int {
-		// O(1): the view model bumps `revision` on every
-		// catalog publish. Sorting + hashing the whole sources
-		// dictionary here ran on EVERY Home render (this is a
-		// .task id), and including isFinished rebuilt all
-		// sections at fetch start/end even when no catalog
-		// had changed.
-		_sourcesVM.revision &* 31 &+ _sourcesVM.completedLoads &* 7 &+ SourceCollections.shared.hiddenApps.count
+		// Bumped only by the onReceive catalog/completed-load
+		// hooks in body — Home does not observe the sources
+		// model itself (see the property note at the top).
+		_catalogRevision &* 31 &+ SourceCollections.shared.hiddenApps.count
 	}
 
 	private func _rebuildSections() async {
@@ -651,6 +724,24 @@ struct HomeView: View {
 					.compactMap { $0?.trimmingCharacters(in: .whitespaces) }
 					.first { !$0.isEmpty }
 				let sourceKey = namedKey ?? fallbackKey
+				// Games source? Name/id/subtitle says games, or
+				// at least half its catalog (min 4 apps) is
+				// filed under a game category/genre.
+				let gameCategoryNames: Set<String> = [
+					"action", "adventure", "arcade", "board", "card",
+					"casino", "dice", "family", "music", "puzzle",
+					"racing", "role playing", "role-playing", "rpg",
+					"simulation", "sports", "strategy", "trivia", "word",
+				]
+				let gameFiled = repo.apps.reduce(0) { count, app in
+					let cat = (app.category ?? "")
+						.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+					return count + ((cat.contains("game")
+						|| gameCategoryNames.contains(cat)) ? 1 : 0)
+				}
+				let fromGamesSource = HomeView._isGamesSource(
+						name: repo.name, id: repo.id, subtitle: repo.subtitle)
+					|| (repo.apps.count >= 4 && gameFiled * 2 >= repo.apps.count)
 				for app in repo.apps {
 					// Apps hidden everywhere stay off Home too.
 					if SourceCollections.isHidden(app, in: repo, hidden: globallyHidden) { continue }
@@ -668,6 +759,11 @@ struct HomeView: View {
 						name: appName,
 						subtitle: cleanSubtitle(app.currentDescription ?? repo.name ?? ""),
 						version: app.currentVersion,
+						dateText: (app.currentDate?.date ?? .distantPast) == .distantPast
+							? nil
+							: (app.currentDate?.date ?? .distantPast)
+								.formatted(.relative(presentation: .named)),
+						fromGamesSource: fromGamesSource,
 						downloads: app.currentDownloadCount))
 				}
 			}
@@ -763,7 +859,11 @@ struct HomeView: View {
 				let artwork = (e.app.firstScreenshotURL ?? e.app.iconURL)?.absoluteString
 				var base = 0.0
 				if e.isFeatured { base += 12 }
-				if e.hasScreenshots { base += 9 }
+				// Real screenshot artwork leads the pool: in
+				// Full Artwork style it IS the hero picture
+				// (no icon is ever blown up as artwork), so
+				// screenshot-less apps only fill in behind.
+				if e.hasScreenshots { base += 18 } else { base -= 20 }
 				if artwork == nil { base -= 500 }
 				if e.date != .distantPast {
 					let ageDays = max(0, heroNow.timeIntervalSince(e.date) / 86_400)
@@ -844,7 +944,8 @@ struct HomeView: View {
 			// one (most downloads, then featured/artwork/newest)
 			// and the copy count itself is an importance signal.
 			typealias GameGroup = (entry: Entry, category: String,
-				copies: Int, featured: Bool, downloads: Int64)
+				copies: Int, featured: Bool, downloads: Int64,
+				fromGamesSource: Bool)
 			var gameGroups: [String: GameGroup] = [:]
 			var gameNameKeys: [String: String] = [:]
 			for e in entries {
@@ -859,20 +960,25 @@ struct HomeView: View {
 				let downloads = e.downloads ?? 0
 				guard var group = gameGroups[key] else {
 					gameGroups[key] = (e, heroCategory(cat, game: true),
-						1, e.isFeatured, downloads)
+						1, e.isFeatured, downloads, e.fromGamesSource)
 					continue
 				}
 				group.copies += 1
+				group.fromGamesSource = group.fromGamesSource || e.fromGamesSource
 				group.featured = group.featured || e.isFeatured
 				group.downloads = max(group.downloads, downloads)
 				let current = group.entry
-				let better = downloads != (current.downloads ?? 0)
-					? downloads > (current.downloads ?? 0)
-					: e.isFeatured != current.isFeatured
-						? e.isFeatured
-						: e.hasScreenshots != current.hasScreenshots
-							? e.hasScreenshots
-							: e.date > current.date
+				// The copy shown comes from the games source
+				// when one carries the game.
+				let better = e.fromGamesSource != current.fromGamesSource
+					? e.fromGamesSource
+					: downloads != (current.downloads ?? 0)
+						? downloads > (current.downloads ?? 0)
+						: e.isFeatured != current.isFeatured
+							? e.isFeatured
+							: e.hasScreenshots != current.hasScreenshots
+								? e.hasScreenshots
+								: e.date > current.date
 				if better { group.entry = e }
 				gameGroups[key] = group
 			}
@@ -881,6 +987,13 @@ struct HomeView: View {
 			var gamePool: [GameCandidate] = gameGroups.values.map { group in
 				let e = group.entry
 				var base = 0.0
+				// Games to Try is sourced from the user's games
+				// source(s) first: every game they carry ranks
+				// ahead of the general catalog, which only
+				// fills the shelf when the games sources run
+				// out (or the user has none) — the existing
+				// real-games importance order is the fallback.
+				if group.fromGamesSource { base += 1_000 }
 				if group.downloads > 0 {
 					base += min(40, log10(Double(group.downloads) + 1) * 7)
 				}
@@ -1158,7 +1271,8 @@ struct HomeView: View {
 					guard seenNames.insert(e.normalizedName).inserted else { return }
 					if seen.insert(key(e)).inserted { result.append(e) }
 				}
-				for item in gamesChart where result.count < 30 {
+				var chartGames: [Entry] = []
+				for item in gamesChart {
 					// Bundle-ID chart match: Apple's games
 					// chart is the evidence (veto still
 					// applies). Name-only match: must pass
@@ -1166,13 +1280,31 @@ struct HomeView: View {
 					// non-game app sharing a game's name
 					// never leaks into the section.
 					if let e = byBundle[item.bundleID] {
-						if HomeView._isRealGame(e, chartMatched: true) { push(e) }
+						if HomeView._isRealGame(e, chartMatched: true) { chartGames.append(e) }
 					} else if let e = byName[item.name.lowercased().filter { $0.isLetter || $0.isNumber }],
 							  HomeView._isRealGame(e) {
-						push(e)
+						chartGames.append(e)
 					}
 				}
-				currentGames.forEach { if result.count < 30 { push($0) } }
+				// With a games source in play, the shelf stays
+				// sourced from it: chart matches it carries
+				// lead, then its importance order; chart games
+				// from elsewhere only fill a shelf the games
+				// sources could not fill. Without one, the
+				// chart leads exactly as before.
+				let hasGamesSource = currentGames.contains { $0.fromGamesSource }
+					|| chartGames.contains { $0.fromGamesSource }
+				if hasGamesSource {
+					chartGames.filter { $0.fromGamesSource }
+						.forEach { if result.count < 30 { push($0) } }
+					currentGames.forEach { if result.count < 30 { push($0) } }
+					if result.count < 9 {
+						chartGames.forEach { if result.count < 30 { push($0) } }
+					}
+				} else {
+					chartGames.forEach { if result.count < 30 { push($0) } }
+					currentGames.forEach { if result.count < 30 { push($0) } }
+				}
 				// Only publish when the chart actually
 				// matched something in his sources.
 				if result.count > currentGames.count
@@ -1290,6 +1422,16 @@ struct HomeView: View {
 				await _sourcesVM.loadOnLaunch(Array(_sources))
 			}
 			.task(id: _sourcesKey) { await _rebuildSections() }
+			// Catalog publishes / completed loads bump the
+			// rebuild key without Home observing the model:
+			// isFinished flips and other publishes no longer
+			// re-render the page while scrolling.
+			.onReceive(SourcesViewModel.shared.$sources.dropFirst()) { _ in
+				_catalogRevision &+= 1
+			}
+			.onReceive(SourcesViewModel.shared.$completedLoads.dropFirst()) { _ in
+				_catalogRevision &+= 1
+			}
 			.onAppear { _loadCustomBg() }
 			.onReceive(TabSelectionObserver.shared.$homeRetapped.dropFirst()) { _ in
 				withAnimation(.easeInOut(duration: 0.45)) {
@@ -1340,11 +1482,17 @@ struct HomeView: View {
 	private func _sectionView(_ section: HomeSectionID) -> some View {
 		switch section {
 		case .featured:
-			if !_hero.isEmpty { _heroCarousel(horizontalInset: 40, feedsBackground: false) }
+			if !_hero.isEmpty {
+				_heroCarousel(horizontalInset: 40, feedsBackground: false, showsChrome: false)
+			}
 		case .certificates:
 			_certificateStrip
 		case .updates:
-			if !_updates.updates.isEmpty || !_general.newVersions.isEmpty { _updatesSection }
+			// Isolated observer: update-model publishes
+			// re-render only this shelf, never all of Home.
+			_HomeUpdatesGate { hasUpdates in
+				if hasUpdates { _updatesSection }
+			}
 		case .categories:
 			if !_categories.isEmpty { _categoriesSection }
 		case .gamesToTry:
@@ -1398,46 +1546,66 @@ struct HomeView: View {
 
 	// MARK: - Header
 
-	/// Compact top row when the hero is not showing (another
-	/// filter): bell + profile only, no date/Today text block,
-	/// so Home goes straight into chips and sections. Search
-	/// lives in the Search tab, not on Home.
+	/// Greeting follows the appearance, not the clock:
+	/// light mode is Good Morning, dark mode Good Evening.
 	private var _greetingTitle: String {
-		switch Calendar.current.component(.hour, from: Date()) {
-		case 5..<12: return .localized("Good Morning")
-		case 12..<17: return .localized("Good Afternoon")
-		case 17..<22: return .localized("Good Evening")
-		default: return .localized("Good Night")
-		}
+		_colorScheme == .dark
+			? .localized("Good Evening")
+			: .localized("Good Morning")
 	}
 
-	/// Good Morning title + notifications bell (+ profile),
-	/// above the Cards hero like the approved mockup.
+	/// The name under the greeting: the profile display
+	/// name the user set (WasmProfileStore), else Mustafa.
+	private var _greetingName: String {
+		let name = _profileName
+			.trimmingCharacters(in: .whitespacesAndNewlines)
+		return name.isEmpty ? "Mustafa" : name
+	}
+
+	/// The Home header, one shape everywhere: greeting +
+	/// username on the leading side, glass bell + profile
+	/// trailing. Above the Cards hero / plain header it
+	/// sits on the page; over the Full Screen hero it is
+	/// white on the artwork's top scrim. The text column
+	/// is bounded and truncates, so a long name can never
+	/// push the bell/profile off the edge or overlap them.
+	private func _greetingHeader(onHero: Bool) -> some View {
+		HStack(alignment: .center, spacing: 12) {
+			VStack(alignment: .leading, spacing: 1) {
+				Text(verbatim: _greetingTitle)
+					.font(.wasm(size: 29, weight: .bold))
+					.foregroundStyle(onHero ? Color.white : Color.primary)
+					.lineLimit(1).minimumScaleFactor(0.65)
+					.truncationMode(.tail)
+				Text(verbatim: _greetingName)
+					.font(.wasm(.subheadline).weight(.semibold))
+					.foregroundStyle(onHero
+						? Color.white.opacity(0.82)
+						: Color.secondary)
+					.lineLimit(1).truncationMode(.tail)
+			}
+			.frame(maxWidth: .infinity, alignment: .leading)
+			.shadow(color: onHero ? .black.opacity(0.35) : .clear,
+					radius: 6, y: 2)
+			_notificationsBell(onHero: onHero)
+			if _profileButtonEnabled { _profileButton }
+		}
+		.padding(.horizontal, 20)
+	}
+
+	/// Above the Cards hero, like the approved mockup.
 	private var _greetingRow: some View {
-		HStack(alignment: .center, spacing: 12) {
-			Text(verbatim: _greetingTitle)
-				.font(.wasm(size: 30, weight: .bold))
-				.lineLimit(1).minimumScaleFactor(0.7)
-			Spacer(minLength: 8)
-			_notificationsBell()
-			if _profileButtonEnabled { _profileButton }
-		}
-		.padding(.horizontal, 20)
-		.padding(.top, 8)
-		.padding(.bottom, 4)
+		_greetingHeader(onHero: false)
+			.padding(.top, 10)
+			.padding(.bottom, 2)
 	}
 
+	/// Compact top row when the hero is not showing
+	/// (another filter): the same greeting header, then
+	/// straight into chips and sections.
 	private var _header: some View {
-		HStack(alignment: .center, spacing: 12) {
-			Text(verbatim: _greetingTitle)
-				.font(.wasm(size: 30, weight: .bold))
-				.lineLimit(1).minimumScaleFactor(0.7)
-			Spacer(minLength: 8)
-			_notificationsBell()
-			if _profileButtonEnabled { _profileButton }
-		}
-		.padding(.horizontal, 20)
-		.padding(.top, 8)
+		_greetingHeader(onHero: false)
+			.padding(.top, 10)
 	}
 
 	/// Full-bleed hero shows only on For You, and only while the
@@ -1450,27 +1618,7 @@ struct HomeView: View {
 	/// Notifications bell; opens the Updates page. Badge counts
 	/// installed updates + unseen new versions.
 	private func _notificationsBell(onHero: Bool = false) -> some View {
-		NavigationLink {
-			HomeUpdatesView()
-		} label: {
-			Image(systemName: "bell.fill")
-					.font(.wasm(size: 19, weight: .medium))
-					.foregroundStyle(onHero ? Color.black : Color.wasmAction)
-					.frame(width: 44, height: 44)
-					.modifier(ClearGlassCircle(tone: onHero ? .onDark : .adaptive))
-					.overlay(alignment: .topTrailing) {
-				if _general.badgeCount > 0 {
-					Text("\(_general.badgeCount)")
-						.font(.wasm(.caption2).weight(.bold))
-						.foregroundStyle(.white)
-						.padding(.horizontal, 6).padding(.vertical, 2)
-						.background(Color.red, in: Capsule())
-						.offset(x: _layoutDirection == .rightToLeft ? -6 : 6, y: -6)
-				}
-				}
-		}
-		.buttonStyle(PressableStyle(scale: 0.92))
-		.accessibilityLabel(String.localized("Notifications"))
+		_HomeNotificationsBell(onHero: onHero)
 	}
 
 	/// Circular profile avatar next to the bell, exact App Store
@@ -1507,7 +1655,10 @@ struct HomeView: View {
 					Button { _filter = f; TelegramHaptics.tap() } label: {
 						Text(verbatim: .localized(f)).font(.wasm(.subheadline).weight(.semibold))
 							.padding(.horizontal, 18).frame(minHeight: 40)
-							.wasmGlassButton(corner: 15, emphasized: _filter == f)
+							// Flat, not live glass: chips scroll
+							// with Home, a material blur per chip
+							// is a backdrop pass per chip.
+							.wasmGlassButton(corner: 15, emphasized: _filter == f, flat: true)
 							.foregroundStyle(Color.wasmAction)
 					}.buttonStyle(PressableStyle(scale: 0.94))
 					.accessibilityAddTraits(_filter == f ? .isSelected : [])
@@ -1672,14 +1823,18 @@ struct HomeView: View {
 
 	/// The one artwork source for a hero page, shared by the hero
 	/// card and the page background so the two can never drift
-	/// onto different images. Full Artwork prefers the screenshot
-	/// (icon-as-artwork when there is none); Icons prefers the
-	/// icon itself, so card, ambient background and snapshot all
-	/// follow the chosen style together.
+	/// onto different images. The two Full Hero styles are
+	/// strictly distinct: Full Artwork is real artwork only —
+	/// the app's screenshot (or its source's header banner),
+	/// never its icon blown up; Icons is the app icon only,
+	/// never a screenshot. No artwork in Artwork style means
+	/// the harmonious tint field alone, not a giant icon.
 	private func _heroArtworkURL(_ entry: Entry) -> URL? {
 		switch _heroArtworkStyle {
-		case .fullArtwork: return entry.app.firstScreenshotURL ?? entry.app.iconURL
-		case .icons: return entry.app.iconURL ?? entry.app.firstScreenshotURL
+		case .fullArtwork:
+			return entry.app.firstScreenshotURL ?? entry.source.headerURL
+		case .icons:
+			return entry.app.iconURL
 		}
 	}
 
@@ -1757,15 +1912,16 @@ struct HomeView: View {
 					LinearGradient(colors: [item.tint.opacity(0.95), WasmHomeTheme.navy],
 								   startPoint: .topLeading, endPoint: .bottomTrailing)
 					if let image = snapshot.images[index] {
+						// Already a downscaled copy: scaling it
+						// to fill is the softening, no live
+						// full-screen blur / raster group.
 						Image(uiImage: image).resizable().scaledToFill()
 							.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-							.blur(radius: 12)
 							.opacity(light ? 0.55 : 0.95)
 					}
 				}
 				.frame(maxWidth: .infinity, maxHeight: .infinity)
 				.clipped()
-				.drawingGroup()
 			}
 			// Readability scrim: lighter behind the hero itself,
 			// settling into the theme where the sections scroll.
@@ -1814,15 +1970,16 @@ struct HomeView: View {
 		}
 	}
 
-	/// Blurred hero artwork filling the page, top-anchored like
-	/// the hero card's framing so the colours behind the page are
-	/// the colours in the hero. The base is the SAME gradient the
-	/// hero card falls back to, and a failed screenshot load
-	/// falls back to the app icon (what the card shows), so card
-	/// and page never disagree while loading or after a failure.
-	/// Decoded tiny (120pt) with a moderate blur and rasterised:
-	/// a full-screen 45pt blur crossfading on every swipe was
-	/// the hero's frame-rate problem on iPhone 12.
+	/// Hero artwork filling the page, top-anchored like the
+	/// hero card's framing so the colours behind the page are
+	/// the colours in the hero. Decoded tiny (80px) and scaled
+	/// to fill — the upscale itself is the softening. There is
+	/// deliberately NO live blur and NO drawingGroup here: two
+	/// full-screen blur+raster passes crossfading on every
+	/// hero swipe (and under every Home scroll) was a root
+	/// cause of the scroll lag on iPhone 12. The base is the
+	/// SAME gradient the hero card falls back to, so card and
+	/// page never disagree while loading or after a failure.
 	@ViewBuilder
 	private func _ambientArtwork(_ entry: Entry, opacity: Double) -> some View {
 		ZStack {
@@ -1837,29 +1994,15 @@ struct HomeView: View {
 							.frame(maxWidth: .infinity,
 									   maxHeight: .infinity, alignment: .top)
 							.transition(.opacity)
-					} else if state.error != nil,
-							  let icon = entry.app.iconURL, icon != url {
-						// Screenshot failed: blur the icon instead,
-						// matching the card's fallback artwork.
-						LazyImage(url: icon) { iconState in
-							if let image = iconState.image {
-								image.resizable().scaledToFill()
-									.frame(maxWidth: .infinity,
-											   maxHeight: .infinity, alignment: .top)
-							}
-						}
-						.processors([.resize(width: 80)])
 					}
 				}
 				.processors([.resize(width: 80)])
-				.blur(radius: 12)
 				.saturation(_colorScheme == .dark ? 1.1 : 0.75)
 				.opacity(opacity)
 			}
 		}
 		.frame(maxWidth: .infinity, maxHeight: .infinity)
 		.clipped()
-		.drawingGroup()
 	}
 
 	/// User-chosen background photo/link. Deliberately muted —
@@ -1876,13 +2019,16 @@ struct HomeView: View {
 		ZStack {
 			WasmHomeTheme.navy.opacity(0.9)
 			if let image = _customBgImage {
+				// No live full-screen blur: desaturated +
+				// dimmed under the ambient layer is muted
+				// enough, and blur here taxed every scroll.
 				Image(uiImage: image).resizable().scaledToFill()
-					.blur(radius: 12).saturation(0.55).opacity(0.8)
+					.saturation(0.55).opacity(0.8)
 			} else if _bgPath.isEmpty, let url = URL(string: _bgURL), !_bgURL.isEmpty {
 				LazyImage(url: url) { state in
 					if let image = state.image {
 						image.resizable().scaledToFill()
-							.blur(radius: 12).saturation(0.55).opacity(0.8)
+							.saturation(0.55).opacity(0.8)
 							.transition(.opacity)
 					}
 				}
@@ -1891,7 +2037,6 @@ struct HomeView: View {
 		}
 		.frame(maxWidth: .infinity, maxHeight: .infinity)
 		.clipped()
-		.drawingGroup()
 	}
 
 	/// Decode the stored custom background once per revision
@@ -2012,7 +2157,7 @@ struct HomeView: View {
 	}
 
 	@ViewBuilder private func _heroCarousel(extendsIntoStatusBar: Bool = false, horizontalInset: CGFloat = 0,
-							   feedsBackground: Bool = true) -> some View {
+							   feedsBackground: Bool = true, showsChrome: Bool = true) -> some View {
 		let pageWidth = _heroPageWidth(horizontalInset: horizontalInset)
 		ZStack(alignment: .top) {
 			if _hero.isEmpty, let snapshot = _snapshot {
@@ -2024,19 +2169,16 @@ struct HomeView: View {
 				}
 			}
 
-			// Glass corners stay put while pages swipe under them.
-			// Cards style: greeting row above already carries
-			// bell + profile, so no duplicate overlay.
-			if _heroStyle != .card {
-			HStack(alignment: .center, spacing: 12) {
-				_notificationsBell(onHero: true)
-				Spacer()
-				if _profileButtonEnabled { _profileButton }
-			}
-			.padding(.horizontal, 20)
-			// Bell/profile sit below the status bar even though
-			// the artwork runs behind it.
-			.padding(.top, extendsIntoStatusBar ? _topSafeInset * 2 + 8 : 16)
+			// Full Screen: the greeting header (greeting +
+			// username, bell, profile) stays put over the top
+			// scrim while pages swipe under it, clear of the
+			// status bar. Cards style: the greeting row above
+			// the carousel already carries it, so no duplicate
+			// overlay on the card. The Featured-section copy
+			// (showsChrome false) carries neither.
+			if showsChrome, _heroStyle != .card {
+				_greetingHeader(onHero: true)
+					.padding(.top, extendsIntoStatusBar ? _topSafeInset * 2 + 8 : 16)
 			}
 
 			// Page dots, bottom centre over the scrim.
@@ -2049,11 +2191,13 @@ struct HomeView: View {
 							.frame(width: index == _heroPage ? 22 : 7, height: 7)
 					}
 				}
-				.padding(.bottom, 18)
-				.allowsHitTesting(false)
+				.padding(.bottom, 16)
 				.animation(_reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.82), value: _heroPage)
-				.accessibilityHidden(true)
 			}
+			// The dots column spans the hero height; it must
+			// never intercept the card tap or the swipe.
+			.allowsHitTesting(false)
+			.accessibilityHidden(true)
 		}
 		.frame(width: _heroStyle == .card ? _viewportWidth : pageWidth)
 		.frame(height: _heroHeight)
@@ -2183,7 +2327,14 @@ struct HomeView: View {
 				nameLower: dto.name.lowercased(),
 				sourceLower: (repo.name ?? "").lowercased(),
 				name: dto.name, subtitle: dto.subtitle,
-				version: dto.version, downloads: dto.downloads)
+				version: dto.version,
+				dateText: dto.app.date.map {
+					Date(timeIntervalSince1970: $0)
+						.formatted(.relative(presentation: .named))
+				},
+				fromGamesSource: HomeView._isGamesSource(
+					name: repo.name, id: repo.id, subtitle: repo.subtitle),
+				downloads: dto.downloads)
 		}
 		let table = snap.entries.map(entry)
 		func list(_ indices: [Int]) -> [Entry] {
@@ -2367,7 +2518,7 @@ struct HomeView: View {
 				// the hero shows title + description only now.
 				meta: "",
 				artworkURL: artwork?.absoluteString,
-				isIconArtwork: artwork != nil && artwork == entry.app.iconURL,
+				isIconArtwork: _heroArtworkStyle == .icons && artwork != nil,
 				artworkFile: nil,
 				tintRed: Double(red), tintGreen: Double(green), tintBlue: Double(blue))
 		}
@@ -2381,7 +2532,9 @@ struct HomeView: View {
 		// the next batch.
 		let prefetch = window.compactMap { _heroArtworkURL($0) }
 			+ upcoming.prefix(4).compactMap { _heroArtworkURL($0) }
-		HomeHeroSnapshotStore.save(items: items, page: _heroPage, prefetchURLs: prefetch)
+		HomeHeroSnapshotStore.save(items: items, page: _heroPage,
+								   prefetchURLs: prefetch,
+								   iconStyle: _heroArtworkStyle == .icons)
 	}
 
 	/// The restored hero: same layout as the live carousel,
@@ -2411,23 +2564,28 @@ struct HomeView: View {
 		@ViewBuilder get: () -> GET
 	) -> some View {
 		let textWidth = max(0, pageWidth - 48)
-		return VStack(alignment: .center, spacing: 10) {
+		// One clean bottom zone in both styles: title (max
+		// 2 lines), description (max 2 lines), GET — sized
+		// so the whole block always ends clear above the
+		// page dots (16pt + 7pt) with a real gap, and never
+		// grows up into the greeting header / icon tile.
+		return VStack(alignment: .center, spacing: 8) {
 			Text(name.uppercased())
-				.font(.wasm(size: name.count <= 10 ? 40 : (name.count <= 18 ? 34 : 28), weight: .heavy))
-				.kerning(-1)
-				.lineSpacing(-4)
+				.font(.wasm(size: name.count <= 10 ? 36 : (name.count <= 18 ? 31 : 26), weight: .heavy))
+				.kerning(-0.5)
+				.lineSpacing(-3)
 				.foregroundStyle(.white)
 				.multilineTextAlignment(.center)
 				.lineLimit(2)
-				.minimumScaleFactor(0.5)
+				.minimumScaleFactor(0.55)
 				.truncationMode(.tail)
 				.frame(width: textWidth)
 				.shadow(color: .black.opacity(0.35), radius: 6, y: 3)
 				.allowsHitTesting(false)
 			if !subtitle.isEmpty {
 				Text(subtitle)
-					.font(.wasm(size: 17, weight: .semibold))
-					.foregroundStyle(.white.opacity(0.8))
+					.font(.wasm(size: 16, weight: .semibold))
+					.foregroundStyle(.white.opacity(0.85))
 					.multilineTextAlignment(.center)
 					.lineLimit(2)
 					.truncationMode(.tail)
@@ -2435,10 +2593,28 @@ struct HomeView: View {
 					.allowsHitTesting(false)
 			}
 			get()
-				.padding(.top, 10)
+				.padding(.top, 8)
 		}
 		.frame(width: textWidth)
-		.padding(.bottom, _heroStyle == .card ? 40 : 52)
+		.padding(.bottom, _heroStyle == .card ? 42 : 54)
+	}
+
+	/// The one hero scrim, shared by the live and snapshot
+	/// cards: a top shade only where the Full Screen
+	/// greeting header sits (Cards carry the greeting above
+	/// the card, so their top stays clean), a clear middle
+	/// so the artwork/icon reads untouched, and a bottom
+	/// shade under the title/description/GET zone only.
+	private var _heroScrim: LinearGradient {
+		LinearGradient(
+			stops: [
+				.init(color: .black.opacity(_heroStyle == .card ? 0.10 : 0.42), location: 0),
+				.init(color: .clear, location: 0.26),
+				.init(color: .clear, location: 0.58),
+				.init(color: .black.opacity(0.45), location: 0.82),
+				.init(color: .black.opacity(0.72), location: 1),
+			],
+			startPoint: .top, endPoint: .bottom)
 	}
 
 	private func _snapshotCard(_ item: HomeHeroSnapshotItem, image: UIImage?, pageWidth: CGFloat) -> some View {
@@ -2448,27 +2624,38 @@ struct HomeView: View {
 					LinearGradient(colors: [item.tint.opacity(0.95), WasmHomeTheme.navy],
 								   startPoint: .topLeading, endPoint: .bottomTrailing)
 					if let image {
-						if item.isIconArtwork {
-							if _heroArtworkStyle == .icons || image.size.width * image.scale < 700 {
-								_HeroIconTileImage(image: image, pageWidth: pageWidth)
-									.offset(y: -64)
+						if _heroArtworkStyle == .icons {
+							// Icons: the icon as a tile on its own
+							// colours. A snapshot saved under Full
+							// Artwork holds a screenshot, not an
+							// icon — never tile that; the tint
+							// field + letter tile carries the
+							// first frame until the live card lands.
+							if item.isIconArtwork {
+								_HeroIconTileImage(image: image,
+												   pageWidth: pageWidth,
+												   height: _heroHeight)
 							} else {
-								// Style A: the icon symbol IS the hero artwork.
-								_HeroIconArtworkImage(image: image, pageWidth: pageWidth)
-									.offset(y: -64)
+								_HeroLetterTile(name: item.name,
+												pageWidth: pageWidth,
+												height: _heroHeight)
 							}
-						} else {
+						} else if !item.isIconArtwork {
+							// Full Artwork: the real artwork image
+							// fills the hero. An icon saved by an
+							// older build is never blown up here.
 							Image(uiImage: image).resizable().interpolation(.high).scaledToFill()
 								.frame(width: pageWidth, height: _heroHeight, alignment: .top)
 						}
+					} else if _heroArtworkStyle == .icons {
+						_HeroLetterTile(name: item.name,
+										pageWidth: pageWidth,
+										height: _heroHeight)
 					}
 				}
 				.frame(width: pageWidth, height: _heroHeight)
 				.clipped()
-				LinearGradient(
-					colors: [.black.opacity(0.28), .clear, .clear,
-							 .black.opacity(0.38), .black.opacity(0.60)],
-					startPoint: .top, endPoint: .bottom)
+				_heroScrim
 			}
 			.mask(
 				LinearGradient(
@@ -2487,7 +2674,7 @@ struct HomeView: View {
 				// tappable button replaces it with the catalog.
 				Text(verbatim: "GET")
 					.font(.wasm(size: 15, weight: .bold))
-					.foregroundStyle(.black)
+					.foregroundStyle(.white)
 					.frame(minWidth: 82, minHeight: 40)
 					.wasmGlassButton(tone: .onDark)
 					.allowsHitTesting(false)
@@ -2496,11 +2683,18 @@ struct HomeView: View {
 		}
 		.frame(width: pageWidth, height: _heroHeight)
 		.clipShape(RoundedRectangle(cornerRadius: _heroStyle == .card ? 28 : 0, style: .continuous))
+		.overlay {
+			if _heroStyle == .card {
+				RoundedRectangle(cornerRadius: 28, style: .continuous)
+					.strokeBorder(.white.opacity(0.16), lineWidth: 0.7)
+			}
+		}
 	}
 
-	/// One full-bleed hero page: real screenshot artwork (icon
-	/// artwork when a source ships no screenshots), dark scrim,
-	/// big headline and description only, GET pinned below.
+	/// One hero page, Cards or Full Screen: real artwork
+	/// filling the page (Full Artwork) or the app icon as a
+	/// tile on its own colours (Icons), scrim, headline and
+	/// description only, GET pinned below the dots gap.
 	private func _heroCard(_ entry: Entry, pageWidth: CGFloat) -> some View {
 		ZStack(alignment: .bottom) {
 			// Artwork + scrim fade out at the bottom so the hero
@@ -2513,10 +2707,7 @@ struct HomeView: View {
 				// mid-swipe as pages crossed the neighbour line,
 				// which read as a weak, stuttering transition.
 				_heroArtwork(entry, pageWidth: pageWidth)
-				LinearGradient(
-					colors: [.black.opacity(0.28), .clear, .clear,
-							 .black.opacity(0.38), .black.opacity(0.60)],
-					startPoint: .top, endPoint: .bottom)
+				_heroScrim
 			}
 			// Full-bleed melts into the matching ambient background
 			// below; Card style stays a solid rounded card.
@@ -2550,51 +2741,72 @@ struct HomeView: View {
 		}
 		.frame(width: pageWidth, height: _heroHeight)
 		.clipShape(RoundedRectangle(cornerRadius: _heroStyle == .card ? 28 : 0, style: .continuous))
+		.overlay {
+			if _heroStyle == .card {
+				RoundedRectangle(cornerRadius: 28, style: .continuous)
+					.strokeBorder(.white.opacity(0.16), lineWidth: 0.7)
+			}
+		}
 	}
 
-	/// Real artwork from the source, in the chosen Full Hero
-	/// style: Full Artwork shows the first screenshot full-bleed
-	/// (icon-as-artwork when there is none); Icons shows the app
-	/// icon as a centred tile over its own colours.
+	/// The hero picture, in the chosen Full Hero style —
+	/// strictly distinct: Full Artwork is the real artwork
+	/// image (screenshot / source header) filling the whole
+	/// page, with the tint field alone when there is none;
+	/// Icons is the app icon as a tile on a harmonious
+	/// field of its own colours. Neither style ever borrows
+	/// the other's picture.
 	@ViewBuilder
 	private func _heroArtwork(_ entry: Entry, pageWidth: CGFloat) -> some View {
-		if let shot = entry.app.firstScreenshotURL,
-		   shot == _heroArtworkURL(entry) {
+		if _heroArtworkStyle == .icons {
+			_heroIconField(entry, pageWidth: pageWidth)
+		} else if let artwork = _heroArtworkURL(entry) {
 			// Smart framing: screenshots are portrait and their
 			// subject (character, headline, UI hero) sits in the
 			// top third, so anchor the fill crop there instead of
-			// centre-cropping it away.
-			LazyImage(url: shot, transaction: Transaction(animation: _reduceMotion ? nil : .easeOut(duration: 0.35))) { state in
+			// centre-cropping it away. Decoded at 780px (2x the
+			// page width): the old 1170px decode of a tall
+			// screenshot, per page and neighbour, was heavy
+			// image work on the scroll path.
+			LazyImage(url: artwork, transaction: Transaction(animation: _reduceMotion ? nil : .easeOut(duration: 0.35))) { state in
 				if let image = state.image {
 					image.resizable().interpolation(.high).scaledToFill()
 						.frame(width: pageWidth, height: _heroHeight, alignment: .top)
 						.transition(.opacity)
 				} else {
-					_heroArtworkFallback(entry, pageWidth: pageWidth)
+					_heroTintField(entry, pageWidth: pageWidth)
 				}
 			}
-			.processors([.resize(width: 1170)])
+			.processors([.resize(width: 780)])
 			.frame(width: pageWidth, height: _heroHeight, alignment: .top)
 			.clipped()
 			.allowsHitTesting(false)
 		} else {
-			_heroArtworkFallback(entry, pageWidth: pageWidth)
+			_heroTintField(entry, pageWidth: pageWidth)
 		}
 	}
 
-	private func _heroArtworkFallback(_ entry: Entry, pageWidth: CGFloat) -> some View {
+	/// Full Artwork with no real artwork to show: the app's
+	/// own tint field, clean — never its icon enlarged.
+	private func _heroTintField(_ entry: Entry, pageWidth: CGFloat) -> some View {
+		LinearGradient(
+			colors: [_heroFallbackColor(entry).opacity(0.95),
+					 WasmHomeTheme.navy],
+			startPoint: .topLeading, endPoint: .bottomTrailing)
+			.frame(width: pageWidth, height: _heroHeight)
+			.clipped()
+	}
+
+	/// Icons: tint field + the app icon tile (letter tile
+	/// when the source ships no icon), centred in the zone
+	/// above the title block so nothing overlaps the text.
+	private func _heroIconField(_ entry: Entry, pageWidth: CGFloat) -> some View {
 		ZStack {
 			LinearGradient(
 				colors: [_heroFallbackColor(entry).opacity(0.95),
 						 WasmHomeTheme.navy],
 				startPoint: .topLeading, endPoint: .bottomTrailing)
-			// Full Artwork (style A): no small tile in the
-			// middle — the icon itself, enlarged past the hero
-			// edges and dissolved into its own colours, is the
-			// artwork, the way a poster fills a Nuvio hero.
-			// Icons: the classic centred tile instead.
-			_HeroIcon(entry: entry, pageWidth: pageWidth, style: _heroArtworkStyle)
-				.offset(y: -64)
+			_HeroIcon(entry: entry, pageWidth: pageWidth, height: _heroHeight)
 		}
 		.frame(width: pageWidth, height: _heroHeight)
 		.clipped()
@@ -2603,20 +2815,24 @@ struct HomeView: View {
 	// MARK: - Updates shelf
 
 	private var _updatesSection: some View {
-		_shelf(
+		// Read directly; _HomeUpdatesGate observes the
+		// models and re-renders this shelf when they change.
+		let updates = AppUpdateChecker.shared.updates
+		let newVersions = GeneralUpdatesModel.shared.newVersions
+		return _shelf(
 			HomeSectionID.updates.title,
-			subtitle: _updates.updates.isEmpty
-				? String(format: .localized("%d new versions"), _general.newVersions.count)
-				: String(format: .localized("%d installed updates"), _updates.updates.count),
+			subtitle: updates.isEmpty
+				? String(format: .localized("%d new versions"), newVersions.count)
+				: String(format: .localized("%d installed updates"), updates.count),
 			section: .updates,
 			seeAll: AnyView(HomeUpdatesView())
 		) {
 			ScrollView(.horizontal, showsIndicators: false) {
 				LazyHStack(spacing: 14) {
-					ForEach(_updates.updates) { update in
+					ForEach(updates) { update in
 						_updateCard(update)
 					}
-					ForEach(_general.newVersions.prefix(_updates.updates.isEmpty ? 10 : 6)) { item in
+					ForEach(newVersions.prefix(updates.isEmpty ? 10 : 6)) { item in
 						_newVersionCard(item)
 					}
 				}
@@ -2694,7 +2910,9 @@ struct HomeView: View {
 	private var _gamesToTrySection: some View {
 		_shelf(
 			HomeSectionID.gamesToTry.title,
-			subtitle: .localized("The most important games in your sources"),
+			subtitle: _gamesToTry.contains { $0.fromGamesSource }
+				? .localized("From your games sources")
+				: .localized("The most important games in your sources"),
 			section: .gamesToTry,
 			seeAll: AnyView(_seeAllPage(title: HomeSectionID.gamesToTry.title,
 										entries: _visible(_sections.gamesToTry)))
@@ -2807,7 +3025,7 @@ struct HomeView: View {
 								Color.secondary.opacity(0.15)
 							}
 						}
-						.processors([.resize(width: 512)])
+						.processors([.resize(width: 384)])
 						.frame(width: 256, height: 132)
 						.clipped()
 					}
@@ -3408,7 +3626,7 @@ struct HomeView: View {
 					.foregroundStyle(Color.wasmAction.opacity(selected ? 0.65 : 0.55))
 			}
 			.padding(.horizontal, 16).frame(minHeight: 40)
-			.wasmGlassButton(corner: 15, emphasized: selected)
+			.wasmGlassButton(corner: 15, emphasized: selected, flat: true)
 			.foregroundStyle(Color.wasmAction)
 		}
 		.buttonStyle(PressableStyle(scale: 0.94))
@@ -4169,41 +4387,29 @@ struct WasmProfileEditorView: View {
 }
 
 
-/// Hero icon artwork (style A — Icon as Artwork): when a
-/// source ships no screenshot, the app icon itself becomes
-/// the hero picture. It is enlarged well past the hero edges
-/// (never stretched — aspect is always preserved), cropped
-/// by the hero frame, and dissolved at its edges into a
-/// blurred field of its own colours over the app tint, so
-/// the symbol reads as drawn across the full hero instead of
-/// a small tile floating in the middle. Light-background
-/// icons multiply into the colour field (their white ground
-/// becomes the hero colour, exactly like the approved
-/// mockup); dark-background icons screen into it; mid-tone
-/// icons sit on the field with only the edge dissolve.
-/// Source icon first; if the source ships none (or it fails
-/// to load), the real App Store artwork for the bundle ID —
-/// never the dashed placeholder on the hero. A letter drawn
-/// at artwork scale is the last resort.
+/// Icons style only: the app icon as a tile on a
+/// harmonious field of its own colours, centred in the
+/// zone above the title block. Source icon first; if the
+/// source ships none (or it fails to load), the real App
+/// Store icon for the bundle ID; a letter tile is the last
+/// resort. The icon is never enlarged into artwork — that
+/// is what Full Artwork's real screenshot is for.
 private struct _HeroIcon: View {
 	let entry: HomeView.Entry
 	let pageWidth: CGFloat
-	var style: WasmHeroArtworkStyle = .fullArtwork
+	let height: CGFloat
 	@State private var _image: UIImage?
 	@State private var _failed = false
 
 	var body: some View {
 		Group {
 			if let _image {
-				if style == .icons || _image.size.width * _image.scale < 700 {
-					_HeroIconTileImage(image: _image, pageWidth: pageWidth)
-						.transition(.opacity)
-				} else {
-					_HeroIconArtworkImage(image: _image, pageWidth: pageWidth)
-						.transition(.opacity)
-				}
+				_HeroIconTileImage(image: _image,
+								   pageWidth: pageWidth, height: height)
+					.transition(.opacity)
 			} else {
-				_letter
+				_HeroLetterTile(name: entry.name,
+								pageWidth: pageWidth, height: height)
 			}
 		}
 		.animation(.easeOut(duration: 0.35), value: _image != nil)
@@ -4219,7 +4425,9 @@ private struct _HeroIcon: View {
 			urls.append(artwork)
 		}
 		for url in urls {
-			let request = ImageRequest(url: url, processors: [.resize(width: 1280)])
+			// Tile is 140pt: 560px is 4x, plenty crisp, and
+			// far cheaper to decode than the old 1280px.
+			let request = ImageRequest(url: url, processors: [.resize(width: 560)])
 			if let image = try? await ImagePipeline.shared.image(for: request) {
 				guard !Task.isCancelled else { return }
 				_image = image
@@ -4228,156 +4436,72 @@ private struct _HeroIcon: View {
 		}
 		_failed = true
 	}
+}
 
-	@ViewBuilder
-	private var _letter: some View {
-		if style == .icons {
-			Text(String(entry.name.prefix(1)).uppercased())
-				.font(.wasm(size: 64, weight: .heavy))
-				.foregroundStyle(.white.opacity(0.92))
-				.frame(width: 140, height: 140)
-				.background(.white.opacity(0.14),
-							in: RoundedRectangle(cornerRadius: 34, style: .continuous))
-				.shadow(color: .black.opacity(0.3), radius: 12, y: 6)
-		} else {
-			Text(String(entry.name.prefix(1)).uppercased())
-				.font(.wasm(size: pageWidth * 0.92, weight: .heavy))
-				.foregroundStyle(.white.opacity(0.92))
-				.frame(width: pageWidth * 1.28, height: pageWidth * 1.28)
-				.shadow(color: .black.opacity(0.3), radius: 12, y: 6)
-		}
+/// Letter tile in the icon's place (Icons style, no icon
+/// available), centred in the same zone as the icon tile.
+private struct _HeroLetterTile: View {
+	let name: String
+	let pageWidth: CGFloat
+	let height: CGFloat
+
+	var body: some View {
+		// Smaller tile on the shorter Cards hero, centred
+		// higher, so its bottom edge always clears the
+		// title/description/GET zone below it.
+		let tile: CGFloat = height < 560 ? 118 : 140
+		return Text(String(name.prefix(1)).uppercased())
+			.font(.wasm(size: tile * 0.46, weight: .heavy))
+			.foregroundStyle(.white.opacity(0.92))
+			.frame(width: tile, height: tile)
+			.background(.white.opacity(0.14),
+						in: RoundedRectangle(cornerRadius: tile * 0.24, style: .continuous))
+			.overlay(RoundedRectangle(cornerRadius: tile * 0.24, style: .continuous)
+				.strokeBorder(.white.opacity(0.22), lineWidth: 0.7))
+			.shadow(color: .black.opacity(0.3), radius: 12, y: 6)
+			.frame(width: pageWidth, height: height)
+			.offset(y: -height * 0.16)
+			.allowsHitTesting(false)
 	}
 }
 
-/// The Icons treatment shared by the live hero and the restored
-/// snapshot: the app icon as a centred tile over a blurred
-/// field of its own colours — the classic hero look.
+/// The Icons treatment shared by the live hero and the
+/// restored snapshot: the app icon as a tile, centred in
+/// the zone above the title block, over a harmonious field
+/// of its own colours filling the whole page. The field is
+/// the icon decoded tiny by the upscale itself (rendered
+/// at a quarter size, scaled up) with a small blur on that
+/// quarter-size copy only — no full-page blur pass.
 private struct _HeroIconTileImage: View {
 	let image: UIImage
 	let pageWidth: CGFloat
+	let height: CGFloat
 
 	var body: some View {
 		ZStack {
-			// Blur at a third of the size, then scale up: a 42pt
-			// blur over a full-width 900px image per hero page
-			// (plus neighbours) was the swipe frame cost.
 			Image(uiImage: image).resizable().scaledToFill()
-				.frame(width: pageWidth / 3, height: pageWidth / 3)
-				.blur(radius: 14)
+				.frame(width: pageWidth / 4, height: height / 4)
+				.blur(radius: 8)
 				.saturation(1.25)
 				.opacity(0.5)
-				.scaleEffect(3)
-				.frame(width: pageWidth, height: pageWidth)
+				.scaleEffect(4)
+				.frame(width: pageWidth, height: height)
+				.clipped()
 			Image(uiImage: image).resizable().scaledToFit()
-				.frame(width: 140, height: 140)
-				.clipShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
+				.frame(width: height < 560 ? 118 : 140,
+					   height: height < 560 ? 118 : 140)
+				.clipShape(RoundedRectangle(cornerRadius: height < 560 ? 28 : 34, style: .continuous))
+				.overlay(RoundedRectangle(cornerRadius: height < 560 ? 28 : 34, style: .continuous)
+					.strokeBorder(.white.opacity(0.22), lineWidth: 0.7))
 				.shadow(color: .black.opacity(0.3), radius: 12, y: 6)
+				.offset(y: -height * 0.16)
 		}
+		.frame(width: pageWidth, height: height)
+		.clipped()
 		.allowsHitTesting(false)
 	}
 }
 
-/// The artwork treatment shared by the live hero and the
-/// restored snapshot, so the first frame and the live page
-/// are the same picture.
-private struct _HeroIconArtworkImage: View {
-	let image: UIImage
-	let pageWidth: CGFloat
-
-	private var _size: CGFloat {
-		// Never blow a small icon up past ~1.25x its pixels at
-		// @3x: a 1024px icon caps near 427pt instead of 499pt,
-		// so the symbol stays crisp instead of pixelated.
-		let pixels = image.size.width * image.scale
-		return min(pageWidth * 1.02, max(pageWidth * 0.62, pixels / 2.4))
-	}
-
-	var body: some View {
-		ZStack {
-			// Colour field: the icon's own colours, blurred
-			// wide, so the hero ground is always harmonious
-			// with the symbol drawn over it.
-			Image(uiImage: image).resizable().scaledToFill()
-				.frame(width: _size / 3, height: _size / 3)
-				.blur(radius: 14)
-				.saturation(1.25)
-				.opacity(0.55)
-				.scaleEffect(3)
-				.frame(width: _size, height: _size)
-			// The symbol itself, cropped by the hero edges and
-			// dissolved into the field — no tile, no border,
-			// no shadow box.
-			Image(uiImage: image).resizable().interpolation(.high).scaledToFill()
-				.frame(width: _size, height: _size)
-				.saturation(1.08)
-				.blendMode(_blendMode)
-				.mask(_edgeDissolve)
-		}
-		.frame(width: _size, height: _size)
-		.compositingGroup()
-		.allowsHitTesting(false)
-	}
-
-	private static var _luminanceCache: [ObjectIdentifier: CGFloat] = [:]
-
-	private var _blendMode: BlendMode {
-		// Sampling drew a CGContext inside body on every render.
-		let key = ObjectIdentifier(image)
-		let luminance: CGFloat?
-		if let cached = Self._luminanceCache[key] {
-			luminance = cached
-		} else {
-			luminance = Self.cornerLuminance(image)
-			if let luminance {
-				if Self._luminanceCache.count > 64 { Self._luminanceCache.removeAll() }
-				Self._luminanceCache[key] = luminance
-			}
-		}
-		guard let luminance else { return .normal }
-		if luminance > 0.82 { return .multiply }
-		if luminance < 0.18 { return .screen }
-		return .normal
-	}
-
-	/// Elliptical fade: solid through the symbol, gone before
-	/// the icon's own square edges can show as a tile.
-	private var _edgeDissolve: some View {
-		RadialGradient(
-			stops: [.init(color: .black, location: 0),
-					.init(color: .black, location: 0.68),
-					.init(color: .clear, location: 1)],
-			center: .center,
-			startRadius: 0,
-			endRadius: _size * 0.52)
-		.frame(width: _size, height: _size)
-	}
-
-	/// Mean luminance of the four corners — the icon's ground
-	/// colour, sampled from a 16x16 reduction so it costs
-	/// nothing on the render path.
-	static func cornerLuminance(_ image: UIImage) -> CGFloat? {
-		guard let cg = image.cgImage else { return nil }
-		let side = 16
-		var pixels = [UInt8](repeating: 0, count: side * side * 4)
-		guard let context = CGContext(
-			data: &pixels, width: side, height: side,
-			bitsPerComponent: 8, bytesPerRow: side * 4,
-			space: CGColorSpaceCreateDeviceRGB(),
-			bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-		else { return nil }
-		context.draw(cg, in: CGRect(x: 0, y: 0, width: side, height: side))
-		func luminance(_ x: Int, _ y: Int) -> CGFloat {
-			let offset = (y * side + x) * 4
-			let r = CGFloat(pixels[offset]) / 255
-			let g = CGFloat(pixels[offset + 1]) / 255
-			let b = CGFloat(pixels[offset + 2]) / 255
-			return 0.2126 * r + 0.7152 * g + 0.0722 * b
-		}
-		let corners = [luminance(1, 1), luminance(side - 2, 1),
-					   luminance(1, side - 2), luminance(side - 2, side - 2)]
-		return corners.reduce(0, +) / CGFloat(corners.count)
-	}
-}
 
 
 
@@ -4435,7 +4559,7 @@ private struct _Top10Poster: View {
 						image.resizable().scaledToFill()
 					}
 				}
-				.processors([.resize(width: 516)])
+				.processors([.resize(width: 344)])
 				.transition(.opacity)
 			}
 			// Bottom shade only, so the rank reads; artwork
@@ -4451,7 +4575,9 @@ private struct _Top10Poster: View {
 							.foregroundStyle(.white)
 							.lineLimit(1)
 							.padding(.horizontal, 8).padding(.vertical, 4)
-							.wasmGlassSurface(corner: 12, tone: .onDarkSurface)
+							// Flat capsule, not glass: ten of
+							// these scroll together.
+							.background(.black.opacity(0.45), in: Capsule())
 						Spacer(minLength: 0)
 					}
 					Spacer(minLength: 0)
@@ -4464,7 +4590,8 @@ private struct _Top10Poster: View {
 		.clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
 		.overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
 			.strokeBorder(.white.opacity(0.16), lineWidth: 0.7))
-		.shadow(color: .black.opacity(0.3), radius: 6, y: 3)
+		// No per-poster shadow: an offscreen pass per card
+		// in a horizontal shelf.
 		.animation(.easeInOut(duration: 0.25), value: _posterURL)
 		.accessibilityHidden(true)
 		// No poster from the source (none carried, or every
@@ -4498,12 +4625,11 @@ private struct _Top10Poster: View {
 						_letter
 					}
 				}
-				.processors([.resize(width: 384)])
+				.processors([.resize(width: 256)])
 				.frame(width: 118, height: 118)
 				.clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
 				.overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
 					.strokeBorder(.white.opacity(0.25), lineWidth: 0.7))
-				.shadow(color: .black.opacity(0.35), radius: 8, y: 4)
 			} else {
 				_letter
 			}

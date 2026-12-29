@@ -46,7 +46,45 @@ public struct NBButton: View {
 }
 
 
-/// Inverted white/black clear glass for the small
-/// toolbar-style buttons — same ground + edge as the
-/// app's glass buttons, replacing the old grey fill.
-private extension View { func nbGlass<S: Shape>(in shape: S) -> some View { self.background(.ultraThinMaterial, in: shape) } }
+/// Clear interactive glass for the small toolbar-style
+/// buttons, harmonious with the background — never a
+/// solid white/black slab. Real `.clear.interactive()`
+/// Liquid Glass on iOS 26; clear ultra-thin material
+/// with a whisper of primary wash + hairline edge before
+/// that. Icon/text stay adaptive `.primary` (set by the
+/// caller above), black in light mode, white in dark.
+private extension View {
+	func nbGlass<S: InsettableShape>(in shape: S) -> some View {
+		modifier(NBGlassModifier(shape: shape))
+	}
+}
+
+private struct NBGlassModifier<S: InsettableShape>: ViewModifier {
+	let shape: S
+
+	func body(content: Content) -> some View {
+		#if compiler(>=6.2)
+		if #available(iOS 26.0, *) {
+			content
+				.background(Color.primary.opacity(0.08), in: shape)
+				.glassEffect(Glass.clear.interactive(), in: shape)
+				.overlay(shape.strokeBorder(Color.primary.opacity(0.16), lineWidth: 0.7))
+				.contentShape(shape)
+		} else { _material(content) }
+		#else
+		_material(content)
+		#endif
+	}
+
+	private func _material(_ content: Content) -> some View {
+		content
+			.background {
+				ZStack {
+					shape.fill(.ultraThinMaterial)
+					shape.fill(Color.primary.opacity(0.08))
+				}
+			}
+			.overlay(shape.strokeBorder(Color.primary.opacity(0.16), lineWidth: 0.7))
+			.contentShape(shape)
+	}
+}

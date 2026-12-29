@@ -373,7 +373,7 @@ extension SourceAppsDetailView {
 						Image(systemName: "bag")
 					}
 						.font(.wasm(.headline).bold())
-						.foregroundStyle(Color.wasmAction)
+						.foregroundStyle(Color.primary)
 						.padding(.horizontal, 18)
 						.frame(minHeight: 38)
 						.wasmGlassButton(corner: 14)
@@ -687,7 +687,7 @@ extension SourceAppsDetailView {
 		} label: {
 			Image(systemName: watching ? "bell.fill" : "bell")
 				.font(.wasm(.headline))
-				.foregroundStyle(.black)
+				.foregroundStyle(Color.primary)
 				.frame(width: 40, height: 44)
 				.overlay(alignment: .topTrailing) {
 				if watching {
@@ -901,16 +901,20 @@ extension SourceAppsDetailView {
 
 // MARK: App Store clone pieces
 
-/// Glass back / bell / star / share over the banner, like the App Store.
+/// Clear interactive glass back / bell / star / share over
+/// the banner, like the App Store: glass harmonious with
+/// the artwork/page behind it (never solid white), icons
+/// adaptive primary ink — black in light mode, white in
+/// dark, following colorScheme.
 	@ViewBuilder
 	private var _topBar: some View {
 		HStack {
 			Button { dismiss() } label: {
 				Image(systemName: "chevron.backward")
 					.font(.wasm(.headline).bold())
-					.foregroundStyle(.black)
+					.foregroundStyle(Color.primary)
 					.frame(width: 44, height: 44)
-					.wasmGlassButton(corner: 22, tone: .onDark)
+					.wasmGlassButton(corner: 22, tone: .adaptive)
 			}
 				.buttonStyle(.plain)
 				.accessibilityLabel(String.localized("Back"))
@@ -932,7 +936,7 @@ extension SourceAppsDetailView {
 			Button { _collections.toggleFavorite(app, in: source) } label: {
 				Image(systemName: _collections.isFavorite(app, in: source) ? "star.fill" : "star")
 					.font(.wasm(.headline))
-					.foregroundStyle(.black)
+					.foregroundStyle(Color.primary)
 					.frame(width: 40, height: 44)
 					.contentShape(Rectangle())
 			}
@@ -948,7 +952,7 @@ extension SourceAppsDetailView {
 			} label: {
 				Image(systemName: "square.and.arrow.up")
 					.font(.wasm(.headline))
-					.foregroundStyle(.black)
+					.foregroundStyle(Color.primary)
 					.frame(width: 40, height: 44)
 					.contentShape(Rectangle())
 			}
@@ -956,8 +960,11 @@ extension SourceAppsDetailView {
 		}
 			.padding(.horizontal, 8)
 			.frame(height: 44)
-	// Container surface: bell/star/share inside are the buttons.
-			.wasmGlassSurface(corner: 22, tone: .onDark)
+	// One clear interactive glass pill (.clear.interactive()
+	// on iOS 26, clear material before), adaptive tone so
+	// it harmonises with the banner/page in both modes;
+	// bell/star/share inside are the buttons.
+			.wasmGlassButton(corner: 22, tone: .adaptive)
 	}
 
 	/// Physical status-bar height, independent of the pushing

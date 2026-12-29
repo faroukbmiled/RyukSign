@@ -223,7 +223,7 @@ struct ScreenshotPreviewView: View {
                 } label: {
                     Image(systemName: "xmark")
                         .font(.wasm(.body).weight(.bold))
-                        .foregroundStyle(.black)
+                        .foregroundStyle(.white)
                         .frame(width: 36, height: 36)
                         .modifier(ClearGlassCircle(tone: .onDark))
                 }

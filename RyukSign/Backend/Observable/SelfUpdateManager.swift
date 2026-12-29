@@ -76,6 +76,12 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 	@Published var installProgress: Double = 0
 	@Published var prompted: SelfUpdateRelease?
 	@Published var postUpdate: PostUpdateInfo?
+	/// Release whose card the user hid to browse normally. The
+	/// update keeps running behind a floating pill; tapping the
+	/// pill reopens the card. Nil while the card is up / dismissed.
+	@Published private(set) var hiddenRelease: SelfUpdateRelease?
+
+	var isCardHidden: Bool { hiddenRelease != nil }
 
 	private let _repo = "MustafaMohammed12/WasmSign"
 	private let _perPage = 30
@@ -93,21 +99,48 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		static let preDownload = "wasm.selfUpdate.preDownload"
 	}
 
-	private var _downloadContinuation: CheckedContinuation<URL, Error>?
-	private var _progressHandler: ((Double) -> Void)?
+	private var _continuations: [Int: CheckedContinuation<URL, Error>] = [:]
+	private var _chunkBytes: [Int: Int64] = [:]
+	private var _chunkTotal: Int64 = 0
+	private let _downloadLock = NSLock()
+	var backgroundCompletionHandler: (() -> Void)?
+	/// Real background session: pre-download/manual update keep
+	/// downloading when the app is backgrounded/killed, instead
+	/// of the old default session that died and restarted at 0.
+	private lazy var _session: URLSession = {
+		let c = URLSessionConfiguration.background(withIdentifier: "wasm.selfupdate.background")
+		c.isDiscretionary = false
+		c.sessionSendsLaunchEvents = true
+		c.shouldUseExtendedBackgroundIdleMode = false
+		c.waitsForConnectivity = true
+		c.timeoutIntervalForRequest = 60
+		c.timeoutIntervalForResource = 7200
+		c.httpMaximumConnectionsPerHost = 6
+		c.allowsExpensiveNetworkAccess = true
+		c.allowsConstrainedNetworkAccess = true
+		c.networkServiceType = .responsiveData
+		let q = OperationQueue(); q.maxConcurrentOperationCount = 1
+		return URLSession(configuration: c, delegate: self, delegateQueue: q)
+	}()
 	private var _flow: Task<Void, Never>?
 	private var _isShown = false
 	private var _downloadEntry: Download?
-	private var _downloadTask: URLSessionDownloadTask?
+	private var _downloadTasks: [URLSessionDownloadTask] = []
+	@Published private(set) var preDownloadProgress: Double = 0
 	private var _lastSignedUpdate: Signed?
 	private var _importedUpdate: AppInfoPresentable?
 	private var _updatePackage: URL?
 	private var _connectionTask: Task<Void, Error>?
 	private var _preDownloadTask: Task<URL?, Never>?
 	private var _preDownloadTag: String?
+	/// Tag the user dismissed (Remind Later / tap outside) this
+	/// session: foreground polling must not reopen it every cycle.
+	/// A newer release still auto-opens.
+	private var _dismissedPromptTag: String?
 
 	private override init() {
 		super.init()
+		_ = _session // reconnect background tasks after relaunch
 		UserDefaults.standard.register(defaults: [Keys.autoCheck: true, Keys.method: SelfUpdateMethod.idevice.rawValue, Keys.preDownload: true])
 	}
 
@@ -167,6 +200,7 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 	}
 
 	func ignore(_ version: String) {
+		if hiddenRelease?.version == version || hiddenRelease?.tag == version { hiddenRelease = nil }
 		if available?.version == version || available?.tag == version { Task { @MainActor in self.cancelPreDownload() } }
 		var set = ignoredVersions
 		set.insert(version)
@@ -187,8 +221,66 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 	func checkOnLaunch() async {
 		preparePostUpdateIfNeeded()
 		guard isAutoCheckEnabled else { return }
-		await check()
-		if postUpdate == nil { prompted = available }
+		await check(autoPrompt: true)
+	}
+
+	/// While the app stays open, keep watching for a release
+	/// published mid-session: the floating update card opens by
+	/// itself, no close/reopen needed. Polls every 3 minutes and
+	/// only prompts while the app is actually in the foreground.
+	@MainActor
+	func watchWhileOpen() async {
+		while !Task.isCancelled {
+			try? await Task.sleep(nanoseconds: 180_000_000_000)
+			guard !Task.isCancelled, isAutoCheckEnabled,
+			      UIApplication.shared.applicationState == .active
+			else { continue }
+			await check(autoPrompt: true)
+		}
+	}
+
+	/// Close the auto-opened card without it reopening on the
+	/// next foreground poll (same version, this session only).
+	@MainActor
+	func dismissPrompt() {
+		// Hiding routes through here too (the presenter clears
+		// its state): a hidden card is not a dismissal — the
+		// pill stays as the way back, and polling must not
+		// reopen the card over it.
+		if hiddenRelease == nil {
+			_dismissedPromptTag = prompted?.tag ?? available?.tag
+		}
+		prompted = nil
+	}
+
+	/// Hide the card to browse normally. A running update keeps
+	/// going in the background (setShown no longer ends the flow
+	/// while hidden); the floating pill reopens the card.
+	@MainActor
+	func hideCard(_ release: SelfUpdateRelease) {
+		hiddenRelease = release
+	}
+
+	/// Pill tap: bring the hidden card back, exactly as it was
+	/// (live progress, failure, or the What's New list).
+	@MainActor
+	func reopenCard() {
+		guard let hiddenRelease else { return }
+		self.hiddenRelease = nil
+		_dismissedPromptTag = nil
+		prompted = hiddenRelease
+	}
+
+	/// Open the floating card for a freshly detected update,
+	/// unless the post-update card is up, this version was
+	/// already dismissed this session, or an update is running.
+	@MainActor
+	private func _autoPromptIfNeeded() {
+		guard postUpdate == nil, prompted == nil, hiddenRelease == nil, phase == .idle,
+		      UIApplication.shared.applicationState == .active,
+		      let available, available.tag != _dismissedPromptTag
+		else { return }
+		prompted = available
 	}
 
 	/// Watusi-style post-update card: first launch on a new version
@@ -211,12 +303,14 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		postUpdate = PostUpdateInfo(version: current, notes: notes)
 	}
 
+	@MainActor
 	func markPostUpdateSeen() {
 		let defaults = UserDefaults.standard
 		defaults.set(Bundle.main.version, forKey: Keys.lastRunVersion)
 		defaults.removeObject(forKey: Keys.pendingVersion)
 		defaults.removeObject(forKey: Keys.pendingNotes)
 		postUpdate = nil
+		_autoPromptIfNeeded()
 	}
 
 	/// Delete this run's update files (downloaded import + signed
@@ -263,6 +357,7 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 	@MainActor
 	func promptFromNotification() async {
 		await check()
+		hiddenRelease = nil
 		prompted = available ?? latest
 	}
 
@@ -294,7 +389,7 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 	}
 
 	@MainActor
-	func check() async {
+	func check(autoPrompt: Bool = false) async {
 		guard !isChecking else { return }
 		isChecking = true
 		defer { isChecking = false }
@@ -306,6 +401,7 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 			UserDefaults.standard.set(Date(), forKey: Keys.lastCheck)
 			recomputeAvailable()
 			maybePreDownload()
+			if autoPrompt { _autoPromptIfNeeded() }
 		} catch {
 			Logger.misc.error("Self-update check failed: \(error.localizedDescription)")
 		}
@@ -399,7 +495,7 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		_preDownloadTask = Task { [weak self] in
 			guard let self else { return nil }
 			do {
-				let downloaded = try await self.download(from: url)
+				let downloaded = try await self.download(from: url, tag: release.tag, size: release.assetSize)
 				try Task.checkCancellation()
 				try? FileManager.default.createDirectory(at: self._preDownloadDirectory, withIntermediateDirectories: true)
 				try? FileManager.default.removeItem(at: file)
@@ -431,7 +527,7 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 	@MainActor
 	private func takePreDownloadedIPA(for release: SelfUpdateRelease) async -> URL? {
 		guard isPreDownloadEnabled, _preDownloadTag == release.tag, let task = _preDownloadTask else { return nil }
-		phase = .downloading(0)
+		phase = .downloading(preDownloadProgress)
 		guard let file = await task.value, _isValidPreDownload(file, for: release) else {
 			_preDownloadTask = nil
 			_preDownloadTag = nil
@@ -531,6 +627,7 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 	/// One cancellable task per run, cancelling on sheet dismiss stops the poll republishing
 	@MainActor
 	func beginUpdate(to release: SelfUpdateRelease) {
+		hiddenRelease = nil
 		purgeLibraryUpdateCopies()
 		UserDefaults.standard.set(release.version, forKey: Keys.pendingVersion)
 		UserDefaults.standard.set(release.notes, forKey: Keys.pendingNotes)
@@ -538,21 +635,34 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		_flow = Task { await performUpdate(to: release) }
 	}
 
-	/// Whether the sheet is up. Hiding it lets a running install finish
+	/// Whether the card is up. Closing it ends a cancellable
+	/// flow; hiding it (Hide button / tap outside while working)
+	/// leaves the update running behind the floating pill.
 	@MainActor
 	func setShown(_ isShown: Bool) {
 		_isShown = isShown
-		if !isShown, phase != .installing { endFlow() }
+		if !isShown, !isCardHidden, phase != .installing { endFlow() }
 	}
 
 	@MainActor
 	private func _finish(_ result: SelfUpdatePhase) {
+		if isCardHidden {
+			// Keep the outcome on the pill: failure toasts and
+			// stays reopenable with its message + Try Again,
+			// signedReady waits for the user, done needs no pill
+			// (the app is closing for the update anyway).
+			if case .failed(let message) = result { Toast.error(message) }
+			if case .done = result { hiddenRelease = nil; phase = .idle; return }
+			phase = result
+			return
+		}
 		if case .failed(let message) = result, !_isShown { Toast.error(message) }
 		phase = _isShown ? result : .idle
 	}
 
 	@MainActor
 	func endFlow() {
+		hiddenRelease = nil
 		_flow?.cancel()
 		_flow = nil
 		phase = .idle
@@ -763,14 +873,14 @@ try? await Task.sleep(nanoseconds: 100_000_000)
 			id: "selfupdate-\(release.tag)",
 			fileName: "WasmSign-\(release.version).ipa",
 			totalBytes: release.assetSize,
-			pause: { [weak self] in self?._downloadTask?.suspend() },
-			resume: { [weak self] in self?._downloadTask?.resume() },
+			pause: { [weak self] in self?._downloadTasks.forEach { $0.suspend() } },
+			resume: { [weak self] in self?._downloadTasks.forEach { $0.resume() } },
 			cancel: { [weak self] in self?.endFlow() }
 		)
 		_downloadEntry = entry
 		let ipa: URL
 		do {
-			ipa = try await download(from: url)
+			ipa = try await download(from: url, tag: release.tag, size: release.assetSize)
 		} catch {
 			DownloadManager.shared.finishExternalDownload(entry, error: error)
 			_downloadEntry = nil
@@ -877,32 +987,112 @@ try? await Task.sleep(nanoseconds: 100_000_000)
 
 	// MARK: - Download
 
-	private func download(from url: URL) async throws -> URL {
-		let configuration = URLSessionConfiguration.default
-		configuration.waitsForConnectivity = false
-		configuration.timeoutIntervalForRequest = 30
-		let session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
-		_progressHandler = { [weak self] progress in
-			Task { @MainActor in
-				// Per-chunk publishing re-rendered root/Home/
-				// Settings at network rate; whole percents only.
-				guard let self, case .downloading(let current) = self.phase else { return }
-				if progress >= 1 || Int(progress * 100) != Int(current * 100) {
-					self.phase = .downloading(progress)
+	private func _resumeFile(tag: String) -> URL {
+		_preDownloadDirectory.appendingPathComponent("\(tag).resume")
+	}
+
+	/// 4 parallel range chunks on the background session when
+	/// size is known (GitHub CDN single-stream is slow in EG);
+	/// any chunk failure falls back to one resumable task.
+	private func download(from url: URL, tag: String, size: Int64) async throws -> URL {
+		if size > 20_000_000 {
+			do { return try await _parallelDownload(from: url, tag: tag, size: size) }
+			catch is CancellationError { throw CancellationError() }
+			catch { FileLogger.log("Parallel update download fell back: \(Self.describe(error))", category: "update") }
+		}
+		return try await _singleDownload(from: url, tag: tag)
+	}
+
+	private func _parallelDownload(from url: URL, tag: String, size: Int64) async throws -> URL {
+		let chunks = 4
+		let partSize = (size + Int64(chunks) - 1) / Int64(chunks)
+		_downloadLock.lock(); _chunkBytes = [:]; _chunkTotal = size; _downloadLock.unlock()
+		let parts = try await withThrowingTaskGroup(of: (Int, URL).self) { group in
+			for i in 0..<chunks {
+				let start = Int64(i) * partSize
+				let end = min(size - 1, start + partSize - 1)
+				group.addTask { [weak self] in
+					guard let self else { throw CancellationError() }
+					var req = URLRequest(url: url)
+					req.setValue("bytes=\(start)-\(end)", forHTTPHeaderField: "Range")
+					let file = try await self._taskDownload(request: req, description: "\(tag)|\(i)")
+					let got = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.size] as? NSNumber
+					guard got?.int64Value == end - start + 1 else {
+						try? FileManager.default.removeItem(at: file)
+						throw NSError(domain: "SelfUpdate", code: -11, userInfo: [NSLocalizedDescriptionKey: "Range not honoured"])
+					}
+					return (i, file)
 				}
 			}
+			var out: [(Int, URL)] = []
+			for try await part in group { out.append(part) }
+			return out.sorted { $0.0 < $1.0 }.map(\.1)
 		}
-		// Created first, a session that was already cancelled can't make tasks
-		let task = session.downloadTask(with: url)
+		let dest = FileManager.default.temporaryDirectory.appendingPathComponent("SelfUpdate-\(tag).ipa")
+		try? FileManager.default.removeItem(at: dest)
+		FileManager.default.createFile(atPath: dest.path, contents: nil)
+		let handle = try FileHandle(forWritingTo: dest)
+		defer { try? handle.close() }
+		for part in parts {
+			let data = try Data(contentsOf: part, options: .mappedIfSafe)
+			try handle.write(contentsOf: data)
+			try? FileManager.default.removeItem(at: part)
+		}
+		_reportProgress(1)
+		return dest
+	}
+
+	private func _singleDownload(from url: URL, tag: String) async throws -> URL {
+		_downloadLock.lock(); _chunkBytes = [:]; _chunkTotal = 0; _downloadLock.unlock()
+		if let data = try? Data(contentsOf: _resumeFile(tag: tag)), !data.isEmpty {
+			let task = _session.downloadTask(withResumeData: data)
+			task.taskDescription = tag
+			return try await _awaitTask(task)
+		}
+		var req = URLRequest(url: url)
+		req.cachePolicy = .reloadIgnoringLocalCacheData
+		return try await _taskDownload(request: req, description: tag)
+	}
+
+	private func _taskDownload(request: URLRequest, description: String) async throws -> URL {
+		// Reattach to a still-running background task (relaunch /
+		// pre-download already in flight) instead of duplicating.
+		let existing = await _session.allTasks.compactMap { $0 as? URLSessionDownloadTask }
+			.first { $0.taskDescription == description && $0.state == .running }
+		if let existing { return try await _awaitTask(existing) }
+		let task = _session.downloadTask(with: request)
+		task.taskDescription = description
 		task.priority = URLSessionTask.highPriority
-		_downloadTask = task
+		return try await _awaitTask(task)
+	}
+
+	private func _awaitTask(_ task: URLSessionDownloadTask) async throws -> URL {
+		_downloadTasks.append(task)
+		defer { _downloadTasks.removeAll { $0.taskIdentifier == task.taskIdentifier } }
 		return try await withTaskCancellationHandler {
 			try await withCheckedThrowingContinuation { continuation in
-				_downloadContinuation = continuation
+				_downloadLock.lock(); _continuations[task.taskIdentifier] = continuation; _downloadLock.unlock()
 				task.resume()
 			}
 		} onCancel: {
-			task.cancel()
+			task.cancel(byProducingResumeData: { [weak self] data in
+				// Chunk tasks (description "tag|index") must not save
+				// resume data: it would overwrite the whole-file resume
+				// file and later resume a chunk as if it were the IPA.
+				guard let self, let data, let tag = task.taskDescription, !tag.contains("|") else { return }
+				try? FileManager.default.createDirectory(at: self._preDownloadDirectory, withIntermediateDirectories: true)
+				try? data.write(to: self._resumeFile(tag: tag))
+			})
+		}
+	}
+
+	private func _reportProgress(_ progress: Double) {
+		Task { @MainActor in
+			self.preDownloadProgress = progress
+			guard case .downloading(let current) = self.phase else { return }
+			if progress >= 1 || Int(progress * 100) != Int(current * 100) {
+				self.phase = .downloading(progress)
+			}
 		}
 	}
 }
@@ -910,10 +1100,21 @@ try? await Task.sleep(nanoseconds: 100_000_000)
 extension SelfUpdateManager: URLSessionDownloadDelegate {
 	func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
 					didWriteData bytesWritten: Int64, totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
-		guard totalBytesExpectedToWrite > 0 else { return }
-		_progressHandler?(Double(totalBytesWritten) / Double(totalBytesExpectedToWrite))
-		if let entry = _downloadEntry {
-			DownloadManager.shared.updateExternalProgress(entry, bytesDownloaded: totalBytesWritten, totalBytes: totalBytesExpectedToWrite)
+		_downloadLock.lock()
+		_chunkBytes[downloadTask.taskIdentifier] = totalBytesWritten
+		let total = _chunkTotal
+		let written = _chunkBytes.values.reduce(0, +)
+		_downloadLock.unlock()
+		if total > 0 {
+			_reportProgress(Double(written) / Double(total))
+			if let entry = _downloadEntry {
+				DownloadManager.shared.updateExternalProgress(entry, bytesDownloaded: written, totalBytes: total)
+			}
+		} else if totalBytesExpectedToWrite > 0 {
+			_reportProgress(Double(totalBytesWritten) / Double(totalBytesExpectedToWrite))
+			if let entry = _downloadEntry {
+				DownloadManager.shared.updateExternalProgress(entry, bytesDownloaded: totalBytesWritten, totalBytes: totalBytesExpectedToWrite)
+			}
 		}
 	}
 
@@ -921,21 +1122,38 @@ extension SelfUpdateManager: URLSessionDownloadDelegate {
 		let dest = FileManager.default.temporaryDirectory
 			.appendingPathComponent("SelfUpdate-\(downloadTask.taskIdentifier).ipa")
 		try? FileManager.default.removeItem(at: dest)
+		_downloadLock.lock()
+		let continuation = _continuations.removeValue(forKey: downloadTask.taskIdentifier)
+		_downloadLock.unlock()
 		do {
 			try FileManager.default.moveItem(at: location, to: dest)
-			_downloadContinuation?.resume(returning: dest)
+			if let tag = downloadTask.taskDescription, !tag.contains("|") {
+				try? FileManager.default.removeItem(at: _resumeFile(tag: tag))
+			}
+			continuation?.resume(returning: dest)
 		} catch {
-			_downloadContinuation?.resume(throwing: error)
+			continuation?.resume(throwing: error)
 		}
-		_downloadContinuation = nil
-		session.invalidateAndCancel()
 	}
 
 	func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
 		guard let error else { return }
-		_downloadContinuation?.resume(throwing: error)
-		_downloadContinuation = nil
-		session.invalidateAndCancel()
+		if let data = (error as NSError).userInfo[NSURLSessionDownloadTaskResumeData] as? Data,
+		   let tag = task.taskDescription, !tag.contains("|") {
+			try? FileManager.default.createDirectory(at: _preDownloadDirectory, withIntermediateDirectories: true)
+			try? data.write(to: _resumeFile(tag: tag))
+		}
+		_downloadLock.lock()
+		let continuation = _continuations.removeValue(forKey: task.taskIdentifier)
+		_downloadLock.unlock()
+		continuation?.resume(throwing: error)
+	}
+
+	func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
+		DispatchQueue.main.async { [weak self] in
+			self?.backgroundCompletionHandler?()
+			self?.backgroundCompletionHandler = nil
+		}
 	}
 }
 

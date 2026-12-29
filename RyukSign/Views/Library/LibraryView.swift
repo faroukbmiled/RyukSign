@@ -451,11 +451,16 @@ struct LibraryView: View {
                         .font(.wasm(.body).weight(.semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .truncationMode(.tail)
                     Text(subtitle)
                         .font(.wasm(.footnote))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .truncationMode(.tail)
                 }
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                 Spacer(minLength: 8)
                 if let cert, !cert.revoked, let days, days >= 0 {
                     // Trailing value, Apple Settings style:
@@ -516,19 +521,26 @@ struct LibraryView: View {
                 Image(systemName: "arrow.down.circle.fill")
                     .font(.wasm(.title3))
                     .foregroundStyle(.black)
+                    .fixedSize()
                 Text(_updatesCount == 1
                      ? String.localized("Update Available")
                      : String.localized("%lld Updates", arguments: _updatesCount))
                     .font(.wasm(.subheadline).weight(.semibold))
                     .foregroundStyle(.black)
                     .lineLimit(1)
-                Spacer(minLength: 8)
+                    .minimumScaleFactor(0.75)
+                    .truncationMode(.tail)
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                 Image(systemName: "chevron.right")
                     .font(.wasm(.caption).weight(.bold))
                     .foregroundStyle(Color.black.opacity(0.55))
+                    .fixedSize()
             }
+            .frame(minWidth: 0, maxWidth: .infinity)
             .padding(.horizontal, 14)
             .padding(.vertical, 11)
+            // Yellow glass retained on purpose: this card is
+            // the one strong signal colour in the header.
             .wasmGlassButton(corner: 16, tone: .updateYellow)
         }
         .buttonStyle(.borderless)
@@ -609,7 +621,7 @@ struct LibraryView: View {
         } label: {
             Text(verbatim: .localized("Show All"))
                 .font(.wasm(.headline))
-                .foregroundStyle(Color.wasmAction)
+                .foregroundStyle(Color.primary)
                 .padding(.horizontal, 22)
                 .padding(.vertical, 12)
                 .wasmGlassButton(corner: 16)
