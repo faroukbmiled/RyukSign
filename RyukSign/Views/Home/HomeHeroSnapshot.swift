@@ -140,12 +140,14 @@ enum HomeHeroSnapshotStore {
 		let key = "\(file)|\(stamp)" as NSString
 		if let cached = _decodedCache.object(forKey: key) { return cached }
 		// Downsample during decode (ImageIO thumbnail) instead of
-		// decoding the full JPEG and scaling it on every draw:
-		// the hero is ~390pt wide, so 780px is all it can show.
+		// decoding the full JPEG and scaling it on every draw.
+		// The hero is ~390pt wide at @3x, so artwork is kept
+		// at 1170px — the old 780px cap upscaled 1.5x on the
+		// first frame and read as pixelated.
 		guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
 			  let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, [
 				kCGImageSourceCreateThumbnailFromImageAlways: true,
-				kCGImageSourceThumbnailMaxPixelSize: 780,
+				kCGImageSourceThumbnailMaxPixelSize: 1170,
 				kCGImageSourceCreateThumbnailWithTransform: true
 			  ] as CFDictionary)
 		else { return nil }
@@ -173,17 +175,17 @@ enum HomeHeroSnapshotStore {
 			// a time (sequential warming of ~20 hero images took
 			// longer than the rotation it was preparing for).
 			// The request must match the hero view's exactly —
-			// artwork resize(width: 780), icon tile 560 — or
+			// artwork resize(width: 1170), icon tile 560 — or
 			// the prefetch caches a variant the view never
 			// asks for and the swipe still waits on the
 			// network. Visible window first at normal
 			// priority, next batch low.
 			var seen = Set<String>()
 			// Hero picture AND its ambient-background twin
-			// (80): the background blends continuously with
+			// (160): the background blends continuously with
 			// the swipe, so the neighbour's tiny variant must
 			// already be cached or it pops in mid-blend.
-			let heroWidth: CGFloat = iconStyle ? 560 : 780
+			let heroWidth: CGFloat = iconStyle ? 560 : 1170
 			let requests: [ImageRequest] = prefetchURLs.enumerated().flatMap { index, url -> [ImageRequest] in
 				guard seen.insert(url.absoluteString).inserted else { return [] }
 				return [
@@ -194,7 +196,7 @@ enum HomeHeroSnapshotStore {
 					),
 					ImageRequest(
 						url: url,
-						processors: [.resize(width: 80)],
+						processors: [.resize(width: 160)],
 						priority: .low
 					),
 				]
@@ -225,14 +227,19 @@ enum HomeHeroSnapshotStore {
 							// Stable across launches (String.hashValue is not).
 							var hash: UInt64 = 5381
 							for byte in raw.utf8 { hash = hash &* 33 &+ UInt64(byte) }
-							let name = item.isIconArtwork ? "hero-icon3-\(hash).jpg" : "hero3-\(hash).jpg"
+							// v4: artwork copies are 1170px now; the
+							// new name forces a re-save instead of
+							// keeping the old 780px file forever
+							// (existence check just below). Old
+							// files are pruned as unreferenced.
+							let name = item.isIconArtwork ? "hero-icon4-\(hash).jpg" : "hero4-\(hash).jpg"
 							let file = directory.appendingPathComponent(name)
 							if fm.fileExists(atPath: file.path) {
 								return (index, name)
 							}
-							// Artwork fills the hero (780px);
+							// Artwork fills the hero at @3x (1170px);
 							// an icon is only a 140pt tile (560px).
-							let width: CGFloat = item.isIconArtwork ? 560 : 780
+							let width: CGFloat = item.isIconArtwork ? 560 : 1170
 							let request = ImageRequest(
 								url: url,
 								processors: [.resize(width: width)]

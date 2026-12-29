@@ -43,17 +43,43 @@ struct ResetView: View {
 
 // MARK: - View extension
 extension ResetView {
+	/// One reset row in the modern Settings style: outline
+	/// SF Symbol in its system colour on a soft tint tile
+	/// (SettingsIconTile, adapts to light/dark), then the
+	/// title — same look as the rows on every other
+	/// Settings page, instead of a bare accent glyph.
+	/// The symbol names what gets reset, in the same
+	/// colour SettingsPage gives that concept; only the
+	/// final, destructive rows go red (tile and title).
+	private func _row(
+		_ title: String,
+		systemImage: String,
+		color: Color,
+		destructive: Bool = false,
+		action: @escaping () -> Void
+	) -> some View {
+		Button(action: action) {
+			HStack(spacing: 12) {
+				SettingsIconTile(systemImage: systemImage, color: color)
+				Text(title)
+					.foregroundStyle(destructive ? Color.red : Color.primary)
+				Spacer()
+			}
+			.contentShape(Rectangle())
+		}
+		.settingsAnchor(title)
+	}
+
 	@ViewBuilder
 	private func _cache() -> some View {
 		Section {
-			Button(String.localized("Reset Work Cache"), systemImage: "xmark.rectangle.portrait") {
+			_row(String.localized("Reset Work Cache"), systemImage: "folder", color: .blue) {
 				Self.resetAlert(title: .localized("Reset Work Cache")) {
 					Self.clearWorkCache()
 				}
 			}
-			.settingsAnchor(String.localized("Reset Work Cache"))
-			
-			Button(String.localized("Reset Network Cache"), systemImage: "xmark.rectangle.portrait") {
+
+			_row(String.localized("Reset Network Cache"), systemImage: "wifi", color: .teal) {
 				Self.resetAlert(
 					title: .localized("Reset Network Cache"),
 					message: _cacheSize()
@@ -61,14 +87,13 @@ extension ResetView {
 					Self.clearNetworkCache()
 				}
 			}
-			.settingsAnchor(String.localized("Reset Network Cache"))
 		}
 	}
-	
+
 	@ViewBuilder
 	private func _coredata() -> some View {
 		Section {
-			Button(String.localized("Reset Sources"), systemImage: "xmark.circle") {
+			_row(String.localized("Reset Sources"), systemImage: "square.stack.3d.up", color: .teal) {
 				Self.resetAlert(
 					title: .localized("Reset Sources"),
 					message: Storage.shared.countContent(for: AltSource.self)
@@ -76,9 +101,8 @@ extension ResetView {
 					Self.resetSources()
 				}
 			}
-			.settingsAnchor(String.localized("Reset Sources"))
-			
-			Button(String.localized("Reset Signed Apps"), systemImage: "xmark.circle") {
+
+			_row(String.localized("Reset Signed Apps"), systemImage: "books.vertical", color: .green) {
 				Self.resetAlert(
 					title: .localized("Reset Signed Apps"),
 					message: Storage.shared.countContent(for: Signed.self)
@@ -86,9 +110,8 @@ extension ResetView {
 					Self.deleteSignedApps()
 				}
 			}
-			.settingsAnchor(String.localized("Reset Signed Apps"))
-			
-			Button(String.localized("Reset Imported Apps"), systemImage: "xmark.circle") {
+
+			_row(String.localized("Reset Imported Apps"), systemImage: "tray.and.arrow.down", color: .blue) {
 				Self.resetAlert(
 					title: .localized("Reset Imported Apps"),
 					message: Storage.shared.countContent(for: Imported.self)
@@ -96,9 +119,8 @@ extension ResetView {
 					Self.deleteImportedApps()
 				}
 			}
-			.settingsAnchor(String.localized("Reset Imported Apps"))
 
-			Button(String.localized("Reset Tweaks"), systemImage: "xmark.circle") {
+			_row(String.localized("Reset Tweaks"), systemImage: "wrench.and.screwdriver", color: .orange) {
 				Self.resetAlert(
 					title: .localized("Reset Tweaks"),
 					message: .localized("%lld tweaks", arguments: TweakManager.shared.tweaks.count)
@@ -106,9 +128,8 @@ extension ResetView {
 					Self.resetTweaks()
 				}
 			}
-			.settingsAnchor(String.localized("Reset Tweaks"))
 
-			Button(String.localized("Reset Certificates"), systemImage: "xmark.circle") {
+			_row(String.localized("Reset Certificates"), systemImage: "checkmark.seal", color: .green) {
 				Self.resetAlert(
 					title: .localized("Reset Certificates"),
 					message: Storage.shared.countContent(for: CertificatePair.self)
@@ -116,14 +137,13 @@ extension ResetView {
 					Self.resetCertificates()
 				}
 			}
-			.settingsAnchor(String.localized("Reset Certificates"))
 		}
 	}
-	
+
 	@ViewBuilder
 	private func _all() -> some View {
 		Section {
-			Button(String.localized("Reset Settings"), systemImage: "xmark.octagon") {
+			_row(String.localized("Reset Settings"), systemImage: "gearshape", color: .red, destructive: true) {
 				Self.resetAlert(title: .localized("Reset Settings")) {
 					// The library stays, so it still has to know which apps are empty
 					let offloaded = UserDefaults.standard.stringArray(forKey: AppOffload.key)
@@ -131,16 +151,13 @@ extension ResetView {
 					UserDefaults.standard.set(offloaded, forKey: AppOffload.key)
 				}
 			}
-			.settingsAnchor(String.localized("Reset Settings"))
-			
-			Button(String.localized("Reset All"), systemImage: "xmark.octagon") {
+
+			_row(String.localized("Reset All"), systemImage: "trash", color: .red, destructive: true) {
 				Self.resetAlert(title: .localized("Reset All")) {
 					Self.resetAll()
 				}
 			}
-			.settingsAnchor(String.localized("Reset All"))
 		}
-		.foregroundStyle(.red)
 	}
 }
 

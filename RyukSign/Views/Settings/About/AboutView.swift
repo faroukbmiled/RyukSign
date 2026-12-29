@@ -28,6 +28,8 @@ struct AboutView: View {
 	]
 
 	private let _sourceURL = "https://github.com/MustafaMohammed12/WasmSign"
+	private let _releasesURL = "https://github.com/MustafaMohammed12/WasmSign/releases"
+	private let _portfolioURL = "https://mustafa-eweda.vercel.app/"
 	private let _upstreamURL = "https://github.com/claration/Feather"
 	private let _licenseURL = "https://github.com/MustafaMohammed12/WasmSign/blob/main/LICENSE"
 
@@ -54,6 +56,34 @@ struct AboutView: View {
 			.frame(maxWidth: .infinity)
 			.listRowBackground(EmptyView())
 
+			NBSection("WasmSign") {
+				RowButton(
+					String.localized("GitHub Repository"),
+					systemImage: "chevron.left.forwardslash.chevron.right",
+					value: "MustafaMohammed12",
+					accessory: "arrow.up.right"
+				) {
+					UIApplication.open(_sourceURL)
+				}
+				RowButton(
+					String.localized("GitHub Releases"),
+					systemImage: "arrow.down.app",
+					accessory: "arrow.up.right"
+				) {
+					UIApplication.open(_releasesURL)
+				}
+				RowButton(
+					String.localized("Portfolio"),
+					systemImage: "globe",
+					value: "mustafa-eweda.vercel.app",
+					accessory: "arrow.up.right"
+				) {
+					UIApplication.open(_portfolioURL)
+				}
+			} footer: {
+				Text(verbatim: "WasmSign is maintained by Mustafa Eweda.")
+			}
+
 			NBSection(String.localized("Credits")) {
 				ForEach(_credits, id: \.github) { credit in
 					_credit(name: credit.name, desc: credit.desc, github: credit.github)
@@ -61,9 +91,6 @@ struct AboutView: View {
 			}
 
 			NBSection(String.localized("Source & License")) {
-				RowButton(String.localized("Source Code"), systemImage: "chevron.left.forwardslash.chevron.right") {
-					UIApplication.open(_sourceURL)
-				}
 				RowButton(String.localized("License (GPL-3.0)"), systemImage: "doc.text") {
 					UIApplication.open(_licenseURL)
 				}

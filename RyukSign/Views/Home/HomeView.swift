@@ -87,13 +87,13 @@ private struct _HeroPageTransition: ViewModifier {
 	func body(content: Content) -> some View {
 		content.scrollTransition(.interactive, axis: .horizontal) { view, phase in
 			view
-				.opacity(reduceMotion ? 1 : 1 - min(abs(phase.value), 1) * (card ? 0.25 : 0.30))
-				.scaleEffect(reduceMotion ? 1 : 1 - min(abs(phase.value), 1) * (card ? 0.04 : 0.06),
+				.opacity(reduceMotion ? 1 : 1 - min(abs(phase.value), 1) * (card ? 0.22 : 0.28))
+				.scaleEffect(reduceMotion ? 1 : 1 - min(abs(phase.value), 1) * (card ? 0.07 : 0.05),
 							 anchor: phase.value > 0 ? .trailing : .leading)
-				.rotation3DEffect(.degrees(reduceMotion ? 0 : Double(phase.value * (card ? 8 : 0))),
+				.rotation3DEffect(.degrees(reduceMotion ? 0 : Double(phase.value * (card ? 14 : 0))),
 								  axis: (x: 0, y: 1, z: 0),
 								  anchor: phase.value > 0 ? .trailing : .leading,
-								  perspective: 0.55)
+								  perspective: 0.72)
 				.offset(x: 0)
 		}
 	}
@@ -239,6 +239,9 @@ struct HomeView: View {
 	/// Hero sources picker (max 3 sourceKeys, comma-joined;
 	/// empty = every source). Settings > Appearance > Home.
 	@AppStorage("wasm.hero.sources") private var _heroSourcesRaw = ""
+	/// Top 10 sources picker (max 3 sourceKeys, comma-joined;
+	/// empty = every source). Settings > Appearance > Home.
+	@AppStorage("wasm.top10.sources") private var _top10SourcesRaw = ""
 	/// Status-bar height, measured from the root geometry, so the
 	/// hero artwork can extend up behind the status bar (the
 	/// ScrollView's own safe-area inset would otherwise leave a
@@ -612,7 +615,25 @@ struct HomeView: View {
 			return apps.isEmpty ? nil : SourceRow(source: row.source, sourceKey: row.sourceKey, apps: apps)
 		}
 	}
-	private var _top10: [Entry] { _visible(_sections.top10, limit: 10) }
+	/// At most 3 Top 10 sources, even if an older build or
+	/// a restored backup stored more.
+	private var _top10Picked: Set<String> {
+		Set(_top10SourcesRaw.split(separator: ",")
+			.prefix(3).map(String.init))
+	}
+	private func _inTop10Sources(_ entry: Entry) -> Bool {
+		let picked = _top10Picked
+		guard !picked.isEmpty else { return true }
+		return picked.contains(entry.sourceKey)
+			|| (entry.sourceID.map { picked.contains($0) } ?? false)
+	}
+	/// Display filter as a safety belt over the rebuild
+	/// filter: a restored snapshot built under a previous
+	/// selection can never show apps from unchosen sources
+	/// while the live rebuild is still running.
+	private var _top10: [Entry] {
+		_visible(_sections.top10.filter { _inTop10Sources($0) }, limit: 10)
+	}
 	private var _topApps: [Entry] {
 		_visible(_category.flatMap { _sections.topByCategory[$0] } ?? _sections.topAll, limit: 10)
 	}
@@ -629,12 +650,17 @@ struct HomeView: View {
 		// Bumped only by the onReceive catalog/completed-load
 		// hooks in body — Home does not observe the sources
 		// model itself (see the property note at the top).
+		// The Top 10 selection rides along so changing it in
+		// Settings rebuilds the shelf from the chosen
+		// sources right away, with no catalog change needed.
 		_catalogRevision &* 31 &+ SourceCollections.shared.hiddenApps.count
+			&+ _top10SourcesRaw.hashValue
 	}
 
 	private func _rebuildSections() async {
 		let revision = _sourcesVM.revision &* 31
 			&+ SourceCollections.shared.hiddenApps.count
+			&+ _top10SourcesRaw.hashValue
 		if revision == _lastBuiltRevision, !_sections.isSnapshot { return }
 		// Coalesce refresh bursts: catalogs publish one by one,
 		// and rebuilding + redrawing all of Home for each one
@@ -675,6 +701,9 @@ struct HomeView: View {
 		defaults.removeObject(forKey: "wasm.hero.cachedIDs")
 		defaults.removeObject(forKey: "wasm.hero.cachedDay")
 		defaults.removeObject(forKey: "wasm.hero.cachedSources")
+		// Top 10 sources (max 3; empty = every source),
+		// captured before the detached rebuild.
+		let top10Picked = _top10Picked
 		let built = await Task.detached(priority: .userInitiated) { () -> Sections in
 			// Hero/row subtitle = the raw source description, which
 			// is often markdown: image/link syntax, bare URLs and
@@ -1035,7 +1064,9 @@ struct HomeView: View {
 			out.gitHub = Array(byDate.filter(\.isGitHub).prefix(30))
 			out.recent = Array(byDate.filter { $0.date != .distantPast }.prefix(36))
 			out.topAll = Array(byDate.prefix(30))
-			// Top 10 = most downloaded across every source, using
+			// Top 10 = most downloaded across the chosen
+			// sources (max 3 in Settings > Appearance > Home;
+			// none chosen = every source), using
 			// real counts where a source provides them (GitHub
 			// release assets, downloadCount in source JSON),
 			// deduped by bundle id keeping the highest count.
@@ -1046,8 +1077,22 @@ struct HomeView: View {
 			// Dedupe by bundle AND normalized name (same app
 			// re-uploaded as feather_v1.4.1 is still Feather),
 			// keeping the copy with most downloads, then newest.
+			// The whole Top 10 pool comes from the chosen
+			// sources only, so the shelf still fills ten
+			// even when their apps never made the global
+			// top 30. Strict: a chosen source that is gone
+			// contributes nothing instead of silently
+			// falling back to every source.
+			let topEntries = top10Picked.isEmpty ? entries : entries.filter {
+				top10Picked.contains($0.sourceKey)
+					|| ($0.sourceID.map { top10Picked.contains($0) } ?? false)
+			}
+			let topByDate = top10Picked.isEmpty ? byDate : byDate.filter {
+				top10Picked.contains($0.sourceKey)
+					|| ($0.sourceID.map { top10Picked.contains($0) } ?? false)
+			}
 			var bestByKey: [String: Entry] = [:]
-			for e in entries {
+			for e in topEntries {
 				for key in [(e.app.id ?? e.appKey).lowercased(), "n:" + e.normalizedName] {
 					if let existing = bestByKey[key] {
 						if (e.downloads ?? -1) > (existing.downloads ?? -1)
@@ -1079,7 +1124,7 @@ struct HomeView: View {
 			}
 			var topPool: [(entry: Entry, base: Double)] = []
 			var topPoolSeenB = Set<String>(); var topPoolSeenN = Set<String>()
-			for (i, e) in (counted + byDate).enumerated() {
+			for (i, e) in (counted + topByDate).enumerated() {
 				let b = (e.app.id ?? e.appKey).lowercased()
 				guard topPoolSeenB.insert(b).inserted, topPoolSeenN.insert(e.normalizedName).inserted else { continue }
 				// Counted apps keep a strong lead (most-downloaded
@@ -1212,7 +1257,9 @@ struct HomeView: View {
 	/// superseded rebuild's chart pass overwriting fresher
 	/// sections.
 	private func _applyTopChartsIfNeeded(generation: Int) async {
-		let counted = _sections.top10.filter { ($0.downloads ?? 0) > 0 }
+		let counted = _sections.top10.filter {
+			($0.downloads ?? 0) > 0 && _inTop10Sources($0)
+		}
 		guard !_sections.entries.isEmpty else { return }
 		async let chartTask = counted.count < 10
 			? AppStoreTopCharts.ranked() : []
@@ -1221,29 +1268,46 @@ struct HomeView: View {
 		guard !Task.isCancelled, _rebuildGate.isCurrent(generation),
 				!chart.isEmpty || !gamesChart.isEmpty else { return }
 		let entries = _sections.entries
-		let currentTop = _sections.top10
+		let currentTop = _sections.top10.filter { _inTop10Sources($0) }
+		let top10Picked = _top10Picked
 		let currentGames = _sections.gamesToTry
 		let out = await Task.detached(priority: .utility) {
 			() -> (top: [Entry]?, games: [Entry]?) in
-			var byBundle: [String: Entry] = [:]
-			var byName: [String: Entry] = [:]
-			byBundle.reserveCapacity(entries.count)
-			byName.reserveCapacity(entries.count)
-			for e in entries {
-				// Best copy wins the match (most downloads,
-				// then newest), not whichever source loaded
-				// first.
-				if let id = e.app.id?.lowercased() {
-					if let old = byBundle[id] {
-						if (e.downloads ?? 0) > (old.downloads ?? 0)
-							|| ((e.downloads ?? 0) == (old.downloads ?? 0)
-								&& e.date > old.date) {
-							byBundle[id] = e
-						}
-					} else { byBundle[id] = e }
+			func maps(for list: [Entry])
+				-> (byBundle: [String: Entry], byName: [String: Entry]) {
+				var byBundle: [String: Entry] = [:]
+				var byName: [String: Entry] = [:]
+				byBundle.reserveCapacity(list.count)
+				byName.reserveCapacity(list.count)
+				for e in list {
+					// Best copy wins the match (most downloads,
+					// then newest), not whichever source loaded
+					// first.
+					if let id = e.app.id?.lowercased() {
+						if let old = byBundle[id] {
+							if (e.downloads ?? 0) > (old.downloads ?? 0)
+								|| ((e.downloads ?? 0) == (old.downloads ?? 0)
+									&& e.date > old.date) {
+								byBundle[id] = e
+							}
+						} else { byBundle[id] = e }
+					}
+					if byName[e.normalizedName] == nil { byName[e.normalizedName] = e }
 				}
-				if byName[e.normalizedName] == nil { byName[e.normalizedName] = e }
+				return (byBundle, byName)
 			}
+			let (byBundle, byName) = maps(for: entries)
+			// Top 10 chart matches come from the chosen
+			// sources only (max 3; none = every source): a
+			// chart app the chosen sources carry matches
+			// their copy, never a copy from elsewhere.
+			// Games to Try keeps the full-catalog maps.
+			let (topByBundle, topByName) = top10Picked.isEmpty
+				? (byBundle, byName)
+				: maps(for: entries.filter {
+					top10Picked.contains($0.sourceKey)
+						|| ($0.sourceID.map { top10Picked.contains($0) } ?? false)
+				})
 			func key(_ e: Entry) -> String {
 				(e.app.id ?? e.appKey).lowercased() + "|" + e.normalizedName
 			}
@@ -1256,8 +1320,8 @@ struct HomeView: View {
 				}
 				counted.forEach(push)
 				for item in chart where result.count < 30 {
-					if let e = byBundle[item.bundleID]
-						?? byName[item.name.lowercased().filter { $0.isLetter || $0.isNumber }] { push(e) }
+					if let e = topByBundle[item.bundleID]
+						?? topByName[item.name.lowercased().filter { $0.isLetter || $0.isNumber }] { push(e) }
 				}
 				currentTop.forEach { if result.count < 30 { push($0) } }
 				if result.count > counted.count { top = result }
@@ -1571,18 +1635,24 @@ struct HomeView: View {
 	/// push the bell/profile off the edge or overlap them.
 	private func _greetingHeader(onHero: Bool) -> some View {
 		HStack(alignment: .center, spacing: 12) {
-			VStack(alignment: .leading, spacing: 1) {
+			VStack(alignment: .leading, spacing: 3) {
+				Text(verbatim: Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+					.font(.wasm(size: 12, weight: .bold))
+					.textCase(.uppercase)
+					.kerning(0.8)
+					.foregroundStyle(onHero ? Color.white.opacity(0.75) : Color.teal)
+					.lineLimit(2).minimumScaleFactor(0.8)
 				Text(verbatim: _greetingTitle)
-					.font(.wasm(size: 29, weight: .bold))
+					.font(.wasm(size: 32, weight: .heavy))
+					.kerning(-0.6)
 					.foregroundStyle(onHero ? Color.white : Color.primary)
-					.lineLimit(1).minimumScaleFactor(0.65)
-					.truncationMode(.tail)
+					.lineLimit(2).lineSpacing(-2).minimumScaleFactor(0.65)
 				Text(verbatim: _greetingName)
-					.font(.wasm(.subheadline).weight(.semibold))
-					.foregroundStyle(onHero
-						? Color.white.opacity(0.82)
-						: Color.secondary)
-					.lineLimit(1).truncationMode(.tail)
+					.font(.wasm(size: 15, weight: .semibold))
+					.foregroundStyle(onHero ? Color.white : Color.primary.opacity(0.85))
+					.lineLimit(2).minimumScaleFactor(0.75)
+					.padding(.horizontal, 10).padding(.vertical, 3)
+					.background(onHero ? Color.white.opacity(0.18) : Color.teal.opacity(0.14), in: Capsule())
 			}
 			.frame(maxWidth: .infinity, alignment: .leading)
 			.shadow(color: onHero ? .black.opacity(0.35) : .clear,
@@ -1848,7 +1918,7 @@ struct HomeView: View {
 	/// layer: it sits underneath, desaturated, and the hero
 	/// artwork + tint wash blend over it, so whatever photo the
 	/// user picked stays harmonised with the hero on screen
-	/// instead of fighting it. Artwork is decoded tiny (200pt)
+	/// instead of fighting it. Artwork is decoded tiny (160px)
 	/// before the blur, so the crossfade stays cheap on iPhone 12.
 	/// One fallback colour for hero card AND page background.
 	/// They used to disagree (card: tint ?? indigo gradient;
@@ -1856,7 +1926,11 @@ struct HomeView: View {
 	/// app with no tint — or artwork still loading/failed — sat
 	/// on a page of a different colour than its own card.
 	private func _heroFallbackColor(_ entry: Entry) -> Color {
-		entry.app.tintColor ?? Color.indigo
+		if let tint = entry.app.tintColor { return tint }
+		// Deterministic vibrant colour per app: a missing tint
+		// must never leave a black/empty hero card (v6.5 fault).
+		let hash = abs(entry.name.unicodeScalars.reduce(0) { $0 &* 31 &+ Int($1.value) })
+		return Color(hue: Double(hash % 360) / 360.0, saturation: 0.72, brightness: 0.82)
 	}
 
 	/// True only when a custom background is actually showing:
@@ -1914,10 +1988,17 @@ struct HomeView: View {
 					if let image = snapshot.images[index] {
 						// Already a downscaled copy: scaling it
 						// to fill is the softening, no live
-						// full-screen blur / raster group.
+						// full-screen blur / raster group. An
+						// icon snapshot (Icons style) is only a
+						// colour field here — at artwork opacity
+						// it read as a giant icon behind the
+						// sections on the first frame.
 						Image(uiImage: image).resizable().scaledToFill()
 							.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-							.opacity(light ? 0.55 : 0.95)
+							.saturation(item.isIconArtwork ? 1.25 : 1)
+							.opacity(item.isIconArtwork
+								? (light ? 0.30 : 0.38)
+								: (light ? 0.55 : 0.95))
 					}
 				}
 				.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1972,7 +2053,7 @@ struct HomeView: View {
 
 	/// Hero artwork filling the page, top-anchored like the
 	/// hero card's framing so the colours behind the page are
-	/// the colours in the hero. Decoded tiny (80px) and scaled
+	/// the colours in the hero. Decoded tiny (160px) and scaled
 	/// to fill — the upscale itself is the softening. There is
 	/// deliberately NO live blur and NO drawingGroup here: two
 	/// full-screen blur+raster passes crossfading on every
@@ -1996,7 +2077,13 @@ struct HomeView: View {
 							.transition(.opacity)
 					}
 				}
-				.processors([.resize(width: 80)])
+				// 160px stretched over a 390pt page is a ~7x
+				// upscale at @3x: a soft colour field, never a
+				// sharp giant icon/screenshot behind the page
+				// (320px read as exactly that in Icons mode).
+				// HomeHeroSnapshotStore prefetches this exact
+				// variant, so neighbours blend without popping.
+				.processors([.resize(width: 160)])
 				.saturation(_colorScheme == .dark ? 1.1 : 0.75)
 				.opacity(opacity)
 			}
@@ -2571,14 +2658,15 @@ struct HomeView: View {
 		// grows up into the greeting header / icon tile.
 		return VStack(alignment: .center, spacing: 8) {
 			Text(name.uppercased())
-				.font(.wasm(size: name.count <= 10 ? 36 : (name.count <= 18 ? 31 : 26), weight: .heavy))
+				.font(.wasm(size: name.count <= 10 ? 36
+					: name.count <= 18 ? 31
+					: name.count <= 30 ? 25 : 21, weight: .heavy))
 				.kerning(-0.5)
 				.lineSpacing(-3)
 				.foregroundStyle(.white)
 				.multilineTextAlignment(.center)
 				.lineLimit(2)
-				.minimumScaleFactor(0.55)
-				.truncationMode(.tail)
+				.minimumScaleFactor(0.45)
 				.frame(width: textWidth)
 				.shadow(color: .black.opacity(0.35), radius: 6, y: 3)
 				.allowsHitTesting(false)
@@ -2588,8 +2676,9 @@ struct HomeView: View {
 					.foregroundStyle(.white.opacity(0.85))
 					.multilineTextAlignment(.center)
 					.lineLimit(2)
-					.truncationMode(.tail)
+					.minimumScaleFactor(0.7)
 					.frame(width: textWidth)
+					.shadow(color: .black.opacity(0.35), radius: 4, y: 2)
 					.allowsHitTesting(false)
 			}
 			get()
@@ -2606,13 +2695,21 @@ struct HomeView: View {
 	/// so the artwork/icon reads untouched, and a bottom
 	/// shade under the title/description/GET zone only.
 	private var _heroScrim: LinearGradient {
-		LinearGradient(
+		// Full Screen: the top shade must cover the whole
+		// greeting header (date eyebrow + 32pt title + name
+		// capsule ends ~27% down the 700pt hero) even over a
+		// bright screenshot, and the bottom shade starts
+		// above the title block so white title/description/
+		// GET stay readable over any artwork. Cards keep
+		// their previous, lighter stops exactly.
+		let full = _heroStyle != .card
+		return LinearGradient(
 			stops: [
-				.init(color: .black.opacity(_heroStyle == .card ? 0.10 : 0.42), location: 0),
-				.init(color: .clear, location: 0.26),
-				.init(color: .clear, location: 0.58),
-				.init(color: .black.opacity(0.45), location: 0.82),
-				.init(color: .black.opacity(0.72), location: 1),
+				.init(color: .black.opacity(full ? 0.48 : 0.10), location: 0),
+				.init(color: .clear, location: full ? 0.32 : 0.26),
+				.init(color: .clear, location: full ? 0.52 : 0.58),
+				.init(color: .black.opacity(full ? 0.55 : 0.45), location: 0.82),
+				.init(color: .black.opacity(full ? 0.80 : 0.72), location: 1),
 			],
 			startPoint: .top, endPoint: .bottom)
 	}
@@ -2760,29 +2857,39 @@ struct HomeView: View {
 	private func _heroArtwork(_ entry: Entry, pageWidth: CGFloat) -> some View {
 		if _heroArtworkStyle == .icons {
 			_heroIconField(entry, pageWidth: pageWidth)
-		} else if let artwork = _heroArtworkURL(entry) {
-			// Smart framing: screenshots are portrait and their
-			// subject (character, headline, UI hero) sits in the
-			// top third, so anchor the fill crop there instead of
-			// centre-cropping it away. Decoded at 780px (2x the
-			// page width): the old 1170px decode of a tall
-			// screenshot, per page and neighbour, was heavy
-			// image work on the scroll path.
-			LazyImage(url: artwork, transaction: Transaction(animation: _reduceMotion ? nil : .easeOut(duration: 0.35))) { state in
-				if let image = state.image {
-					image.resizable().interpolation(.high).scaledToFill()
-						.frame(width: pageWidth, height: _heroHeight, alignment: .top)
-						.transition(.opacity)
-				} else {
-					_heroTintField(entry, pageWidth: pageWidth)
+		} else {
+			// Full Artwork: the real source image (screenshot /
+			// source header) filling the whole hero over the
+			// app's tint field. Smart framing: screenshots are
+			// portrait and their subject (character, headline,
+			// UI hero) sits in the top third, so anchor the
+			// fill crop there instead of centre-cropping it
+			// away. Decoded at 1170px — the full @3x width of
+			// a 390pt page; the old 900px live / 780px snapshot
+			// decodes upscaled visibly soft, and the prefetch
+			// warmed a variant the view never asked for, so
+			// pages popped in late. Loading, failure and
+			// no-artwork all show the tint field alone: the
+			// icon tile belongs to Icons style and is never
+			// blown up here.
+			ZStack {
+				_heroTintField(entry, pageWidth: pageWidth)
+				if let artwork = _heroArtworkURL(entry) {
+					LazyImage(url: artwork, transaction: Transaction(animation: _reduceMotion ? nil : .easeOut(duration: 0.45))) { state in
+						if let image = state.image {
+							image.resizable().interpolation(.high).scaledToFill()
+								.frame(width: pageWidth, height: _heroHeight, alignment: .top)
+								.transition(.opacity)
+						}
+					}
+					.processors([.resize(width: 1170)])
+					.frame(width: pageWidth, height: _heroHeight, alignment: .top)
+					.clipped()
 				}
 			}
-			.processors([.resize(width: 780)])
-			.frame(width: pageWidth, height: _heroHeight, alignment: .top)
+			.frame(width: pageWidth, height: _heroHeight)
 			.clipped()
 			.allowsHitTesting(false)
-		} else {
-			_heroTintField(entry, pageWidth: pageWidth)
 		}
 	}
 
@@ -3370,7 +3477,9 @@ struct HomeView: View {
 			HStack(alignment: .firstTextBaseline, spacing: 12) {
 				Text(HomeSectionID.categories.title.uppercased())
 					.font(.wasm(size: 24, weight: .bold))
-					.lineLimit(1).truncationMode(.tail)
+					.lineLimit(2).lineSpacing(-2)
+					.minimumScaleFactor(0.7)
+					.fixedSize(horizontal: false, vertical: true)
 				Spacer(minLength: 0)
 				NavigationLink {
 					_categoriesAllPage
@@ -3647,11 +3756,17 @@ struct HomeView: View {
 		VStack(alignment: .leading, spacing: 10) {
 			HStack(alignment: .firstTextBaseline, spacing: 12) {
 				VStack(alignment: .leading, spacing: 1) {
-					Text(title.uppercased()).font(.wasm(size: 24, weight: .bold))
-						.lineLimit(1).truncationMode(.tail)
+					// Section titles are never truncated:
+					// long ones step down and wrap chicly
+					// onto two lines, See All keeps its place.
+					Text(title.uppercased())
+						.font(.wasm(size: title.count <= 22 ? 24 : 20, weight: .bold))
+						.lineLimit(2).lineSpacing(-2)
+						.minimumScaleFactor(0.7)
+						.fixedSize(horizontal: false, vertical: true)
 					if let subtitle {
 						Text(subtitle).font(.wasm(.footnote)).foregroundStyle(.secondary)
-							.lineLimit(1).truncationMode(.tail)
+							.lineLimit(2).minimumScaleFactor(0.85)
 					}
 				}
 				.frame(maxWidth: .infinity, alignment: .leading)
@@ -3817,13 +3932,22 @@ struct HomeView: View {
 	private func _seeAllPage(title: String, entries: [Entry], ranked: Bool = false) -> some View {
 		ScrollView {
 			LazyVStack(alignment: .leading, spacing: 0) {
+				// In-page title on two chic lines — the
+				// large navigation title truncated long
+				// section/source names.
+				Text(title.uppercased())
+					.font(.wasm(size: title.count <= 22 ? 28 : 23, weight: .bold))
+					.lineLimit(2).lineSpacing(-2)
+					.minimumScaleFactor(0.7)
+					.fixedSize(horizontal: false, vertical: true)
+					.padding(.top, 8).padding(.bottom, 6)
 				_entryList(entries, ranked: ranked)
 			}
 			.padding(.horizontal, 20)
 			.padding(.bottom, 110)
 		}
 		.navigationTitle(title)
-		.navigationBarTitleDisplayMode(.large)
+		.navigationBarTitleDisplayMode(.inline)
 	}
 
 	private var _emptyState: some View {
@@ -4448,8 +4572,13 @@ private struct _HeroLetterTile: View {
 	var body: some View {
 		// Smaller tile on the shorter Cards hero, centred
 		// higher, so its bottom edge always clears the
-		// title/description/GET zone below it.
+		// title/description/GET zone below it. On the 700pt
+		// Full Screen hero the tile instead sits just above
+		// that zone (see _HeroIconTileImage): grouped with
+		// the title, clear of the greeting header, with no
+		// empty void between tile and title.
 		let tile: CGFloat = height < 560 ? 118 : 140
+		let centerOffset: CGFloat = height < 560 ? -height * 0.16 : height * 0.03
 		return Text(String(name.prefix(1)).uppercased())
 			.font(.wasm(size: tile * 0.46, weight: .heavy))
 			.foregroundStyle(.white.opacity(0.92))
@@ -4460,7 +4589,7 @@ private struct _HeroLetterTile: View {
 				.strokeBorder(.white.opacity(0.22), lineWidth: 0.7))
 			.shadow(color: .black.opacity(0.3), radius: 12, y: 6)
 			.frame(width: pageWidth, height: height)
-			.offset(y: -height * 0.16)
+			.offset(y: centerOffset)
 			.allowsHitTesting(false)
 	}
 }
@@ -4494,7 +4623,16 @@ private struct _HeroIconTileImage: View {
 				.overlay(RoundedRectangle(cornerRadius: height < 560 ? 28 : 34, style: .continuous)
 					.strokeBorder(.white.opacity(0.22), lineWidth: 0.7))
 				.shadow(color: .black.opacity(0.3), radius: 12, y: 6)
-				.offset(y: -height * 0.16)
+				// Cards (500pt): tile centred high, as before.
+				// Full Screen (700pt): tile centre ~53% down —
+				// top edge ~300pt, well clear of the greeting
+				// header (ends ~190pt; the old -16% offset put
+				// the tile UNDER it), bottom edge ~440pt, just
+				// above the title/description/GET block (top
+				// ~455-500pt), so icon + title + GET read as
+				// one group over the colour field instead of a
+				// tile stranded at the top over a huge void.
+				.offset(y: height < 560 ? -height * 0.16 : height * 0.03)
 		}
 		.frame(width: pageWidth, height: height)
 		.clipped()

@@ -53,11 +53,15 @@ where 	Content: View,
 							.accessibilityHidden(true)
 					}
 
+					// Titles are never truncated: long ones
+					// wrap chicly onto two lines.
 					Text(_headerText)
 						.fontWeight(.bold)
 						.font(.nbWasm(.title2))
 						.foregroundStyle(.primary)
-						.lineLimit(1)
+						.lineLimit(2)
+						.lineSpacing(-2)
+						.minimumScaleFactor(0.75)
 						.layoutPriority(1)
 						
 					
@@ -72,8 +76,9 @@ where 	Content: View,
 						Text(_headerTextSecondary)
 							.font(.nbWasm(.caption))
 							.foregroundStyle(.secondary)
-							.lineLimit(1)
+							.lineLimit(2)
 							.minimumScaleFactor(0.8)
+							.multilineTextAlignment(.trailing)
 							.contentTransition(.numericText())
 					}
 				}

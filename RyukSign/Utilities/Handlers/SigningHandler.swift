@@ -131,6 +131,27 @@ final class SigningHandler: NSObject {
 
 		try await _modifyDict(using: infoDictionary, with: _options, to: movedAppPath)
 
+		// Guarantee OPEN works: declare our unique scheme for
+		// the final signed bundle ID, so AppOpener can launch
+		// this exact copy through public UIApplication.open
+		// even if the app ships no scheme and iOS refuses the
+		// private workspace call. Respect an explicit removal.
+		if !isSelf, !_options.removeURLScheme,
+		   !(_options.infoPlistRemovals ?? []).contains("CFBundleURLTypes"),
+		   let finalID = infoDictionary["CFBundleIdentifier"] as? String, !finalID.isEmpty {
+			let scheme = AppOpener.openScheme(for: finalID)
+			var types = (infoDictionary["CFBundleURLTypes"] as? [[String: Any]]) ?? []
+			let declared = types.flatMap { ($0["CFBundleURLSchemes"] as? [String]) ?? [] }
+			if !declared.contains(scheme) {
+				types.append([
+					"CFBundleURLName": finalID,
+					"CFBundleURLSchemes": [scheme],
+				])
+				infoDictionary["CFBundleURLTypes"] = types
+				try infoDictionary.write(to: movedAppPath.appendingPathComponent("Info.plist"))
+			}
+		}
+
 		if isSelf {
 			_forceWasmSignIdentity(infoDictionary, in: movedAppPath)
 			try infoDictionary.write(to: movedAppPath.appendingPathComponent("Info.plist"))
@@ -175,16 +196,12 @@ final class SigningHandler: NSObject {
 			try await _locateMachosAndChangeForIPhoneDuo(for: movedAppPath)
 		}
 
-		let hasTweakSpecs = !(_options.tweakInjections ?? []).filter { $0.enabled }.isEmpty
-		if _options.experiment_replaceSubstrateWithEllekit {
-			SigningLog.shared.info(String.localized("Injecting tweaks"))
-			try await _inject(for: movedAppPath, with: _options)
-		} else {
-			if !_options.injectionFiles.isEmpty || hasTweakSpecs || _options.fixFilePicker || _options.blockSandboxEscape {
-				SigningLog.shared.info(String.localized("Injecting tweaks"))
-				try await _inject(for: movedAppPath, with: _options)
-			}
-		}
+		// Always run the tweak pass, even with nothing to inject:
+		// it also removes bundled fixes (FilePickerFix, sandbox
+		// guard) an earlier sign injected when their option has
+		// since been turned off. With nothing to do it returns
+		// without touching the bundle.
+		try await _inject(for: movedAppPath, with: _options)
 		
 		if _options.escapeScan {
 			try await EscapeScanGate.review(movedAppPath, appName: _options.appName ?? _app.name ?? movedAppPath.lastPathComponent, bundleIdentifier: _originalBundleIdentifier ?? _app.originalIdentifier ?? _app.identifier, review: _escapeReview)

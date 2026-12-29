@@ -55,7 +55,7 @@ enum LogParser {
 			detail = true
 		}
 
-		if level == .success || text.range(of: "success", options: .caseInsensitive) != nil {
+		if level == .success || text.range(of: "success", options: .caseInsensitive) != nil && text.range(of: "unsuccess", options: .caseInsensitive) == nil {
 			return (.success, text)
 		}
 		return (detail ? .detail : .info, text)
@@ -65,7 +65,11 @@ enum LogParser {
 	static func parseFile(_ raw: String, limit: Int? = nil) -> [LogEntry] {
 		var lines = raw.split(separator: "\n", omittingEmptySubsequences: true)
 		if let limit, lines.count > limit { lines = Array(lines.suffix(limit)) }
+		var seen: [String: Int] = [:]
 		return lines.reversed().compactMap { line in
+			let occurrence = seen[String(line), default: 0]
+			seen[String(line)] = occurrence + 1
+			let stableID = _stableID(for: String(line), occurrence: occurrence)
 			let line = String(line)
 			guard
 				let firstSpace = line.firstIndex(of: " "),
@@ -73,7 +77,7 @@ enum LogParser {
 			else {
 				let c = classify(line)
 				guard !c.text.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
-				return LogEntry(date: nil, category: nil, message: c.text, kind: c.kind)
+				return LogEntry(id: stableID, date: nil, category: nil, message: c.text, kind: c.kind)
 			}
 
 			var rest = String(line[line.index(after: firstSpace)...])
@@ -85,8 +89,24 @@ enum LogParser {
 
 			let c = classify(rest)
 			guard !c.text.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
-			return LogEntry(date: date, category: category, message: c.text, kind: c.kind)
+			return LogEntry(id: stableID, date: date, category: category, message: c.text, kind: c.kind)
 		}
+	}
+
+	private static func _stableID(for line: String, occurrence: Int) -> UUID {
+		// FNV-1a over line + occurrence-from-end: same line keeps same
+		// identity across reloads, so console prepend/scroll works.
+		var hash: UInt64 = 0xcbf29ce484222325
+		for byte in line.utf8 { hash = (hash ^ UInt64(byte)) &* 0x100000001b3 }
+		hash ^= UInt64(occurrence) &* 0x9e3779b97f4a7c15
+		var bytes = [UInt8](repeating: 0, count: 16)
+		for i in 0..<8 {
+			bytes[i] = UInt8(truncatingIfNeeded: hash >> (i * 8))
+			bytes[8 + i] = UInt8(truncatingIfNeeded: (hash ^ 0xa5a5a5a55a5a5a5a) >> (i * 8))
+		}
+		bytes[6] = (bytes[6] & 0x0f) | 0x40
+		bytes[8] = (bytes[8] & 0x3f) | 0x80
+		return UUID(uuid: (bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7], bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]))
 	}
 
 	static func filter(_ entries: [LogEntry], matching query: String) -> [LogEntry] {
@@ -102,8 +122,10 @@ enum LogParser {
 			group.removeAll(keepingCapacity: true)
 		}
 		for entry in entries {
-			if entry.kind != .detail { flush() }
 			group.append(entry)
+			// Newest-first: detail lines come before their parent,
+			// so a group closes when the parent (non-detail) arrives.
+			if entry.kind != .detail { flush() }
 		}
 		flush()
 		return result

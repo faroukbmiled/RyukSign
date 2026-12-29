@@ -17,8 +17,28 @@ struct WhatsNewItem {
 }
 
 extension WhatsNewItem {
-	// Tags expire on their own once the app moves past `release`, so this list never needs pruning
+	// Tags expire on their own once the app moves two releases past `release`, so this list never needs pruning. Every NewTag(setting:) in the UI needs an entry here, or it can never show.
 	static let all: [WhatsNewItem] = [
+		// v6.6 batch: glass transparency slider, tab bar
+		// rework (spacing / overlap / separate tab), the
+		// keep-alive audio/location rows and Hero Sources
+		// whose NEW tags shipped without entries here (a
+		// tag with no entry can never show — that is why
+		// v6.5's new rows had no NEW marks).
+		WhatsNewItem(page: .appearance, setting: "glass.transparency", release: "6.6"),
+		WhatsNewItem(page: .tabBar, setting: "glass.transparency", release: "6.6"),
+		WhatsNewItem(page: .tabBar, setting: "tab.separate", release: "6.6"),
+		WhatsNewItem(page: .tabBar, setting: "tab.separateChoice", release: "6.6"),
+		WhatsNewItem(page: .tabBar, setting: "tab.names", release: "6.6"),
+		WhatsNewItem(page: .tabBar, setting: "tab.collapses", release: "6.6") {
+			if #available(iOS 26.0, *) { TabBarPreferences.isPhone } else { false }
+		},
+		WhatsNewItem(page: .notifications, setting: "keepAlive", release: "6.6"),
+		WhatsNewItem(page: .notifications, setting: "keepAliveMethod", release: "6.6"),
+		WhatsNewItem(page: .appearance, setting: "heroSources", release: "6.6"),
+		WhatsNewItem(page: .appearance, setting: "top10Sources", release: "6.6"),
+		WhatsNewItem(page: .sources, setting: "sourceHealth", release: "6.6"),
+		WhatsNewItem(page: .appUpdates, setting: "notifications.checkNow", release: "6.6"),
 		// v5.7: every new/changed settings item gets a NEW tag
 		// beside it (and on its Settings row) until seen; add an
 		// entry here + NewTag(setting:) beside the control for
@@ -104,7 +124,6 @@ final class WhatsNew: ObservableObject {
 	static let shared = WhatsNew()
 
 	private static let _seenKey = "RyukSign.whatsNewSeen"
-	private let _release = Bundle.main.version.split(separator: ".").prefix(2).joined(separator: ".")
 
 	@Published private(set) var seen: Set<String>
 
@@ -112,8 +131,27 @@ final class WhatsNew: ObservableObject {
 		seen = Set(UserDefaults.standard.stringArray(forKey: Self._seenKey) ?? [])
 	}
 
+	/// (major, minor) of a "6.6"-style release string.
+	private static func _version(_ release: String) -> (Int, Int) {
+		let parts = release.split(separator: ".").map { Int($0) ?? 0 }
+		return (parts.first ?? 0, parts.count > 1 ? parts[1] : 0)
+	}
+
+	/// An entry shows in its own release and the one after
+	/// it. Exact-release matching (the old rule) meant a
+	/// skipped version — or entries added for a release
+	/// whose version bump landed separately — silently
+	/// never showed their NEW marks at all.
+	private func _isCurrent(_ release: String) -> Bool {
+		let current = Self._version(Bundle.main.version)
+		let entry = Self._version(release)
+		guard entry <= current else { return false }
+		let floor = current.1 > 0 ? (current.0, current.1 - 1) : (current.0, 0)
+		return entry >= floor
+	}
+
 	private var _unseen: [WhatsNewItem] {
-		WhatsNewItem.all.filter { $0.release == _release && !seen.contains($0.id) && $0.isAvailable() }
+		WhatsNewItem.all.filter { _isCurrent($0.release) && !seen.contains($0.id) && $0.isAvailable() }
 	}
 
 	func isNew(_ page: SettingsPage) -> Bool {

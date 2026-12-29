@@ -27,18 +27,38 @@ final class ZsignHandler {
 	}
 	
 	func disinject() async throws {
-		guard !_options.disInjectionFiles.isEmpty else {
+		// This runs after injection, so a bundled fix the user just
+		// enabled must not be stripped again because its load path
+		// is still sitting in the "remove dylibs" list from an
+		// earlier sign. When the option is off, removal proceeds.
+		let files = _options.disInjectionFiles.filter { path in
+			let name = (path as NSString).lastPathComponent
+			if _options.fixFilePicker, _isBundledCopy(name, of: "FilePickerFix.dylib") { return false }
+			if _options.blockSandboxEscape, _isBundledCopy(name, of: "SandboxEscapeBlock.dylib") { return false }
+			return true
+		}
+		guard !files.isEmpty else {
 			return
 		}
-		
+
 		SigningLog.shared.info(String.localized("Removing injected dylibs"))
 
 		let bundle = Bundle(url: _appUrl)
 		let execPath = _appUrl.appendingPathComponent(bundle?.exec ?? "").relativePath
 
-		if !Zsign.removeDylibs(appExecutable: execPath, using: _options.disInjectionFiles) {
+		if !Zsign.removeDylibs(appExecutable: execPath, using: files) {
 			throw SigningFileHandlerError.disinjectFailed
 		}
+	}
+
+	private func _isBundledCopy(_ name: String, of bundled: String) -> Bool {
+		if name == bundled { return true }
+		let base = (bundled as NSString).deletingPathExtension
+		guard name.hasPrefix(base + "-"), (name as NSString).pathExtension == (bundled as NSString).pathExtension else {
+			return false
+		}
+		let suffix = (name as NSString).deletingPathExtension.dropFirst(base.count + 1)
+		return !suffix.isEmpty && suffix.allSatisfy(\.isNumber)
 	}
 	
 	func sign() async throws {
