@@ -27,6 +27,8 @@ struct AppUpdatesSettingsView: View {
 	@AppStorage(UpdateNotifications.backgroundKey) private var _notifyBackground = true
 	@State private var _notifyStatus: UNAuthorizationStatus = .notDetermined
 	@State private var _sourceToggles: [String: Bool] = [:]
+	@State private var _checkingNow = false
+	@State private var _checkResult: String?
 
 	var body: some View {
 		NBList(String.localized("App Updates")) {
@@ -92,8 +94,38 @@ struct AppUpdatesSettingsView: View {
 							}
 						}
 					}
-					Button(String.localized("Check Now")) {
-						Task { await UpdateNotifications.check() }
+					Button {
+						guard !_checkingNow else { return }
+						_checkingNow = true
+						_checkResult = nil
+						Task {
+							let summary = await UpdateNotifications.checkNow()
+							_notifyStatus = await UpdateNotifications.authorizationStatus()
+							_checkingNow = false
+							if !summary.ran {
+								_checkResult = .localized("Check could not run. Try again.")
+							} else if !summary.authorized {
+								_checkResult = .localized("Checked, but notifications are not allowed.")
+							} else if summary.libraryUpdates > 0 {
+								_checkResult = .localized("%lld app updates found.", arguments: summary.libraryUpdates)
+							} else {
+								_checkResult = .localized("Checked just now — everything is up to date.")
+							}
+						}
+					} label: {
+						HStack(spacing: 8) {
+							if _checkingNow {
+								ProgressView()
+							}
+							Text(verbatim: .localized(_checkingNow ? "Checking…" : "Check Now"))
+							NewTag(setting: "notifications.checkNow")
+						}
+					}
+					.disabled(_checkingNow)
+					if let _checkResult {
+						Text(verbatim: _checkResult)
+							.font(.footnote)
+							.foregroundStyle(.secondary)
 					}
 				}
 			} footer: {
