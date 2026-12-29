@@ -12,6 +12,7 @@ import NimbleViews
 struct LogsHistoryView: View {
 	@State private var _entries: [LogEntry] = []
 	@State private var _search = ""
+	@State private var _loadGeneration = 0
 
 	private var _shown: [LogEntry] { LogParser.filter(_entries, matching: _search) }
 
@@ -32,20 +33,22 @@ struct LogsHistoryView: View {
 			.toolbar {
 				NBToolbarMenu(systemImage: "ellipsis", style: .icon, placement: .topBarTrailing) {
 					Button(String.localized("Share"), systemImage: "square.and.arrow.up") {
-						UIActivityViewController.show(activityItems: [FileLogger.logFileURL])
+						if let url = FileLogger.exportSnapshotURL() { UIActivityViewController.show(activityItems: [url]) }
 					}
 					.disabled(_entries.isEmpty)
 					Button(String.localized("Refresh"), systemImage: "arrow.clockwise") { _load() }
 					Divider()
 					Button(String.localized("Clear"), systemImage: "trash", role: .destructive) {
 						Confirmation.clearHistory.ask(String.localized("Activity Logs"), button: .localized("Clear")) {
-							FileLogger.clear()
+							_loadGeneration += 1
 							_entries = []
+							FileLogger.clear { _load() }
 						}
 					}
 				}
 			}
 			.onAppear(perform: _load)
+			.onReceive(Timer.publish(every: 3, on: .main, in: .common).autoconnect()) { _ in _load() }
 			.toolbarBackground(Color(uiColor: LogConsoleView.consoleBackgroundColor), for: .navigationBar)
 			.toolbarBackground(.visible, for: .navigationBar)
 			.toolbarColorScheme(.dark, for: .navigationBar)
@@ -54,9 +57,14 @@ struct LogsHistoryView: View {
 	}
 
 	private func _load() {
+		_loadGeneration += 1
+		let generation = _loadGeneration
 		DispatchQueue.global(qos: .userInitiated).async {
 			let entries = LogParser.parseFile(FileLogger.readAll(), limit: 2000)
-			DispatchQueue.main.async { _entries = entries }
+			DispatchQueue.main.async {
+				guard generation == _loadGeneration else { return }
+				_entries = entries
+			}
 		}
 	}
 }
