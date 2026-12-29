@@ -205,22 +205,7 @@ struct AppearanceView: View {
 				)
 			}
 
-			NBSection(String.localized("Library")) {
-				Picker(selection: $_libraryRowStyleRaw) {
-					ForEach(LibraryRowStyle.allCases, id: \.rawValue) { style in
-						Text(style.title).tag(style.rawValue)
-					}
-				} label: {
-					HStack(spacing: 8) {
-						Text(verbatim: .localized("Library Rows"))
-						NewTag(setting: "library.clean")
-					}
-				}
-				.pickerStyle(.segmented)
-				.settingsAnchor(String.localized("Library Rows"))
-
-				_libraryRowPreview
-
+			NBSection(String.localized("Icons")) {
 				if #available(iOS 18.0, *) {
 					Toggle(String.localized("Dynamic Icons"), isOn: $_shouldChangeIconsBasedOffStyle)
 						.settingsAnchor(String.localized("Dynamic Icons"))
@@ -229,8 +214,6 @@ struct AppearanceView: View {
 							.settingsAnchor(String.localized("Tinted Icons"))
 					}
 				}
-			} footer: {
-				Text(verbatim: .localized("Clean is one quiet line, Cards boxes every app, Chips shows version, size and certificate as pills. Applies to the Library right away."))
 			}
 
 			Section {

@@ -77,7 +77,7 @@ final class SigningHandler: NSObject {
 		guard
 			let infoDictionary = NSDictionary(
 				contentsOf: movedAppPath.appendingPathComponent("Info.plist")
-			)!.mutableCopy() as? NSMutableDictionary
+			)?.mutableCopy() as? NSMutableDictionary
 		else {
 			throw SigningFileHandlerError.infoPlistNotFound
 		}
@@ -440,7 +440,7 @@ extension SigningHandler {
 		infoDictionary["CFBundleDisplayName"] = "WasmSign"
 
 		let alternateNames = [
-			"WasmTeal", "WasmDark", "WasmPeach", "WasmPastel", "WasmMint",
+			"WasmDark", "WasmPeach", "WasmPastel", "WasmMint",
 			"WasmAurora", "WasmSunset", "WasmOcean", "WasmRose", "WasmBubble", "WasmAquaLight", "WasmAquaDark",
 			"RyukSign", "RyukSignWhite", "RyukSignBlack", "RyukSignV2",
 			"RyukSignClassic", "RyukSignOG", "Feather", "Wing",
@@ -448,10 +448,15 @@ extension SigningHandler {
 		]
 		var alternates: [String: Any] = [:]
 		for name in alternateNames {
-			alternates[name] = [
-				"CFBundleIconFiles": [name],
-				"CFBundleIconName": name
-			]
+			// Only declare loose files that actually exist in
+			// the bundle; a dangling CFBundleIconFiles entry
+			// makes LaunchServices refuse the whole set.
+			let hasFile = ["@3x.png", "@2x.png", ".png"].contains {
+				FileManager.default.fileExists(atPath: app.appendingPathComponent(name + $0).path)
+			}
+			alternates[name] = hasFile
+				? ["CFBundleIconFiles": [name], "CFBundleIconName": name]
+				: ["CFBundleIconName": name]
 		}
 		for key in ["CFBundleIcons", "CFBundleIcons~ipad"] {
 			var icons = (infoDictionary[key] as? [String: Any]) ?? [:]

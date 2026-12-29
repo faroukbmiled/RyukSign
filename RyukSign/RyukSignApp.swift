@@ -25,6 +25,7 @@ struct RyukSignApp: App {
     @StateObject private var _downloads = DownloadsNavigator.shared
     @AppStorage(DownloadDisplay.key) private var _downloadDisplay = DownloadDisplay.floating
     @AppStorage(AppLanguage.storageKey) private var _appLanguage = AppLanguage.english.rawValue
+    @State private var _splashVisible = true
     let storage = Storage.shared
 
     private var _language: AppLanguage { AppLanguage(rawValue: _appLanguage) ?? .english }
@@ -239,6 +240,24 @@ struct RyukSignApp: App {
             .animation(.spring(response: 0.42, dampingFraction: 0.84), value: selfUpdate.prompted?.id)
             .animation(.spring(response: 0.42, dampingFraction: 0.84), value: selfUpdate.postUpdate?.id)
             .sheet(item: $tabSelection.presentedTab) { $0.sheetPage.wasmRootEnvironment() }
+            // Animated splash over Home: same logo/background
+            // as the launch screen, so launch -> splash -> Home
+            // is one continuous motion, never a jump.
+            .overlay {
+                if _splashVisible {
+                    WasmSplashView()
+                        .transition(.opacity)
+                        .zIndex(10)
+                }
+            }
+            .task {
+                let reduce = UIAccessibility.isReduceMotionEnabled
+                try? await Task.sleep(nanoseconds: reduce ? 350_000_000 : 1_150_000_000)
+                withAnimation(reduce ? .easeOut(duration: 0.25)
+                                     : .spring(response: 0.55, dampingFraction: 0.9)) {
+                    _splashVisible = false
+                }
+            }
         }
     }
 
@@ -822,4 +841,45 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
 			try? fileManager.createDirectoryIfNeeded(at: url)
 		}
 	}
+}
+
+
+/// Spectacular but light splash: logo fades in small,
+/// springs up with a teal glow sweep, then the whole layer
+/// dissolves (scale + fade) revealing Home. Transform and
+/// opacity only — no blur — so it stays smooth on iPhone 12.
+/// Reduce Motion: plain short fade, no scale/glow.
+struct WasmSplashView: View {
+    @Environment(\.accessibilityReduceMotion) private var _reduceMotion
+    @State private var _appeared = false
+    @State private var _glow = false
+
+    var body: some View {
+        ZStack {
+            Color(uiColor: UIColor(named: "WasmSplashBackground") ?? .systemBackground)
+            RadialGradient(colors: [Color(red: 0.05, green: 0.75, blue: 0.70).opacity(_glow ? 0.35 : 0),
+                                    .clear],
+                           center: .center, startRadius: 10, endRadius: 320)
+                .scaleEffect(_glow ? 1.25 : 0.7)
+            Image("WasmSplash")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 260, height: 208)
+                .scaleEffect(_reduceMotion ? 1 : (_appeared ? 1 : 0.82))
+                .opacity(_appeared ? 1 : 0)
+                .shadow(color: Color(red: 0.05, green: 0.75, blue: 0.70).opacity(_glow ? 0.45 : 0),
+                        radius: _glow ? 36 : 0)
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .onAppear {
+            if _reduceMotion {
+                withAnimation(.easeOut(duration: 0.25)) { _appeared = true }
+            } else {
+                withAnimation(.spring(response: 0.6, dampingFraction: 0.78)) { _appeared = true }
+                withAnimation(.easeOut(duration: 0.9).delay(0.15)) { _glow = true }
+            }
+        }
+    }
 }

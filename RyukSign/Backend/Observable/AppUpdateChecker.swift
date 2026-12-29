@@ -304,7 +304,10 @@ final class AppUpdateChecker: ObservableObject {
 		let origin: AppOrigin?
 
 		// Tweaked builds misreport their bundle version.
-		var installedVersion: String { origin?.version ?? version }
+		var installedVersion: String {
+			guard let originVersion = origin?.version else { return version }
+			return AppUpdateChecker.isNewerVersion(version, than: originVersion) ? version : originVersion
+		}
 
 		init?(_ app: AppInfoPresentable, origins: [String: AppOrigin]) {
 			guard

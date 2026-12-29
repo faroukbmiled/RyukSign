@@ -102,7 +102,7 @@ class DownloadManager: NSObject, ObservableObject {
 		foregroundConfig.multipathServiceType = .handover
 		foregroundConfig.waitsForConnectivity = false
 
-		_foregroundSession = URLSession(configuration: foregroundConfig, delegate: self, delegateQueue: nil)
+		_foregroundSession = URLSession(configuration: foregroundConfig, delegate: self, delegateQueue: .main)
 
 		let backgroundConfig: URLSessionConfiguration = URLSessionConfiguration.background(withIdentifier: "ryuk2.anoxclan.com.background")
 		backgroundConfig.isDiscretionary = false // don't wait for ideal conditions
@@ -117,7 +117,7 @@ class DownloadManager: NSObject, ObservableObject {
 		backgroundConfig.waitsForConnectivity = false
 		backgroundConfig.networkServiceType = .responsiveData
 
-		_backgroundSession = URLSession(configuration: backgroundConfig, delegate: self, delegateQueue: nil)
+		_backgroundSession = URLSession(configuration: backgroundConfig, delegate: self, delegateQueue: .main)
 
 		requestNotificationPermissions()
 

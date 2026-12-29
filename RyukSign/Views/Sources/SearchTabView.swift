@@ -230,14 +230,6 @@ struct SearchTabView: View {
 			.task(id: _appliedQuery + "|" + _scope.rawValue + "|" + String(_telegram.isConnected)) {
 				await _searchTelegramFiles()
 			}
-			.onAppear {
-				// Spotlight behaviour: land ready to type. The
-				// small delay lets the tab transition finish so
-				// the keyboard doesn't fight it.
-				DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-					_searchFocused = true
-				}
-			}
 		}
 	}
 

@@ -27,7 +27,7 @@ final class SourcesViewModel: ObservableObject {
 	/// Bumped on every catalog publish. Home keys its section
 	/// rebuild on this instead of sorting + hashing the whole
 	/// sources dictionary on every render.
-	@Published private(set) var revision = 0
+	private(set) var revision = 0
 
 	/// The single in-flight load. All loads are serialized through this.
 	private var currentFetchTask: Task<Void, Never>?
@@ -39,6 +39,8 @@ final class SourcesViewModel: ObservableObject {
 	/// pass; after it, the stale filter decides per source.
 	private var lastLoadFinishedAt: Date?
 	private var backgroundTaskManager: BackgroundTaskManager?
+	private var _launchTask: Task<Void, Never>?
+	private var _preloadTask: Task<Void, Never>?
 
 	private func key(for sources: [AltSource]) -> Set<String> {
 		Set(sources.compactMap { $0.sourceURL?.absoluteString })
@@ -70,6 +72,16 @@ final class SourcesViewModel: ObservableObject {
 	@MainActor
 	func loadOnLaunch(_ sourcesArray: [AltSource], refresh: Bool = true) async {
 		guard !sourcesArray.isEmpty else { return }
+		if let running = _launchTask { await running.value; return }
+		let task = Task { @MainActor in
+			defer { self._launchTask = nil }
+			await self._loadOnLaunch(sourcesArray, refresh: refresh)
+		}
+		_launchTask = task
+		await task.value
+	}
+	@MainActor
+	private func _loadOnLaunch(_ sourcesArray: [AltSource], refresh: Bool) async {
 		await preloadCachedSources(sourcesArray)
 		if refresh {
 			await refreshStale(sourcesArray)
@@ -87,6 +99,16 @@ final class SourcesViewModel: ObservableObject {
 	/// after a partial load fills the gaps instead of no-oping.
 	@MainActor
 	func preloadCachedSources(_ sourcesArray: [AltSource]) async {
+		if let running = _preloadTask { await running.value; return }
+		let task = Task { @MainActor in
+			defer { self._preloadTask = nil }
+			await self._preloadCachedSources(sourcesArray)
+		}
+		_preloadTask = task
+		await task.value
+	}
+	@MainActor
+	private func _preloadCachedSources(_ sourcesArray: [AltSource]) async {
 		// Cache-first, always: sources paint from their last
 		// catalog directly, no setting can turn that off.
 		// Skip sources already published: re-decoding their
@@ -123,7 +145,7 @@ final class SourcesViewModel: ObservableObject {
 		func flushPending(force: Bool = false) {
 			guard !pending.isEmpty else { return }
 			let now = Date()
-			guard force || now.timeIntervalSince(lastPublish) > 0.05 else { return }
+			guard force || now.timeIntervalSince(lastPublish) > 0.15 else { return }
 			// One assignment for the batch: per-source assignment
 			// published (and bumped revision) once per catalog,
 			// defeating the batching above.
@@ -279,7 +301,7 @@ final class SourcesViewModel: ObservableObject {
 		func publishIfNeeded(force: Bool = false) {
 			guard needsPublish else { return }
 			let now = Date()
-			guard force || now.timeIntervalSince(lastPublish) > 0.05 else { return }
+			guard force || now.timeIntervalSince(lastPublish) > 0.15 else { return }
 			sources = working
 			needsPublish = false
 			lastPublish = now

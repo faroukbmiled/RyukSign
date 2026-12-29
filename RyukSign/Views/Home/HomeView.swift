@@ -79,17 +79,44 @@ private struct _HeroGeometryFeed: ViewModifier {
 @available(iOS 17.0, *)
 private struct _HeroPageTransition: ViewModifier {
 	let reduceMotion: Bool
+	/// Cards turn like Kanaba poster cards (strong 3D, side
+	/// peek); Full Screen keeps the same feel, a touch calmer
+	/// so full-bleed artwork never shows its edges.
+	let card: Bool
 	func body(content: Content) -> some View {
 		content.scrollTransition(.interactive, axis: .horizontal) { view, phase in
 			view
-				.opacity(reduceMotion ? 1 : 1 - min(abs(phase.value), 1) * 0.25)
-				.scaleEffect(reduceMotion ? 1 : 1 - min(abs(phase.value), 1) * 0.035)
-				.rotation3DEffect(.degrees(reduceMotion ? 0 : Double(phase.value * 5)), axis: (x: 0, y: 1, z: 0), perspective: 0.6)
-				.offset(x: reduceMotion ? 0 : phase.value * -22)
+				.opacity(reduceMotion ? 1 : 1 - min(abs(phase.value), 1) * (card ? 0.45 : 0.30))
+				.scaleEffect(reduceMotion ? 1 : 1 - min(abs(phase.value), 1) * (card ? 0.10 : 0.06),
+							 anchor: phase.value > 0 ? .trailing : .leading)
+				.rotation3DEffect(.degrees(reduceMotion ? 0 : Double(phase.value * (card ? 16 : 0))),
+								  axis: (x: 0, y: 1, z: 0),
+								  anchor: phase.value > 0 ? .trailing : .leading,
+								  perspective: 0.55)
+				.offset(x: reduceMotion ? 0 : phase.value * -18)
 		}
 	}
 }
 
+
+/// Cards snap view-aligned with side margins so neighbour
+/// cards peek in (Kanaba carousel); Full Screen pages edge
+/// to edge. Separate modifier: the two behaviours are
+/// different concrete types.
+@available(iOS 17.0, *)
+private struct _HeroSnap: ViewModifier {
+	let card: Bool
+	let peek: CGFloat
+	func body(content: Content) -> some View {
+		if card {
+			content
+				.scrollTargetBehavior(.viewAligned)
+				.contentMargins(.horizontal, peek, for: .scrollContent)
+		} else {
+			content.scrollTargetBehavior(.paging)
+		}
+	}
+}
 
 struct HomeView: View {
 	@ObservedObject private var _sourcesVM = SourcesViewModel.shared
@@ -1233,7 +1260,7 @@ struct HomeView: View {
 		.overlay {
 			HomePullRefreshIndicator(
 				model: _pullRefresh,
-				topPadding: 2,
+				topPadding: 0,
 				onHero: _showsHero)
 			.ignoresSafeArea(edges: .top)
 		}
@@ -1842,20 +1869,22 @@ struct HomeView: View {
 	) -> some View {
 		if #available(iOS 17.0, *) {
 			ScrollView(.horizontal, showsIndicators: false) {
-				LazyHStack(spacing: 0) {
+				LazyHStack(spacing: _heroStyle == .card ? 14 : 0) {
 					ForEach(Array(ids.enumerated()), id: \.element) { index, id in
 						content(index)
 							.frame(width: pageWidth, height: _heroHeight)
-							.modifier(_HeroPageTransition(reduceMotion: _reduceMotion))
+							.modifier(_HeroPageTransition(reduceMotion: _reduceMotion, card: _heroStyle == .card))
 							.id(id)
 					}
 				}
 				.scrollTargetLayout()
 			}
-			.scrollTargetBehavior(.paging)
 			.scrollPosition(id: $_heroScrollID)
-			.modifier(_HeroGeometryFeed(model: feedsBackground ? _heroTransition : nil, pageWidth: pageWidth))
-			.frame(width: pageWidth, height: _heroHeight)
+			.modifier(_HeroGeometryFeed(model: feedsBackground ? _heroTransition : nil,
+									   pageWidth: pageWidth + (_heroStyle == .card ? 14 : 0)))
+			.frame(width: _heroStyle == .card ? _viewportWidth : pageWidth, height: _heroHeight)
+			.modifier(_HeroSnap(card: _heroStyle == .card,
+								peek: max(0, (_viewportWidth - pageWidth - 14) / 2)))
 			.onAppear {
 				if _heroScrollID == nil, ids.indices.contains(_heroPage) {
 					_heroScrollID = ids[_heroPage]
@@ -1876,7 +1905,7 @@ struct HomeView: View {
 					_heroWrapSnap = false
 					_heroScrollID = ids[page]
 				} else {
-					withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
+					withAnimation(_reduceMotion ? nil : .spring(response: 0.5, dampingFraction: 0.84)) {
 						_heroScrollID = ids[page]
 					}
 				}
@@ -1943,10 +1972,8 @@ struct HomeView: View {
 				.accessibilityHidden(true)
 			}
 		}
-		.frame(width: pageWidth)
+		.frame(width: _heroStyle == .card ? _viewportWidth : pageWidth)
 		.frame(height: _heroHeight)
-		.clipShape(RoundedRectangle(cornerRadius: _heroStyle == .card ? 28 : 0, style: .continuous))
-		.padding(.horizontal, _heroStyle == .card ? 20 : 0)
 		.padding(.top, _heroStyle == .card ? 12 : 0)
 		// Pull the hero up behind the status bar: the ScrollView
 		// keeps its content inset, so offset by the measured
@@ -1997,7 +2024,7 @@ struct HomeView: View {
 	private func _autoAdvanceHero() async {
 		guard !_reduceMotion, !_showProfileSettings, !_showSelfUpdate,
 			_hero.count > 1 else { return }
-		try? await Task.sleep(nanoseconds: 5_000_000_000)
+		try? await Task.sleep(nanoseconds: 60_000_000_000)
 		// Never turn the page (and crossfade the whole-page
 		// background) under the user's finger mid-scroll:
 		// wait for the touch to end, then a short settle.
@@ -2185,7 +2212,7 @@ struct HomeView: View {
 			.allowsHitTesting(false)
 		}
 		.frame(width: pageWidth, height: _heroHeight)
-		.clipped()
+		.clipShape(RoundedRectangle(cornerRadius: _heroStyle == .card ? 28 : 0, style: .continuous))
 	}
 
 	/// One full-bleed hero page: real screenshot artwork (icon
@@ -2239,8 +2266,7 @@ struct HomeView: View {
 			}
 		}
 		.frame(width: pageWidth, height: _heroHeight)
-		.clipped()
-
+		.clipShape(RoundedRectangle(cornerRadius: _heroStyle == .card ? 28 : 0, style: .continuous))
 	}
 
 	/// Real artwork from the source, in the chosen Full Hero

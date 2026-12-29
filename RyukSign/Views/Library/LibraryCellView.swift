@@ -283,7 +283,10 @@ struct LibraryCellView: View {
 
 	private var _metaLine: String {
 		var parts: [String] = []
-		if let version = app.version { parts.append("v\(version)") }
+		if let version = app.version {
+			if let update { parts.append("v\(version) → v\(update.best.version)") }
+			else { parts.append("v\(version)") }
+		}
 		if let size, size > 0 { parts.append(size.formattedFileSize) }
 		return parts.joined(separator: " · ")
 	}
