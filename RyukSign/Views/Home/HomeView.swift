@@ -87,13 +87,13 @@ private struct _HeroPageTransition: ViewModifier {
 	func body(content: Content) -> some View {
 		content.scrollTransition(.interactive, axis: .horizontal) { view, phase in
 			view
-				.opacity(reduceMotion ? 1 : 1 - min(abs(phase.value), 1) * (card ? 0.25 : 0.30))
-				.scaleEffect(reduceMotion ? 1 : 1 - min(abs(phase.value), 1) * (card ? 0.04 : 0.06),
+				.opacity(reduceMotion ? 1 : 1 - min(abs(phase.value), 1) * (card ? 0.22 : 0.28))
+				.scaleEffect(reduceMotion ? 1 : 1 - min(abs(phase.value), 1) * (card ? 0.07 : 0.05),
 							 anchor: phase.value > 0 ? .trailing : .leading)
-				.rotation3DEffect(.degrees(reduceMotion ? 0 : Double(phase.value * (card ? 8 : 0))),
+				.rotation3DEffect(.degrees(reduceMotion ? 0 : Double(phase.value * (card ? 14 : 0))),
 								  axis: (x: 0, y: 1, z: 0),
 								  anchor: phase.value > 0 ? .trailing : .leading,
-								  perspective: 0.55)
+								  perspective: 0.72)
 				.offset(x: 0)
 		}
 	}
@@ -1571,18 +1571,24 @@ struct HomeView: View {
 	/// push the bell/profile off the edge or overlap them.
 	private func _greetingHeader(onHero: Bool) -> some View {
 		HStack(alignment: .center, spacing: 12) {
-			VStack(alignment: .leading, spacing: 1) {
+			VStack(alignment: .leading, spacing: 3) {
+				Text(verbatim: Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+					.font(.wasm(size: 12, weight: .bold))
+					.textCase(.uppercase)
+					.kerning(0.8)
+					.foregroundStyle(onHero ? Color.white.opacity(0.75) : Color.teal)
+					.lineLimit(1)
 				Text(verbatim: _greetingTitle)
-					.font(.wasm(size: 29, weight: .bold))
+					.font(.wasm(size: 32, weight: .heavy))
+					.kerning(-0.6)
 					.foregroundStyle(onHero ? Color.white : Color.primary)
-					.lineLimit(1).minimumScaleFactor(0.65)
-					.truncationMode(.tail)
+					.lineLimit(1).minimumScaleFactor(0.6)
 				Text(verbatim: _greetingName)
-					.font(.wasm(.subheadline).weight(.semibold))
-					.foregroundStyle(onHero
-						? Color.white.opacity(0.82)
-						: Color.secondary)
+					.font(.wasm(size: 15, weight: .semibold))
+					.foregroundStyle(onHero ? Color.white : Color.primary.opacity(0.85))
 					.lineLimit(1).truncationMode(.tail)
+					.padding(.horizontal, 10).padding(.vertical, 3)
+					.background(onHero ? Color.white.opacity(0.18) : Color.teal.opacity(0.14), in: Capsule())
 			}
 			.frame(maxWidth: .infinity, alignment: .leading)
 			.shadow(color: onHero ? .black.opacity(0.35) : .clear,
@@ -1856,7 +1862,11 @@ struct HomeView: View {
 	/// app with no tint — or artwork still loading/failed — sat
 	/// on a page of a different colour than its own card.
 	private func _heroFallbackColor(_ entry: Entry) -> Color {
-		entry.app.tintColor ?? Color.indigo
+		if let tint = entry.app.tintColor { return tint }
+		// Deterministic vibrant colour per app: a missing tint
+		// must never leave a black/empty hero card (v6.5 fault).
+		let hash = abs(entry.name.unicodeScalars.reduce(0) { $0 &* 31 &+ Int($1.value) })
+		return Color(hue: Double(hash % 360) / 360.0, saturation: 0.72, brightness: 0.82)
 	}
 
 	/// True only when a custom background is actually showing:
@@ -1996,7 +2006,7 @@ struct HomeView: View {
 							.transition(.opacity)
 					}
 				}
-				.processors([.resize(width: 80)])
+				.processors([.resize(width: 320)])
 				.saturation(_colorScheme == .dark ? 1.1 : 0.75)
 				.opacity(opacity)
 			}
@@ -2773,16 +2783,18 @@ struct HomeView: View {
 					image.resizable().interpolation(.high).scaledToFill()
 						.frame(width: pageWidth, height: _heroHeight, alignment: .top)
 						.transition(.opacity)
+				} else if state.error != nil {
+					_heroIconField(entry, pageWidth: pageWidth)
 				} else {
-					_heroTintField(entry, pageWidth: pageWidth)
+					_heroIconField(entry, pageWidth: pageWidth)
 				}
 			}
-			.processors([.resize(width: 780)])
+			.processors([.resize(width: 900)])
 			.frame(width: pageWidth, height: _heroHeight, alignment: .top)
 			.clipped()
 			.allowsHitTesting(false)
 		} else {
-			_heroTintField(entry, pageWidth: pageWidth)
+			_heroIconField(entry, pageWidth: pageWidth)
 		}
 	}
 
