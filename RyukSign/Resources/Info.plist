@@ -150,13 +150,17 @@
 	<string>$(RYUKSIGN_BUILD_COMMIT)</string>
 	<key>RyukSignBuildDate</key>
 	<string>$(RYUKSIGN_BUILD_DATE)</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>WasmSign uses your location only to stay running in the background when you choose Location in Notifications settings. Your location is never stored or sent anywhere.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>WasmSign uses your location only to stay running in the background when you choose Location in Notifications settings. Your location is never stored or sent anywhere.</string>
 	<key>UIBackgroundModes</key>
 	<array>
-		<string>remote-notification</string>
 		<string>download</string>
 		<string>fetch</string>
 		<string>processing</string>
 		<string>audio</string>
+		<string>location</string>
 	</array>
 	<key>UIFileSharingEnabled</key>
 	<true/>
