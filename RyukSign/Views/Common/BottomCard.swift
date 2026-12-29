@@ -8,7 +8,11 @@
 import SwiftUI
 
 extension View {
-	/// Flush with the screen, system sheets float with a gap since iOS 26. The content reports its height with `cardHeight(_:)`
+	/// A floating card with a small gap under it, like the
+	/// install card; the content is its own glass surface
+	/// and reports its height with `cardHeight(_:)`. The
+	/// host stays transparent so no grey sheet box shows
+	/// around the glass.
 	@ViewBuilder
 	func bottomCard<Card: View>(isPresented: Binding<Bool>, onDismiss: @escaping () -> Void, @ViewBuilder content: @escaping () -> Card) -> some View {
 		if UIDevice.current.userInterfaceIdiom == .phone {
@@ -71,7 +75,9 @@ private struct BottomCardPresenter<Card: View>: UIViewControllerRepresentable {
 		}
 		if isPresented, coordinator.card == nil {
 			let card = UIHostingController(rootView: AnyView(EmptyView()))
-			card.rootView = AnyView(content().environment(\.reportCardHeight) { [weak card] height in
+			card.view.backgroundColor = .clear
+			card.view.isOpaque = false
+			card.rootView = AnyView(content().wasmRootEnvironment().environment(\.reportCardHeight) { [weak card] height in
 				card?.preferredContentSize = CGSize(width: 0, height: height)
 			})
 			card.modalPresentationStyle = .custom
@@ -107,17 +113,17 @@ private struct BottomCardPresenter<Card: View>: UIViewControllerRepresentable {
 }
 
 private final class BottomCardController: UIPresentationController, UIGestureRecognizerDelegate {
-	/// Hidden below the screen, so pulling the card up doesn't lift it off the edge
-	private static let _bleed: CGFloat = 80
+	/// Gap under the floating card, above the screen edge
+	private static let _bottomGap: CGFloat = 12
 
 	var didDismiss: () -> Void = {}
 	private let _dim = UIView()
 
 	override var frameOfPresentedViewInContainerView: CGRect {
 		guard let container = containerView else { return .zero }
-		let height = min(presentedViewController.preferredContentSize.height + container.safeAreaInsets.bottom + CardHeight.bottomMargin, container.bounds.height * 0.85)
+		let height = min(presentedViewController.preferredContentSize.height, container.bounds.height * 0.85)
 		let width = min(container.bounds.width, 640)
-		return CGRect(x: (container.bounds.width - width) / 2, y: container.bounds.height - height, width: width, height: height + Self._bleed)
+		return CGRect(x: (container.bounds.width - width) / 2, y: container.bounds.height - height - Self._bottomGap, width: width, height: height)
 	}
 
 	override func presentationTransitionWillBegin() {
@@ -129,10 +135,12 @@ private final class BottomCardController: UIPresentationController, UIGestureRec
 		_dim.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(_close)))
 		container.insertSubview(_dim, at: 0)
 
-		card.layer.cornerRadius = 32
-		card.layer.cornerCurve = .continuous
-		card.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
-		card.clipsToBounds = true
+		// No corner clip here: the content's own glass
+		// surface carries the corners and its soft shadow
+		// must not be cut off by the host.
+		card.backgroundColor = .clear
+		card.isOpaque = false
+		card.clipsToBounds = false
 		card.accessibilityViewIsModal = true
 		let pan = UIPanGestureRecognizer(target: self, action: #selector(_panned))
 		pan.delegate = self
@@ -192,12 +200,12 @@ private final class BottomCardController: UIPresentationController, UIGestureRec
 
 	@objc private func _panned(_ pan: UIPanGestureRecognizer) {
 		guard let card = presentedView else { return }
-		let height = card.bounds.height - Self._bleed
+		let height = card.bounds.height
 		let distance = pan.translation(in: containerView).y
 
 		switch pan.state {
 		case .changed:
-			card.transform = CGAffineTransform(translationX: 0, y: distance > 0 ? distance : max(distance * 0.15, -Self._bleed))
+			card.transform = CGAffineTransform(translationX: 0, y: distance > 0 ? distance : max(distance * 0.15, -24))
 			_dim.alpha = 1 - max(distance, 0) / height
 		case .ended, .cancelled:
 			let velocity = pan.velocity(in: containerView).y

@@ -52,7 +52,7 @@ struct MarkdownView: View {
 	private static func _style(_ line: String) -> AttributedString {
 		if let level = _headingLevel(line) {
 			var piece = _inline(line.dropFirst(level + 1))
-			piece.font = level <= 1 ? .headline : .subheadline.bold()
+			piece.font = level <= 1 ? Font.wasm(.headline) : Font.wasm(.subheadline).bold()
 			return piece
 		}
 		if line.hasPrefix("- ") || line.hasPrefix("* ") || line.hasPrefix("• ") {

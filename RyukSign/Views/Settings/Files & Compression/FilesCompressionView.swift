@@ -18,45 +18,45 @@ struct FilesCompressionView: View {
 
 	// MARK: Body
     var body: some View {
-		NBList(.localized("Files & Compression")) {
+		NBList(String.localized("Files & Compression")) {
 			Section {
-				Picker(.localized("Compression Level"), systemImage: "archivebox", selection: $_compressionLevel) {
+				Picker(String.localized("Compression Level"), systemImage: "archivebox", selection: $_compressionLevel) {
 					ForEach(ZipCompression.allCases, id: \.rawValue) { level in
 						Text(level.label).tag(level.rawValue)
 					}
 				}
-				.settingsAnchor(.localized("Compression Level"))
-				Picker(.localized("Compression Engine"), systemImage: "shippingbox", selection: $_backend) {
+				.settingsAnchor(String.localized("Compression Level"))
+				Picker(String.localized("Compression Engine"), systemImage: "shippingbox", selection: $_backend) {
 					ForEach(ArchiveBackend.allCases, id: \.rawValue) { backend in
 						Text(backend.label).tag(backend.rawValue)
 					}
 				}
-				.settingsAnchor(.localized("Compression Engine"))
+				.settingsAnchor(String.localized("Compression Engine"))
 			} footer: {
-				Text(.localized("The engine used to pack signed apps into IPAs. ZIPFoundation can be a more reliable fallback if Zip fails."))
+				Text(verbatim: .localized("The engine used to pack signed apps into IPAs. ZIPFoundation can be a more reliable fallback if Zip fails."))
 			}
 
 			Section {
-				Toggle(.localized("Show Sheet when Exporting"), systemImage: "square.and.arrow.up", isOn: $_useShareSheet)
-					.settingsAnchor(.localized("Show Sheet when Exporting"))
+				Toggle(String.localized("Show Sheet when Exporting"), systemImage: "square.and.arrow.up", isOn: $_useShareSheet)
+					.settingsAnchor(String.localized("Show Sheet when Exporting"))
 			} footer: {
-				Text(.localized("Toggling show sheet will present a share sheet after exporting to your files."))
+				Text(verbatim: .localized("Toggling show sheet will present a share sheet after exporting to your files."))
 			}
 
 			Section {
-				Toggle(.localized("Remember Last Export Location"), systemImage: "clock.arrow.circlepath", isOn: $_useLastExportLocation)
-					.settingsAnchor(.localized("Remember Last Export Location"))
+				Toggle(String.localized("Remember Last Export Location"), systemImage: "clock.arrow.circlepath", isOn: $_useLastExportLocation)
+					.settingsAnchor(String.localized("Remember Last Export Location"))
 			} footer: {
-				Text(.localized("Reopen the Save to Files picker at the last folder you used instead of always starting at the WasmSign documents folder."))
+				Text(verbatim: .localized("Reopen the Save to Files picker at the last folder you used instead of always starting at the WasmSign documents folder."))
 			}
 
 			Section {
 				NavigationLink(destination: ImportFoldersView()) {
-					Label(.localized("Import Folders"), systemImage: "folder")
+					Label(String.localized("Import Folders"), systemImage: "folder")
 				}
-				.settingsAnchor(.localized("Import Folders"))
+				.settingsAnchor(String.localized("Import Folders"))
 			} footer: {
-				Text(.localized("Choose which folder each kind of import opens in."))
+				Text(verbatim: .localized("Choose which folder each kind of import opens in."))
 			}
 		}
     }

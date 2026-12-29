@@ -23,22 +23,22 @@ struct LogsHistoryView: View {
 			.ignoresSafeArea(edges: .bottom)
 			.overlay {
 				if shown.isEmpty {
-					Text(_entries.isEmpty ? .localized("No logs yet") : .localized("No Results"))
-						.font(.footnote)
+					Text(verbatim: _entries.isEmpty ? String.localized("No logs yet") : String.localized("No Results"))
+						.font(.wasm(.footnote))
 						.foregroundStyle(.white.opacity(0.35))
 				}
 			}
 			.searchable(text: $_search, placement: .navigationBarDrawer(displayMode: .always))
 			.toolbar {
 				NBToolbarMenu(systemImage: "ellipsis", style: .icon, placement: .topBarTrailing) {
-					Button(.localized("Share"), systemImage: "square.and.arrow.up") {
+					Button(String.localized("Share"), systemImage: "square.and.arrow.up") {
 						UIActivityViewController.show(activityItems: [FileLogger.logFileURL])
 					}
 					.disabled(_entries.isEmpty)
-					Button(.localized("Refresh"), systemImage: "arrow.clockwise") { _load() }
+					Button(String.localized("Refresh"), systemImage: "arrow.clockwise") { _load() }
 					Divider()
-					Button(.localized("Clear"), systemImage: "trash", role: .destructive) {
-						Confirmation.clearHistory.ask(.localized("Activity Logs"), button: .localized("Clear")) {
+					Button(String.localized("Clear"), systemImage: "trash", role: .destructive) {
+						Confirmation.clearHistory.ask(String.localized("Activity Logs"), button: .localized("Clear")) {
 							FileLogger.clear()
 							_entries = []
 						}
@@ -49,7 +49,7 @@ struct LogsHistoryView: View {
 			.toolbarBackground(Color(uiColor: LogConsoleView.consoleBackgroundColor), for: .navigationBar)
 			.toolbarBackground(.visible, for: .navigationBar)
 			.toolbarColorScheme(.dark, for: .navigationBar)
-			.navigationTitle(.localized("Activity Logs"))
+			.navigationTitle(String.localized("Activity Logs"))
 			.navigationBarTitleDisplayMode(.inline)
 	}
 

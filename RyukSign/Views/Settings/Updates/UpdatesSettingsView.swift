@@ -20,15 +20,15 @@ struct UpdatesSettingsView: View {
 	private let _certificates = Storage.shared.getAllCertificates()
 
 	var body: some View {
-		NBList(.localized("WasmSign Updates")) {
+		NBList(String.localized("WasmSign Updates")) {
 			_statusSection
 			_optionsSection
 			if !_manager.ignoredVersions.isEmpty { _ignoredSection }
 			Section {
 				NavigationLink(destination: AllVersionsView()) {
-					Label(.localized("All Versions"), systemImage: "square.stack.3d.up")
+					Label(String.localized("All Versions"), systemImage: "square.stack.3d.up")
 				}
-				.settingsAnchor(.localized("All Versions"))
+				.settingsAnchor(String.localized("All Versions"))
 			}
 		}
 		.sheet(item: $_selected) { release in
@@ -40,9 +40,9 @@ struct UpdatesSettingsView: View {
 	// MARK: Status
 
 	private var _statusSection: some View {
-		NBSection(.localized("Current Version")) {
+		NBSection(String.localized("Current Version")) {
 			HStack {
-				Text(.localized("Installed"))
+				Text(verbatim: .localized("Installed"))
 				Spacer()
 				Text(Bundle.main.version).foregroundStyle(.secondary)
 			}
@@ -51,25 +51,25 @@ struct UpdatesSettingsView: View {
 					Label(String.localized("Update available: %@", arguments: available.version), systemImage: "arrow.up.circle.fill")
 						.foregroundStyle(Color.accentColor)
 					Spacer()
-					Button(.localized("View")) { _selected = available }
-						.font(.subheadline.bold())
+					Button(String.localized("View")) { _selected = available }
+						.font(.wasm(.subheadline).bold())
 				}
 			} else if let latest = _manager.latest {
 				HStack {
 					VStack(alignment: .leading, spacing: 2) {
-						Text(.localized("Latest Release"))
-						Text(latest.title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+						Text(verbatim: .localized("Latest Release"))
+						Text(latest.title).font(.wasm(.caption)).foregroundStyle(.secondary).lineLimit(1)
 					}
 					Spacer()
 					Button(_actionTitle(latest)) { _selected = latest }
-						.font(.subheadline.bold())
+						.font(.wasm(.subheadline).bold())
 				}
 			}
 			Button {
 				Task { await _manager.check() }
 			} label: {
 				HStack {
-					Text(.localized("Check for Updates"))
+					Text(verbatim: .localized("Check for Updates"))
 					Spacer()
 					if _manager.isChecking { ProgressView() }
 				}
@@ -90,33 +90,33 @@ struct UpdatesSettingsView: View {
 
 	private var _optionsSection: some View {
 		Group {
-			NBSection(.localized("Options")) {
-				Toggle(.localized("Automatic Update Checks"), isOn: $_autoCheck)
-					.settingsAnchor(.localized("Automatic Update Checks"))
+			NBSection(String.localized("Options")) {
+				Toggle(String.localized("Automatic Update Checks"), isOn: $_autoCheck)
+					.settingsAnchor(String.localized("Automatic Update Checks"))
 				HStack(spacing: 6) {
-					Label(.localized("WasmSign closes itself after you tap Install, so the update applies."), systemImage: "power")
-						.font(.footnote)
+					Label(String.localized("WasmSign closes itself after you tap Install, so the update applies."), systemImage: "power")
+						.font(.wasm(.footnote))
 						.foregroundStyle(.secondary)
 					NewTag(setting: "selfUpdate.closeOnInstall")
 				}
-				Picker(.localized("Install Method"), selection: $_method) {
-					Text(.localized("IDevice")).tag(1)
-					Text(.localized("Server")).tag(0)
+				Picker(String.localized("Install Method"), selection: $_method) {
+					Text(verbatim: .localized("IDevice")).tag(1)
+					Text(verbatim: .localized("Server")).tag(0)
 				}
-				.settingsAnchor(.localized("Install Method"))
-				Picker(.localized("Signing Certificate"), selection: $_certUUID) {
-					Text(.localized("Selected Certificate")).tag("")
+				.settingsAnchor(String.localized("Install Method"))
+				Picker(String.localized("Signing Certificate"), selection: $_certUUID) {
+					Text(verbatim: .localized("Selected Certificate")).tag("")
 					ForEach(_certificates, id: \.self) { cert in
 						Text(_certName(cert)).tag(cert.uuid ?? "")
 					}
 				}
-				.settingsAnchor(.localized("Signing Certificate"))
+				.settingsAnchor(String.localized("Signing Certificate"))
 			} footer: {
 				VStack(alignment: .leading, spacing: 6) {
 					Text(_method == 0
-						 ? .localized("Server: the update is signed on-device, served by WasmSign's built-in local server, and iOS installs it after its prompt. No pairing file needed, and your certificate never leaves the device. Server type (Fully Local / Semi Local) is in Installation settings.")
-						 : .localized("IDevice: the update is signed on-device and installed over a pairing file."))
-					Text(.localized("Sign with the certificate you first installed WasmSign with, or iOS won't update it in place."))
+						 ? String.localized("Server: the update is signed on-device, served by WasmSign's built-in local server, and iOS installs it after its prompt. No pairing file needed, and your certificate never leaves the device. Server type (Fully Local / Semi Local) is in Installation settings.")
+						 : String.localized("IDevice: the update is signed on-device and installed over a pairing file."))
+					Text(verbatim: .localized("Sign with the certificate you first installed WasmSign with, or iOS won't update it in place."))
 				}
 			}
 
@@ -126,13 +126,13 @@ struct UpdatesSettingsView: View {
 						LocalDevVPNRows()
 					}
 					if !_manager.hasPairing {
-						Label(.localized("IDevice updates need a pairing file. Set it up in Installation settings; without it the signed update stays ready in the Library."), systemImage: "exclamationmark.triangle.fill")
-							.font(.footnote)
+						Label(String.localized("IDevice updates need a pairing file. Set it up in Installation settings; without it the signed update stays ready in the Library."), systemImage: "exclamationmark.triangle.fill")
+							.font(.wasm(.footnote))
 							.foregroundStyle(.secondary)
 					}
 				} footer: {
 					if InstallConnection.current == .localDevVPN {
-						Text(.localized("IDevice updates need the loopback VPN connected. Enable LocalDevVPN, then update."))
+						Text(verbatim: .localized("IDevice updates need the loopback VPN connected. Enable LocalDevVPN, then update."))
 					}
 				}
 			}
@@ -142,19 +142,19 @@ struct UpdatesSettingsView: View {
 	// MARK: Ignored
 
 	private var _ignoredSection: some View {
-		NBSection(.localized("Ignored Versions")) {
+		NBSection(String.localized("Ignored Versions")) {
 			ForEach(Array(_manager.ignoredVersions).sorted { SelfUpdateManager.compare($0, $1) == .orderedDescending }, id: \.self) { version in
 				HStack {
 					Text(version)
 					Spacer()
-					Button(.localized("Resume")) { _manager.unignore(version) }
-						.font(.subheadline)
+					Button(String.localized("Resume")) { _manager.unignore(version) }
+						.font(.wasm(.subheadline))
 				}
 			}
 		}
 	}
 
 	private func _certName(_ cert: CertificatePair) -> String {
-		cert.nickname ?? Storage.shared.getProvisionFileDecoded(for: cert)?.Name ?? .localized("Unknown")
+		cert.nickname ?? Storage.shared.getProvisionFileDecoded(for: cert)?.Name ?? String.localized("Unknown")
 	}
 }

@@ -70,7 +70,22 @@ final class AppUpdateChecker: ObservableObject {
 
 	/// Published so GET flips to OPEN the moment the library is known.
 	@Published private(set) var libraryKeys: Set<String> = []
+	/// One shared Library index (exact identifier / original
+	/// identifier / lowercased name -> entries) so every source
+	/// row stops carrying two unpredicated FetchRequests and
+	/// scanning the whole Library on appear.
+	struct LibraryMatch {
+		let uuid: String
+		let name: String
+		let version: String?
+		let isSigned: Bool
+		let entry: AppInfoPresentable
+	}
+	@Published private(set) var libraryMatchesByKey: [String: [LibraryMatch]] = [:]
+	@Published private(set) var libraryRevision = 0
+	private var _updateCandidateIDs: Set<String> = []
 	private var _byLibraryUUID: [String: AppUpdate] = [:]
+	private var _byBundleID: [String: AppUpdate] = [:]
 	private var _sourceIDs: [String: String] = [:]
 	private var _didPrune = false
 	private var _task: Task<Void, Never>?
@@ -107,6 +122,32 @@ final class AppUpdateChecker: ObservableObject {
 
 	func update(for app: AppInfoPresentable) -> AppUpdate? {
 		app.uuid.flatMap { _byLibraryUUID[$0] }
+	}
+
+	/// O(1) lookup for Home pills: every pill used to linear-scan
+	/// `updates` (and every candidate) on every render.
+	func update(forBundleID bundleID: String) -> AppUpdate? {
+		_byBundleID[bundleID]
+	}
+
+	func hasUpdateCandidate(uniqueID: String) -> Bool {
+		_updateCandidateIDs.contains(uniqueID)
+	}
+
+	/// Library entries matching a source app by name, exact ID,
+	/// or a dotted prefix of its ID (signed variant IDs).
+	func libraryMatches(bundleID: String, name: String) -> [LibraryMatch] {
+		var keys = ["name:" + name.lowercased()]
+		if !bundleID.isEmpty {
+			var prefix = ""
+			for part in bundleID.split(separator: ".") {
+				prefix = prefix.isEmpty ? String(part) : prefix + "." + part
+				keys.append("id:" + prefix)
+			}
+		}
+		var seen = Set<String>()
+		return keys.flatMap { libraryMatchesByKey[$0] ?? [] }
+			.filter { seen.insert($0.uuid).inserted }
 	}
 
 	func updates(in sourceIDs: Set<String>) -> [AppUpdate] {
@@ -164,7 +205,33 @@ final class AppUpdateChecker: ObservableObject {
 			source.identifier.map { SourceSnapshot(id: $0, name: source.name ?? repo.name ?? "", repository: repo) }
 		}
 		let origins = AppOrigins.shared.all
-		let library = Storage.shared.getAllApps().compactMap { LibraryEntry($0, origins: origins) }
+		let allApps = Storage.shared.getAllApps()
+		var matchesByKey: [String: [LibraryMatch]] = [:]
+		for entry in allApps {
+			let match = LibraryMatch(uuid: entry.uuid ?? "", name: entry.name ?? "",
+				version: entry.version, isSigned: entry.isSigned, entry: entry)
+			for id in [entry.identifier, entry.originalIdentifier].compactMap({ $0 }) where !id.isEmpty {
+				// Every dotted prefix too, so a signed variant ID
+				// (original + suffix) is found from the source ID.
+				var prefix = ""
+				for part in id.split(separator: ".") {
+					prefix = prefix.isEmpty ? String(part) : prefix + "." + part
+					matchesByKey["id:" + prefix, default: []].append(match)
+				}
+			}
+			if let name = entry.name, !name.isEmpty {
+				matchesByKey["name:" + name.lowercased(), default: []].append(match)
+			}
+		}
+		let indexChanged = matchesByKey.count != libraryMatchesByKey.count
+			|| matchesByKey.contains { key, value in
+				libraryMatchesByKey[key]?.map(\.uuid) != value.map(\.uuid)
+			}
+		if indexChanged {
+			libraryMatchesByKey = matchesByKey
+			libraryRevision += 1
+		}
+		let library = allApps.compactMap { LibraryEntry($0, origins: origins) }
 
 		if !_didPrune, !library.isEmpty {
 			_didPrune = true
@@ -189,16 +256,26 @@ final class AppUpdateChecker: ObservableObject {
 			guard !Task.isCancelled else { return }
 
 			_sourceIDs = result.sourceIDs
-			libraryKeys = result.libraryKeys
+			if libraryKeys != result.libraryKeys { libraryKeys = result.libraryKeys }
 			_byLibraryUUID = result.updates.reduce(into: [:]) { map, update in
 				for uuid in update.libraryUUIDs { map[uuid] = update }
 			}
+			_updateCandidateIDs = Set(result.updates.flatMap { $0.candidates.map(\.app.currentUniqueId) })
+			_byBundleID = Dictionary(
+				result.updates.map { ($0.id, $0) },
+				uniquingKeysWith: { first, _ in first }
+			)
 			// Sources still loading: keep the persisted count on
 			// screen instead of flashing 0 then counting up.
 			guard sourcesReady else { return }
-			updates = result.updates
+			if updates.map(\.id) != result.updates.map(\.id)
+				|| updates.map({ $0.best.version }) != result.updates.map({ $0.best.version }) {
+				updates = result.updates
+			}
 			hasComputed = true
-			cachedUpdateCount = result.updates.count
+			if cachedUpdateCount != result.updates.count {
+				cachedUpdateCount = result.updates.count
+			}
 			let defaults = UserDefaults.standard
 			defaults.set(cachedUpdateCount, forKey: "RyukSign.appUpdates.cachedCount")
 			let summary = result.updates.map { "\($0.id)|\($0.name)|\($0.installedVersion)|\($0.best.version)" }

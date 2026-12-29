@@ -30,22 +30,22 @@ struct TelegramJoinChannelView: View {
 						TelegramHaptics.tap()
 					} label: {
 						Label(String.localized("Paste"), systemImage: "doc.on.clipboard")
-							.font(.subheadline.weight(.semibold))
+							.font(.wasm(.subheadline).weight(.semibold))
 							.frame(maxWidth: .infinity).padding(.vertical, 11)
 					}
-					.buttonStyle(.bordered).buttonBorderShape(.roundedRectangle(radius: 14))
+					.buttonStyle(.wasmGlass(corner: 14, padded: false))
 					Button { Task { await check() } } label: {
 						HStack {
 							if isWorking && preview == nil { ProgressView() }
-							Text(String.localized("Check")).font(.headline)
+							Text(verbatim: String.localized("Check")).font(.wasm(.headline))
 						}
 						.frame(maxWidth: .infinity).padding(.vertical, 11)
 					}
-					.buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: 14))
+					.buttonStyle(.wasmGlass(corner: 14, padded: false, emphasized: true))
 					.disabled(target == nil || isWorking || !model.isConnected)
 				}
-				Text(String.localized("Examples: t.me/+AbCdEf…, t.me/channelname or @channelname. Joining adds your Telegram account as a member."))
-					.font(.caption).foregroundStyle(.secondary)
+				Text(verbatim: String.localized("Examples: t.me/+AbCdEf…, t.me/channelname or @channelname. Joining adds your Telegram account as a member."))
+					.font(.wasm(.caption)).foregroundStyle(.secondary)
 					.frame(maxWidth: .infinity, alignment: .leading)
 			}
 			.padding(16).telegramGlass(corner: 24).telegramRow()
@@ -59,7 +59,7 @@ struct TelegramJoinChannelView: View {
 			}
 			if let errorMessage {
 				Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-					.font(.footnote).foregroundStyle(.orange)
+					.font(.wasm(.footnote)).foregroundStyle(.orange)
 					.frame(maxWidth: .infinity, alignment: .leading)
 					.padding(14).telegramGlass(corner: 18).telegramRow()
 			}
@@ -90,15 +90,15 @@ struct TelegramJoinChannelView: View {
 				                                        isChannel: preview.isChannel ?? true, fileCount: 0),
 				              size: 56)
 				VStack(alignment: .leading, spacing: 3) {
-					Text(preview.title).font(.headline).lineLimit(2)
-					Text(previewSubtitle(preview)).font(.caption).foregroundStyle(.secondary)
+					Text(preview.title).font(.wasm(.headline)).lineLimit(2)
+					Text(previewSubtitle(preview)).font(.wasm(.caption)).foregroundStyle(.secondary)
 				}
 				Spacer()
 			}
 			if preview.createsJoinRequest {
 				Label(String.localized("This link sends a join request. An admin has to approve it before files appear."),
 				      systemImage: "hourglass")
-					.font(.footnote).foregroundStyle(.orange)
+					.font(.wasm(.footnote)).foregroundStyle(.orange)
 					.frame(maxWidth: .infinity, alignment: .leading)
 			}
 			Button { Task { await join(preview) } } label: {
@@ -108,11 +108,11 @@ struct TelegramJoinChannelView: View {
 					      ? String.localized("Send join request")
 					      : String.localized("Join"),
 					      systemImage: "person.badge.plus.fill")
-						.font(.headline)
+						.font(.wasm(.headline))
 				}
 				.frame(maxWidth: .infinity).padding(.vertical, 13)
 			}
-			.buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: 16))
+			.buttonStyle(.wasmGlass(corner: 16, padded: false, emphasized: true))
 			.disabled(isWorking)
 		}
 		.padding(16).telegramGlass(corner: 24)
@@ -138,14 +138,14 @@ struct TelegramJoinChannelView: View {
 			Text(joinedWasRequest
 			     ? String.localized("Join request sent to %@", arguments: chat.title)
 			     : String.localized("Joined %@", arguments: chat.title))
-				.font(.headline).multilineTextAlignment(.center)
+				.font(.wasm(.headline)).multilineTextAlignment(.center)
 			NavigationLink { TelegramChatFilesView(chat: chat) } label: {
 				Label(String.localized("Open channel files"), systemImage: "folder.fill")
-					.font(.headline).frame(maxWidth: .infinity).padding(.vertical, 13)
+					.font(.wasm(.headline)).frame(maxWidth: .infinity).padding(.vertical, 13)
 			}
-			.buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: 16))
+			.buttonStyle(.wasmGlass(corner: 16, padded: false, emphasized: true))
 			Button(String.localized("Done")) { dismiss() }
-				.font(.subheadline.weight(.semibold))
+				.font(.wasm(.subheadline).weight(.semibold))
 		}
 		.padding(16).telegramGlass(corner: 24)
 		.transition(.opacity.combined(with: .scale(scale: 0.96)))

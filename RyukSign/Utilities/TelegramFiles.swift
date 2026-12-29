@@ -33,6 +33,38 @@ struct TelegramChatFile: Identifiable, Hashable {
 	var chatTitle: String = ""
 	var kind: TelegramFileKind? { .of(filename: filename) }
 	var uniqueKey: String { "\(chatId)-\(id)" }
+
+	/// Raw Telegram filenames are ugly ("Yalla Ludo-4.6.0_@iosdecrypt.ipa").
+	/// Split one into a clean title, its version and any trailing tag
+	/// ("blatant patch") so search rows read like app rows. The raw
+	/// filename stays untouched for download/import and copy actions.
+	var displayParts: (title: String, version: String?, tag: String?) {
+		var base = (filename as NSString).deletingPathExtension
+		if let at = base.firstIndex(of: "@") { base = String(base[..<at]) }
+		let tokens = base
+			.replacingOccurrences(of: "_", with: " ")
+			.replacingOccurrences(of: "-", with: " ")
+			.split(separator: " ").map(String.init)
+		func version(of token: String) -> String? {
+			var t = token
+			if t.hasPrefix("v") || t.hasPrefix("V") { t = String(t.dropFirst()) }
+			let parts = t.split(separator: ".")
+			guard parts.count >= 2, parts.count <= 4,
+				parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isNumber) })
+			else { return nil }
+			return t
+		}
+		guard let index = tokens.firstIndex(where: { version(of: $0) != nil }),
+			index > 0 else {
+			let title = tokens.joined(separator: " ")
+			return (title.isEmpty ? filename : title, nil, nil)
+		}
+		let title = tokens[..<index].joined(separator: " ")
+		let tagTokens = tokens[(index + 1)...].filter { !$0.hasPrefix("@") }
+		let tag = tagTokens.joined(separator: " ")
+		return (title, version(of: tokens[index]),
+			tag.isEmpty || tag.count > 24 ? nil : tag)
+	}
 }
 
 /// One page of global (all channels + groups) file search. A nil offset
@@ -297,7 +329,7 @@ enum TelegramError: LocalizedError {
 		case .needPassword: return "Two-step verification is on. Enter your Telegram password above and tap Connect again."
 		case .badCredentials: return "Check API ID and API Hash from my.telegram.org (hash is 32 characters)."
 		case .closed: return "Telegram session closed. Tap Connect to sign in again."
-		case .unsupportedState(let s): return "Telegram asks for a step RyukSign can't do yet: \(s)"
+		case .unsupportedState(let s): return "Telegram asks for a step WasmSign can't do yet: \(s)"
 		case .downloadFailed: return "Telegram download did not finish. Try again."
 		case .invalidJoinLink: return .localized("That doesn't look like a Telegram channel link or username.")
 		case .notChannelOrGroup: return .localized("That username is not a channel or group.")
@@ -696,6 +728,12 @@ final class TelegramFilesModel: ObservableObject {
 	var hasSavedSession: Bool { credentials.hasSavedSession }
 	private var restoreTask: Task<Void, Never>?
 	@Published var downloadProgress: [Int64: Double] = [:]   // message id -> 0...1
+	private var _progressPublishedAt: [Int64: Foundation.Date] = [:]
+	/// Downloads already running, keyed chat+message like the
+	/// DownloadManager entry id, so a second tap (Search row, context
+	/// menu, swipe) can't start a duplicate TDLib download feeding
+	/// the same Downloads-tab entry.
+	private var _activeDownloadKeys: Set<String> = []
 	var credentials = TelegramCredentials()
 	private let client: TelegramClientAdapter = LiveTelegramClient()
 
@@ -763,9 +801,15 @@ final class TelegramFilesModel: ObservableObject {
 	}
 	@discardableResult
 	func downloadAndImport(_ file: TelegramChatFile) async -> Bool {
+		let key = "\(file.chatId)_\(file.id)"
+		guard !_activeDownloadKeys.contains(key) else { return false }
+		_activeDownloadKeys.insert(key)
 		errorMessage = nil
 		downloadProgress[file.id] = 0
-		defer { downloadProgress[file.id] = nil }
+		defer {
+			_activeDownloadKeys.remove(key)
+			downloadProgress[file.id] = nil; _progressPublishedAt[file.id] = nil
+		}
 		// Show in the Downloads tab like any other download, with working
 		// progress and pause/resume/cancel wired to TDLib.
 		let control = TelegramDownloadControl()
@@ -777,7 +821,16 @@ final class TelegramFilesModel: ObservableObject {
 			let url = try await client.download(file, control: control) { [weak self] downloaded, total in
 				DownloadManager.shared.updateExternalProgress(entry, bytesDownloaded: downloaded, totalBytes: total)
 				Task { @MainActor in
-					self?.downloadProgress[file.id] = total > 0 ? min(1, Double(downloaded) / Double(total)) : 0
+					// TDLib reports per chunk; publishing each one
+					// re-rendered every Telegram observer (Home,
+					// Sources, Search) many times a second.
+					guard let self else { return }
+					let progress = total > 0 ? min(1, Double(downloaded) / Double(total)) : 0
+					let now = Date()
+					if progress >= 1 || now.timeIntervalSince(self._progressPublishedAt[file.id] ?? .distantPast) >= 0.2 {
+						self._progressPublishedAt[file.id] = now
+						self.downloadProgress[file.id] = progress
+					}
 				}
 			}
 			switch file.kind {
@@ -930,12 +983,12 @@ final class TelegramFilesModel: ObservableObject {
 			guard let seen = baseline[key] else { continue }   // first sight: seed only
 			let fresh = found.filter { $0.id > seen }.sorted { $0.date > $1.date }
 			guard let first = fresh.first else { continue }
-			let title = chats.first { $0.id == chatId }?.title ?? .localized("Pinned channel")
+			let title = chats.first { $0.id == chatId }?.title ?? String.localized("Pinned channel")
 			let content = UNMutableNotificationContent()
 			content.title = .localized("New file in %@", arguments: title)
 			content.body = fresh.count == 1
 				? first.filename
-				: .localized("%lld new files, newest: %@", arguments: fresh.count, first.filename)
+				: String.localized("%lld new files, newest: %@", arguments: fresh.count, first.filename)
 			content.sound = .default
 			NotificationRouter.configure(content, kind: .telegram, route: .telegram(chatID: chatId))
 			try? await UNUserNotificationCenter.current().add(UNNotificationRequest(

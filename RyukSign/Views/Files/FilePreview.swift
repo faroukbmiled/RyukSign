@@ -62,7 +62,7 @@ struct FileThumbnail: View {
 					.clipShape(RoundedRectangle(cornerRadius: size * 0.2, style: .continuous))
 			} else {
 				Image(systemName: entry.symbolName)
-					.font(.system(size: size * 0.66))
+					.font(.wasm(size: size * 0.66))
 					.foregroundStyle(.tint)
 			}
 		}

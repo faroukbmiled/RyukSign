@@ -19,20 +19,20 @@ private struct URLImportAlert: ViewModifier {
 
 	func body(content: Content) -> some View {
 		content
-			.alert(.localized("Import from URL"), isPresented: $isPresented) {
-				TextField(.localized("URL"), text: $_address)
+			.alert(String.localized("Import from URL"), isPresented: $isPresented) {
+				TextField(String.localized("URL"), text: $_address)
 					.keyboardType(.URL)
 					.textInputAutocapitalization(.never)
 					.autocorrectionDisabled()
-				Button(.localized("Cancel"), role: .cancel) { _address = "" }
-				Button(.localized("Download"), action: _download)
+				Button(String.localized("Cancel"), role: .cancel) { _address = "" }
+				Button(String.localized("Download"), action: _download)
 			}
 	}
 
 	private func _download() {
 		defer { _address = "" }
 		guard let url = URL(string: _address.trimmingCharacters(in: .whitespacesAndNewlines)), url.host != nil else {
-			return Toast.error(.localized("Invalid URL"))
+			return Toast.error(String.localized("Invalid URL"))
 		}
 		DownloadManager.shared.startDownload(from: url, id: "FeatherManualDownload_\(UUID().uuidString)")
 	}

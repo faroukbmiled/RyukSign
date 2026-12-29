@@ -43,8 +43,8 @@ struct AppearanceTintColorView: View {
 									.strokeBorder(Color.black.opacity(0.3), lineWidth: 2)
 							)
 
-						Text(String.localized(option.name))
-							.font(.subheadline)
+						Text(verbatim: String.localized(option.name))
+							.font(.wasm(.subheadline))
 							.foregroundColor(.secondary)
 					}
 					.frame(width: 120, height: 100)
@@ -57,7 +57,7 @@ struct AppearanceTintColorView: View {
 					.onTapGesture {
 						_selectedColorHex = option.hex
 					}
-					.accessibilityLabel(Text(String.localized(option.name)))
+					.accessibilityLabel(Text(verbatim: String.localized(option.name)))
 				}
 			}
 		}

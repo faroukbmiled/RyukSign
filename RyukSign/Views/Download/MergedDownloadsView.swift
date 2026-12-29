@@ -19,13 +19,13 @@ struct MergedDownloadsView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(summary.detail)
-                        .font(.subheadline.weight(.medium))
+                        .font(.wasm(.subheadline).weight(.medium))
                         .foregroundColor(summary.phase.tint)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
 
                     Text(appNamesPreview)
-                        .font(.caption)
+                        .font(.wasm(.caption))
                         .foregroundColor(.secondary)
                         .lineLimit(showDetails ? nil : 2)
                 }
@@ -40,7 +40,7 @@ struct MergedDownloadsView: View {
                     } label: {
                         Image(systemName: "ellipsis.circle.fill")
                             .accessibilityLabel(String.localized("More"))
-                            .font(.title3)
+                            .font(.wasm(.title3))
                             .foregroundStyle(.secondary)
                             .padding(12)
                     }
@@ -54,7 +54,7 @@ struct MergedDownloadsView: View {
                                 HStack {
                                     Image(systemName: "stop.circle.fill")
                                         .foregroundColor(.red)
-                                    Text(.localized("Stop All Downloads"))
+                                    Text(verbatim: .localized("Stop All Downloads"))
                                         .foregroundColor(.red)
                                     Spacer()
                                 }
@@ -71,7 +71,7 @@ struct MergedDownloadsView: View {
                             } label: {
                                 HStack {
                                     Image(systemName: showDetails ? "eye.slash" : "eye")
-                                    Text(showDetails ? String.localized("Hide Details") : .localized("Show Details"))
+                                    Text(verbatim: showDetails ? String.localized("Hide Details") : String.localized("Show Details"))
                                     Spacer()
                                 }
                                 .padding(.horizontal, 16)
@@ -99,10 +99,10 @@ struct MergedDownloadsView: View {
                 HStack {
                     Spacer()
                     Image(systemName: "chevron.compact.down")
-                        .font(.caption2)
+                        .font(.wasm(.caption2))
                         .foregroundColor(.secondary.opacity(0.5))
-                    Text(.localized("Swipe for details"))
-                        .font(.caption2)
+                    Text(verbatim: .localized("Swipe for details"))
+                        .font(.wasm(.caption2))
                         .foregroundColor(.secondary.opacity(0.5))
                     Spacer()
                 }
@@ -125,10 +125,10 @@ struct MergedDownloadsView: View {
                 HStack {
                     Spacer()
                     Image(systemName: "chevron.compact.up")
-                        .font(.caption2)
+                        .font(.wasm(.caption2))
                         .foregroundColor(.secondary.opacity(0.5))
-                    Text(.localized("Swipe to hide"))
-                        .font(.caption2)
+                    Text(verbatim: .localized("Swipe to hide"))
+                        .font(.wasm(.caption2))
                         .foregroundColor(.secondary.opacity(0.5))
                     Spacer()
                 }
@@ -139,7 +139,7 @@ struct MergedDownloadsView: View {
 
             HStack {
                 Text(verbatim: "\(Int(summary.progress * 100))%")
-                    .font(.caption.weight(.medium))
+                    .font(.wasm(.caption).weight(.medium))
                     .foregroundColor(summary.phase.tint)
 
                 Spacer()
@@ -153,7 +153,7 @@ struct MergedDownloadsView: View {
                         Text("of")
                         Text(totalBytesExpected.formattedByteCount)
                     }
-                    .font(.caption)
+                    .font(.wasm(.caption))
                     .foregroundColor(.secondary)
                 }
             }

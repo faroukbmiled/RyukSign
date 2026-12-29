@@ -50,7 +50,7 @@ class TweakHandler {
 	private var _filePickerFixURL: URL? {
 		guard _options.fixFilePicker else { return nil }
 		guard let url = Bundle.main.url(forResource: "FilePickerFix", withExtension: "dylib") else {
-			SigningLog.shared.error(.localized("File picker fix is unavailable"))
+			SigningLog.shared.error(String.localized("File picker fix is unavailable"))
 			return nil
 		}
 		return url
@@ -60,7 +60,7 @@ class TweakHandler {
 	private var _sandboxEscapeBlockURL: URL? {
 		guard _options.blockSandboxEscape else { return nil }
 		guard let url = Bundle.main.url(forResource: "SandboxEscapeBlock", withExtension: "dylib") else {
-			SigningLog.shared.error(.localized("Sandbox escape block is unavailable"))
+			SigningLog.shared.error(String.localized("Sandbox escape block is unavailable"))
 			return nil
 		}
 		return url
@@ -77,7 +77,7 @@ class TweakHandler {
 		try _fileManager.createDirectoryIfNeeded(at: destination.deletingLastPathComponent())
 		// The move silently drops a same-named file.
 		if _fileManager.fileExists(atPath: destination.path) {
-			SigningLog.shared.error(.localized("Kept the existing %@ — another tweak ships a file with that name", arguments: destination.lastPathComponent))
+			SigningLog.shared.error(String.localized("Kept the existing %@ — another tweak ships a file with that name", arguments: destination.lastPathComponent))
 		}
 		try _fileManager.moveFileIfNeeded(from: url, to: destination)
 	}
@@ -97,7 +97,7 @@ class TweakHandler {
 			index += 1
 		} while _fileManager.fileExists(atPath: candidate.path)
 
-		SigningLog.shared.info(.localized("Renamed %1$@ to %2$@ — that name was already taken", arguments: destination.lastPathComponent, candidate.lastPathComponent))
+		SigningLog.shared.info(String.localized("Renamed %1$@ to %2$@ — that name was already taken", arguments: destination.lastPathComponent, candidate.lastPathComponent))
 		return candidate
 	}
 
@@ -122,7 +122,7 @@ class TweakHandler {
 		// 	just return if it exists, should work fine
 		if _fileManager.fileExists(atPath: frameworksPath.path) {
 			if _options.experiment_replaceSubstrateWithEllekit {
-				SigningLog.shared.info(.localized("Replacing Substrate with ElleKit"))
+				SigningLog.shared.info(String.localized("Replacing Substrate with ElleKit"))
 				try _fileManager.removeFileIfNeeded(at: frameworksPath)
 				try await addEllekit()
 			} else {
@@ -163,7 +163,7 @@ class TweakHandler {
 				path: _options.injectPath,
 				folder: _options.injectFolder
 			)
-			SigningLog.shared.info(.localized("Injected %@", arguments: filePickerFix.lastPathComponent), category: "inject")
+			SigningLog.shared.info(String.localized("Injected %@", arguments: filePickerFix.lastPathComponent), category: "inject")
 		}
 
 		// Legacy job: injectionFiles + ellekit, extensions only when injectIntoExtensions.
@@ -182,7 +182,7 @@ class TweakHandler {
 				folder: _options.injectFolder
 			)
 			for name in names {
-				SigningLog.shared.info(.localized("Injected %@", arguments: name), category: "inject")
+				SigningLog.shared.info(String.localized("Injected %@", arguments: name), category: "inject")
 			}
 		}
 
@@ -196,7 +196,7 @@ class TweakHandler {
 				replace: .bundled
 			)
 			_injectIntoTargets(dylibNames: names, targeting: .all, path: _options.injectPath, folder: _options.injectFolder)
-			SigningLog.shared.info(.localized("Injected the sandbox escape guard"), category: "inject")
+			SigningLog.shared.info(String.localized("Injected the sandbox escape guard"), category: "inject")
 		}
 
 		// Managed specs: each file carries its own config + targeting, processed
@@ -206,7 +206,7 @@ class TweakHandler {
 				do {
 					try await _processSpecFile(file, spec: spec, baseTmpDir: baseTmpDir)
 				} catch {
-					SigningLog.shared.error(.localized("Failed to inject %@", arguments: file.fileName), category: "inject")
+					SigningLog.shared.error(String.localized("Failed to inject %@", arguments: file.fileName), category: "inject")
 					SigningLog.shared.info(">>> \(error.localizedDescription)", category: "inject")
 				}
 			}
@@ -227,13 +227,13 @@ class TweakHandler {
 		// App extensions are placed in PlugIns/ and signed with the app, not injected.
 		if file.fileType == .appex || stagedFile.pathExtension.lowercased() == "appex" {
 			try _handleAppex(at: stagedFile)
-			SigningLog.shared.info(.localized("Placed extension %@", arguments: file.fileName), category: "inject")
+			SigningLog.shared.info(String.localized("Placed extension %@", arguments: file.fileName), category: "inject")
 			return
 		}
 
 		let names = try await _runJob(urls: [stagedFile], baseTmpDir: baseTmpDir, path: path, folder: folder, replace: _tweakReplace)
 		_injectIntoTargets(dylibNames: names, targeting: file.config.targeting, path: path, folder: folder)
-		SigningLog.shared.info(.localized("Injected %@", arguments: file.fileName), category: "inject")
+		SigningLog.shared.info(String.localized("Injected %@", arguments: file.fileName), category: "inject")
 	}
 
 	// MARK: - App extensions (.appex)
@@ -353,7 +353,7 @@ class TweakHandler {
 
 		let name = url.lastPathComponent
 		if replace != .keep, !_placedNames.contains(name), InjectedDylibs(app: _app).remove(named: name, numbered: replace == .bundled) {
-			SigningLog.shared.info(.localized("Replaced the existing %@", arguments: name), category: "inject")
+			SigningLog.shared.info(String.localized("Replaced the existing %@", arguments: name), category: "inject")
 		}
 		destinationURL = _uniqueDylibDestination(destinationURL.appendingPathComponent(name))
 		_placedNames.insert(destinationURL.lastPathComponent)

@@ -9,6 +9,31 @@ import CoreData
 import UIKit.UIImpactFeedbackGenerator
 import Zsign
 
+/// Decoded provision files, keyed by path + size + mtime.
+/// getProvisionFileDecoded runs inside row bodies (Re-sign,
+/// Signing, certificate cells); reading + plist-decoding the
+/// file per render per row was pure main-thread waste.
+private final class _ProvisionDecodeCache {
+	static let shared = _ProvisionDecodeCache()
+	private var _cache: [String: Certificate] = [:]
+	private let _lock = NSLock()
+
+	func decoded(at url: URL) -> Certificate? {
+		let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+		let key = "\(url.path)|\(values?.fileSize ?? 0)|\(values?.contentModificationDate?.timeIntervalSince1970 ?? 0)"
+		_lock.lock()
+		let hit = _cache[key]
+		_lock.unlock()
+		if let hit { return hit }
+		guard let decoded = CertificateReader(url).decoded else { return nil }
+		_lock.lock()
+		if _cache.count > 32 { _cache.removeAll() }
+		_cache[key] = decoded
+		_lock.unlock()
+		return decoded
+	}
+}
+
 // MARK: - Class extension: certificate
 extension Storage {
 	func addCertificate(
@@ -115,8 +140,7 @@ extension Storage {
 			return nil
 		}
 		
-		let read = CertificateReader(url)
-		return read.decoded
+		return _ProvisionDecodeCache.shared.decoded(at: url)
 	}
 	
 	func getUuidDirectory(for cert: CertificatePair) -> URL? {

@@ -24,12 +24,12 @@ struct TweakInjectConfigView: View {
 	// MARK: Body
 	var body: some View {
 		NBList(spec.displayName) {
-			NBSection(.localized("Injection")) {
+			NBSection(String.localized("Injection")) {
 				Toggle(isOn: $spec.enabled) {
-					Label(.localized("Inject This Tweak"), systemImage: "syringe")
+					Label(String.localized("Inject This Tweak"), systemImage: "syringe")
 				}
 			} footer: {
-				Text(.localized("Turn the whole tweak on or off for this sign. Configure each file below."))
+				Text(verbatim: .localized("Turn the whole tweak on or off for this sign. Configure each file below."))
 			}
 
 			ForEach($spec.files) { $file in
@@ -45,18 +45,18 @@ struct TweakInjectConfigView: View {
 		let type = file.wrappedValue.fileType
 		NBSection(file.wrappedValue.fileName) {
 			Toggle(isOn: file.enabled) {
-				Label(.localized("Include This File"), systemImage: type.systemImage)
+				Label(String.localized("Include This File"), systemImage: type.systemImage)
 			}
 
 			if file.wrappedValue.enabled {
 				switch type {
 				case .appex:
-					Label(.localized("Placed in PlugIns/ and signed with the app."), systemImage: "puzzlepiece.extension")
-						.font(.footnote)
+					Label(String.localized("Placed in PlugIns/ and signed with the app."), systemImage: "puzzlepiece.extension")
+						.font(.wasm(.footnote))
 						.foregroundStyle(.secondary)
 				case .bundle:
-					Label(.localized("Copied to the app root — no injection needed."), systemImage: "cube")
-						.font(.footnote)
+					Label(String.localized("Copied to the app root — no injection needed."), systemImage: "cube")
+						.font(.wasm(.footnote))
 						.foregroundStyle(.secondary)
 				default:
 					TweakConfigFields(config: file.config, availableExtensions: _appex)
@@ -76,7 +76,7 @@ struct TweakInjectConfigView: View {
 						currentConfig: file.config.wrappedValue
 					)
 				} label: {
-					Label(.localized("File Info & Dependencies"), systemImage: "info.circle")
+					Label(String.localized("File Info & Dependencies"), systemImage: "info.circle")
 				}
 			}
 		} footer: {

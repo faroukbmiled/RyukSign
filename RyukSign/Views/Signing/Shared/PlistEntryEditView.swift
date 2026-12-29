@@ -134,15 +134,15 @@ struct PlistEntryEditView: View {
 
 	// MARK: Body
 	var body: some View {
-		NBList(originalKey == nil ? .localized("New Entry") : .localized("Edit Entry")) {
+		NBList(originalKey == nil ? String.localized("New Entry") : String.localized("Edit Entry")) {
 			Section {
 				if keyEditing {
-					TextField(.localized("Key"), text: $_key)
+					TextField(String.localized("Key"), text: $_key)
 						.textInputAutocapitalization(.never)
 						.autocorrectionDisabled()
 				}
 
-				Picker(.localized("Type"), selection: $_kind) {
+				Picker(String.localized("Type"), selection: $_kind) {
 					ForEach(PlistValueKind.allCases) { kind in
 						Text(kind.title).tag(kind)
 					}
@@ -160,14 +160,14 @@ struct PlistEntryEditView: View {
 				}
 			} footer: {
 				if _kind == .stringList {
-					Text(.localized("One value per line"))
+					Text(verbatim: .localized("One value per line"))
 				}
 			}
 		}
 		.dismissableKeyboard()
 		.toolbar {
 			NBToolbarButton(
-				.localized("Save"),
+				String.localized("Save"),
 				style: .text,
 				placement: .confirmationAction,
 				isDisabled: keyEditing && _key.isEmpty
@@ -201,18 +201,18 @@ extension PlistEntryEditView {
 	private var _valueField: some View {
 		switch _kind {
 		case .string:
-			TextField(.localized("Value"), text: $_stringValue)
+			TextField(String.localized("Value"), text: $_stringValue)
 				.textInputAutocapitalization(.never)
 		case .boolean:
-			Toggle(.localized("Value"), isOn: $_boolValue)
+			Toggle(String.localized("Value"), isOn: $_boolValue)
 		case .number:
-			TextField(.localized("Value"), text: $_numberValue)
+			TextField(String.localized("Value"), text: $_numberValue)
 				.keyboardType(.numbersAndPunctuation)
 		case .stringList:
 			TextEditor(text: $_listValue)
 				.frame(minHeight: 120)
 		case .dictionary, .array:
-			Text(.localized("Open this entry after saving to edit its items"))
+			Text(verbatim: .localized("Open this entry after saving to edit its items"))
 				.foregroundStyle(.secondary)
 		}
 	}

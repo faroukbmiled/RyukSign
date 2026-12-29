@@ -36,11 +36,11 @@ enum AppRoute: String, CaseIterable {
 				// Widgets can't switch in place there
 				if #unavailable(iOS 17.0), BuiltInTunnel.shared.status == .connected {
 					await BuiltInTunnel.shared.stopAndWait()
-					return Toast.info(.localized("VPN disconnected"), systemImage: "lock.shield")
+					return Toast.info(String.localized("VPN disconnected"), systemImage: "lock.shield")
 				}
 				do {
 					try await BuiltInTunnel.shared.start()
-					Toast.success(.localized("VPN connected"), systemImage: "lock.shield.fill")
+					Toast.success(String.localized("VPN connected"), systemImage: "lock.shield.fill")
 				} catch {
 					Toast.error(error.localizedDescription)
 				}

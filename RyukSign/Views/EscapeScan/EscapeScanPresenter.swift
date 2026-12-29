@@ -16,7 +16,7 @@ enum EscapeScanPresenter {
 
 	/// With `options`, also scans the tweaks that sign injects
 	static func view(for app: AppInfoPresentable, options: Options? = nil, isPushed: Bool = false) -> EscapeScanView {
-		EscapeScanView(model: model(for: app, options: options), title: app.name ?? "", isPushed: isPushed)
+		EscapeScanView(model: model(for: app, options: options), title: app.name ?? "", isPushed: isPushed, trustName: app.name, trustBundleIdentifier: app.originalIdentifier ?? app.identifier)
 	}
 
 	static func model(for app: AppInfoPresentable, options: Options? = nil) -> EscapeScanModel {
@@ -33,7 +33,7 @@ enum EscapeScanPresenter {
 		_present(EscapeScanView(model: _model(scope: .all, tweaks: files), title: tweak.name))
 	}
 
-	static func confirm(_ report: EscapeReport, title: String) async -> Bool {
+	static func confirm(_ report: EscapeReport, title: String, bundleIdentifier: String? = nil) async -> Bool {
 		JobActivity.shared.finish(.signing, .needsReview([title]))
 		DownloadAlert.reportSigning(held: [title])
 		let signs = await withCheckedContinuation { continuation in
@@ -44,7 +44,7 @@ enum EscapeScanPresenter {
 				continuation.resume(returning: sign)
 			}
 			// Nowhere to ask, so don't sign
-			if !_present(EscapeScanView(model: EscapeScanModel(report: report), title: title, decide: decide), modal: true) {
+			if !_present(EscapeScanView(model: EscapeScanModel(report: report), title: title, trustName: title, trustBundleIdentifier: bundleIdentifier, decide: decide), modal: true) {
 				decide(false)
 			}
 		}

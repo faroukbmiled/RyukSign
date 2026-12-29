@@ -4,13 +4,17 @@
 //
 //  App-wide font choice. Rounded is the default. Design presets
 //  (rounded/system/serif/monospaced) flow through SwiftUI's
-//  fontDesign environment so every system text style follows;
-//  named-family presets additionally set the default font for
-//  text without an explicit style. Arabic presets use families
-//  that ship with iOS, so nothing is bundled or downloaded.
+//  fontDesign environment so every system text style follows.
+//  Named-family presets cannot ride that environment — an
+//  explicit .font(.headline) anywhere would stay SF — so every
+//  explicit text style in the app goes through Font.wasm(_:),
+//  which resolves the chosen family at the style's own size.
+//  Arabic presets use families that ship with iOS, so nothing
+//  is bundled or downloaded.
 //
 
 import SwiftUI
+import UIKit
 
 enum AppFont: String, CaseIterable {
 	case rounded
@@ -32,9 +36,23 @@ enum AppFont: String, CaseIterable {
 
 	static let storageKey = "wasm.appFont"
 
+	/// Font.wasm reads this for every text in every row;
+	/// hitting UserDefaults each time showed up in scroll.
+	/// Cached, invalidated when defaults change.
+	private static var _cachedCurrent: AppFont?
+	private static var _cacheObserver: NSObjectProtocol?
+
 	static var current: AppFont {
-		UserDefaults.standard.string(forKey: storageKey)
+		if let _cachedCurrent { return _cachedCurrent }
+		if _cacheObserver == nil {
+			_cacheObserver = NotificationCenter.default.addObserver(
+				forName: UserDefaults.didChangeNotification, object: nil, queue: nil
+			) { _ in AppFont._cachedCurrent = nil }
+		}
+		let value = UserDefaults.standard.string(forKey: storageKey)
 			.flatMap(AppFont.init(rawValue:)) ?? .rounded
+		_cachedCurrent = value
+		return value
 	}
 
 	var title: String {
@@ -106,6 +124,116 @@ enum AppFont: String, CaseIterable {
 		}
 		return .system(size: size, weight: weight, design: design)
 	}
+
+	/// The chosen font at a text style's own size, scaling with
+	/// Dynamic Type exactly like the system style it replaces.
+	/// Headline keeps its semibold weight; a .weight()/.bold()
+	/// chained at the call site still wins over it.
+	func font(style: Font.TextStyle) -> Font {
+		guard let familyName else {
+			return .system(style, design: design)
+		}
+		let base = Font.custom(familyName, size: style.wasmPointSize, relativeTo: style)
+		return style == .headline ? base.weight(.semibold) : base
+	}
+
+	/// The chosen font at a fixed size (hero titles, badges,
+	/// symbols), preserving the size the call site picked.
+	func font(fixedSize size: CGFloat, weight: Font.Weight = .regular) -> Font {
+		if let familyName {
+			return .custom(familyName, fixedSize: size).weight(weight)
+		}
+		return .system(size: size, weight: weight, design: design)
+	}
+
+	// MARK: UIKit chrome
+
+	/// UIFont twin of the chosen preset, for the UIKit surfaces
+	/// SwiftUI environment cannot reach (navigation titles, tab
+	/// labels, bar buttons, segmented controls).
+	func uiFont(size: CGFloat, weight: UIFont.Weight = .regular) -> UIFont {
+		if let familyName {
+			let descriptor = UIFontDescriptor(fontAttributes: [.family: familyName])
+			let traits: UIFontDescriptor.SymbolicTraits = weight.rawValue >= UIFont.Weight.semibold.rawValue ? .traitBold : []
+			let resolved = descriptor.withSymbolicTraits(traits) ?? descriptor
+			return UIFont(descriptor: resolved, size: size)
+		}
+		let base = UIFont.systemFont(ofSize: size, weight: weight)
+		guard let descriptor = base.fontDescriptor.withDesign(design.uiDesign) else { return base }
+		return UIFont(descriptor: descriptor, size: size)
+	}
+
+	/// Points the UIKit chrome at the chosen font. Only title
+	/// text attributes are set — never a background appearance —
+	/// so the system glass navigation/tab bars stay untouched.
+	/// Appearance proxies reach bars created afterwards; the
+	/// root tree rebuild on font change recreates them.
+	static func applyToUIKitChrome() {
+		let font = current
+		UINavigationBar.appearance().largeTitleTextAttributes = [
+			.font: font.uiFont(size: 34, weight: .bold)
+		]
+		UINavigationBar.appearance().titleTextAttributes = [
+			.font: font.uiFont(size: 17, weight: .semibold)
+		]
+		UIBarButtonItem.appearance().setTitleTextAttributes(
+			[.font: font.uiFont(size: 17)], for: .normal)
+		UIBarButtonItem.appearance().setTitleTextAttributes(
+			[.font: font.uiFont(size: 17, weight: .semibold)], for: .highlighted)
+		UITabBarItem.appearance().setTitleTextAttributes(
+			[.font: font.uiFont(size: 10, weight: .medium)], for: .normal)
+		UISegmentedControl.appearance().setTitleTextAttributes(
+			[.font: font.uiFont(size: 13, weight: .medium)], for: .normal)
+		UISegmentedControl.appearance().setTitleTextAttributes(
+			[.font: font.uiFont(size: 13, weight: .semibold)], for: .selected)
+	}
+}
+
+extension Font {
+	/// Every explicit text style in the app resolves through
+	/// here, so the chosen font — design or named family —
+	/// actually applies everywhere, not just to default text.
+	/// Reads the stored choice at render time; the root tree
+	/// rebuilds on change, so the switch is live.
+	static func wasm(_ style: Font.TextStyle) -> Font {
+		AppFont.current.font(style: style)
+	}
+
+	/// Fixed-size twin of wasm(_:) for .system(size:) call sites.
+	static func wasm(size: CGFloat, weight: Font.Weight = .regular) -> Font {
+		AppFont.current.font(fixedSize: size, weight: weight)
+	}
+}
+
+private extension Font.TextStyle {
+	/// Default point size of each style, so a named family sits
+	/// at exactly the size the system style would have used.
+	var wasmPointSize: CGFloat {
+		switch self {
+		case .largeTitle: 34
+		case .title: 28
+		case .title2: 22
+		case .title3: 20
+		case .headline, .body: 17
+		case .callout: 16
+		case .subheadline: 15
+		case .footnote: 13
+		case .caption: 12
+		case .caption2: 11
+		@unknown default: 17
+		}
+	}
+}
+
+private extension Font.Design {
+	var uiDesign: UIFontDescriptor.SystemDesign {
+		switch self {
+		case .rounded: .rounded
+		case .serif: .serif
+		case .monospaced: .monospaced
+		default: .default
+		}
+	}
 }
 
 /// Language + font environment for every root surface: the main
@@ -124,9 +252,10 @@ struct WasmRootEnvironment: ViewModifier {
 		content
 			.environment(\.locale, _language.locale)
 			.environment(\.layoutDirection, _language.layoutDirection)
-			.appFontDesign(_font.design)
 			.font(_font.font())
 			.id(_languageRaw + "|" + _fontRaw)
+			.onAppear { AppFont.applyToUIKitChrome() }
+			.onChange(of: _fontRaw) { _ in AppFont.applyToUIKitChrome() }
 	}
 }
 
@@ -135,25 +264,3 @@ extension View {
 		modifier(WasmRootEnvironment())
 	}
 }
-
-
-extension View {
-    @ViewBuilder
-    func appFontDesign(_ design: Font.Design) -> some View {
-        if #available(iOS 16.1, *) {
-            self.fontDesign(design)
-		} else {
-            self
-		}
-	}
-}
-
-
-
-
-
-
-
-
-
-

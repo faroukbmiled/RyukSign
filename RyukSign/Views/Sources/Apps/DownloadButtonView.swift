@@ -9,7 +9,6 @@ import Combine
 import AltSourceKit
 import NimbleViews
 import NimbleExtensions
-import CoreData
 import UIKit
 
 struct DownloadButtonView: View {
@@ -26,16 +25,6 @@ struct DownloadButtonView: View {
 	@State private var hasAppeared = false
 
 	private let tabSelection = TabSelectionObserver.shared
-	
-	@FetchRequest(
-		entity: Signed.entity(),
-		sortDescriptors: []
-	) private var signedApps: FetchedResults<Signed>
-	
-	@FetchRequest(
-		entity: Imported.entity(),
-		sortDescriptors: []
-	) private var importedApps: FetchedResults<Imported>
 	
 	struct InstalledAppInfo {
 		let uuid: String
@@ -56,9 +45,7 @@ struct DownloadButtonView: View {
 	}
 
 	private var _hasUpdate: Bool {
-		_updateChecker.updates.contains { update in
-			update.candidates.contains { $0.app.currentUniqueId == app.currentUniqueId }
-		}
+		_updateChecker.hasUpdateCandidate(uniqueID: app.currentUniqueId)
 	}
 
 	var body: some View {
@@ -73,16 +60,16 @@ struct DownloadButtonView: View {
 				} else if isActuallyInstalled {
 					_openButton
 				} else if installedApp.isDowngrade {
-					_pill(.localized("Get"), systemImage: "clock.arrow.circlepath", style: .quiet, action: _download)
+					_pill(String.localized("Get"), systemImage: "clock.arrow.circlepath", style: .quiet, action: _download)
 				} else {
-					_pill(.localized(installedApp.type == .imported ? "Imported" : "Signed"), style: .quiet) {
+					_pill(String.localized(installedApp.type == .imported ? "Imported" : "Signed"), style: .quiet) {
 						tabSelection.navigateToLibraryWithHighlight(uuid: installedApp.uuid)
 					}
 				}
 			} else if isActuallyInstalled {
 				_openButton
 			} else if !isCheckingInstalled {
-				_pill(.localized("Get"), systemImage: "arrow.down.circle", action: _download)
+				_pill(String.localized("Get"), systemImage: "arrow.down.circle", action: _download)
 			}
 		}
 		.onAppear {
@@ -92,17 +79,14 @@ struct DownloadButtonView: View {
 				hasAppeared = true
 			}
 		}
-		.onChange(of: signedApps.count) { _ in
-			checkIfInstalled()
-		}
-		.onChange(of: importedApps.count) { _ in
+		.onChange(of: _updateChecker.libraryRevision) { _ in
 			checkIfInstalled()
 		}
 		.onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
 			checkIfInstalled()
 		}
-		.alert(.localized("Couldn't open that app"), isPresented: Binding(get: { openFailure != nil }, set: { if !$0 { openFailure = nil } })) {
-			Button(.localized("OK"), role: .cancel) {}
+		.alert(String.localized("Couldn't open that app"), isPresented: Binding(get: { openFailure != nil }, set: { if !$0 { openFailure = nil } })) {
+			Button(String.localized("OK"), role: .cancel) {}
 		} message: {
 			Text(openFailure ?? "")
 		}
@@ -120,8 +104,8 @@ struct DownloadButtonView: View {
 				if let failure { openFailure = failure.message }
 			}
 		} label: {
-			Text(.localized("OPEN"))
-				.font(.headline.bold())
+			Text(verbatim: .localized("OPEN"))
+				.font(.wasm(.headline).bold())
 				.foregroundStyle(Color.wasmAction)
 				.lineLimit(1)
 				.padding(.horizontal, 14)
@@ -177,27 +161,15 @@ struct DownloadButtonView: View {
             return false
         }
 
-        var candidates: [(uuid: String, name: String, version: String?, type: InstalledAppInfo.AppType, entry: AppInfoPresentable)] = []
-
-        for s in signedApps {
-            let identifierMatch = !appBundleId.isEmpty &&
-                identifiersMatch(appBundleId, s.identifier, s.originalIdentifier)
-            let nameMatch = (s.name ?? "").lowercased() == appNameLower
-
-            if identifierMatch || nameMatch {
-                candidates.append((s.uuid ?? "", s.name ?? "", s.version, .signed, s))
-            }
-        }
-
-        for i in importedApps {
-            let identifierMatch = !appBundleId.isEmpty &&
-                identifiersMatch(appBundleId, i.identifier, i.originalIdentifier)
-            let nameMatch = (i.name ?? "").lowercased() == appNameLower
-
-            if identifierMatch || nameMatch {
-                candidates.append((i.uuid ?? "", i.name ?? "", i.version, .imported, i))
-            }
-        }
+        // Shared index lookup instead of scanning every Signed
+        // and Imported row from every source cell.
+        let candidates: [(uuid: String, name: String, version: String?, type: InstalledAppInfo.AppType, entry: AppInfoPresentable)] =
+            _updateChecker.libraryMatches(bundleID: appBundleId, name: app.currentName)
+                .filter { match in
+                    (match.name.lowercased() == appNameLower)
+                        || (!appBundleId.isEmpty && identifiersMatch(appBundleId, match.entry.identifier, match.entry.originalIdentifier))
+                }
+                .map { ($0.uuid, $0.name, $0.version, $0.isSigned ? .signed : .imported, $0.entry) }
 
         if let best = candidates.max(by: { !compareVersions($0.version, $1.version) }) {
             installedApp = InstalledAppInfo(
@@ -258,7 +230,7 @@ struct DownloadProgressButton: View {
 			DownloadPhaseRing(phase: _phase, progress: _progress, size: 31, lineWidth: 2.3)
 			Image(systemName: _symbol)
 				.foregroundStyle(_phase.tint)
-				.font(.footnote.bold())
+				.font(.wasm(.footnote).bold())
 		}
 		.contentShape(Circle())
 		.onTapGesture {

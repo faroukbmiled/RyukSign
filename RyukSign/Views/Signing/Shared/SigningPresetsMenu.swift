@@ -22,7 +22,7 @@ struct SigningPresetsMenu: View {
 				ForEach(_manager.presets) { preset in
 					Button {
 						onApply(preset)
-						Toast.success(.localized("Applied %@", arguments: preset.name))
+						Toast.success(String.localized("Applied %@", arguments: preset.name))
 					} label: {
 						if preset.matches(options) {
 							Label(preset.name, systemImage: "checkmark")
@@ -34,7 +34,7 @@ struct SigningPresetsMenu: View {
 			}
 
 			Section {
-				Button(.localized("Save as Preset…"), systemImage: "plus") {
+				Button(String.localized("Save as Preset…"), systemImage: "plus") {
 					_name = ""
 					_isSaving = true
 				}
@@ -46,24 +46,24 @@ struct SigningPresetsMenu: View {
 							}
 						}
 					} label: {
-						Label(.localized("Delete Preset"), systemImage: "trash")
+						Label(String.localized("Delete Preset"), systemImage: "trash")
 					}
 				}
 			}
 		} label: {
-			Label(.localized("Presets"), systemImage: "square.stack")
+			Label(String.localized("Presets"), systemImage: "square.stack")
 		}
-		.alert(.localized("Save as Preset"), isPresented: $_isSaving) {
-			TextField(.localized("Name"), text: $_name)
-			Button(.localized("Save")) {
+		.alert(String.localized("Save as Preset"), isPresented: $_isSaving) {
+			TextField(String.localized("Name"), text: $_name)
+			Button(String.localized("Save")) {
 				let name = _name.trimmingCharacters(in: .whitespacesAndNewlines)
 				guard !name.isEmpty else { return }
 				_manager.save(options, icon: icon, as: name)
-				Toast.success(.localized("Preset Saved"))
+				Toast.success(String.localized("Preset Saved"))
 			}
-			Button(.localized("Cancel"), role: .cancel) {}
+			Button(String.localized("Cancel"), role: .cancel) {}
 		} message: {
-			Text(.localized("Saves every signing setting, including tweaks."))
+			Text(verbatim: .localized("Saves every signing setting, including tweaks."))
 		}
 	}
 }

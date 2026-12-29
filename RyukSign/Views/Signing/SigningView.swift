@@ -89,7 +89,7 @@ struct SigningView: View {
 						.foregroundStyle(.primary)
 				}
 				NBToolbarButton(
-					.localized("Reset"),
+					String.localized("Reset"),
 					style: .text,
 					placement: .topBarTrailing
 				) {
@@ -142,7 +142,7 @@ extension SigningView {
 
 	@ViewBuilder
 	private func _lastSettingsSection() -> some View {
-		NBSection(.localized("Last Time")) {
+		NBSection(String.localized("Last Time")) {
 			Toggle(isOn: Binding(
 				get: { _useLastSettings && _lastSettings != nil },
 				set: { on in
@@ -159,31 +159,31 @@ extension SigningView {
 					}
 				}
 			)) {
-				Label(.localized("Use same settings as last time"), systemImage: "clock.arrow.circlepath")
+				Label(String.localized("Use same settings as last time"), systemImage: "clock.arrow.circlepath")
 			}
 			.disabled(_lastSettings == nil)
 
 			if let last = _lastSettings {
-				LabeledContent(.localized("Saved"), value: last.savedAt.formatted(date: .abbreviated, time: .shortened))
+				LabeledContent(String.localized("Saved"), value: last.savedAt.formatted(date: .abbreviated, time: .shortened))
 				if
 					let uuid = LastSigningSettingsStore.shared.certificateUUID(for: app),
 					let cert = certificates.first(where: { $0.uuid == uuid })
 				{
 					LabeledContent(
-						.localized("Certificate"),
-						value: cert.nickname ?? Storage.shared.getProvisionFileDecoded(for: cert)?.Name ?? .localized("Unknown")
+						String.localized("Certificate"),
+						value: cert.nickname ?? Storage.shared.getProvisionFileDecoded(for: cert)?.Name ?? String.localized("Unknown")
 					)
 				}
 				let tweakCount = (last.options.tweakInjections?.count ?? 0) + last.options.injectionFiles.count
 				if tweakCount > 0 {
-					LabeledContent(.localized("Tweaks"), value: "\(tweakCount)")
+					LabeledContent(String.localized("Tweaks"), value: "\(tweakCount)")
 				}
 				if let identifier = last.options.appIdentifier {
-					LabeledContent(.localized("Bundle ID"), value: identifier)
+					LabeledContent(String.localized("Bundle ID"), value: identifier)
 				}
 			}
 		} footer: {
-			Text(.localized(_lastSettings == nil
+			Text(verbatim: .localized(_lastSettings == nil
 				? "After you sign this app once, its certificate, bundle ID, name, icon, tweaks and options are remembered here and reused automatically for new versions."
 				: "Applies the certificate, bundle ID, name, icon, tweaks and options from the last time you signed this app."))
 		}
@@ -263,7 +263,7 @@ extension SigningView {
 
 	@ViewBuilder
 	private func _cert() -> some View {
-		NBSection(.localized("Signing")) {
+		NBSection(String.localized("Signing")) {
 			if let cert = _selectedCert() {
 				NavigationLink {
 					CertificatesView(selectedCert: $_temporaryCertificate)
@@ -276,7 +276,7 @@ extension SigningView {
 				Button {
 					_isAddingCertificate = true
 				} label: {
-					Label(.localized("Add Certificate"), systemImage: "plus.circle")
+					Label(String.localized("Add Certificate"), systemImage: "plus.circle")
 				}
 			}
 		}
@@ -309,7 +309,7 @@ extension SigningView {
 		NBHaptic.tap()
 		_isSigning = true
 		if _autoShowLogs { _isLogPresenting = true }
-		let name = _temporaryOptions.appName ?? app.name ?? .localized("Unknown")
+		let name = _temporaryOptions.appName ?? app.name ?? String.localized("Unknown")
 		JobActivity.shared.begin(.signing, name)
 
 		FR.signPackageFile(
@@ -341,7 +341,7 @@ extension SigningView {
 				_isSigning = false
 				JobActivity.shared.finish(.signing, .done)
 				DownloadAlert.reportSigning(signed: [name])
-				Toast.success(.localized("Signed successfully"), systemImage: "checkmark.seal.fill")
+				Toast.success(String.localized("Signed successfully"), systemImage: "checkmark.seal.fill")
 
 				let finish = {
 					if

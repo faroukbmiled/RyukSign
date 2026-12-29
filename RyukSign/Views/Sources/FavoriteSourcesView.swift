@@ -32,16 +32,16 @@ struct FavoriteSourcesView: View {
 	}
 
 	var body: some View {
-		NBNavigationView(.localized("Favorite Apps"), displayMode: .inline) {
+		NBNavigationView(String.localized("Favorite Apps"), displayMode: .inline) {
 			Form {
 				Section {
-					Toggle(.localized("All Sources"), isOn: $_allSources.animation())
+					Toggle(String.localized("All Sources"), isOn: $_allSources.animation())
 				} footer: {
-					Text(.localized("Favorite Apps only lists apps from these sources."))
+					Text(verbatim: .localized("Favorite Apps only lists apps from these sources."))
 				}
 
 				if !_allSources {
-					NBSection(.localized("Sources"), secondary: "\(_chosen.count)") {
+					NBSection(String.localized("Sources"), secondary: "\(_chosen.count)") {
 						ForEach(_sources) { source in
 							SourceSelectRow(source: source, isSelected: _selected.contains(source.identifier ?? "")) {
 								_selected.formSymmetricDifference([source.identifier ?? ""])
@@ -52,7 +52,7 @@ struct FavoriteSourcesView: View {
 			}
 			.toolbar {
 				NBToolbarButton(role: .cancel)
-				NBToolbarButton(.localized("Save"), style: .text, placement: .confirmationAction, isDisabled: !_allSources && _chosen.isEmpty) {
+				NBToolbarButton(String.localized("Save"), style: .text, placement: .confirmationAction, isDisabled: !_allSources && _chosen.isEmpty) {
 					SourceCollections.shared.favoriteScope = _allSources ? nil : _chosen
 					_dismiss()
 				}

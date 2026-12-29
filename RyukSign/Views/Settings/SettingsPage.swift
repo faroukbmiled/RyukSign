@@ -157,7 +157,7 @@ enum SettingsPage: CaseIterable {
 		case .certificates: CertificatesView()
 		case .reSignApps: ReSignAppsView()
 		case .signingOptions: ConfigurationView()
-		case .tweaks: TweakLibraryList().navigationTitle(.localized("Tweaks"))
+		case .tweaks: TweakLibraryList().navigationTitle(String.localized("Tweaks"))
 		case .installation: InstallationView()
 		case .filesCompression: FilesCompressionView()
 		case .webManager: WebManagerView()

@@ -22,8 +22,8 @@ struct UserAgentView: View {
 	@State private var _editing: AltSource?
 
 	var body: some View {
-		NBList(.localized("User-Agent")) {
-			NBSection(.localized("Default")) {
+		NBList(String.localized("User-Agent")) {
+			NBSection(String.localized("Default")) {
 				UserAgentText(value: UserAgentSettings.system)
 			}
 
@@ -35,14 +35,14 @@ struct UserAgentView: View {
 			)
 
 			if !_sources.isEmpty {
-				NBSection(.localized("Source Overrides")) {
+				NBSection(String.localized("Source Overrides")) {
 					ForEach(_sources) { source in
 						Button {
 							_editing = source
 						} label: {
 							FRIconCellView(
-								title: source.name ?? .localized("Unknown"),
-								subtitle: source.identifier.flatMap { _settings.overrides[$0] } ?? .localized("Default"),
+								title: source.name ?? String.localized("Unknown"),
+								subtitle: source.identifier.flatMap { _settings.overrides[$0] } ?? String.localized("Default"),
 								iconUrl: source.iconURL,
 								size: 40
 							)
@@ -50,7 +50,7 @@ struct UserAgentView: View {
 						.buttonStyle(.plain)
 					}
 				} footer: {
-					Text(.localized("An override replaces the User-Agent for that source only."))
+					Text(verbatim: .localized("An override replaces the User-Agent for that source only."))
 				}
 			}
 		}

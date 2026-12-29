@@ -247,13 +247,13 @@ struct ImportError: LocalizedError {
 		var lines: [String] = [
 			reason,
 			"",
-			.localized("File: %@", arguments: fileName),
-			.localized("Step: %@", arguments: String.localized(step.rawValue)),
+			String.localized("File: %@", arguments: fileName),
+			String.localized("Step: %@", arguments: String.localized(step.rawValue)),
 		]
 		if let underlying = underlying {
-			lines.append(.localized("Detail: %@ (%lld)", arguments: underlying.domain, underlying.code))
+			lines.append(String.localized("Detail: %@ (%lld)", arguments: underlying.domain, underlying.code))
 		}
-		lines.append(.localized("Ref: %@", arguments: id))
+		lines.append(String.localized("Ref: %@", arguments: id))
 		return lines.joined(separator: "\n")
 	}
 }

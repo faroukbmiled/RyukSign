@@ -12,7 +12,7 @@ struct MenuActionsView: View {
 	@AppStorage(MenuAction.hiddenKey) private var _hidden = ""
 
 	var body: some View {
-		NBList(.localized("Menu Items")) {
+		NBList(String.localized("Menu Items")) {
 			ForEach(MenuAction.Menu.allCases, id: \.self) { menu in
 				NBSection(menu.title) {
 					ForEach(MenuAction.allCases.filter { $0.menu == menu }) { action in

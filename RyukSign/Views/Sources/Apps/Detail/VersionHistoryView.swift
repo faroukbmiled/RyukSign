@@ -23,7 +23,7 @@ struct VersionHistoryView: View {
                     AppVersionInfo(
                         version: version.version,
                         date: version.date?.date,
-                        description: version.localizedDescription ?? .localized("No release notes available")
+                        description: version.localizedDescription ?? String.localized("No release notes available")
                     )
                     .padding(.horizontal)
                     .background(Color(.systemBackground))
@@ -39,7 +39,7 @@ struct VersionHistoryView: View {
                             Button {
                                 UIPasteboard.general.string = downloadURL.absoluteString
                             } label: {
-                                Label(.localized("Copy Download URL"), systemImage: "doc.on.clipboard")
+                                Label(String.localized("Copy Download URL"), systemImage: "doc.on.clipboard")
                             }
                         }
                     }

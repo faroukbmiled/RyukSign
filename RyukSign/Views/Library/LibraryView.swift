@@ -44,14 +44,12 @@ struct LibraryView: View {
     // MARK: Fetch
     @FetchRequest(
         entity: Signed.entity(),
-        sortDescriptors: [NSSortDescriptor(keyPath: \Signed.sortIndex, ascending: true)],
-        animation: .snappy
+        sortDescriptors: [NSSortDescriptor(keyPath: \Signed.sortIndex, ascending: true)]
     ) private var _signedApps: FetchedResults<Signed>
 
     @FetchRequest(
         entity: Imported.entity(),
-        sortDescriptors: [NSSortDescriptor(keyPath: \Imported.sortIndex, ascending: true)],
-        animation: .snappy
+        sortDescriptors: [NSSortDescriptor(keyPath: \Imported.sortIndex, ascending: true)]
     ) private var _importedApps: FetchedResults<Imported>
     
     // MARK: Computed Properties
@@ -116,12 +114,12 @@ struct LibraryView: View {
 
     private var _sortLabel: String {
         if _sortRaw == Self._updatesFirst { return .localized("Updates First") }
-        return _sort?.label ?? .localized("Manual")
+        return _sort?.label ?? String.localized("Manual")
     }
 
     // MARK: Body
     var body: some View {
-        NBNavigationView(.localized("Library")) {
+        NBNavigationView(String.localized("Library")) {
             mainContent
                 .tabPage()
                 .toolbar {
@@ -171,7 +169,7 @@ struct LibraryView: View {
                         UpdatePickerView(route: route)
                             .toolbar {
                                 ToolbarItem(placement: .cancellationAction) {
-                                    Button(.localized("Done")) { _updateRoute = nil }
+                                    Button(String.localized("Done")) { _updateRoute = nil }
                                 }
                             }
                     }
@@ -181,7 +179,7 @@ struct LibraryView: View {
                         InstallHistoryView()
                             .toolbar {
                                 ToolbarItem(placement: .cancellationAction) {
-                                    Button(.localized("Done")) { _isHistoryPresenting = false }
+                                    Button(String.localized("Done")) { _isHistoryPresenting = false }
                                 }
                             }
                     }
@@ -335,11 +333,11 @@ struct LibraryView: View {
         }.count
 
         let sectionTitle = _editMode.isEditing && selectedSignedCount > 0
-            ? .localized("%lld selected", arguments: selectedSignedCount)
+            ? String.localized("%lld selected", arguments: selectedSignedCount)
             : "\(apps.count) • " + .localized("Ready to install")
 
         NBSection(
-            title ?? .localized("Signed"),
+            title ?? String.localized("Signed"),
             secondary: sectionTitle,
             systemName: "signature"
         ) {
@@ -350,9 +348,10 @@ struct LibraryView: View {
             }
             .onMove(perform: _canReorder ? _moveSignedApps : nil)
         }
-        // Native inset-grouped rows; the only glass in the list
+        // Clean rows straight on the page background — no grey
+        // section slab behind them; the only glass in the list
         // is the certificate/updates header and the pills.
-        .listRowBackground(Color(.secondarySystemGroupedBackground))
+        .listRowBackground(Color.clear)
     }
 
     /// Mixed signed+imported section (Updates on top).
@@ -366,7 +365,7 @@ struct LibraryView: View {
                     .id(app.uuid)
             }
         }
-        .listRowBackground(Color(.secondarySystemGroupedBackground))
+        .listRowBackground(Color.clear)
     }
 
     // MARK: Imported Apps Section
@@ -378,11 +377,11 @@ struct LibraryView: View {
         }.count
 
         let sectionTitle = _editMode.isEditing && selectedImportedCount > 0
-            ? .localized("%lld selected", arguments: selectedImportedCount)
+            ? String.localized("%lld selected", arguments: selectedImportedCount)
             : "\(apps.count) • " + .localized("Waiting to be signed")
 
         NBSection(
-            .localized("Imported"),
+            String.localized("Imported"),
             secondary: sectionTitle,
             systemName: "square.and.arrow.down"
         ) {
@@ -393,7 +392,7 @@ struct LibraryView: View {
             }
             .onMove(perform: _canReorder ? _moveImportedApps : nil)
         }
-        .listRowBackground(Color(.secondarySystemGroupedBackground))
+        .listRowBackground(Color.clear)
     }
 
 
@@ -411,7 +410,7 @@ struct LibraryView: View {
             Calendar.current.dateComponents([.day], from: .now, to: $0).day ?? 0
         }
         let nickname = cert?.nickname?.trimmingCharacters(in: .whitespaces)
-        let name = (nickname?.isEmpty == false) ? nickname! : .localized("Your certificate")
+        let name = (nickname?.isEmpty == false) ? nickname! : String.localized("Your certificate")
 
         let color: Color
         let icon: String
@@ -446,17 +445,17 @@ struct LibraryView: View {
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: icon)
-                    .font(.body.weight(.semibold))
+                    .font(.wasm(.body).weight(.semibold))
                     .foregroundStyle(.white)
                     .frame(width: 29, height: 29)
                     .background(color, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title)
-                        .font(.body.weight(.semibold))
+                        .font(.wasm(.body).weight(.semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                     Text(subtitle)
-                        .font(.footnote)
+                        .font(.wasm(.footnote))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
@@ -471,7 +470,7 @@ struct LibraryView: View {
                             .fill(color)
                             .frame(width: 5, height: 5)
                         Text(String(format: .localized("%lld days"), days))
-                            .font(.footnote.weight(days <= 30 ? .semibold : .medium))
+                            .font(.wasm(.footnote).weight(days <= 30 ? .semibold : .medium))
                             .monospacedDigit()
                             .foregroundStyle(days <= 30 ? color : .secondary)
                             .lineLimit(1)
@@ -479,12 +478,12 @@ struct LibraryView: View {
                     .fixedSize()
                 }
                 Image(systemName: "chevron.right")
-                    .font(.caption.weight(.bold))
+                    .font(.wasm(.caption).weight(.bold))
                     .foregroundStyle(.secondary)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 11)
-            .wasmGlassButton(corner: 16)
+            .wasmGlassButton(corner: 16, tone: .adaptiveSurface)
         }
         .buttonStyle(.borderless)
         .accessibilityLabel(Text(verbatim: .localized("Certificate") + ", " + title + ", " + subtitle
@@ -500,22 +499,22 @@ struct LibraryView: View {
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: "arrow.down.circle.fill")
-                    .font(.title3)
+                    .font(.wasm(.title3))
                     .foregroundStyle(.orange)
-                Text(verbatim: _updatesCount == 1
-                     ? .localized("Update Available")
-                     : .localized("%lld Updates", arguments: _updatesCount))
-                    .font(.subheadline.weight(.semibold))
+                Text(_updatesCount == 1
+                     ? String.localized("Update Available")
+                     : String.localized("%lld Updates", arguments: _updatesCount))
+                    .font(.wasm(.subheadline).weight(.semibold))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.right")
-                    .font(.caption.weight(.bold))
+                    .font(.wasm(.caption).weight(.bold))
                     .foregroundStyle(.secondary)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 11)
-            .wasmGlassButton(corner: 16)
+            .wasmGlassButton(corner: 16, tone: .adaptiveSurface)
         }
         .buttonStyle(.borderless)
     }
@@ -523,7 +522,7 @@ struct LibraryView: View {
     /// Native segmented scope picker instead of the big glass
     /// filter chips — Apple shape, no custom chrome.
     private var _scopePicker: some View {
-        Picker(.localized("Library"), selection: Binding(
+        Picker(String.localized("Library"), selection: Binding(
             get: { _selectedScope },
             set: { scope in
                 withAnimation { _expiringOnly = false; _selectedScope = scope }
@@ -545,9 +544,9 @@ struct LibraryView: View {
 
     private var _sortRow: some View {
         Menu {
-            Picker(.localized("Sort By"), selection: $_sortRaw) {
-                Label(.localized("Manual"), systemImage: "hand.draw").tag("")
-                Label(.localized("Updates First"), systemImage: "arrow.down.circle").tag(Self._updatesFirst)
+            Picker(String.localized("Sort By"), selection: $_sortRaw) {
+                Label(String.localized("Manual"), systemImage: "hand.draw").tag("")
+                Label(String.localized("Updates First"), systemImage: "arrow.down.circle").tag(Self._updatesFirst)
                 ForEach(ItemSortOption.allCases) { option in
                     Label(option.label, systemImage: option.systemImage).tag(option.rawValue)
                 }
@@ -555,19 +554,19 @@ struct LibraryView: View {
             .pickerStyle(.menu)
             Section {
                 Toggle(isOn: $_showsUpdates) {
-                    Label(.localized("Show Updates"), systemImage: "arrow.down.circle")
+                    Label(String.localized("Show Updates"), systemImage: "arrow.down.circle")
                 }
                 Toggle(isOn: $_expiringOnly) {
-                    Label(.localized("Expiring"), systemImage: "clock.badge.exclamationmark")
+                    Label(String.localized("Expiring"), systemImage: "clock.badge.exclamationmark")
                 }
             }
             Section {
-                Button(.localized("Refresh"), systemImage: "arrow.clockwise") {
+                Button(String.localized("Refresh"), systemImage: "arrow.clockwise") {
                     Task { await _refresh() }
                 }
             }
             Section {
-                Button(.localized("History"), systemImage: "clock") {
+                Button(String.localized("History"), systemImage: "clock") {
                     _isHistoryPresenting = true
                 }
             }
@@ -576,10 +575,10 @@ struct LibraryView: View {
                 Image(systemName: "arrow.up.arrow.down")
                 Text(verbatim: .localized("Sorted by %@", arguments: _sortLabel))
                     .lineLimit(1)
-                Image(systemName: "chevron.down").font(.caption2)
+                Image(systemName: "chevron.down").font(.wasm(.caption2))
                 Spacer()
             }
-            .font(.caption.weight(.medium))
+            .font(.wasm(.caption).weight(.medium))
             .foregroundStyle(.secondary)
             // Full-width, finger-sized tap target: caption text
             // alone was a ~20pt row and the spacer was dead space.
@@ -597,19 +596,19 @@ struct LibraryView: View {
         // a full library behind the filter.
         if !_searchText.isEmpty {
             NBContentUnavailable(
-                .localized("No Results"),
+                String.localized("No Results"),
                 systemImage: "magnifyingglass",
                 description: .localized("No apps match your search.")
             ) { _showAllButton }
         } else if _expiringOnly {
             NBContentUnavailable(
-                .localized("No Expiring Certificates"),
+                String.localized("No Expiring Certificates"),
                 systemImage: "checkmark.shield",
                 description: .localized("No signed app certificate is revoked, expired, or expiring within 30 days.")
             ) { _showAllButton }
         } else if _selectedScope == .updates {
             NBContentUnavailable(
-                .localized("Up to Date"),
+                String.localized("Up to Date"),
                 systemImage: "checkmark.circle",
                 description: .localized("No newer version in your sources.")
             ) { _showAllButton }
@@ -617,13 +616,13 @@ struct LibraryView: View {
             _noAppsView
         } else if _selectedScope == .signed {
             NBContentUnavailable(
-                .localized("No Signed Apps"),
+                String.localized("No Signed Apps"),
                 systemImage: "signature",
                 description: .localized("Apps you sign or install show up here.")
             ) { _showAllButton }
         } else {
             NBContentUnavailable(
-                .localized("No Imported Apps"),
+                String.localized("No Imported Apps"),
                 systemImage: "square.and.arrow.down",
                 description: .localized("Apps you import will appear here.")
             ) { _showAllButton }
@@ -638,9 +637,9 @@ struct LibraryView: View {
                 _selectedScope = .all
             }
         } label: {
-            Text(.localized("Show All"))
-                .font(.headline)
-                .foregroundStyle(Color.accentColor)
+            Text(verbatim: .localized("Show All"))
+                .font(.wasm(.headline))
+                .foregroundStyle(Color.wasmAction)
                 .padding(.horizontal, 22)
                 .padding(.vertical, 12)
                 .wasmGlassButton(corner: 16)
@@ -651,18 +650,18 @@ struct LibraryView: View {
     private var _noAppsView: some View {
         VStack(spacing: 16) {
             Image(systemName: "w.square.fill")
-                .font(.system(size: 64))
+                .font(.wasm(size: 64))
                 .foregroundStyle(Color.accentColor)
-            Text(.localized("No Apps"))
-                .font(.title2.bold())
-            Text(.localized("Get started by importing your first IPA file."))
+            Text(verbatim: .localized("No Apps"))
+                .font(.wasm(.title2).bold())
+            Text(verbatim: .localized("Get started by importing your first IPA file."))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
             Menu {
                 importMenuActions
             } label: {
-                Label(.localized("Import"), systemImage: "square.and.arrow.down")
-                    .font(.headline)
+                Label(String.localized("Import"), systemImage: "square.and.arrow.down")
+                    .font(.wasm(.headline))
                     .padding(.horizontal, 22)
                     .padding(.vertical, 12)
                     .wasmGlassButton(corner: 16)
@@ -680,14 +679,14 @@ struct LibraryView: View {
 
         HStack(spacing: 10) {
             if canInstall {
-                _actionButton(.localized("Install"), systemImage: "square.and.arrow.down") {
+                _actionButton(String.localized("Install"), systemImage: "square.and.arrow.down") {
                     _startBatch(.install)
                 }
             } else {
-                _actionButton(.localized("Sign"), systemImage: "signature", isDisabled: !canSign) {
+                _actionButton(String.localized("Sign"), systemImage: "signature", isDisabled: !canSign) {
                     _startBatch(.sign)
                 }
-                _actionButton(.localized("Sign & Install"), systemImage: "square.and.arrow.down.on.square", isDisabled: !canSign) {
+                _actionButton(String.localized("Sign & Install"), systemImage: "square.and.arrow.down.on.square", isDisabled: !canSign) {
                     _startBatch(.signAndInstall)
                 }
             }
@@ -697,7 +696,7 @@ struct LibraryView: View {
             } label: {
                 Image(systemName: "trash")
                     .accessibilityLabel(String.localized("Delete"))
-                    .font(.body.weight(.medium))
+                    .font(.wasm(.body).weight(.medium))
                     .foregroundStyle(.red)
                     .frame(width: 48, height: 40)
                     .wasmGlassButton(corner: 14)
@@ -726,7 +725,7 @@ struct LibraryView: View {
         let disabled = isDisabled || _selectedAppUUIDs.isEmpty
         Button(action: action) {
             Label(title, systemImage: systemImage)
-                .font(.subheadline.weight(.medium))
+                .font(.wasm(.subheadline).weight(.medium))
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
                 .frame(maxWidth: .infinity)
@@ -743,10 +742,10 @@ struct LibraryView: View {
     // MARK: Import Menu Actions
     @ViewBuilder
     private var importMenuActions: some View {
-        Button(.localized("Import from Files"), systemImage: "folder") {
+        Button(String.localized("Import from Files"), systemImage: "folder") {
             FR.importAppsFromFiles()
         }
-        Button(.localized("Import from URL"), systemImage: "globe") {
+        Button(String.localized("Import from URL"), systemImage: "globe") {
             Presentation.afterDismiss { _isDownloadingPresenting = true }
         }
     }

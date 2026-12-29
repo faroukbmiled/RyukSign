@@ -80,36 +80,36 @@ struct TelegramFilesView: View {
 			}
 				if let error = model.errorMessage {
 					Label(error, systemImage: "exclamationmark.triangle.fill")
-						.font(.footnote).foregroundStyle(.orange)
+						.font(.wasm(.footnote)).foregroundStyle(.orange)
 						.frame(maxWidth: .infinity, alignment: .leading)
 						.padding(14).telegramGlass(corner: 18).telegramRow()
 				}
 				if !model.chats.isEmpty {
 					HStack {
-						Text("Channels").font(.title3.bold())
-						Text("\(channels.count)").font(.caption.bold())
+						Text("Channels").font(.wasm(.title3).bold())
+						Text("\(channels.count)").font(.wasm(.caption).bold())
 							.padding(.horizontal, 8).padding(.vertical, 3)
 							.background(Color.accentColor.opacity(0.15), in: Capsule())
 							.foregroundStyle(Color.accentColor)
 						Spacer()
 						Menu {
 							Picker("Sort", selection: $sort) {
-								ForEach(ChannelSort.allCases, id: \.self) { Text(String.localized($0.rawValue)).tag($0) }
+								ForEach(ChannelSort.allCases, id: \.self) { Text(verbatim: String.localized($0.rawValue)).tag($0) }
 							}
 						} label: {
 							Label(String.localized(sort.rawValue), systemImage: "arrow.up.arrow.down")
-								.font(.subheadline.weight(.semibold))
+								.font(.wasm(.subheadline).weight(.semibold))
 						}
 					}.telegramRow()
 					if !pinnedChannels.isEmpty {
 						Label("Pinned", systemImage: "pin.fill")
-							.font(.subheadline.bold()).foregroundStyle(Color.accentColor)
+							.font(.wasm(.subheadline).bold()).foregroundStyle(Color.accentColor)
 							.telegramRow()
 						ForEach(Array(pinnedChannels.enumerated()), id: \.element.id) { index, chat in
 							channelRow(chat, index: index)
 						}
 						if !unpinnedChannels.isEmpty {
-							Text("All channels").font(.subheadline.bold()).foregroundStyle(.secondary)
+							Text("All channels").font(.wasm(.subheadline).bold()).foregroundStyle(.secondary)
 								.telegramRow()
 						}
 					}
@@ -159,9 +159,8 @@ struct TelegramFilesView: View {
 			if connected { withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { showAccount = false } }
 		}
 		.onChange(of: model.chats) { _ in _openDeepLinkedChat() }
-		.background(NavigationLink(destination: Group { if let chat = _deepLinkedChat {
-			TelegramChatFilesView(chat: chat)
-		} }, isActive: Binding(get: { _deepLinkedChat != nil }, set: { if !$0 { _deepLinkedChat = nil } })) { EmptyView() })	}
+		.background { NavigationLink(isActive: Binding(get: { _deepLinkedChat != nil }, set: { if !$0 { _deepLinkedChat = nil } })) { if let chat = _deepLinkedChat { TelegramChatFilesView(chat: chat) } } label: { EmptyView() }.hidden() }
+	}
 
 	private func _openDeepLinkedChat() {
 		guard _deepLinkedChat == nil, let initialChatID,
@@ -213,11 +212,11 @@ struct TelegramFilesView: View {
 
 	private func actionCard(icon: String, title: String, subtitle: String) -> some View {
 		HStack(spacing: 10) {
-			Image(systemName: icon).font(.title3).foregroundStyle(Color.accentColor)
+			Image(systemName: icon).font(.wasm(.title3)).foregroundStyle(Color.accentColor)
 			VStack(alignment: .leading, spacing: 2) {
-				Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+				Text(title).font(.wasm(.subheadline).weight(.semibold)).foregroundStyle(.primary)
 					.lineLimit(1).minimumScaleFactor(0.8)
-				Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+				Text(subtitle).font(.wasm(.caption)).foregroundStyle(.secondary).lineLimit(1)
 			}
 			Spacer(minLength: 0)
 		}
@@ -233,13 +232,13 @@ struct TelegramFilesView: View {
 		VStack(alignment: .leading, spacing: 6) {
 			Toggle(isOn: $pinnedNotifications) {
 				Label(String.localized("New-file alerts for pinned channels"), systemImage: "bell.badge.fill")
-					.font(.subheadline.weight(.semibold))
+					.font(.wasm(.subheadline).weight(.semibold))
 			}
 			.disabled(pinnedIds.isEmpty)
 			Text(pinnedIds.isEmpty
 			     ? String.localized("Pin a channel first (swipe it right), then turn this on.")
 			     : String.localized("Checked when WasmSign opens and during background refresh when iOS allows it. iOS decides the timing, so alerts may be delayed."))
-				.font(.caption).foregroundStyle(.secondary)
+				.font(.wasm(.caption)).foregroundStyle(.secondary)
 		}
 		.padding(14).telegramGlass(corner: 20)
 	}
@@ -258,21 +257,21 @@ struct TelegramFilesView: View {
 		HStack(spacing: 14) {
 			ZStack {
 				Circle().fill(LinearGradient(colors: [.cyan, .blue], startPoint: .topLeading, endPoint: .bottomTrailing))
-				Image(systemName: "paperplane.fill").font(.title2).foregroundStyle(.white)
+				Image(systemName: "paperplane.fill").font(.wasm(.title2)).foregroundStyle(.white)
 					.offset(x: -1, y: 1)
 			}.frame(width: 54, height: 54)
 			.scaleEffect(model.isConnected ? 1 : 0.94)
 			.shadow(color: .blue.opacity(model.isConnected ? 0.35 : 0.12), radius: 10, y: 4)
 			.animation(.spring(response: 0.45, dampingFraction: 0.7), value: model.isConnected)
 			VStack(alignment: .leading, spacing: 2) {
-				Text("Telegram Files").font(.title2.bold())
-				Text(model.isConnected ? String.localized("%lld channels & groups", arguments: model.chats.count) : model.isRestoring ? String.localized("Restoring your session…") : String.localized("Your channels, your files"))
-					.font(.subheadline).foregroundStyle(.secondary)
+				Text("Telegram Files").font(.wasm(.title2).bold())
+				Text(verbatim: model.isConnected ? String.localized("%lld channels & groups", arguments: model.chats.count) : model.isRestoring ? String.localized("Restoring your session…") : String.localized("Your channels, your files"))
+					.font(.wasm(.subheadline)).foregroundStyle(.secondary)
 			}
 			Spacer()
 			if model.isConnected {
 				Button { TelegramHaptics.tap(); withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) { showAccount.toggle() } } label: {
-					Image(systemName: "person.crop.circle").font(.title3)
+					Image(systemName: "person.crop.circle").font(.wasm(.title3))
 				}
 			}
 		}
@@ -295,18 +294,18 @@ struct TelegramFilesView: View {
 			} label: {
 				Label(model.isConnected ? String.localized("Connected") : String.localized("Connect Telegram"),
 				      systemImage: model.isConnected ? "checkmark.circle.fill" : "paperplane.fill")
-					.font(.headline).frame(maxWidth: .infinity).padding(.vertical, 13)
+					.font(.wasm(.headline)).frame(maxWidth: .infinity).padding(.vertical, 13)
 			}
-			.buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: 16))
+			.buttonStyle(.wasmGlass(corner: 16, padded: false, emphasized: true))
 			.scaleEffect(model.isConnected ? 1.0 : 0.99)
 			.animation(.spring(response: 0.35, dampingFraction: 0.7), value: model.isConnected)
 			.disabled(apiId.isEmpty || apiHash.isEmpty || phone.isEmpty)
 			if model.credentials.isConfigured {
 				Button("Disconnect & forget account", role: .destructive) { model.disconnect() }
-					.font(.subheadline.weight(.semibold))
+					.font(.wasm(.subheadline).weight(.semibold))
 			}
 			Text("Login stays only on this iPhone, encrypted in Keychain. Files come straight from Telegram.")
-				.font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+				.font(.wasm(.caption)).foregroundStyle(.secondary).multilineTextAlignment(.center)
 		}
 		.padding(16).telegramGlass(corner: 24)
 		.transition(.opacity.combined(with: .move(edge: .top)))
@@ -320,20 +319,20 @@ struct ChannelCard: View {
 		HStack(spacing: 13) {
 			ChannelAvatar(chat: chat, size: 56)
 			VStack(alignment: .leading, spacing: 3) {
-				Text(chat.title).font(.headline).lineLimit(1).foregroundStyle(.primary)
+				Text(chat.title).font(.wasm(.headline)).lineLimit(1).foregroundStyle(.primary)
 				Label(chat.isChannel ? "Channel" : "Group",
 				      systemImage: chat.isChannel ? "megaphone.fill" : "person.2.fill")
-					.font(.caption.weight(.medium)).foregroundStyle(.secondary)
+					.font(.wasm(.caption).weight(.medium)).foregroundStyle(.secondary)
 			}
 			Spacer()
 			if pinned {
-				Image(systemName: "pin.fill").font(.caption.bold())
+				Image(systemName: "pin.fill").font(.wasm(.caption).bold())
 					.foregroundStyle(.orange)
 					.rotationEffect(.degrees(35))
 					.transition(.scale.combined(with: .opacity))
 			}
 			if chat.fileCount > 0 {
-				Text("\(chat.fileCount)").font(.caption.bold())
+				Text("\(chat.fileCount)").font(.wasm(.caption).bold())
 					.padding(.horizontal, 9).padding(.vertical, 4)
 					.background(Color.accentColor, in: Capsule()).foregroundStyle(.white)
 			}
@@ -353,7 +352,7 @@ struct ChannelAvatar: View {
 			} else {
 				ZStack {
 					LinearGradient(colors: palette, startPoint: .topLeading, endPoint: .bottomTrailing)
-					Text(initials).font(.system(size: size * 0.36, weight: .bold, design: .rounded))
+					Text(initials).font(.wasm(size: size * 0.36, weight: .bold))
 						.foregroundStyle(.white)
 				}
 			}
@@ -402,15 +401,15 @@ struct TelegramChatFilesView: View {
 				HStack(spacing: 13) {
 					ChannelAvatar(chat: chat, size: 62)
 					VStack(alignment: .leading, spacing: 2) {
-						Text(chat.title).font(.title3.bold()).lineLimit(2)
-						Text("\(files.count) files").font(.subheadline).foregroundStyle(.secondary)
+						Text(chat.title).font(.wasm(.title3).bold()).lineLimit(2)
+						Text("\(files.count) files").font(.wasm(.subheadline)).foregroundStyle(.secondary)
 					}
 					Spacer()
 					Menu {
 						Picker("Sort", selection: $sort) {
-							ForEach(FileSort.allCases, id: \.self) { Text(String.localized($0.rawValue)).tag($0) }
+							ForEach(FileSort.allCases, id: \.self) { Text(verbatim: String.localized($0.rawValue)).tag($0) }
 						}
-					} label: { Image(systemName: "arrow.up.arrow.down.circle.fill").font(.title2) }
+					} label: { Image(systemName: "arrow.up.arrow.down.circle.fill").font(.wasm(.title2)) }
 				}.telegramRow()
 				ScrollView(.horizontal, showsIndicators: false) {
 					HStack(spacing: 8) {
@@ -420,7 +419,7 @@ struct TelegramChatFilesView: View {
 				}.telegramRow()
 				if let error = model.errorMessage {
 					Label(error, systemImage: "exclamationmark.triangle.fill")
-						.font(.footnote).foregroundStyle(.orange)
+						.font(.wasm(.footnote)).foregroundStyle(.orange)
 						.frame(maxWidth: .infinity, alignment: .leading)
 						.padding(14).telegramGlass(corner: 18).telegramRow()
 				}
@@ -462,10 +461,10 @@ struct TelegramChatFilesView: View {
 
 	private func chip(_ kind: TelegramFileKind?, _ title: String) -> some View {
 		Button { TelegramHaptics.tap(); withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) { filter = kind } } label: {
-			Text(title).font(.subheadline.weight(.semibold))
+			Text(title).font(.wasm(.subheadline).weight(.semibold))
+				.foregroundStyle(Color.wasmAction)
 				.padding(.horizontal, 14).padding(.vertical, 8)
-				.background(filter == kind ? Color.accentColor : Color.primary.opacity(0.07), in: Capsule())
-				.foregroundStyle(filter == kind ? .white : .primary)
+				.wasmGlassButton(corner: 17, emphasized: filter == kind)
 		}.buttonStyle(PressableStyle(scale: 0.92))
 	}
 
@@ -475,19 +474,19 @@ struct TelegramChatFilesView: View {
 			HStack(spacing: 12) {
 				ZStack {
 					RoundedRectangle(cornerRadius: 13, style: .continuous).fill(kindColor(file.kind).gradient)
-					Image(systemName: kindIcon(file.kind)).font(.title3).foregroundStyle(.white)
+					Image(systemName: kindIcon(file.kind)).font(.wasm(.title3)).foregroundStyle(.white)
 				}.frame(width: 48, height: 48)
 				VStack(alignment: .leading, spacing: 3) {
-					Text(file.filename).font(.subheadline.weight(.semibold)).lineLimit(2)
+					Text(file.filename).font(.wasm(.subheadline).weight(.semibold)).lineLimit(2)
 					HStack(spacing: 6) {
-						Text((file.kind?.rawValue ?? "file").uppercased()).font(.caption2.bold())
+						Text((file.kind?.rawValue ?? "file").uppercased()).font(.wasm(.caption2).bold())
 							.padding(.horizontal, 6).padding(.vertical, 2)
 							.background(kindColor(file.kind).opacity(0.15), in: Capsule())
 							.foregroundStyle(kindColor(file.kind))
 						Text(ByteCountFormatter.string(fromByteCount: file.size, countStyle: .file))
 						Text("·")
 						Text(file.date, style: .date)
-					}.font(.caption).foregroundStyle(.secondary)
+					}.font(.wasm(.caption)).foregroundStyle(.secondary)
 					if downloading.contains(file.id) {
 						ProgressView(value: model.downloadProgress[file.id] ?? 0)
 							.tint(kindColor(file.kind))
@@ -502,7 +501,7 @@ struct TelegramChatFilesView: View {
 						.transition(.scale(scale: 0.4).combined(with: .opacity))
 				} else {
 					Image(systemName: "arrow.down.circle.fill")
-						.font(.system(size: 30))
+						.font(.wasm(size: 30))
 						.foregroundStyle(Color.accentColor)
 						.transition(.scale.combined(with: .opacity))
 				}
@@ -585,9 +584,9 @@ struct ContentUnavailableViewCompat: View {
 	let message: String
 	var body: some View {
 		VStack(spacing: 10) {
-			Image(systemName: systemImage).font(.largeTitle).foregroundStyle(.secondary)
-			Text(title).font(.headline)
-			Text(message).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+			Image(systemName: systemImage).font(.wasm(.largeTitle)).foregroundStyle(.secondary)
+			Text(title).font(.wasm(.headline))
+			Text(message).font(.wasm(.subheadline)).foregroundStyle(.secondary).multilineTextAlignment(.center)
 		}.padding(28).frame(maxWidth: .infinity).telegramGlass(corner: 24)
 	}
 }
@@ -608,19 +607,10 @@ extension View {
 struct TelegramGlass: ViewModifier {
 	let corner: CGFloat
 	func body(content: Content) -> some View {
-		#if compiler(>=6.2)
-		if #available(iOS 26.0, *) {
-			content.glassEffect(.regular, in: .rect(cornerRadius: corner))
-		} else { material(content) }
-		#else
-		material(content)
-		#endif
-	}
-	private func material(_ content: Content) -> some View {
+		// Same white/black clear glass as every button in the
+		// app (surface: cards contain real buttons).
 		content
-			.background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: corner, style: .continuous))
-			.overlay(RoundedRectangle(cornerRadius: corner, style: .continuous)
-				.strokeBorder(.white.opacity(0.18), lineWidth: 0.7))
+			.wasmGlassSurface(corner: corner)
 			.shadow(color: .black.opacity(0.07), radius: 10, y: 4)
 	}
 }
@@ -660,7 +650,7 @@ struct DownloadRing: View {
 				.rotationEffect(.degrees(-90))
 				.animation(.easeInOut(duration: 0.25), value: progress)
 			Text("\(Int(progress * 100))")
-				.font(.caption2.bold()).monospacedDigit().foregroundStyle(color)
+				.font(.wasm(.caption2).bold()).monospacedDigit().foregroundStyle(color)
 		}
 		.frame(width: 38, height: 38)
 	}
@@ -671,7 +661,7 @@ struct SuccessCheck: View {
 	@State private var shown = false
 	var body: some View {
 		Image(systemName: "checkmark.circle.fill")
-			.font(.system(size: 30))
+			.font(.wasm(size: 30))
 			.foregroundStyle(.green)
 			.scaleEffect(shown ? 1 : 0.3)
 			.rotationEffect(.degrees(shown ? 0 : -25))

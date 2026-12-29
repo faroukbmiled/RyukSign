@@ -12,7 +12,7 @@ struct TunnelHeaderView: View {
 	
 	var body: some View {
 		HStack {
-			Text(.localized("Status"))
+			Text(verbatim: .localized("Status"))
 			Spacer()
 			TunnelPulseRing(lastHeartbeat: $lastHeartbeatTime)
 		}
@@ -32,7 +32,7 @@ struct TunnelPulseRing: View {
 	@Binding var lastHeartbeat: Date
 	
 	var body: some View {
-		TimelineView(.animation) { timeline in
+		TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
 			let timeSinceHeartbeat = timeline.date.timeIntervalSince(lastHeartbeat)
 			let progress = min(1.0, max(0.0, timeSinceHeartbeat / _animationDuration))
 			

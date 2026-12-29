@@ -25,28 +25,28 @@ struct CertificatesAddView: View {
 	
 	// MARK: Body
 	var body: some View {
-		NBNavigationView(.localized("New Certificate"), displayMode: .inline) {
+		NBNavigationView(String.localized("New Certificate"), displayMode: .inline) {
 			Form {
-				NBSection(.localized("Files")) {
-					_importButton(.localized("Import Certificate File"), file: _p12URL) {
+				NBSection(String.localized("Files")) {
+					_importButton(String.localized("Import Certificate File"), file: _p12URL) {
 						DocumentPicker.open([.p12], folder: .certificates) { urls in
 							_p12URL = urls.first
 						}
 					}
-					_importButton(.localized("Import Provisioning File"), file: _provisionURL) {
+					_importButton(String.localized("Import Provisioning File"), file: _provisionURL) {
 						DocumentPicker.open([.mobileProvision], folder: .certificates) { urls in
 							_provisionURL = urls.first
 						}
 					}
 				}
-				NBSection(.localized("Password")) {
-					SecureField(.localized("Enter Password"), text: $_p12Password)
+				NBSection(String.localized("Password")) {
+					SecureField(String.localized("Enter Password"), text: $_p12Password)
 				} footer: {
-					Text(.localized("Enter the password associated with the private key. Leave it blank if theres no password required."))
+					Text(verbatim: .localized("Enter the password associated with the private key. Leave it blank if theres no password required."))
 				}
 				
 				Section {
-					TextField(.localized("Nickname (Optional)"), text: $_certificateName)
+					TextField(String.localized("Nickname (Optional)"), text: $_certificateName)
 				}
 			}
 			.dismissableKeyboard()
@@ -54,7 +54,7 @@ struct CertificatesAddView: View {
 				NBToolbarButton(role: .cancel)
 				
 				NBToolbarButton(
-					.localized("Save"),
+					String.localized("Save"),
 					style: .text,
 					placement: .confirmationAction,
 					isDisabled: saveButtonDisabled
@@ -91,7 +91,7 @@ extension CertificatesAddView {
 			let provisionURL = _provisionURL,
 			FR.checkPasswordForCertificate(for: p12URL, with: _p12Password, using: provisionURL)
 		else {
-			Toast.error(.localized("Please check the password and try again."), duration: .sticky)
+			Toast.error(String.localized("Please check the password and try again."), duration: .sticky)
 			return
 		}
 
@@ -104,7 +104,7 @@ extension CertificatesAddView {
 			if let error {
 				Toast.error(error.localizedDescription, duration: .sticky)
 			} else {
-				Toast.success(.localized("Certificate added"), systemImage: "checkmark.seal.fill")
+				Toast.success(String.localized("Certificate added"), systemImage: "checkmark.seal.fill")
 				dismiss()
 			}
 		}

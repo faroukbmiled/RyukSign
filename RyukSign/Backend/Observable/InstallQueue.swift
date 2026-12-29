@@ -123,7 +123,7 @@ final class InstallQueue: ObservableObject {
 			if let app = installer?.app { InstallCleanup.stage(app) }
 			_advanceAfterResult()
 		case .failure(let error):
-			_failures.append((installer?.app.name ?? .localized("App"), error))
+			_failures.append((installer?.app.name ?? String.localized("App"), error))
 			_advanceAfterResult()
 		}
 	}

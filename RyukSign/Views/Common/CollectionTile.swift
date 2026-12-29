@@ -60,14 +60,14 @@ struct CollectionTile<Icon: View>: View {
 
 	private var _title: some View {
 		Text(title)
-			.font(.headline)
+			.font(.wasm(.headline))
 			.lineLimit(1)
 			.minimumScaleFactor(0.85)
 	}
 
 	private var _caption: some View {
 		Text(caption ?? " ")
-			.font(.system(.subheadline, design: .rounded).weight(.medium))
+			.font(.wasm(.subheadline).weight(.medium))
 			.foregroundStyle(.secondary)
 			.lineLimit(1)
 			.contentTransition(.numericText())
@@ -77,7 +77,7 @@ struct CollectionTile<Icon: View>: View {
 	private var _badge: some View {
 		if let badge {
 			Image(systemName: badge)
-				.font(.footnote)
+				.font(.wasm(.footnote))
 				.foregroundStyle(badge == "crown.fill" ? AnyShapeStyle(.yellow) : AnyShapeStyle(.secondary))
 		}
 	}
@@ -99,6 +99,7 @@ private struct _IconStack: View {
 						Color(.tertiarySystemFill)
 					}
 				}
+				.processors([.resize(width: 66)])
 				.frame(width: 22, height: 22)
 				.clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
 				.padding(1.5)
@@ -126,7 +127,7 @@ struct CollectionRow<Icon: View>: View {
 				RowCount(count: count)
 				if _sizeClass == .compact {
 					Image(systemName: "chevron.forward")
-						.font(.footnote.weight(.semibold))
+						.font(.wasm(.footnote).weight(.semibold))
 						.foregroundStyle(.tertiary)
 				}
 			}
@@ -142,7 +143,7 @@ struct RowCount: View {
 	var body: some View {
 		if let count {
 			Text(count, format: .number.notation(.compactName))
-				.font(.system(.subheadline, design: .rounded).weight(.medium))
+				.font(.wasm(.subheadline).weight(.medium))
 				.foregroundStyle(.secondary)
 				.contentTransition(.numericText())
 				.fixedSize()

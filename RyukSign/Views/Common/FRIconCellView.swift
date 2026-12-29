@@ -28,6 +28,10 @@ struct FRIconCellView: View {
 						standardIcon
 					}
 				}
+				// Decode at display size: row icons were decoding
+				// full 512/1024px artwork for a 54pt slot, which is
+				// the classic scroll hitch + memory purge on iPhone 12.
+				.processors([.resize(width: size * 3)])
 			} else {
 				standardIcon
 			}

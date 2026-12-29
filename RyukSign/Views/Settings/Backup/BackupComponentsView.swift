@@ -49,7 +49,7 @@ struct BackupComponentsView: View {
 	var body: some View {
 		NBNavigationView(title, displayMode: .inline) {
 			Form {
-				NBSection(.localized("Include")) {
+				NBSection(String.localized("Include")) {
 					ForEach(BackupComponents.ordered.filter { available.contains($0) }, id: \.rawValue) { component in
 						Toggle(isOn: _binding(component)) {
 							HStack {
@@ -63,7 +63,7 @@ struct BackupComponentsView: View {
 						}
 					}
 
-					Button(.localized("Select All")) {
+					Button(String.localized("Select All")) {
 						_selection = available
 					}
 					.disabled(_selection == available)
@@ -77,8 +77,8 @@ struct BackupComponentsView: View {
 				}
 
 				if let passwordFooter {
-					NBSection(.localized("Password")) {
-						SecureField(.localized("Password"), text: $_password)
+					NBSection(String.localized("Password")) {
+						SecureField(String.localized("Password"), text: $_password)
 					} footer: {
 						Text(passwordFooter)
 					}

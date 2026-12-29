@@ -21,10 +21,10 @@ public struct NBTitleWithSubtitleView: View {
 	public var body: some View {
 		VStack(alignment: .leading, spacing: 2) {
 			Text(_title)
-				.font(.headline)
+				.font(.nbWasm(.headline))
 				.foregroundColor(.primary)
 			Text(_subtitle)
-				.font(.subheadline)
+				.font(.nbWasm(.subheadline))
 				.foregroundColor(.secondary)
 		}
 		.padding(.vertical, 2)

@@ -34,7 +34,7 @@ final class AutoSignManager {
 		_queued += 1
 		let job = Task { () -> Result<Signed, Error> in
 			await previous.value
-			JobActivity.shared.begin(.signing, app.name ?? .localized("Unknown"), remaining: max(_queued, DownloadManager.shared.processingDownloads.count))
+			JobActivity.shared.begin(.signing, app.name ?? String.localized("Unknown"), remaining: max(_queued, DownloadManager.shared.processingDownloads.count))
 			let result = await Self._perform(app, installs: installs, deletesOriginal: deletesOriginal, skipsEscapeScan: skipsEscapeScan)
 			_queued -= 1
 			// Downloads and imports end it themselves, the next one may still be unpacking

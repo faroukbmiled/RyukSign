@@ -43,7 +43,7 @@ struct ProgressIcon<Icon: View>: View {
 	}
 
 	private var _sweep: some View {
-		TimelineView(.animation) { context in
+		TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
 			let start = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.6) / 1.6
 			let end = start + 0.22
 			ZStack {

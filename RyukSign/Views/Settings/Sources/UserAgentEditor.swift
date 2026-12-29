@@ -34,7 +34,7 @@ struct UserAgentEditor: View {
 
 			if let text = value {
 				TextField(fallback, text: Binding(get: { text }, set: { value = $0 }), axis: .vertical)
-					.font(.footnote.monospaced())
+					.font(.wasm(.footnote).monospaced())
 					.textInputAutocapitalization(.never)
 					.autocorrectionDisabled()
 
@@ -43,30 +43,30 @@ struct UserAgentEditor: View {
 						Button(preset.rawValue) { value = preset.value }
 					}
 					Divider()
-					Button(.localized("Reset to Default")) { value = fallback }
+					Button(String.localized("Reset to Default")) { value = fallback }
 				} label: {
-					Label(.localized("Presets"), systemImage: "list.bullet")
+					Label(String.localized("Presets"), systemImage: "list.bullet")
 				}
 			}
 		} footer: {
 			if let value, UserAgentSettings.validated(value) == nil {
-				Text(.localized("Use printable ASCII characters only."))
+				Text(verbatim: .localized("Use printable ASCII characters only."))
 					.foregroundStyle(.red)
 			} else {
 				Text(footer)
 			}
 		}
-		.alert(.localized("Change User-Agent?"), isPresented: $_isConfirming) {
-			Button(.localized("I Know What I'm Doing"), role: .destructive) {
+		.alert(String.localized("Change User-Agent?"), isPresented: $_isConfirming) {
+			Button(String.localized("I Know What I'm Doing"), role: .destructive) {
 				value = fallback
 			}
-			Button(.localized("Don't Show Again")) {
+			Button(String.localized("Don't Show Again")) {
 				_skipsWarning = true
 				value = fallback
 			}
-			Button(.localized("Cancel"), role: .cancel) {}
+			Button(String.localized("Cancel"), role: .cancel) {}
 		} message: {
-			Text(.localized("A wrong User-Agent can break sources and downloads."))
+			Text(verbatim: .localized("A wrong User-Agent can break sources and downloads."))
 		}
 	}
 }
@@ -77,7 +77,7 @@ struct UserAgentOverrideSections: View {
 	var body: some View {
 		let inherited = UserAgentSettings.value(forSource: nil) ?? UserAgentSettings.system
 
-		NBSection(.localized("Current Default")) {
+		NBSection(String.localized("Current Default")) {
 			UserAgentText(value: inherited)
 		}
 
@@ -95,7 +95,7 @@ struct UserAgentText: View {
 
 	var body: some View {
 		Text(value)
-			.font(.footnote.monospaced())
+			.font(.wasm(.footnote).monospaced())
 			.foregroundStyle(.secondary)
 			.textSelection(.enabled)
 	}

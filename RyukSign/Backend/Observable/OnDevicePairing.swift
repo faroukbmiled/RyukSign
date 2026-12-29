@@ -56,13 +56,13 @@ final class OnDevicePairing: ObservableObject {
 		_keepAlive = BackgroundTaskManager(
 			taskName: "Pairing",
 			expirationTitle: .localized("Pairing paused"),
-			expirationBody: .localized("Open RyukSign to finish pairing.")
+			expirationBody: .localized("Open WasmSign to finish pairing.")
 		)
 		_keepAlive?.start()
 		_timeout = Task { [weak self] in
 			try? await Task.sleep(for: .seconds(600))
 			guard !Task.isCancelled else { return }
-			self?._finish(.failure(PairingError(.localized("Pairing timed out"))), session: session)
+			self?._finish(.failure(PairingError(String.localized("Pairing timed out"))), session: session)
 		}
 
 		// Pairing blocks on sockets until Settings finishes, keep it off the cooperative pool.
@@ -94,7 +94,7 @@ final class OnDevicePairing: ObservableObject {
 		switch result {
 		case .success:
 			state = .paired
-			_notify(.localized("Paired. The pairing file is saved."))
+			_notify(String.localized("Paired. The pairing file is saved."))
 			HeartbeatManager.shared.start(true)
 		case .failure(let error):
 			state = .failed(error.message)
@@ -197,7 +197,7 @@ extension OnDevicePairing {
 
 	// nil means the session was cancelled.
 	nonisolated private static func _pair(session: UUID) -> Result<Void, PairingError>? {
-		let setupFailed = PairingError(.localized("Couldn't start pairing"))
+		let setupFailed = PairingError(String.localized("Couldn't start pairing"))
 		var host: OpaquePointer?
 		var serviceID: UnsafeMutablePointer<CChar>?
 		var txt: UnsafeMutablePointer<UInt8>?

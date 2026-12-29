@@ -85,11 +85,11 @@ struct ReSignAppsView: View {
 			_appsSection
 			_startSection
 		}
-		.navigationTitle(.localized("Re-sign Apps"))
+		.navigationTitle(String.localized("Re-sign Apps"))
 		.overlay {
 			if _signedApps.isEmpty {
 				NBContentUnavailable(
-					.localized("No Signed Apps"),
+					String.localized("No Signed Apps"),
 					systemImage: "signature",
 					description: .localized("Sign an app first, then you can move it to another certificate here.")
 				)
@@ -110,9 +110,9 @@ struct ReSignAppsView: View {
 				BatchProgressView(runner: runner)
 			}
 		}
-		.alert(.localized("Re-sign Apps"), isPresented: $_showConfirmation) {
-			Button(.localized("Cancel"), role: .cancel) {}
-			Button(_installsAfterSigning ? .localized("Re-sign & Install") : .localized("Re-sign")) {
+		.alert(String.localized("Re-sign Apps"), isPresented: $_showConfirmation) {
+			Button(String.localized("Cancel"), role: .cancel) {}
+			Button(_installsAfterSigning ? String.localized("Re-sign & Install") : String.localized("Re-sign")) {
 				_start()
 			}
 		} message: {
@@ -124,7 +124,7 @@ struct ReSignAppsView: View {
 
 	@ViewBuilder
 	private var _targetSection: some View {
-		NBSection(.localized("Move To Certificate")) {
+		NBSection(String.localized("Move To Certificate")) {
 			if let cert = _targetCert() {
 				NavigationLink {
 					CertificatesView(selectedCert: $_targetCertificate)
@@ -133,67 +133,67 @@ struct ReSignAppsView: View {
 				}
 
 				if cert.revoked {
-					Label(.localized("This certificate is revoked. Apps signed with it will not open."), systemImage: "xmark.octagon.fill")
-						.font(.footnote)
+					Label(String.localized("This certificate is revoked. Apps signed with it will not open."), systemImage: "xmark.octagon.fill")
+						.font(.wasm(.footnote))
 						.foregroundStyle(.red)
 				} else if let expiration = cert.expiration, expiration < Date() {
-					Label(.localized("This certificate has expired. Apps signed with it will not open."), systemImage: "xmark.octagon.fill")
-						.font(.footnote)
+					Label(String.localized("This certificate has expired. Apps signed with it will not open."), systemImage: "xmark.octagon.fill")
+						.font(.wasm(.footnote))
 						.foregroundStyle(.red)
 				}
 			} else {
 				Button {
 					_isAddingCertificate = true
 				} label: {
-					Label(.localized("Add Certificate"), systemImage: "plus.circle")
+					Label(String.localized("Add Certificate"), systemImage: "plus.circle")
 				}
 			}
 		} footer: {
-			Text(.localized("Every selected app is signed again with this certificate, keeping its bundle ID, name, icon, tweaks and signing options."))
+			Text(verbatim: .localized("Every selected app is signed again with this certificate, keeping its bundle ID, name, icon, tweaks and signing options."))
 		}
 	}
 
 	@ViewBuilder
 	private var _modeSection: some View {
-		NBSection(.localized("After Signing")) {
-			Picker(.localized("After Signing"), selection: $_installsAfterSigning) {
-				Text(.localized("Sign & Install")).tag(true)
-				Text(.localized("Sign Only")).tag(false)
+		NBSection(String.localized("After Signing")) {
+			Picker(String.localized("After Signing"), selection: $_installsAfterSigning) {
+				Text(verbatim: .localized("Sign & Install")).tag(true)
+				Text(verbatim: .localized("Sign Only")).tag(false)
 			}
 			.pickerStyle(.segmented)
 			.labelsHidden()
 			.listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
 		} footer: {
-			Text(.localized("Installing over the same bundle ID keeps each app's data when the certificate is from the same team. A different team's certificate can't install over the old app; those apps get their own choice below. Data in app-group or team-shared containers, and keychain items tied to the old team, may not carry over."))
+			Text(verbatim: .localized("Installing over the same bundle ID keeps each app's data when the certificate is from the same team. A different team's certificate can't install over the old app; those apps get their own choice below. Data in app-group or team-shared containers, and keychain items tied to the old team, may not carry over."))
 		}
 	}
 
 	@ViewBuilder
 	private var _transferSection: some View {
 		if !_mismatchedApps.isEmpty {
-			NBSection(.localized("Different Team")) {
+			NBSection(String.localized("Different Team")) {
 				Label(
 					String.localized("%lld selected apps are installed under a different team. iOS refuses to install over them with this certificate, and their data can't be moved automatically.", arguments: _mismatchedApps.count),
 					systemImage: "exclamationmark.triangle.fill"
 				)
-				.font(.footnote)
+				.font(.wasm(.footnote))
 				.foregroundStyle(.orange)
 
-				Picker(.localized("Different Team"), selection: $_installsAsCopy) {
-					Text(.localized("Install as Copy")).tag(true)
-					Text(.localized("Keep Bundle ID")).tag(false)
+				Picker(String.localized("Different Team"), selection: $_installsAsCopy) {
+					Text(verbatim: .localized("Install as Copy")).tag(true)
+					Text(verbatim: .localized("Keep Bundle ID")).tag(false)
 				}
 				.pickerStyle(.segmented)
 				.labelsHidden()
 
 				HStack {
-					Text(.localized("Install as Copy"))
+					Text(verbatim: .localized("Install as Copy"))
 					NewTag(setting: "certTransfer")
 				}
 			} footer: {
-				Text(_installsAsCopy
-					? .localized("Install as Copy gives those apps a new bundle ID, so they install beside the old ones. The old app and its data stay untouched; the copy starts fresh. Move anything the app lets you export, then delete the old one yourself.")
-					: .localized("Keep Bundle ID only works if you delete the old app yourself first, and its data is lost with it. Without deleting, iOS will refuse the install."))
+				Text(verbatim: _installsAsCopy
+					? String.localized("Install as Copy gives those apps a new bundle ID, so they install beside the old ones. The old app and its data stay untouched; the copy starts fresh. Move anything the app lets you export, then delete the old one yourself.")
+					: String.localized("Keep Bundle ID only works if you delete the old app yourself first, and its data is lost with it. Without deleting, iOS will refuse the install."))
 			}
 		}
 	}
@@ -201,33 +201,33 @@ struct ReSignAppsView: View {
 	@ViewBuilder
 	private var _appsSection: some View {
 		NBSection(
-			.localized("Apps"),
+			String.localized("Apps"),
 			secondary: .localized("%lld of %lld selected", arguments: _selectedApps.count, _signedApps.count)
 		) {
 			HStack {
-				Button(.localized("Select All")) {
+				Button(String.localized("Select All")) {
 					_selected = Set(_signedApps.compactMap(\.uuid))
 				}
 				Spacer()
 				if !_strandedApps.isEmpty {
-					Button(.localized("Revoked or Expired")) {
+					Button(String.localized("Revoked or Expired")) {
 						_selected = Set(_strandedApps.compactMap(\.uuid))
 					}
 					Spacer()
 				}
-				Button(.localized("Clear")) {
+				Button(String.localized("Clear")) {
 					_selected = []
 				}
 				.disabled(_selected.isEmpty)
 			}
-			.font(.subheadline)
+			.font(.wasm(.subheadline))
 			.buttonStyle(.borderless)
 
 			ForEach(_signedApps, id: \.uuid) { app in
 				_appRow(for: app)
 			}
 		} footer: {
-			Text(.localized("Apps on a revoked or expired certificate are selected for you. Re-signing them with a working certificate and installing over the top brings them back without losing their data."))
+			Text(verbatim: .localized("Apps on a revoked or expired certificate are selected for you. Re-signing them with a working certificate and installing over the top brings them back without losing their data."))
 		}
 	}
 
@@ -238,7 +238,7 @@ struct ReSignAppsView: View {
 				_showConfirmation = true
 			} label: {
 				Text(_startTitle)
-					.font(.headline)
+					.font(.wasm(.headline))
 					.frame(maxWidth: .infinity)
 			}
 			.disabled(_selectedApps.isEmpty || _targetCert() == nil)
@@ -247,12 +247,12 @@ struct ReSignAppsView: View {
 
 	private var _startTitle: String {
 		_installsAfterSigning
-			? .localized("Re-sign & Install %lld Apps", arguments: _selectedApps.count)
-			: .localized("Re-sign %lld Apps", arguments: _selectedApps.count)
+			? String.localized("Re-sign & Install %lld Apps", arguments: _selectedApps.count)
+			: String.localized("Re-sign %lld Apps", arguments: _selectedApps.count)
 	}
 
 	private var _confirmationMessage: String {
-		let certName = _targetCert().map(_certName) ?? .localized("Unknown")
+		let certName = _targetCert().map(_certName) ?? String.localized("Unknown")
 		return .localized(
 			"%lld apps will be signed again with %@, keeping their bundle ID, name, icon, tweaks and options.%@",
 			arguments: _selectedApps.count,
@@ -260,8 +260,8 @@ struct ReSignAppsView: View {
 			_installsAfterSigning
 				? " " + .localized("Each one installs over itself, so its data stays. App-group, team-shared and old-team keychain data may not carry over.")
 					+ (_mismatchedApps.isEmpty ? "" : " " + (_installsAsCopy
-						? .localized("%lld apps are on a different team and will install as copies beside the old ones, starting fresh.", arguments: _mismatchedApps.count)
-						: .localized("%lld apps are on a different team: delete the old copies yourself first or iOS will refuse them.", arguments: _mismatchedApps.count)))
+						? String.localized("%lld apps are on a different team and will install as copies beside the old ones, starting fresh.", arguments: _mismatchedApps.count)
+						: String.localized("%lld apps are on a different team: delete the old copies yourself first or iOS will refuse them.", arguments: _mismatchedApps.count)))
 				: ""
 		)
 	}
@@ -285,13 +285,13 @@ struct ReSignAppsView: View {
 				FRAppIconView(app: app, size: 44)
 
 				VStack(alignment: .leading, spacing: 2) {
-					Text(app.name ?? .localized("Unknown"))
-						.font(.headline)
+					Text(verbatim: app.name ?? String.localized("Unknown"))
+						.font(.wasm(.headline))
 						.foregroundStyle(.primary)
 						.lineLimit(1)
 
-					Text(app.identifier ?? .localized("Unknown"))
-						.font(.caption)
+					Text(verbatim: app.identifier ?? String.localized("Unknown"))
+						.font(.wasm(.caption))
 						.foregroundStyle(.secondary)
 						.lineLimit(1)
 
@@ -301,13 +301,13 @@ struct ReSignAppsView: View {
 
 				if _tweakCount(for: app) > 0 {
 					Label(_tweakCount(for: app).description, systemImage: "syringe")
-						.font(.caption)
+						.font(.wasm(.caption))
 						.foregroundStyle(.secondary)
 						.labelStyle(.titleAndIcon)
 				}
 
 				Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-					.font(.title3)
+					.font(.wasm(.title3))
 					.foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
 			}
 			.padding(.vertical, 2)
@@ -320,30 +320,30 @@ struct ReSignAppsView: View {
 	private func _statusLine(for app: Signed) -> some View {
 		if _installsAfterSigning,
 		   CertTransfer.isTeamMismatch(identifier: app.identifier, targetTeamID: CertTransfer.teamID(for: _targetCert())) {
-			_badge(.localized("Different team installed"), color: .orange)
+			_badge(String.localized("Different team installed"), color: .orange)
 		} else if let cert = app.certificate {
 			if cert.revoked {
-				_badge(.localized("Revoked certificate"), color: .red)
+				_badge(String.localized("Revoked certificate"), color: .red)
 			} else if let expiration = cert.expiration, expiration < Date() {
-				_badge(.localized("Expired certificate"), color: .orange)
+				_badge(String.localized("Expired certificate"), color: .orange)
 			} else if cert.uuid != nil, cert.uuid == _targetCert()?.uuid {
-				_badge(.localized("Already on this certificate"), color: .secondary)
+				_badge(String.localized("Already on this certificate"), color: .secondary)
 			} else {
 				Text(_certName(cert))
-					.font(.caption)
+					.font(.wasm(.caption))
 					.foregroundStyle(.secondary)
 					.lineLimit(1)
 			}
 		} else {
-			Text(.localized("Unknown certificate"))
-				.font(.caption)
+			Text(verbatim: .localized("Unknown certificate"))
+				.font(.wasm(.caption))
 				.foregroundStyle(.secondary)
 		}
 	}
 
 	private func _badge(_ title: String, color: Color) -> some View {
 		Text(title)
-			.font(.caption.weight(.medium))
+			.font(.wasm(.caption).weight(.medium))
 			.foregroundStyle(color)
 			.padding(.horizontal, 8)
 			.padding(.vertical, 3)
@@ -383,7 +383,7 @@ struct ReSignAppsView: View {
 	}
 
 	private func _certName(_ cert: CertificatePair) -> String {
-		cert.uuid.flatMap { _certNames[$0] } ?? cert.nickname ?? .localized("Unknown")
+		cert.uuid.flatMap { _certNames[$0] } ?? cert.nickname ?? String.localized("Unknown")
 	}
 
 	/// The exact setup from last time, pinned to the app's current identity:

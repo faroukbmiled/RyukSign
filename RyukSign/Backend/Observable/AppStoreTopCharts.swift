@@ -2,12 +2,14 @@
 //  AppStoreTopCharts.swift
 //  RyukSign
 //
-//  Fallback ranking for Home Top 10 when sources carry no real
-//  download counts: Apple's public top-free charts (apps + games,
-//  user's storefront, Egypt by default), resolved to bundle IDs
-//  via the iTunes lookup API so they can be matched against the
-//  source catalog. Cached 12h; empty on any failure (Top 10 then
-//  keeps its source-count / newest order, nothing invented).
+//  Real-world popularity for Home when sources carry no
+//  download counts: Apple's public top-free charts (apps +
+//  games interleaved for Top 10, games alone for Games to
+//  Try, user's storefront, Egypt by default), resolved to
+//  bundle IDs via the iTunes lookup API so they can be
+//  matched against the source catalog. Cached 12h; empty on
+//  any failure (sections then keep their source-signal
+//  order, nothing invented).
 //
 
 import Foundation
@@ -20,6 +22,8 @@ enum AppStoreTopCharts {
 
 	private static let _cacheKey = "wasm.topCharts.v1"
 	private static let _cacheDateKey = "wasm.topCharts.v1.date"
+	private static let _gamesCacheKey = "wasm.topGames.v1"
+	private static let _gamesCacheDateKey = "wasm.topGames.v1.date"
 
 	private struct _Feed: Decodable {
 		struct Body: Decodable {
@@ -40,12 +44,7 @@ enum AppStoreTopCharts {
 	/// Ranked chart apps (best first), apps and games interleaved
 	/// by rank. Cache-first; network only when stale/absent.
 	static func ranked() async -> [ChartApp] {
-		let defaults = UserDefaults.standard
-		if let data = defaults.data(forKey: _cacheKey),
-		   let cached = try? JSONDecoder().decode([ChartApp].self, from: data),
-		   !cached.isEmpty,
-		   Date.now.timeIntervalSince(
-			Date(timeIntervalSince1970: defaults.double(forKey: _cacheDateKey))) < 12 * 3600 {
+		if let cached = _freshCache(key: _cacheKey, dateKey: _cacheDateKey) {
 			return cached
 		}
 		let country = (Locale.current.region?.identifier ?? "EG").lowercased()
@@ -58,7 +57,7 @@ enum AppStoreTopCharts {
 			if i < appChart.count { ids.append(appChart[i]) }
 			if i < gameChart.count { ids.append(gameChart[i]) }
 		}
-		guard !ids.isEmpty else { return _staleCache() }
+		guard !ids.isEmpty else { return _staleCache(key: _cacheKey) }
 		let bundles = await _bundleIDs(for: ids.map(\.id))
 		var seen = Set<String>()
 		let ranked: [ChartApp] = ids.compactMap { item in
@@ -66,16 +65,54 @@ enum AppStoreTopCharts {
 				  seen.insert(bundle).inserted else { return nil }
 			return ChartApp(bundleID: bundle, name: item.name)
 		}
-		guard !ranked.isEmpty else { return _staleCache() }
-		if let data = try? JSONEncoder().encode(ranked) {
-			defaults.set(data, forKey: _cacheKey)
-			defaults.set(Date.now.timeIntervalSince1970, forKey: _cacheDateKey)
-		}
+		guard !ranked.isEmpty else { return _staleCache(key: _cacheKey) }
+		_store(ranked, key: _cacheKey, dateKey: _cacheDateKey)
 		return ranked
 	}
 
-	private static func _staleCache() -> [ChartApp] {
-		guard let data = UserDefaults.standard.data(forKey: _cacheKey),
+	/// Ranked top-free GAMES only (best first): the most
+	/// important games right now, for Games to Try. Same
+	/// cache-first behaviour as ranked().
+	static func rankedGames() async -> [ChartApp] {
+		if let cached = _freshCache(key: _gamesCacheKey,
+				dateKey: _gamesCacheDateKey) {
+			return cached
+		}
+		let country = (Locale.current.region?.identifier ?? "EG").lowercased()
+		let ids = await _chart(country: country, kind: "games")
+		guard !ids.isEmpty else { return _staleCache(key: _gamesCacheKey) }
+		let bundles = await _bundleIDs(for: ids.map(\.id))
+		var seen = Set<String>()
+		let ranked: [ChartApp] = ids.compactMap { item in
+			guard let bundle = bundles[item.id]?.lowercased(),
+				  seen.insert(bundle).inserted else { return nil }
+			return ChartApp(bundleID: bundle, name: item.name)
+		}
+		guard !ranked.isEmpty else { return _staleCache(key: _gamesCacheKey) }
+		_store(ranked, key: _gamesCacheKey, dateKey: _gamesCacheDateKey)
+		return ranked
+	}
+
+	private static func _freshCache(key: String, dateKey: String) -> [ChartApp]? {
+		let defaults = UserDefaults.standard
+		guard let data = defaults.data(forKey: key),
+			  let cached = try? JSONDecoder().decode([ChartApp].self, from: data),
+			  !cached.isEmpty,
+			  Date.now.timeIntervalSince(
+				Date(timeIntervalSince1970: defaults.double(forKey: dateKey))) < 12 * 3600
+		else { return nil }
+		return cached
+	}
+
+	private static func _store(_ ranked: [ChartApp], key: String, dateKey: String) {
+		guard let data = try? JSONEncoder().encode(ranked) else { return }
+		let defaults = UserDefaults.standard
+		defaults.set(data, forKey: key)
+		defaults.set(Date.now.timeIntervalSince1970, forKey: dateKey)
+	}
+
+	private static func _staleCache(key: String) -> [ChartApp] {
+		guard let data = UserDefaults.standard.data(forKey: key),
 			  let cached = try? JSONDecoder().decode([ChartApp].self, from: data)
 		else { return [] }
 		return cached

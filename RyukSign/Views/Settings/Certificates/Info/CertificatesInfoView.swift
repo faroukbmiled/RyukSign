@@ -35,7 +35,7 @@ struct CertificatesInfoView: View {
 				}
 				
 				Section {
-					Button(.localized("Open in Files"), systemImage: "folder") {
+					Button(String.localized("Open in Files"), systemImage: "folder") {
 						UIApplication.open(Storage.shared.getUuidDirectory(for: cert)!.toSharedDocumentsURL()!)
 					}
 				}
@@ -54,20 +54,20 @@ struct CertificatesInfoView: View {
 extension CertificatesInfoView {
 	@ViewBuilder
 	private func _infoSection(data: Certificate) -> some View {
-		NBSection(.localized("Info")) {
-			_info(.localized("Name"), description: data.Name)
-			_info(.localized("AppID Name"), description: data.AppIDName)
-			_info(.localized("Team Name"), description: data.TeamName)
+		NBSection(String.localized("Info")) {
+			_info(String.localized("Name"), description: data.Name)
+			_info(String.localized("AppID Name"), description: data.AppIDName)
+			_info(String.localized("Team Name"), description: data.TeamName)
 		}
 		
 		Section {
-			_info(.localized("Expires"), description: data.ExpirationDate.expirationInfo().formatted)
+			_info(String.localized("Expires"), description: data.ExpirationDate.expirationInfo().formatted)
 				.foregroundStyle(data.ExpirationDate.expirationInfo().color)
 			
-			_info(.localized("Revoked"), description: cert.revoked ? "✓" : "✗")
+			_info(String.localized("Revoked"), description: cert.revoked ? "✓" : "✗")
 			
 			if let ppq = data.PPQCheck {
-				_info(.localized("PPQCheck"), description: ppq ? "✓" : "✗")
+				_info(String.localized("PPQCheck"), description: ppq ? "✓" : "✗")
 			}
 		}
 	}
@@ -76,7 +76,7 @@ extension CertificatesInfoView {
 	private func _entitlementsSection(data: Certificate) -> some View {
 		if let entitlements = data.Entitlements {
 			Section {
-				NavigationLink(.localized("View Entitlements")) {
+				NavigationLink(String.localized("View Entitlements")) {
 					CertificatesInfoEntitlementView(entitlements: entitlements)
 				}
 			}
@@ -85,21 +85,21 @@ extension CertificatesInfoView {
 	
 	@ViewBuilder
 	private func _miscSection(data: Certificate) -> some View {
-		NBSection(.localized("Misc")) {
-			_disclosure(.localized("Platform"), keys: data.Platform)
+		NBSection(String.localized("Misc")) {
+			_disclosure(String.localized("Platform"), keys: data.Platform)
 			
 			if let all = data.ProvisionsAllDevices {
-				_info(.localized("Provision All Devices"), description: all.description)
+				_info(String.localized("Provision All Devices"), description: all.description)
 			}
 			
 			if let devices = data.ProvisionedDevices {
-				_disclosure(.localized("Provisioned Devices"), keys: devices)
+				_disclosure(String.localized("Provisioned Devices"), keys: devices)
 			}
 			
-			_disclosure(.localized("Team Identifiers"), keys: data.TeamIdentifier)
+			_disclosure(String.localized("Team Identifiers"), keys: data.TeamIdentifier)
 			
 			if let prefix = data.ApplicationIdentifierPrefix{
-				_disclosure(.localized("Identifier Prefix"), keys: prefix)
+				_disclosure(String.localized("Identifier Prefix"), keys: prefix)
 			}
 		}
 	}

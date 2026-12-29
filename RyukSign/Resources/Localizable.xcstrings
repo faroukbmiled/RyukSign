@@ -9514,91 +9514,91 @@
         }
       }
     },
-    "Open RyukSign to finish pairing.": {
+    "Open WasmSign to finish pairing.": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "افتح RyukSign عشان تكمّل الاقتران."
+            "value": "افتح WasmSign عشان تكمّل الاقتران."
           }
         },
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Otevřete RyukSign a dokončete párování."
+            "value": "Otevřete WasmSign a dokončete párování."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Öffne RyukSign, um die Kopplung abzuschließen."
+            "value": "Öffne WasmSign, um die Kopplung abzuschließen."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open RyukSign to finish pairing."
+            "value": "Open WasmSign to finish pairing."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abre RyukSign para terminar el emparejamiento."
+            "value": "Abre WasmSign para terminar el emparejamiento."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ouvrez RyukSign pour terminer le jumelage."
+            "value": "Ouvrez WasmSign pour terminer le jumelage."
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Buka RyukSign untuk menyelesaikan pemasangan."
+            "value": "Buka WasmSign untuk menyelesaikan pemasangan."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apri RyukSign per completare l'abbinamento."
+            "value": "Apri WasmSign per completare l'abbinamento."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSignを開いてペアリングを完了してください。"
+            "value": "WasmSignを開いてペアリングを完了してください。"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Otwórz RyukSign, aby dokończyć parowanie."
+            "value": "Otwórz WasmSign, aby dokończyć parowanie."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Откройте RyukSign, чтобы завершить сопряжение."
+            "value": "Откройте WasmSign, чтобы завершить сопряжение."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eşleştirmeyi bitirmek için RyukSign'ı açın."
+            "value": "Eşleştirmeyi bitirmek için WasmSign'ı açın."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mở RyukSign để hoàn tất ghép nối."
+            "value": "Mở WasmSign để hoàn tất ghép nối."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "打开 RyukSign 以完成配对。"
+            "value": "打开 WasmSign 以完成配对。"
           }
         }
       }
@@ -14558,91 +14558,91 @@
         }
       }
     },
-    "Open RyukSign again to finish installing the certificate.": {
+    "Open WasmSign again to finish installing the certificate.": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "افتح RyukSign تاني عشان تكمّل تثبيت الشهادة."
+            "value": "افتح WasmSign تاني عشان تكمّل تثبيت الشهادة."
           }
         },
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Otevřete znovu RyukSign a dokončete instalaci certifikátu."
+            "value": "Otevřete znovu WasmSign a dokončete instalaci certifikátu."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Öffne RyukSign erneut, um die Installation des Zertifikats abzuschließen."
+            "value": "Öffne WasmSign erneut, um die Installation des Zertifikats abzuschließen."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open RyukSign again to finish installing the certificate."
+            "value": "Open WasmSign again to finish installing the certificate."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vuelve a abrir RyukSign para terminar de instalar el certificado."
+            "value": "Vuelve a abrir WasmSign para terminar de instalar el certificado."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rouvre RyukSign pour terminer l'installation du certificat."
+            "value": "Rouvre WasmSign pour terminer l'installation du certificat."
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Buka RyukSign lagi untuk menyelesaikan pemasangan sertifikat."
+            "value": "Buka WasmSign lagi untuk menyelesaikan pemasangan sertifikat."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Riapri RyukSign per completare l'installazione del certificato."
+            "value": "Riapri WasmSign per completare l'installazione del certificato."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "証明書のインストールを完了するには、RyukSignをもう一度開いてください。"
+            "value": "証明書のインストールを完了するには、WasmSignをもう一度開いてください。"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Otwórz ponownie RyukSign, aby dokończyć instalację certyfikatu."
+            "value": "Otwórz ponownie WasmSign, aby dokończyć instalację certyfikatu."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Снова откройте RyukSign, чтобы завершить установку сертификата."
+            "value": "Снова откройте WasmSign, чтобы завершить установку сертификата."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sertifikayı yüklemeyi bitirmek için RyukSign'ı tekrar aç."
+            "value": "Sertifikayı yüklemeyi bitirmek için WasmSign'ı tekrar aç."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mở lại RyukSign để hoàn tất cài đặt chứng nhận."
+            "value": "Mở lại WasmSign để hoàn tất cài đặt chứng nhận."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "再次打开 RyukSign 以完成证书安装。"
+            "value": "再次打开 WasmSign 以完成证书安装。"
           }
         }
       }
@@ -20851,88 +20851,6 @@
         }
       }
     },
-    "A previous RyukSign premium activation was found on this device. Would you like to restore your premium repositories?": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "لقينا تفعيل بريميوم قديم لـ RyukSign على الجهاز ده. عايز تسترجع مستودعات البريميوم بتاعتك؟"
-          }
-        },
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Na tomto zařízení byla nalezena předchozí premium aktivace RyukSign. Chcete obnovit své premium repozitáře?"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Auf diesem Gerät wurde eine frühere RyukSign-Premium-Aktivierung gefunden. Möchtest du deine Premium-Repositories wiederherstellen?"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se encontró una activación premium anterior de RyukSign en este dispositivo. ¿Quieres restaurar tus repositorios premium?"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Une activation premium RyukSign antérieure a été trouvée sur cet appareil. Voulez-vous restaurer vos dépôts premium ?"
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aktivasi premium RyukSign sebelumnya ditemukan di perangkat ini. Apakah Anda ingin memulihkan repositori premium Anda?"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "È stata trovata una precedente attivazione premium di RyukSign su questo dispositivo. Vuoi ripristinare i tuoi repository premium?"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このデバイスでは以前RyukSignプレミアムが有効化されていました。プレミアムリポジトリを復元しますか？"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Na tym urządzeniu znaleziono poprzednią aktywację RyukSign premium. Czy chcesz przywrócić swoje repozytoria premium?"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "На этом устройстве найдена прежняя премиум-активация RyukSign. Восстановить ваши премиум-репозитории?"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bu cihazda önceki bir RyukSign premium etkinleştirmesi bulundu. Premium depolarınızı geri yüklemek ister misiniz?"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Đã tìm thấy một kích hoạt premium RyukSign trước đây trên thiết bị này. Bạn có muốn khôi phục các kho premium của mình không?"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在此设备上发现了之前的 RyukSign 高级版激活记录。是否要恢复你的高级仓库？"
-          }
-        }
-      }
-    },
     "A tweak can bundle several files (e.g. a .deb plus dylibs). Each one can be turned off or given its own injection settings. Add frameworks, bundles and extensions via Extract or Web Manager.": {
       "extractionState": "manual",
       "localizations": {
@@ -23593,95 +23511,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在分析…"
-          }
-        }
-      }
-    },
-    "Anything outside RyukSign's own folders, including files you added yourself. The app database is locked so it can't be deleted here.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "أي حاجة برّه مجلدات RyukSign، بما فيها الملفات اللي ضفتها بنفسك. قاعدة بيانات التطبيق مقفولة فمش هتتمسح من هنا."
-          }
-        },
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cokoli mimo vlastní složky RyukSign, včetně souborů, které jste přidali sami. Databáze aplikace je zamčená, takže ji tu nelze smazat."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Alles außerhalb der eigenen Ordner von RyukSign, auch selbst hinzugefügte Dateien. Die App-Datenbank ist gesperrt und kann hier nicht gelöscht werden."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Anything outside RyukSign's own folders, including files you added yourself. The app database is locked so it can't be deleted here."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Todo lo que está fuera de las carpetas propias de RyukSign, incluidos los archivos que añadiste tú. La base de datos de la app está bloqueada y no se puede borrar aquí."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tout ce qui se trouve hors des dossiers propres à RyukSign, y compris les fichiers que vous avez ajoutés. La base de données de l'app est verrouillée et ne peut pas être supprimée ici."
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apa pun di luar folder milik RyukSign, termasuk berkas yang Anda tambahkan sendiri. Basis data aplikasi terkunci sehingga tidak bisa dihapus di sini."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tutto ciò che sta fuori dalle cartelle di RyukSign, inclusi i file che hai aggiunto tu. Il database dell'app è bloccato e non si può eliminare qui."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "自分で追加したファイルなど、RyukSignの専用フォルダ外にあるファイルです。アプリのデータベースはロックされているため、ここからは削除できません。"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wszystko poza własnymi folderami RyukSign, w tym pliki dodane przez Ciebie. Baza danych aplikacji jest zablokowana i nie można jej tu usunąć."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Всё, что находится за пределами собственных папок RyukSign, включая добавленные вами файлы. База данных приложения заблокирована и не может быть удалена здесь."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign'ın kendi klasörleri dışındaki her şey, kendi eklediğiniz dosyalar dahil. Uygulama veritabanı kilitlidir, burada silinemez."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mọi thứ nằm ngoài các thư mục riêng của RyukSign, kể cả tệp bạn tự thêm vào. Cơ sở dữ liệu ứng dụng bị khóa nên không thể xóa ở đây."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign 自有文件夹之外的所有内容，包括你自己添加的文件。应用数据库已锁定，无法在此删除。"
           }
         }
       }
@@ -32171,95 +32000,6 @@
         }
       }
     },
-    "Created %@ · RyukSign %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "اتعمل في %1$@ · RyukSign %2$@"
-          }
-        },
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vytvořeno %1$@ · RyukSign %2$@"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Erstellt am %1$@ · RyukSign %2$@"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Created %1$@ · RyukSign %2$@"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Creada el %1$@ · RyukSign %2$@"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Créée le %1$@ · RyukSign %2$@"
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dibuat %1$@ · RyukSign %2$@"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Creato il %1$@ · RyukSign %2$@"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "作成日時: %1$@・RyukSign %2$@"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Utworzono %1$@ · RyukSign %2$@"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Создано %1$@ · RyukSign %2$@"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ tarihinde oluşturuldu · RyukSign %2$@"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Đã tạo %1$@ · RyukSign %2$@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "创建于 %1$@ · RyukSign %2$@"
-          }
-        }
-      }
-    },
     "Credits": {
       "extractionState": "manual",
       "localizations": {
@@ -36836,88 +36576,6 @@
         }
       }
     },
-    "Enter your RyukSign API key to unlock premium repositories.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "دخّل مفتاح API بتاع RyukSign عشان تفتح مستودعات البريميوم."
-          }
-        },
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zadejte svůj RyukSign API klíč pro odemknutí premium repozitářů."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gib deinen RyukSign-API-Schlüssel ein, um Premium-Repositories freizuschalten."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Introduce tu clave de API de RyukSign para desbloquear los repositorios premium."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saisissez votre clé d'API RyukSign pour débloquer les dépôts premium."
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Masukkan kunci API RyukSign Anda untuk membuka repositori premium."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Inserisci la tua chiave API di RyukSign per sbloccare i repository premium."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "プレミアムリポジトリを利用するには、RyukSign APIキーを入力してください。"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wprowadź swój klucz API RyukSign, aby odblokować repozytoria premium."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Введите ключ API RyukSign, чтобы разблокировать премиум-репозитории."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Premium depoların kilidini açmak için RyukSign API anahtarınızı girin."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nhập khóa API RyukSign của bạn để mở khóa các kho premium."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "输入你的 RyukSign API 密钥以解锁高级仓库。"
-          }
-        }
-      }
-    },
     "Entitlements": {
       "extractionState": "manual",
       "localizations": {
@@ -41171,19 +40829,19 @@
         }
       }
     },
-    "Handpicked games from your sources": {
+    "The most important games in your sources": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "ألعاب مختارة من السورسات بتاعتك"
+            "value": "أهم الألعاب اللي في السورسات بتاعتك"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Handpicked games from your sources"
+            "value": "The most important games in your sources"
           }
         }
       }
@@ -42664,174 +42322,85 @@
         }
       }
     },
-    "Hooks via CydiaSubstrate. The app doesn't include it, so RyukSign adds ElleKit (a Substrate replacement) automatically when signing.": {
+    "Hooks via CydiaSubstrate. The app doesn't include it, so WasmSign adds ElleKit (a Substrate replacement) automatically when signing.": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "بيربط بـ CydiaSubstrate. التطبيق مش فيه، فـ RyukSign بيزوّد ElleKit (بديل Substrate) تلقائيًا وقت التوقيع."
+            "value": "بيربط بـ CydiaSubstrate. التطبيق مش فيه، فـ WasmSign بيزوّد ElleKit (بديل Substrate) تلقائيًا وقت التوقيع."
           }
         },
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Háčkuje přes CydiaSubstrate. Aplikace ho neobsahuje, takže RyukSign při podepisování automaticky přidá ElleKit (náhradu za Substrate)."
+            "value": "Háčkuje přes CydiaSubstrate. Aplikace ho neobsahuje, takže WasmSign při podepisování automaticky přidá ElleKit (náhradu za Substrate)."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hookt über CydiaSubstrate. Die App enthält es nicht, daher fügt RyukSign beim Signieren automatisch ElleKit (einen Substrate-Ersatz) hinzu."
+            "value": "Hookt über CydiaSubstrate. Die App enthält es nicht, daher fügt WasmSign beim Signieren automatisch ElleKit (einen Substrate-Ersatz) hinzu."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Engancha mediante CydiaSubstrate. La app no lo incluye, así que RyukSign añade ElleKit (un reemplazo de Substrate) automáticamente al firmar."
+            "value": "Engancha mediante CydiaSubstrate. La app no lo incluye, así que WasmSign añade ElleKit (un reemplazo de Substrate) automáticamente al firmar."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Accroche via CydiaSubstrate. L’app ne l’inclut pas, donc RyukSign ajoute automatiquement ElleKit (un remplacement de Substrate) lors de la signature."
+            "value": "Accroche via CydiaSubstrate. L’app ne l’inclut pas, donc WasmSign ajoute automatiquement ElleKit (un remplacement de Substrate) lors de la signature."
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mengaitkan melalui CydiaSubstrate. Aplikasi tidak menyertakannya, jadi RyukSign menambahkan ElleKit (pengganti Substrate) secara otomatis saat menandatangani."
+            "value": "Mengaitkan melalui CydiaSubstrate. Aplikasi tidak menyertakannya, jadi WasmSign menambahkan ElleKit (pengganti Substrate) secara otomatis saat menandatangani."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Si aggancia tramite CydiaSubstrate. L'app non lo include, quindi RyukSign aggiunge automaticamente ElleKit (un sostituto di Substrate) durante la firma."
+            "value": "Si aggancia tramite CydiaSubstrate. L'app non lo include, quindi WasmSign aggiunge automaticamente ElleKit (un sostituto di Substrate) durante la firma."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "CydiaSubstrate経由でフックします。アプリに含まれていないため、RyukSignは署名時にElleKit（Substrateの代替）を自動で追加します。"
+            "value": "CydiaSubstrate経由でフックします。アプリに含まれていないため、WasmSignは署名時にElleKit（Substrateの代替）を自動で追加します。"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hakuje poprzez CydiaSubstrate. Aplikacja go nie zawiera, więc RyukSign automatycznie dodaje ElleKit (zamiennik Substrate) podczas podpisywania."
+            "value": "Hakuje poprzez CydiaSubstrate. Aplikacja go nie zawiera, więc WasmSign automatycznie dodaje ElleKit (zamiennik Substrate) podczas podpisywania."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Перехватывает через CydiaSubstrate. Приложение его не содержит, поэтому RyukSign автоматически добавляет ElleKit (замену Substrate) при подписи."
+            "value": "Перехватывает через CydiaSubstrate. Приложение его не содержит, поэтому WasmSign автоматически добавляет ElleKit (замену Substrate) при подписи."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "CydiaSubstrate üzerinden hook yapar. Uygulama bunu içermiyor, bu yüzden RyukSign imzalarken otomatik olarak ElleKit (bir Substrate alternatifi) ekler."
+            "value": "CydiaSubstrate üzerinden hook yapar. Uygulama bunu içermiyor, bu yüzden WasmSign imzalarken otomatik olarak ElleKit (bir Substrate alternatifi) ekler."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hook qua CydiaSubstrate. Ứng dụng không có sẵn nó, nên RyukSign tự động thêm ElleKit (bản thay thế Substrate) khi ký."
+            "value": "Hook qua CydiaSubstrate. Ứng dụng không có sẵn nó, nên WasmSign tự động thêm ElleKit (bản thay thế Substrate) khi ký."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "通过 CydiaSubstrate 进行 hook。应用未包含它，因此 RyukSign 会在签名时自动添加 ElleKit（一个 Substrate 替代品）。"
-          }
-        }
-      }
-    },
-    "Icons and web data RyukSign downloaded. Rebuilt as you browse.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "أيقونات وبيانات ويب حمّلها RyukSign. بيتعاد بناؤها وقت التصفح."
-          }
-        },
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ikony a webová data, která RyukSign stáhl. Znovu se vytvoří při procházení."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Symbole und Webdaten, die RyukSign geladen hat. Werden beim Blättern neu aufgebaut."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Icons and web data RyukSign downloaded. Rebuilt as you browse."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Iconos y datos web que descargó RyukSign. Se reconstruyen al navegar."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Icônes et données web téléchargées par RyukSign. Reconstruites à la navigation."
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ikon dan data web yang diunduh RyukSign. Dibangun ulang saat Anda menjelajah."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Icone e dati web scaricati da RyukSign. Ricostruiti mentre navighi."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSignがダウンロードしたアイコンやWebデータです。閲覧時に再生成されます。"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ikony i dane sieciowe pobrane przez RyukSign. Odtwarzane podczas przeglądania."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Значки и веб-данные, загруженные RyukSign. Создаются заново при просмотре."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign'ın indirdiği simgeler ve web verileri. Gezinirken yeniden oluşur."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Biểu tượng và dữ liệu web mà RyukSign đã tải. Được tạo lại khi bạn duyệt."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign 下载的图标和网页数据。浏览时会重新生成。"
+            "value": "通过 CydiaSubstrate 进行 hook。应用未包含它，因此 WasmSign 会在签名时自动添加 ElleKit（一个 Substrate 替代品）。"
           }
         }
       }
@@ -52693,85 +52262,85 @@
         }
       }
     },
-    "Needs CydiaSubstrate. The app doesn't include it, so RyukSign adds ElleKit automatically when signing.": {
+    "Needs CydiaSubstrate. The app doesn't include it, so WasmSign adds ElleKit automatically when signing.": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "محتاج CydiaSubstrate. التطبيق مش فيه، فـ RyukSign بيزوّد ElleKit تلقائيًا وقت التوقيع."
+            "value": "محتاج CydiaSubstrate. التطبيق مش فيه، فـ WasmSign بيزوّد ElleKit تلقائيًا وقت التوقيع."
           }
         },
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vyžaduje CydiaSubstrate. Aplikace ho neobsahuje, takže RyukSign při podepisování automaticky přidá ElleKit."
+            "value": "Vyžaduje CydiaSubstrate. Aplikace ho neobsahuje, takže WasmSign při podepisování automaticky přidá ElleKit."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Benötigt CydiaSubstrate. Die App enthält es nicht, daher fügt RyukSign beim Signieren automatisch ElleKit hinzu."
+            "value": "Benötigt CydiaSubstrate. Die App enthält es nicht, daher fügt WasmSign beim Signieren automatisch ElleKit hinzu."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Necesita CydiaSubstrate. La app no lo incluye, así que RyukSign añade ElleKit automáticamente al firmar."
+            "value": "Necesita CydiaSubstrate. La app no lo incluye, así que WasmSign añade ElleKit automáticamente al firmar."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nécessite CydiaSubstrate. L’app ne l’inclut pas, donc RyukSign ajoute automatiquement ElleKit lors de la signature."
+            "value": "Nécessite CydiaSubstrate. L’app ne l’inclut pas, donc WasmSign ajoute automatiquement ElleKit lors de la signature."
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Membutuhkan CydiaSubstrate. Aplikasi tidak menyertakannya, jadi RyukSign menambahkan ElleKit secara otomatis saat menandatangani."
+            "value": "Membutuhkan CydiaSubstrate. Aplikasi tidak menyertakannya, jadi WasmSign menambahkan ElleKit secara otomatis saat menandatangani."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Richiede CydiaSubstrate. L'app non lo include, quindi RyukSign aggiunge automaticamente ElleKit durante la firma."
+            "value": "Richiede CydiaSubstrate. L'app non lo include, quindi WasmSign aggiunge automaticamente ElleKit durante la firma."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "CydiaSubstrateが必要です。アプリに含まれていないため、RyukSignは署名時にElleKitを自動で追加します。"
+            "value": "CydiaSubstrateが必要です。アプリに含まれていないため、WasmSignは署名時にElleKitを自動で追加します。"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wymaga CydiaSubstrate. Aplikacja go nie zawiera, więc RyukSign automatycznie dodaje ElleKit podczas podpisywania."
+            "value": "Wymaga CydiaSubstrate. Aplikacja go nie zawiera, więc WasmSign automatycznie dodaje ElleKit podczas podpisywania."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Требует CydiaSubstrate. Приложение его не содержит, поэтому RyukSign автоматически добавляет ElleKit при подписи."
+            "value": "Требует CydiaSubstrate. Приложение его не содержит, поэтому WasmSign автоматически добавляет ElleKit при подписи."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "CydiaSubstrate gerektirir. Uygulama bunu içermiyor, bu yüzden RyukSign imzalarken otomatik olarak ElleKit ekler."
+            "value": "CydiaSubstrate gerektirir. Uygulama bunu içermiyor, bu yüzden WasmSign imzalarken otomatik olarak ElleKit ekler."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cần CydiaSubstrate. Ứng dụng không có sẵn nó, nên RyukSign tự động thêm ElleKit khi ký."
+            "value": "Cần CydiaSubstrate. Ứng dụng không có sẵn nó, nên WasmSign tự động thêm ElleKit khi ký."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "需要 CydiaSubstrate。应用未包含它，因此 RyukSign 会在签名时自动添加 ElleKit。"
+            "value": "需要 CydiaSubstrate。应用未包含它，因此 WasmSign 会在签名时自动添加 ElleKit。"
           }
         }
       }
@@ -60606,88 +60175,6 @@
         }
       }
     },
-    "Premium RyukSign": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign بريميوم"
-          }
-        },
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Premium RyukSign"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Premium RyukSign"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign Premium"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign Premium"
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Premium RyukSign"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign Premium"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSignプレミアム"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Premium RyukSign"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Премиум RyukSign"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Premium RyukSign"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Premium RyukSign"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign 高级版"
-          }
-        }
-      }
-    },
     "Preparing to sign %@": {
       "extractionState": "stale",
       "localizations": {
@@ -63999,174 +63486,85 @@
         }
       }
     },
-    "Reopen RyukSign to keep the server reachable.": {
+    "Reopen WasmSign to keep the server reachable.": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "افتح RyukSign تاني عشان السيرفر يفضل متاح."
+            "value": "افتح WasmSign تاني عشان السيرفر يفضل متاح."
           }
         },
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Znovu otevřete RyukSign, aby server zůstal dostupný."
+            "value": "Znovu otevřete WasmSign, aby server zůstal dostupný."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Öffne RyukSign erneut, um den Server erreichbar zu halten."
+            "value": "Öffne WasmSign erneut, um den Server erreichbar zu halten."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vuelve a abrir RyukSign para mantener el servidor accesible."
+            "value": "Vuelve a abrir WasmSign para mantener el servidor accesible."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rouvrez RyukSign pour garder le serveur accessible."
+            "value": "Rouvrez WasmSign pour garder le serveur accessible."
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Buka kembali RyukSign untuk menjaga server tetap dapat diakses."
+            "value": "Buka kembali WasmSign untuk menjaga server tetap dapat diakses."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Riapri RyukSign per mantenere il server raggiungibile."
+            "value": "Riapri WasmSign per mantenere il server raggiungibile."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "サーバーへの接続を維持するには、RyukSignを再度開いてください。"
+            "value": "サーバーへの接続を維持するには、WasmSignを再度開いてください。"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Otwórz ponownie RyukSign, aby utrzymać dostępność serwera."
+            "value": "Otwórz ponownie WasmSign, aby utrzymać dostępność serwera."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Откройте RyukSign заново, чтобы сервер оставался доступным."
+            "value": "Откройте WasmSign заново, чтобы сервер оставался доступным."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sunucuya erişilebilir tutmak için RyukSign'ı yeniden açın."
+            "value": "Sunucuya erişilebilir tutmak için WasmSign'ı yeniden açın."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mở lại RyukSign để giữ máy chủ truy cập được."
+            "value": "Mở lại WasmSign để giữ máy chủ truy cập được."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "重新打开 RyukSign 以保持服务器可访问。"
-          }
-        }
-      }
-    },
-    "Reopen the Save to Files picker at the last folder you used instead of always starting at the RyukSign documents folder.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "يفتح منتقي ‎«احفظ في الملفات»‎ عند آخر مجلد استخدمته بدل ما يبدأ على طول من مجلد مستندات RyukSign."
-          }
-        },
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Znovu otevře výběr Uložit do Souborů v naposledy použité složce místo toho, aby vždy začínal ve složce dokumentů RyukSign."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Öffnet die Auswahl „In Dateien sichern“ wieder im zuletzt verwendeten Ordner, statt immer im RyukSign-Dokumentenordner zu starten."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reopen the Save to Files picker at the last folder you used instead of always starting at the RyukSign documents folder."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vuelve a abrir el selector Guardar en Archivos en la última carpeta usada en lugar de empezar siempre en la carpeta de documentos de RyukSign."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rouvre le sélecteur « Enregistrer dans Fichiers » sur le dernier dossier utilisé au lieu de toujours démarrer dans le dossier de documents RyukSign."
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Buka kembali pemilih Simpan ke Berkas di folder terakhir yang Anda gunakan alih-alih selalu mulai di folder dokumen RyukSign."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Riapre il selettore Salva su File nell’ultima cartella usata invece di partire sempre dalla cartella documenti di RyukSign."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "「ファイルに保存」を開く際、毎回RyukSignの書類フォルダではなく、最後に使用したフォルダから開きます。"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ponownie otwiera wybór Zapisz w Plikach w ostatnio używanym folderze zamiast zawsze zaczynać w folderze dokumentów RyukSign."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Открывать выбор «Сохранить в Файлы» в последней использованной папке вместо того, чтобы всегда начинать с папки документов RyukSign."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dosyalara Kaydet seçiciyi her zaman RyukSign belgeler klasöründe başlatmak yerine en son kullandığınız klasörde yeniden açar."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mở lại bộ chọn Lưu vào Tệp tại thư mục bạn dùng gần nhất thay vì luôn bắt đầu ở thư mục tài liệu RyukSign."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在你上次使用的文件夹重新打开“存储到文件”选择器，而不是总是从 RyukSign 文档文件夹开始。"
+            "value": "重新打开 WasmSign 以保持服务器可访问。"
           }
         }
       }
@@ -67539,257 +66937,85 @@
         }
       }
     },
-    "RyukSign is free software under the GPL-3.0 license, derived from Feather by claration. The complete corresponding source is available at the Source Code link above.": {
+    "WasmSign unpacks the .deb and injects each dylib/framework and copies bundles automatically.": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSign برنامج حر برخصة GPL-3.0، مشتق من Feather بتاع claration. الكود المصدري الكامل المقابل متاح من رابط الكود المصدري اللي فوق."
+            "value": "WasmSign بيفك ملف .deb وبيحقن كل dylib/framework وبينسخ الـ bundles تلقائيًا."
           }
         },
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSign je svobodný software pod licencí GPL-3.0, odvozený z Feather od claration. Kompletní odpovídající zdrojový kód je dostupný přes odkaz Zdrojový kód výše."
+            "value": "WasmSign rozbalí .deb, injektuje každý dylib/framework a automaticky zkopíruje bundly."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSign ist freie Software unter der GPL-3.0-Lizenz, abgeleitet von Feather von claration. Der vollständige zugehörige Quellcode ist über den Link „Quellcode“ oben verfügbar."
+            "value": "WasmSign entpackt die .deb, injiziert jede dylib/jedes Framework und kopiert Bundles automatisch."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSign es software libre bajo la licencia GPL-3.0, derivado de Feather de claration. El código fuente correspondiente completo está disponible en el enlace Código fuente de arriba."
+            "value": "WasmSign descomprime el .deb e inyecta cada dylib/framework y copia los bundles automáticamente."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSign est un logiciel libre sous licence GPL-3.0, dérivé de Feather par claration. Le code source complet correspondant est disponible via le lien Code source ci-dessus."
+            "value": "WasmSign décompresse le .deb, injecte chaque dylib/framework et copie les bundles automatiquement."
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSign adalah perangkat lunak bebas di bawah lisensi GPL-3.0, diturunkan dari Feather oleh claration. Sumber lengkap yang sesuai tersedia di tautan Source Code di atas."
+            "value": "WasmSign membongkar .deb dan menginjeksikan setiap dylib/framework serta menyalin bundle secara otomatis."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSign è software libero sotto licenza GPL-3.0, derivato da Feather di claration. Il codice sorgente completo corrispondente è disponibile al link Codice sorgente qui sopra."
+            "value": "WasmSign decomprime il .deb, inietta ogni dylib/framework e copia automaticamente i bundle."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSignはclaration氏のFeatherから派生したGPL-3.0ライセンスのフリーソフトウェアです。対応する完全なソースコードは、上の「ソースコード」リンクから入手できます。"
+            "value": "WasmSignが.debを展開し、各dylibやフレームワークのインジェクトとバンドルのコピーを自動で行います。"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSign to wolne oprogramowanie na licencji GPL-3.0, oparte na Feather autorstwa Samary (claration). Kompletny odpowiadający kod źródłowy jest dostępny pod linkiem Kod źródłowy powyżej."
+            "value": "WasmSign rozpakowuje plik .deb, wstrzykuje każdy dylib/framework i automatycznie kopiuje bundle."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSign — свободное ПО под лицензией GPL-3.0, основанное на Feather от claration. Полный исходный код доступен по ссылке «Исходный код» выше."
+            "value": "WasmSign распаковывает .deb, внедряет каждую dylib/framework и автоматически копирует bundle."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSign, claration tarafından geliştirilen Feather'dan türetilen, GPL-3.0 lisansı altındaki özgür bir yazılımdır. İlgili kaynak kodun tamamı yukarıdaki Source Code bağlantısında mevcuttur."
+            "value": "WasmSign, .deb dosyasını açar, her dylib/framework'ü enjekte eder ve bundle'ları otomatik olarak kopyalar."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSign là phần mềm tự do theo giấy phép GPL-3.0, dựa trên Feather của claration. Toàn bộ mã nguồn tương ứng có sẵn tại liên kết Source Code phía trên."
+            "value": "WasmSign giải nén .deb và chèn từng dylib/framework, đồng thời tự động sao chép các bundle."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSign 是基于 GPL-3.0 许可证的自由软件，衍生自 claration 的 Feather。完整的对应源代码可通过上方的源代码链接获取。"
-          }
-        }
-      }
-    },
-    "RyukSign unpacks the .deb and injects each dylib/framework and copies bundles automatically.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign بيفك ملف .deb وبيحقن كل dylib/framework وبينسخ الـ bundles تلقائيًا."
-          }
-        },
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign rozbalí .deb, injektuje každý dylib/framework a automaticky zkopíruje bundly."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign entpackt die .deb, injiziert jede dylib/jedes Framework und kopiert Bundles automatisch."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign descomprime el .deb e inyecta cada dylib/framework y copia los bundles automáticamente."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign décompresse le .deb, injecte chaque dylib/framework et copie les bundles automatiquement."
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign membongkar .deb dan menginjeksikan setiap dylib/framework serta menyalin bundle secara otomatis."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign decomprime il .deb, inietta ogni dylib/framework e copia automaticamente i bundle."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSignが.debを展開し、各dylibやフレームワークのインジェクトとバンドルのコピーを自動で行います。"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign rozpakowuje plik .deb, wstrzykuje każdy dylib/framework i automatycznie kopiuje bundle."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign распаковывает .deb, внедряет каждую dylib/framework и автоматически копирует bundle."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign, .deb dosyasını açar, her dylib/framework'ü enjekte eder ve bundle'ları otomatik olarak kopyalar."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign giải nén .deb và chèn từng dylib/framework, đồng thời tự động sao chép các bundle."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign 会自动解包 .deb，注入其中的每个 dylib/framework 并复制 bundle。"
-          }
-        }
-      }
-    },
-    "RyukSign will restart to apply the backup.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign هيعمل ريستارت عشان يطبّق النسخة الاحتياطية."
-          }
-        },
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign se restartuje, aby se záloha projevila."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign wird neu gestartet, um das Backup anzuwenden."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign will restart to apply the backup."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign se reiniciará para aplicar la copia de seguridad."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign va redémarrer pour appliquer la sauvegarde."
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign akan dimulai ulang untuk menerapkan cadangan."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign verrà riavviato per applicare il backup."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "バックアップを適用するため、RyukSignを再起動します。"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign uruchomi się ponownie, aby zastosować kopię zapasową."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign перезапустится, чтобы применить резервную копию."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Yedeği uygulamak için RyukSign yeniden başlatılacak."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign sẽ khởi động lại để áp dụng bản sao lưu."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign 将重启以应用备份。"
+            "value": "WasmSign 会自动解包 .deb，注入其中的每个 dylib/framework 并复制 bundle。"
           }
         }
       }
@@ -71772,95 +70998,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "重新签名"
-          }
-        }
-      }
-    },
-    "Sign with the certificate you first installed RyukSign with, or iOS won't update it in place.": {
-      "extractionState": "stale",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "وقّع بالشهادة اللي ثبّت بيها RyukSign أول مرة، وإلا iOS مش هيحدّثه في مكانه."
-          }
-        },
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Podepište certifikátem, kterým jste RyukSign původně nainstalovali, jinak jej iOS neaktualizuje na místě."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Signiere mit dem Zertifikat, mit dem du RyukSign ursprünglich installiert hast, sonst aktualisiert iOS es nicht direkt."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sign with the certificate you first installed RyukSign with, or iOS won't update it in place."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Firma con el certificado con el que instalaste RyukSign por primera vez, o iOS no lo actualizará en su lugar."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Signez avec le certificat utilisé lors de la première installation de RyukSign, sinon iOS ne le mettra pas à jour sur place."
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tanda tangani dengan sertifikat yang Anda gunakan saat pertama memasang RyukSign, atau iOS tidak akan memperbaruinya di tempat."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Firma con il certificato con cui hai installato RyukSign la prima volta, altrimenti iOS non lo aggiornerà sul posto."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSignを最初にインストールした際と同じ証明書で署名してください。異なる証明書ではiOS上で上書きアップデートできません。"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Podpisz certyfikatem, którym pierwotnie zainstalowano RyukSign, w przeciwnym razie iOS nie zaktualizuje go w miejscu."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Подпишите тем сертификатом, которым вы изначально установили RyukSign, иначе iOS не обновит его на месте."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign'i ilk kurduğunuz sertifikayla imzalayın, aksi halde iOS onu yerinde güncellemez."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ký bằng chứng chỉ bạn đã dùng khi cài RyukSign lần đầu, nếu không iOS sẽ không cập nhật tại chỗ."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "请使用你最初安装 RyukSign 时所用的证书签名，否则 iOS 不会就地更新。"
           }
         }
       }
@@ -78675,91 +77812,91 @@
         }
       }
     },
-    "This file isn't a valid RyukSign backup.": {
+    "This file isn't a valid WasmSign backup.": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "الملف ده مش نسخة احتياطية صالحة من RyukSign."
+            "value": "الملف ده مش نسخة احتياطية صالحة من WasmSign."
           }
         },
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tento soubor není platná záloha RyukSign."
+            "value": "Tento soubor není platná záloha WasmSign."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diese Datei ist kein gültiges RyukSign-Backup."
+            "value": "Diese Datei ist kein gültiges WasmSign-Backup."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This file isn't a valid RyukSign backup."
+            "value": "This file isn't a valid WasmSign backup."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Este archivo no es una copia de seguridad válida de RyukSign."
+            "value": "Este archivo no es una copia de seguridad válida de WasmSign."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ce fichier n'est pas une sauvegarde RyukSign valide."
+            "value": "Ce fichier n'est pas une sauvegarde WasmSign valide."
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "File ini bukan cadangan RyukSign yang valid."
+            "value": "File ini bukan cadangan WasmSign yang valid."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Questo file non è un backup RyukSign valido."
+            "value": "Questo file non è un backup WasmSign valido."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このファイルは有効なRyukSignバックアップではありません。"
+            "value": "このファイルは有効なWasmSignバックアップではありません。"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ten plik nie jest prawidłową kopią zapasową RyukSign."
+            "value": "Ten plik nie jest prawidłową kopią zapasową WasmSign."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Этот файл не является допустимой резервной копией RyukSign."
+            "value": "Этот файл не является допустимой резервной копией WasmSign."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bu dosya geçerli bir RyukSign yedeği değil."
+            "value": "Bu dosya geçerli bir WasmSign yedeği değil."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tệp này không phải là bản sao lưu RyukSign hợp lệ."
+            "value": "Tệp này không phải là bản sao lưu WasmSign hợp lệ."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此文件不是有效的 RyukSign 备份。"
+            "value": "此文件不是有效的 WasmSign 备份。"
           }
         }
       }
@@ -79187,88 +78324,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "此插件没有版本"
-          }
-        }
-      }
-    },
-    "This will remove all RyukSign premium repositories and clear your activation. You will need a new key to reactivate.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ده هيشيل كل مستودعات بريميوم RyukSign ويمسح تفعيلك. هتحتاج مفتاح جديد عشان تفعّل تاني."
-          }
-        },
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tímto se odstraní všechny premium repozitáře RyukSign a vymaže vaše aktivace. K opětovné aktivaci budete potřebovat nový klíč."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dadurch werden alle RyukSign-Premium-Repositories entfernt und deine Aktivierung gelöscht. Zum erneuten Aktivieren benötigst du einen neuen Schlüssel."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Esto eliminará todos los repositorios premium de RyukSign y borrará tu activación. Necesitarás una nueva clave para reactivarlo."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cela supprimera tous les dépôts premium RyukSign et effacera votre activation. Vous aurez besoin d'une nouvelle clé pour réactiver."
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ini akan menghapus semua repositori premium RyukSign dan menghapus aktivasi Anda. Anda akan memerlukan kunci baru untuk mengaktifkan kembali."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Questo rimuoverà tutti i repository premium di RyukSign e cancellerà la tua attivazione. Avrai bisogno di una nuova chiave per riattivare."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "すべてのRyukSignプレミアムリポジトリを削除し、有効化を解除します。再有効化には新しいキーが必要です。"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Spowoduje to usunięcie wszystkich repozytoriów premium RyukSign i wyczyszczenie aktywacji. Do ponownej aktywacji będziesz potrzebować nowego klucza."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Это удалит все премиум-репозитории RyukSign и очистит вашу активацию. Для повторной активации потребуется новый ключ."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bu işlem tüm RyukSign premium depolarını kaldırır ve etkinleştirmenizi temizler. Yeniden etkinleştirmek için yeni bir anahtara ihtiyacınız olacak."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Thao tác này sẽ xóa tất cả các kho premium RyukSign và xóa kích hoạt của bạn. Bạn sẽ cần một khóa mới để kích hoạt lại."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "这将移除所有 RyukSign 高级仓库并清除你的激活记录。你将需要一个新密钥才能重新激活。"
           }
         }
       }
@@ -81680,95 +80735,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "用于上方所有没有自己自定义设置的文件。选择注入路径、文件夹，以及要注入到哪些应用扩展。"
-          }
-        }
-      }
-    },
-    "used by RyukSign": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "مستخدمة من RyukSign"
-          }
-        },
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "využívá RyukSign"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "von RyukSign belegt"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "used by RyukSign"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "usados por RyukSign"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "utilisés par RyukSign"
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "digunakan oleh RyukSign"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "usati da RyukSign"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSignが使用中"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "używane przez RyukSign"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "занято RyukSign"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign tarafından kullanılıyor"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "được RyukSign sử dụng"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign 已使用"
           }
         }
       }
@@ -84543,95 +83509,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "添加条目"
-          }
-        }
-      }
-    },
-    "RyukSign will set this": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign هيعيّن دي"
-          }
-        },
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign toto nastaví"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign setzt dies"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign will set this"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign lo establecerá"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign définira ceci"
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign akan mengatur ini"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign imposterà questo valore"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSignが設定します"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign to ustawi"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign задаст это значение"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign bunu ayarlayacak"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign sẽ đặt giá trị này"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign 将设置此项"
           }
         }
       }
@@ -94960,91 +93837,91 @@
         }
       }
     },
-    "Open Settings › Privacy & Security › Developer Mode and tap Pair with RyukSign.": {
+    "Open Settings › Privacy & Security › Developer Mode and tap Pair with WasmSign.": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "افتح الإعدادات › الخصوصية والأمن › وضع المطور ودوس Pair with RyukSign."
+            "value": "افتح الإعدادات › الخصوصية والأمن › وضع المطور ودوس Pair with WasmSign."
           }
         },
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Otevřete Nastavení › Soukromí a zabezpečení › Režim pro vývojáře a klepněte na Pair with RyukSign."
+            "value": "Otevřete Nastavení › Soukromí a zabezpečení › Režim pro vývojáře a klepněte na Pair with WasmSign."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Öffne Einstellungen › Datenschutz & Sicherheit › Entwicklermodus und tippe auf „Pair with RyukSign“."
+            "value": "Öffne Einstellungen › Datenschutz & Sicherheit › Entwicklermodus und tippe auf „Pair with WasmSign“."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open Settings › Privacy & Security › Developer Mode and tap Pair with RyukSign."
+            "value": "Open Settings › Privacy & Security › Developer Mode and tap Pair with WasmSign."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abre Ajustes › Privacidad y seguridad › Modo de desarrollador y toca Pair with RyukSign."
+            "value": "Abre Ajustes › Privacidad y seguridad › Modo de desarrollador y toca Pair with WasmSign."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ouvrez Réglages › Confidentialité et sécurité › Mode développeur et touchez Pair with RyukSign."
+            "value": "Ouvrez Réglages › Confidentialité et sécurité › Mode développeur et touchez Pair with WasmSign."
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Buka Pengaturan › Privasi & Keamanan › Mode Pengembang lalu ketuk Pair with RyukSign."
+            "value": "Buka Pengaturan › Privasi & Keamanan › Mode Pengembang lalu ketuk Pair with WasmSign."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apri Impostazioni › Privacy e sicurezza › Modalità sviluppatore e tocca Pair with RyukSign."
+            "value": "Apri Impostazioni › Privacy e sicurezza › Modalità sviluppatore e tocca Pair with WasmSign."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「設定 › プライバシーとセキュリティ › デベロッパモード」を開き、Pair with RyukSignをタップしてください。"
+            "value": "「設定 › プライバシーとセキュリティ › デベロッパモード」を開き、Pair with WasmSignをタップしてください。"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Otwórz Ustawienia › Prywatność i ochrona › Tryb dewelopera i stuknij Pair with RyukSign."
+            "value": "Otwórz Ustawienia › Prywatność i ochrona › Tryb dewelopera i stuknij Pair with WasmSign."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Откройте Настройки › Конфиденциальность и безопасность › Режим разработчика и нажмите Pair with RyukSign."
+            "value": "Откройте Настройки › Конфиденциальность и безопасность › Режим разработчика и нажмите Pair with WasmSign."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ayarlar › Gizlilik ve Güvenlik › Geliştirici Modu'nu açın ve Pair with RyukSign'a dokunun."
+            "value": "Ayarlar › Gizlilik ve Güvenlik › Geliştirici Modu'nu açın ve Pair with WasmSign'a dokunun."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mở Cài đặt › Quyền riêng tư & Bảo mật › Chế độ nhà phát triển và chạm Pair with RyukSign."
+            "value": "Mở Cài đặt › Quyền riêng tư & Bảo mật › Chế độ nhà phát triển và chạm Pair with WasmSign."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "打开“设置”›“隐私与安全性”›“开发者模式”，然后轻点 Pair with RyukSign。"
+            "value": "打开“设置”›“隐私与安全性”›“开发者模式”，然后轻点 Pair with WasmSign。"
           }
         }
       }
@@ -95672,91 +94549,91 @@
         }
       }
     },
-    "Your apps and certificates are safe, but the library couldn't be opened. Free up storage and restart RyukSign.\n\n%@": {
+    "Your apps and certificates are safe, but the library couldn't be opened. Free up storage and restart WasmSign.\n\n%@": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "تطبيقاتك وشهاداتك آمنة، بس معرفناش نفتح المكتبة. فضّي مساحة واعمل ريستارت لـ RyukSign.\n\n%@"
+            "value": "تطبيقاتك وشهاداتك آمنة، بس معرفناش نفتح المكتبة. فضّي مساحة واعمل ريستارت لـ WasmSign.\n\n%@"
           }
         },
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vaše aplikace a certifikáty jsou v bezpečí, ale knihovnu nelze otevřít. Uvolněte úložiště a restartujte RyukSign.\n\n%@"
+            "value": "Vaše aplikace a certifikáty jsou v bezpečí, ale knihovnu nelze otevřít. Uvolněte úložiště a restartujte WasmSign.\n\n%@"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deine Apps und Zertifikate sind sicher, aber die Mediathek konnte nicht geöffnet werden. Gib Speicher frei und starte RyukSign neu.\n\n%@"
+            "value": "Deine Apps und Zertifikate sind sicher, aber die Mediathek konnte nicht geöffnet werden. Gib Speicher frei und starte WasmSign neu.\n\n%@"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your apps and certificates are safe, but the library couldn't be opened. Free up storage and restart RyukSign.\n\n%@"
+            "value": "Your apps and certificates are safe, but the library couldn't be opened. Free up storage and restart WasmSign.\n\n%@"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tus apps y certificados están a salvo, pero no se pudo abrir la biblioteca. Libera espacio y reinicia RyukSign.\n\n%@"
+            "value": "Tus apps y certificados están a salvo, pero no se pudo abrir la biblioteca. Libera espacio y reinicia WasmSign.\n\n%@"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vos apps et certificats sont intacts, mais la bibliothèque n'a pas pu être ouverte. Libérez de l'espace et relancez RyukSign.\n\n%@"
+            "value": "Vos apps et certificats sont intacts, mais la bibliothèque n'a pas pu être ouverte. Libérez de l'espace et relancez WasmSign.\n\n%@"
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aplikasi dan sertifikat Anda aman, tetapi perpustakaan tidak dapat dibuka. Kosongkan penyimpanan dan mulai ulang RyukSign.\n\n%@"
+            "value": "Aplikasi dan sertifikat Anda aman, tetapi perpustakaan tidak dapat dibuka. Kosongkan penyimpanan dan mulai ulang WasmSign.\n\n%@"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "App e certificati sono al sicuro, ma non è stato possibile aprire la libreria. Libera spazio e riavvia RyukSign.\n\n%@"
+            "value": "App e certificati sono al sicuro, ma non è stato possibile aprire la libreria. Libera spazio e riavvia WasmSign.\n\n%@"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "アプリと証明書は無事ですが、ライブラリを開けませんでした。ストレージを空けて RyukSign を再起動してください。\n\n%@"
+            "value": "アプリと証明書は無事ですが、ライブラリを開けませんでした。ストレージを空けて WasmSign を再起動してください。\n\n%@"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Twoje aplikacje i certyfikaty są bezpieczne, ale nie udało się otworzyć biblioteki. Zwolnij miejsce i uruchom ponownie RyukSign.\n\n%@"
+            "value": "Twoje aplikacje i certyfikaty są bezpieczne, ale nie udało się otworzyć biblioteki. Zwolnij miejsce i uruchom ponownie WasmSign.\n\n%@"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ваши приложения и сертификаты в безопасности, но медиатеку не удалось открыть. Освободите место и перезапустите RyukSign.\n\n%@"
+            "value": "Ваши приложения и сертификаты в безопасности, но медиатеку не удалось открыть. Освободите место и перезапустите WasmSign.\n\n%@"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uygulamalarınız ve sertifikalarınız güvende, ancak kitaplık açılamadı. Depolama alanı açın ve RyukSign'ı yeniden başlatın.\n\n%@"
+            "value": "Uygulamalarınız ve sertifikalarınız güvende, ancak kitaplık açılamadı. Depolama alanı açın ve WasmSign'ı yeniden başlatın.\n\n%@"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ứng dụng và chứng chỉ của bạn vẫn an toàn, nhưng không thể mở thư viện. Hãy giải phóng dung lượng và khởi động lại RyukSign.\n\n%@"
+            "value": "Ứng dụng và chứng chỉ của bạn vẫn an toàn, nhưng không thể mở thư viện. Hãy giải phóng dung lượng và khởi động lại WasmSign.\n\n%@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "你的应用和证书都安全，但无法打开资源库。请释放存储空间并重新启动 RyukSign。\n\n%@"
+            "value": "你的应用和证书都安全，但无法打开资源库。请释放存储空间并重新启动 WasmSign。\n\n%@"
           }
         }
       }
@@ -96562,91 +95439,91 @@
         }
       }
     },
-    "Cannot connect to RyukSign server. Please try again later.": {
+    "Cannot connect to WasmSign server. Please try again later.": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "معرفناش نتصل بسيرفر RyukSign. جرّب بعدين."
+            "value": "معرفناش نتصل بسيرفر WasmSign. جرّب بعدين."
           }
         },
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nelze se připojit k serveru RyukSign. Zkuste to prosím později."
+            "value": "Nelze se připojit k serveru WasmSign. Zkuste to prosím později."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verbindung zum RyukSign-Server nicht möglich. Bitte versuche es später erneut."
+            "value": "Verbindung zum WasmSign-Server nicht möglich. Bitte versuche es später erneut."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cannot connect to RyukSign server. Please try again later."
+            "value": "Cannot connect to WasmSign server. Please try again later."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se puede conectar al servidor de RyukSign. Inténtalo de nuevo más tarde."
+            "value": "No se puede conectar al servidor de WasmSign. Inténtalo de nuevo más tarde."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Impossible de se connecter au serveur RyukSign. Réessayez plus tard."
+            "value": "Impossible de se connecter au serveur WasmSign. Réessayez plus tard."
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tidak dapat terhubung ke server RyukSign. Silakan coba lagi nanti."
+            "value": "Tidak dapat terhubung ke server WasmSign. Silakan coba lagi nanti."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Impossibile connettersi al server RyukSign. Riprova più tardi."
+            "value": "Impossibile connettersi al server WasmSign. Riprova più tardi."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSign サーバーに接続できません。しばらくしてからもう一度お試しください。"
+            "value": "WasmSign サーバーに接続できません。しばらくしてからもう一度お試しください。"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nie można połączyć się z serwerem RyukSign. Spróbuj ponownie później."
+            "value": "Nie można połączyć się z serwerem WasmSign. Spróbuj ponownie później."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Не удаётся подключиться к серверу RyukSign. Повторите попытку позже."
+            "value": "Не удаётся подключиться к серверу WasmSign. Повторите попытку позже."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSign sunucusuna bağlanılamıyor. Lütfen daha sonra tekrar deneyin."
+            "value": "WasmSign sunucusuna bağlanılamıyor. Lütfen daha sonra tekrar deneyin."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Không thể kết nối với máy chủ RyukSign. Vui lòng thử lại sau."
+            "value": "Không thể kết nối với máy chủ WasmSign. Vui lòng thử lại sau."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法连接到 RyukSign 服务器，请稍后再试。"
+            "value": "无法连接到 WasmSign 服务器，请稍后再试。"
           }
         }
       }
@@ -101012,91 +99889,91 @@
         }
       }
     },
-    "RyukSign server is currently unavailable (Error %lld). Please try again later.": {
+    "WasmSign server is currently unavailable (Error %lld). Please try again later.": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "سيرفر RyukSign مش متاح دلوقتي (خطأ %lld). جرّب بعدين."
+            "value": "سيرفر WasmSign مش متاح دلوقتي (خطأ %lld). جرّب بعدين."
           }
         },
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Server RyukSign je momentálně nedostupný (chyba %lld). Zkuste to prosím později."
+            "value": "Server WasmSign je momentálně nedostupný (chyba %lld). Zkuste to prosím později."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der RyukSign-Server ist derzeit nicht erreichbar (Fehler %lld). Bitte versuche es später erneut."
+            "value": "Der WasmSign-Server ist derzeit nicht erreichbar (Fehler %lld). Bitte versuche es später erneut."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSign server is currently unavailable (Error %lld). Please try again later."
+            "value": "WasmSign server is currently unavailable (Error %lld). Please try again later."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El servidor de RyukSign no está disponible en este momento (error %lld). Inténtalo de nuevo más tarde."
+            "value": "El servidor de WasmSign no está disponible en este momento (error %lld). Inténtalo de nuevo más tarde."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le serveur RyukSign est actuellement indisponible (erreur %lld). Réessayez plus tard."
+            "value": "Le serveur WasmSign est actuellement indisponible (erreur %lld). Réessayez plus tard."
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Server RyukSign sedang tidak tersedia (Kesalahan %lld). Silakan coba lagi nanti."
+            "value": "Server WasmSign sedang tidak tersedia (Kesalahan %lld). Silakan coba lagi nanti."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Il server RyukSign al momento non è disponibile (errore %lld). Riprova più tardi."
+            "value": "Il server WasmSign al momento non è disponibile (errore %lld). Riprova più tardi."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSign サーバーは現在利用できません（エラー %lld）。しばらくしてからもう一度お試しください。"
+            "value": "WasmSign サーバーは現在利用できません（エラー %lld）。しばらくしてからもう一度お試しください。"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Serwer RyukSign jest obecnie niedostępny (błąd %lld). Spróbuj ponownie później."
+            "value": "Serwer WasmSign jest obecnie niedostępny (błąd %lld). Spróbuj ponownie później."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Сервер RyukSign сейчас недоступен (ошибка %lld). Повторите попытку позже."
+            "value": "Сервер WasmSign сейчас недоступен (ошибка %lld). Повторите попытку позже."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSign sunucusu şu anda kullanılamıyor (Hata %lld). Lütfen daha sonra tekrar deneyin."
+            "value": "WasmSign sunucusu şu anda kullanılamıyor (Hata %lld). Lütfen daha sonra tekrar deneyin."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Máy chủ RyukSign hiện không khả dụng (Lỗi %lld). Vui lòng thử lại sau."
+            "value": "Máy chủ WasmSign hiện không khả dụng (Lỗi %lld). Vui lòng thử lại sau."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSign 服务器当前不可用（错误 %lld），请稍后再试。"
+            "value": "WasmSign 服务器当前不可用（错误 %lld），请稍后再试。"
           }
         }
       }
@@ -105814,95 +104691,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "应用更新"
-          }
-        }
-      }
-    },
-    "RyukSign Updates": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "تحديثات RyukSign"
-          }
-        },
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aktualizace RyukSign"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign-Updates"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign Updates"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Actualizaciones de RyukSign"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mises à jour de RyukSign"
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pembaruan RyukSign"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aggiornamenti di RyukSign"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSignのアップデート"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aktualizacje RyukSign"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Обновления RyukSign"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign Güncellemeleri"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cập nhật RyukSign"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign 更新"
           }
         }
       }
@@ -115159,95 +113947,6 @@
         }
       }
     },
-    "Matched by contents, so a fake with the same name is still scanned. RyukSign's guard and ElleKit are always allowed. Hold a binary in a scan to add it.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "المطابقة بالمحتوى، فأي ملف مزيف بنفس الاسم هيتفحص برضه. حارس RyukSign وElleKit مسموح بيهم على طول. دوس مطوّل على باينري في الفحص عشان تضيفه."
-          }
-        },
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Porovnává se obsah, takže podvrh se stejným názvem se dál kontroluje. Ochrana RyukSign a ElleKit jsou povoleny vždy. Binárku přidáte podržením ve výsledcích kontroly."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Abgleich nach Inhalt, eine Fälschung mit gleichem Namen wird also weiter geprüft. Der RyukSign-Schutz und ElleKit sind immer erlaubt. Halte eine Binärdatei in einer Prüfung gedrückt, um sie hinzuzufügen."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Matched by contents, so a fake with the same name is still scanned. RyukSign's guard and ElleKit are always allowed. Hold a binary in a scan to add it."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se comparan por contenido, así que una falsificación con el mismo nombre se sigue analizando. La protección de RyukSign y ElleKit siempre están permitidas. Mantén pulsado un binario en un análisis para añadirlo."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Comparés par contenu, une imitation du même nom reste donc analysée. La protection de RyukSign et ElleKit sont toujours autorisées. Maintenez un binaire dans une analyse pour l’ajouter."
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dicocokkan berdasarkan isi, jadi file palsu bernama sama tetap dipindai. Penjaga RyukSign dan ElleKit selalu diizinkan. Tahan biner di hasil pindaian untuk menambahkannya."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Confrontati per contenuto, quindi un falso con lo stesso nome viene comunque scansionato. La protezione di RyukSign ed ElleKit sono sempre consentite. Tieni premuto un binario in una scansione per aggiungerlo."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "内容で照合するので、同じ名前の偽物は引き続きスキャンされます。RyukSign のガードと ElleKit は常に許可されます。スキャン結果でバイナリを長押しすると追加できます。"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dopasowanie po zawartości, więc podróbka o tej samej nazwie nadal jest skanowana. Zabezpieczenie RyukSign i ElleKit są zawsze dozwolone. Przytrzymaj plik binarny w wynikach skanu, aby go dodać."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Сверяется по содержимому, поэтому подделка с тем же именем всё равно проверяется. Защита RyukSign и ElleKit разрешены всегда. Удерживайте бинарник в результатах проверки, чтобы добавить его."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "İçeriğe göre eşleşir, aynı adlı sahte dosya yine taranır. RyukSign koruması ve ElleKit her zaman izinlidir. Eklemek için tarama sonucunda bir ikili dosyaya basılı tutun."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Khớp theo nội dung, nên tệp giả cùng tên vẫn bị quét. Lớp bảo vệ của RyukSign và ElleKit luôn được cho phép. Nhấn giữ một tệp nhị phân trong kết quả quét để thêm."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "按内容匹配，同名的伪造文件仍会被扫描。RyukSign 的防护和 ElleKit 始终被允许。在扫描结果中长按二进制文件即可添加。"
-          }
-        }
-      }
-    },
     "Menu Items": {
       "extractionState": "manual",
       "localizations": {
@@ -115333,95 +114032,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "菜单项"
-          }
-        }
-      }
-    },
-    "Named like RyukSign's guard but not this version. Re-sign to replace it.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "اسمه زي حارس RyukSign بس مش الإصدار ده. وقّع من جديد عشان تبدّله."
-          }
-        },
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Jmenuje se jako ochrana RyukSign, ale není to tato verze. Znovu podepište, aby se nahradila."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Heißt wie der RyukSign-Schutz, ist aber nicht diese Version. Neu signieren, um ihn zu ersetzen."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Named like RyukSign's guard but not this version. Re-sign to replace it."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se llama como la protección de RyukSign pero no es esta versión. Vuelve a firmar para reemplazarla."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Porte le nom de la protection de RyukSign mais pas de cette version. Resignez pour la remplacer."
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bernama seperti penjaga RyukSign tetapi bukan versi ini. Tandatangani ulang untuk menggantinya."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ha il nome della protezione di RyukSign ma non è questa versione. Rifirma per sostituirla."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign のガードと同じ名前ですが、このバージョンではありません。再署名すると置き換わります。"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nazywa się jak zabezpieczenie RyukSign, ale to nie ta wersja. Podpisz ponownie, aby je zastąpić."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Называется как защита RyukSign, но это не эта версия. Переподпишите, чтобы заменить её."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign korumasıyla aynı adda ama bu sürüm değil. Değiştirmek için yeniden imzalayın."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Có tên như lớp bảo vệ của RyukSign nhưng không phải phiên bản này. Ký lại để thay thế."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "名称与 RyukSign 的防护相同，但不是此版本。重新签名即可替换。"
           }
         }
       }
@@ -118037,84 +116647,84 @@
         }
       }
     },
-    "Can't reach RyukSign. Keep it open on your device, or turn on Keep Alive.": {
+    "Can't reach WasmSign. Keep it open on your device, or turn on Keep Alive.": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "معرفناش نوصل لـ RyukSign. خليه مفتوح على جهازك أو فعّل خليه شغّال."
+            "value": "معرفناش نوصل لـ WasmSign. خليه مفتوح على جهازك أو فعّل خليه شغّال."
           }
         },
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSign není dostupný. Nechte ho v zařízení otevřený nebo zapněte Udržet aktivní."
+            "value": "WasmSign není dostupný. Nechte ho v zařízení otevřený nebo zapněte Udržet aktivní."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSign ist nicht erreichbar. Lass es auf deinem Gerät geöffnet oder aktiviere „Aktiv halten“."
+            "value": "WasmSign ist nicht erreichbar. Lass es auf deinem Gerät geöffnet oder aktiviere „Aktiv halten“."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se puede acceder a RyukSign. Mantenlo abierto en tu dispositivo o activa Mantener activo."
+            "value": "No se puede acceder a WasmSign. Mantenlo abierto en tu dispositivo o activa Mantener activo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSign est injoignable. Gardez-le ouvert sur votre appareil ou activez Garder actif."
+            "value": "WasmSign est injoignable. Gardez-le ouvert sur votre appareil ou activez Garder actif."
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSign tidak dapat dijangkau. Biarkan terbuka di perangkat, atau aktifkan Tetap Aktif."
+            "value": "WasmSign tidak dapat dijangkau. Biarkan terbuka di perangkat, atau aktifkan Tetap Aktif."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSign non è raggiungibile. Tienilo aperto sul dispositivo o attiva Mantieni attivo."
+            "value": "WasmSign non è raggiungibile. Tienilo aperto sul dispositivo o attiva Mantieni attivo."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSignに接続できません。デバイスで開いたままにするか、常時接続をオンにしてください。"
+            "value": "WasmSignに接続できません。デバイスで開いたままにするか、常時接続をオンにしてください。"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nie można połączyć się z RyukSign. Pozostaw aplikację otwartą lub włącz podtrzymywanie."
+            "value": "Nie można połączyć się z WasmSign. Pozostaw aplikację otwartą lub włącz podtrzymywanie."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSign недоступен. Оставьте его открытым на устройстве или включите поддержание активности."
+            "value": "WasmSign недоступен. Оставьте его открытым на устройстве или включите поддержание активности."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSign'a ulaşılamıyor. Cihazınızda açık tutun veya Aktif Tut'u açın."
+            "value": "WasmSign'a ulaşılamıyor. Cihazınızda açık tutun veya Aktif Tut'u açın."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Không kết nối được RyukSign. Hãy giữ ứng dụng mở trên thiết bị hoặc bật Giữ hoạt động."
+            "value": "Không kết nối được WasmSign. Hãy giữ ứng dụng mở trên thiết bị hoặc bật Giữ hoạt động."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法连接 RyukSign。请在设备上保持打开，或开启保持活动。"
+            "value": "无法连接 WasmSign。请在设备上保持打开，或开启保持活动。"
           }
         }
       }
@@ -120415,84 +119025,84 @@
         }
       }
     },
-    "RyukSign needs this folder, so it can't be changed.": {
+    "WasmSign needs this folder, so it can't be changed.": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSign محتاج المجلد ده، فماينفعش يتغيّر."
+            "value": "WasmSign محتاج المجلد ده، فماينفعش يتغيّر."
           }
         },
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSign tuto složku potřebuje, nelze ji měnit."
+            "value": "WasmSign tuto složku potřebuje, nelze ji měnit."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSign braucht diesen Ordner, er kann nicht geändert werden."
+            "value": "WasmSign braucht diesen Ordner, er kann nicht geändert werden."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSign necesita esta carpeta, así que no se puede cambiar."
+            "value": "WasmSign necesita esta carpeta, así que no se puede cambiar."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSign a besoin de ce dossier, il ne peut pas être modifié."
+            "value": "WasmSign a besoin de ce dossier, il ne peut pas être modifié."
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSign membutuhkan folder ini, jadi tidak dapat diubah."
+            "value": "WasmSign membutuhkan folder ini, jadi tidak dapat diubah."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSign ha bisogno di questa cartella, non può essere modificata."
+            "value": "WasmSign ha bisogno di questa cartella, non può essere modificata."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSignが使用するフォルダのため変更できません。"
+            "value": "WasmSignが使用するフォルダのため変更できません。"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSign potrzebuje tego folderu, więc nie można go zmienić."
+            "value": "WasmSign potrzebuje tego folderu, więc nie można go zmienić."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Эта папка нужна RyukSign, её нельзя изменить."
+            "value": "Эта папка нужна WasmSign, её нельзя изменить."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSign bu klasöre ihtiyaç duyuyor, değiştirilemez."
+            "value": "WasmSign bu klasöre ihtiyaç duyuyor, değiştirilemez."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSign cần thư mục này nên không thể thay đổi."
+            "value": "WasmSign cần thư mục này nên không thể thay đổi."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSign 需要此文件夹，无法更改。"
+            "value": "WasmSign 需要此文件夹，无法更改。"
           }
         }
       }
@@ -122055,84 +120665,84 @@
         }
       }
     },
-    "Open RyukSign on your device to continue.": {
+    "Open WasmSign on your device to continue.": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "افتح RyukSign على جهازك عشان تكمّل."
+            "value": "افتح WasmSign على جهازك عشان تكمّل."
           }
         },
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pokračujte otevřením RyukSign v zařízení."
+            "value": "Pokračujte otevřením WasmSign v zařízení."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Öffne RyukSign auf deinem Gerät, um fortzufahren."
+            "value": "Öffne WasmSign auf deinem Gerät, um fortzufahren."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abre RyukSign en tu dispositivo para continuar."
+            "value": "Abre WasmSign en tu dispositivo para continuar."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ouvrez RyukSign sur votre appareil pour continuer."
+            "value": "Ouvrez WasmSign sur votre appareil pour continuer."
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Buka RyukSign di perangkat Anda untuk melanjutkan."
+            "value": "Buka WasmSign di perangkat Anda untuk melanjutkan."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apri RyukSign sul dispositivo per continuare."
+            "value": "Apri WasmSign sul dispositivo per continuare."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "続けるにはデバイスでRyukSignを開いてください。"
+            "value": "続けるにはデバイスでWasmSignを開いてください。"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Otwórz RyukSign na urządzeniu, aby kontynuować."
+            "value": "Otwórz WasmSign na urządzeniu, aby kontynuować."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Откройте RyukSign на устройстве, чтобы продолжить."
+            "value": "Откройте WasmSign на устройстве, чтобы продолжить."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Devam etmek için cihazınızda RyukSign'ı açın."
+            "value": "Devam etmek için cihazınızda WasmSign'ı açın."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mở RyukSign trên thiết bị để tiếp tục."
+            "value": "Mở WasmSign trên thiết bị để tiếp tục."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请在设备上打开 RyukSign 以继续。"
+            "value": "请在设备上打开 WasmSign 以继续。"
           }
         }
       }
@@ -123035,88 +121645,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "iOS 询问时轻点“安装”。"
-          }
-        }
-      }
-    },
-    "RyukSign closes when it's done.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign بيتقفل لما يخلص."
-          }
-        },
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign se po dokončení zavře."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign schließt sich, wenn es fertig ist."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign se cerrará al terminar."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign se ferme une fois terminé."
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign akan tertutup setelah selesai."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign si chiude al termine."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "完了するとRyukSignは終了します。"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign zamknie się po zakończeniu."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign закроется по завершении."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bittiğinde RyukSign kapanır."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign sẽ đóng khi hoàn tất."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "完成后 RyukSign 会关闭。"
           }
         }
       }
@@ -125271,84 +123799,84 @@
         }
       }
     },
-    "Interrupted when RyukSign closed": {
+    "Interrupted when WasmSign closed": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "وقف لما RyukSign اتقفل"
+            "value": "وقف لما WasmSign اتقفل"
           }
         },
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Přerušeno při zavření RyukSign"
+            "value": "Přerušeno při zavření WasmSign"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Beim Schließen von RyukSign unterbrochen"
+            "value": "Beim Schließen von WasmSign unterbrochen"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Interrumpida al cerrarse RyukSign"
+            "value": "Interrumpida al cerrarse WasmSign"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Interrompu à la fermeture de RyukSign"
+            "value": "Interrompu à la fermeture de WasmSign"
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Terhenti saat RyukSign ditutup"
+            "value": "Terhenti saat WasmSign ditutup"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Interrotto alla chiusura di RyukSign"
+            "value": "Interrotto alla chiusura di WasmSign"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSignの終了により中断されました"
+            "value": "WasmSignの終了により中断されました"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Przerwano po zamknięciu RyukSign"
+            "value": "Przerwano po zamknięciu WasmSign"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Прервано при закрытии RyukSign"
+            "value": "Прервано при закрытии WasmSign"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSign kapanınca kesildi"
+            "value": "WasmSign kapanınca kesildi"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bị gián đoạn khi RyukSign đóng"
+            "value": "Bị gián đoạn khi WasmSign đóng"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "RyukSign 关闭时中断"
+            "value": "WasmSign 关闭时中断"
           }
         }
       }
@@ -127491,88 +126019,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "失败或暂停"
-          }
-        }
-      }
-    },
-    "Notifications about downloads, imports and signing while RyukSign isn't open. Live Activities stay on.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "إشعارات التحميلات والاستيراد والتوقيع وRyukSign مش مفتوح. الأنشطة المباشرة هتفضل شغّالة."
-          }
-        },
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Oznámení o stahování, importech a podepisování, když RyukSign není otevřený. Živé aktivity zůstanou zapnuté."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mitteilungen zu Downloads, Importen und Signierungen, wenn RyukSign nicht geöffnet ist. Live-Aktivitäten bleiben an."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Notificaciones de descargas, importaciones y firmas cuando RyukSign no está abierto. Las actividades en directo siguen activas."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Notifications sur les téléchargements, importations et signatures quand RyukSign n'est pas ouvert. Les activités en direct restent actives."
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Notifikasi unduhan, impor, dan penandatanganan saat RyukSign tidak dibuka. Aktivitas Langsung tetap aktif."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Notifiche su download, importazioni e firme quando RyukSign non è aperto. Le attività in tempo reale restano attive."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSignを開いていないときのダウンロード、読み込み、署名の通知です。ライブアクティビティはオンのままです。"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Powiadomienia o pobieraniu, imporcie i podpisywaniu, gdy RyukSign nie jest otwarty. Aktywności na żywo pozostają włączone."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Уведомления о загрузках, импорте и подписи, когда RyukSign не открыт. Эфир активности остаётся включённым."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign açık değilken indirme, içe aktarma ve imzalama bildirimleri. Canlı Etkinlikler açık kalır."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Thông báo về tải xuống, nhập và ký khi RyukSign không mở. Hoạt động trực tiếp vẫn bật."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign 未打开时有关下载、导入和签名的通知。实时活动保持开启。"
           }
         }
       }
@@ -131838,23 +130284,6 @@
         }
       }
     },
-    "%@ is available (%@). Open RyukSign to update.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ متاح (%@). افتح RyukSign عشان تحدّث."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ is available (%@). Open RyukSign to update."
-          }
-        }
-      }
-    },
     "%@ was revoked. Import a new certificate to keep signing.": {
       "extractionState": "manual",
       "localizations": {
@@ -132688,36 +131117,19 @@
         }
       }
     },
-    "Checked when RyukSign opens and during background refresh when iOS allows it. iOS decides the timing, so alerts may be delayed.": {
+    "Checked when you open WasmSign. With Background Notifications on, iOS also wakes WasmSign in the background to check (timing is up to iOS); off means checks only happen while you use the app. Certificate expiry and revocation alerts follow the toggle in Certificates.": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "بيتشيّك لما RyukSign يفتح ووقت تحديث الخلفية لما iOS يسمح. iOS هو اللي بيقرر التوقيت، فالتنبيهات ممكن تتأخر."
+            "value": "بيتشيّك لما تفتح WasmSign. لو إشعارات الخلفية شغّالة، iOS بيصحّي WasmSign في الخلفية كمان عشان يشيّك (التوقيت على iOS)؛ لو مقفولة، الشيك بيحصل بس وانت بتستخدم التطبيق. تنبيهات انتهاء وسحب الشهادة بتتبع المفتاح اللي في الشهادات."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Checked when RyukSign opens and during background refresh when iOS allows it. iOS decides the timing, so alerts may be delayed."
-          }
-        }
-      }
-    },
-    "Checked when you open RyukSign. With Background Notifications on, iOS also wakes RyukSign in the background to check (timing is up to iOS); off means checks only happen while you use the app. Certificate expiry and revocation alerts follow the toggle in Certificates.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "بيتشيّك لما تفتح RyukSign. لو إشعارات الخلفية شغّالة، iOS بيصحّي RyukSign في الخلفية كمان عشان يشيّك (التوقيت على iOS)؛ لو مقفولة، الشيك بيحصل بس وانت بتستخدم التطبيق. تنبيهات انتهاء وسحب الشهادة بتتبع المفتاح اللي في الشهادات."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Checked when you open RyukSign. With Background Notifications on, iOS also wakes RyukSign in the background to check (timing is up to iOS); off means checks only happen while you use the app. Certificate expiry and revocation alerts follow the toggle in Certificates."
+            "value": "Checked when you open WasmSign. With Background Notifications on, iOS also wakes WasmSign in the background to check (timing is up to iOS); off means checks only happen while you use the app. Certificate expiry and revocation alerts follow the toggle in Certificates."
           }
         }
       }
@@ -134745,40 +133157,6 @@
         }
       }
     },
-    "Notifications are off for RyukSign in iOS Settings, so pinned-channel alerts can't be delivered.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "إشعارات RyukSign مقفولة في إعدادات iOS، فتنبيهات القنوات المتثبّتة مش هتوصل."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Notifications are off for RyukSign in iOS Settings, so pinned-channel alerts can't be delivered."
-          }
-        }
-      }
-    },
-    "Notifications are off for RyukSign — turn them on in iOS Settings to get the alert.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "إشعارات RyukSign مقفولة — شغّلها من إعدادات iOS عشان يوصلك التنبيه."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Notifications are off for RyukSign — turn them on in iOS Settings to get the alert."
-          }
-        }
-      }
-    },
     "Notify Per Source": {
       "extractionState": "manual",
       "localizations": {
@@ -135336,40 +133714,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Revoked or Expired"
-          }
-        }
-      }
-    },
-    "RyukSign Update Available": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "فيه تحديث لـ RyukSign"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign Update Available"
-          }
-        }
-      }
-    },
-    "RyukSign switches right away and refreshes the screen, so you will land back on the Settings list. Arabic is Egyptian dialect, right-to-left.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign بيبدّل على طول وبيحدّث الشاشة، فهترجع لقائمة الإعدادات. العربي بالمصري، ومن اليمين للشمال."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RyukSign switches right away and refreshes the screen, so you will land back on the Settings list. Arabic is Egyptian dialect, right-to-left."
           }
         }
       }
@@ -136526,23 +134870,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Already have a key? Redeem it above to add its repositories."
-          }
-        }
-      }
-    },
-    "Choose a fine-grained token, select the repositories you want as sources, and grant read-only Contents access. That is all RyukSign needs.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "اختار توكن fine-grained، وعلّم على المستودعات اللي عايزها كمصادر، واديله صلاحية Contents للقراية بس. ده كل اللي RyukSign محتاجه."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose a fine-grained token, select the repositories you want as sources, and grant read-only Contents access. That is all RyukSign needs."
           }
         }
       }
@@ -138783,6 +137110,57 @@
         }
       }
     },
+    "Full Hero": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الهيرو الكامل"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full Hero"
+          }
+        }
+      }
+    },
+    "Full Artwork": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أرتوورك كامل"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full Artwork"
+          }
+        }
+      }
+    },
+    "Icons": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أيقونات"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Icons"
+          }
+        }
+      }
+    },
     "Library Rows": {
       "extractionState": "manual",
       "localizations": {
@@ -139766,12 +138144,231 @@
         }
       }
     },
-    "Checked when you open RyukSign. With Background Notifications on, iOS also wakes RyukSign in the background to check (timing is up to iOS); off means checks only happen while you use the app. Only new releases, app updates and certificate revocation notify — never duplicates, news or summaries. Revocation follows the toggle in Certificates.": {
+    "Checked when you open WasmSign. With Background Notifications on, iOS also wakes WasmSign in the background to check (timing is up to iOS); off means checks only happen while you use the app. Only new releases, app updates and certificate revocation notify — never duplicates, news or summaries. Revocation follows the toggle in Certificates.": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "بيتفحص لما تفتح WasmSign. ومع إشعارات الخلفية، iOS بيصحي البرنامج في الخلفية يفحص (التوقيت على iOS)؛ ولو مقفولة الفحص بيحصل وانت بتستخدمه بس. الإشعارات للجديد والتحديثات وريفوك الشهادة بس — مفيش تكرار ولا أخبار ولا ملخصات. الريفوك حسب مفتاح الشهادات."
+          }
+        }
+      }
+    },
+    "You're on the latest version": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You're on the latest version"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إنت على أحدث نسخة"
+          }
+        }
+      }
+    },
+    "Got It": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Got It"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تمام"
+          }
+        }
+      }
+    },
+    "Fonts": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الخطوط"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fonts"
+          }
+        }
+      }
+    },
+    "The font applies across the whole app right away.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الخط بيطبق على البرنامج كله على طول."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The font applies across the whole app right away."
+          }
+        }
+      }
+    },
+    "Games": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ألعاب"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Games"
+          }
+        }
+      }
+    },
+    "Best Match": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أحسن نتيجة"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Best Match"
+          }
+        }
+      }
+    },
+    "Best Match · %d sources": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أحسن نتيجة · %d سورسات"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Best Match · %d sources"
+          }
+        }
+      }
+    },
+    "Trust This App": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اوثق في البرنامج ده"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trust This App"
+          }
+        }
+      }
+    },
+    "Trusted Apps": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "البرامج الموثوقة"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trusted Apps"
+          }
+        }
+      }
+    },
+    "No trusted apps yet.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لسه مفيش برامج موثوقة."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No trusted apps yet."
+          }
+        }
+      }
+    },
+    "Future installs of this app won't show the escape scan warning again. You can remove it in Settings, Escape Scan, Trusted Apps.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تثبيت البرنامج ده بعد كده مش هيطلع تحذير فحص الهروب تاني. تقدر تشيله من الإعدادات، Escape Scan، البرامج الموثوقة."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Future installs of this app won't show the escape scan warning again. You can remove it in Settings, Escape Scan, Trusted Apps."
+          }
+        }
+      }
+    },
+    "Trusted apps never show the escape scan warning when you sign or install them again. Swipe to remove one and it will be scanned and warned about again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "البرامج الموثوقة مش بيطلع لها تحذير فحص الهروب لما توقعها أو تثبتها تاني. اسحب عشان تشيل واحد وهيرجع يتفحص ويطلع له تحذير."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trusted apps never show the escape scan warning when you sign or install them again. Swipe to remove one and it will be scanned and warned about again."
+          }
+        }
+      }
+    },
+    "Trusted app, skipping the escape scan warning": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "برنامج موثوق، بنعدي تحذير فحص الهروب"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trusted app, skipping the escape scan warning"
           }
         }
       }

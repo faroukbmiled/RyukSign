@@ -117,7 +117,7 @@ enum Confirmation: String, CaseIterable, Identifiable {
 	}
 
 	static func present(_ title: String, message: String = "", isFinal: Bool = true, choices: [Choice]) {
-		let lines = [message, isFinal ? .localized("This can't be undone.") : ""].filter { !$0.isEmpty }
+		let lines = [message, isFinal ? String.localized("This can't be undone.") : ""].filter { !$0.isEmpty }
 		UIAlertController.showAlertWithCancel(
 			title: title,
 			message: lines.isEmpty ? nil : lines.joined(separator: "\n"),
@@ -162,8 +162,8 @@ extension Confirmation {
 		offloadApps.ask(
 			_title([app], one: "Offload %@?", many: ""),
 			message: canDownload
-				? .localized("Its files are removed. You can download it again from your Library.")
-				: .localized("Its files are removed and there's no download link, so you'd have to import it again."),
+				? String.localized("Its files are removed. You can download it again from your Library.")
+				: String.localized("Its files are removed and there's no download link, so you'd have to import it again."),
 			button: .localized("Offload"),
 			style: canDownload ? .default : .destructive
 		) {
@@ -184,8 +184,8 @@ extension Confirmation {
 
 	private static func _title(_ apps: [AppInfoPresentable], one: String, many: String) -> String {
 		apps.count == 1
-			? .localized(one, arguments: apps[0].name ?? .localized("Unknown"))
-			: .localized(many, arguments: apps.count)
+			? String.localized(one, arguments: apps[0].name ?? String.localized("Unknown"))
+			: String.localized(many, arguments: apps.count)
 	}
 }
 
@@ -194,8 +194,8 @@ extension Confirmation {
 	static func delete(_ sources: [AltSource], isBulk: Bool = false, then finish: @escaping () -> Void = {}) {
 		deleteSources.ask(
 			sources.count == 1
-				? .localized("Delete %@?", arguments: sources[0].name ?? .localized("Unknown"))
-				: .localized("Delete %lld Repositories?", arguments: sources.count),
+				? String.localized("Delete %@?", arguments: sources[0].name ?? String.localized("Unknown"))
+				: String.localized("Delete %lld Repositories?", arguments: sources.count),
 			forOne: !isBulk
 		) {
 			finish()
@@ -208,7 +208,7 @@ extension Confirmation {
 		let manager = TweakManager.shared
 		let name = tweaks.count == 1 ? manager.tweaks.first { tweaks.contains($0.id) }?.name : nil
 		deleteTweaks.ask(
-			name.map { .localized("Delete %@?", arguments: $0) } ?? .localized("Delete %lld Tweaks?", arguments: tweaks.count),
+			name.map { .localized("Delete %@?", arguments: $0) } ?? String.localized("Delete %lld Tweaks?", arguments: tweaks.count),
 			forOne: !isBulk
 		) {
 			finish()
@@ -219,7 +219,7 @@ extension Confirmation {
 	@MainActor
 	static func delete(_ folder: TweakFolder, then finish: @escaping () -> Void = {}) {
 		deleteTweakFolders.ask(
-			.localized("Delete %@?", arguments: folder.name),
+			String.localized("Delete %@?", arguments: folder.name),
 			message: .localized("Its tweaks stay in your library.")
 		) {
 			TweakManager.shared.deleteFolder(folder.id)
@@ -228,7 +228,7 @@ extension Confirmation {
 	}
 
 	static func delete(_ group: SourceGroup) {
-		deleteSourceGroups.ask(.localized("Delete %@?", arguments: group.name), message: .localized("Its repositories stay.")) {
+		deleteSourceGroups.ask(String.localized("Delete %@?", arguments: group.name), message: .localized("Its repositories stay.")) {
 			SourceCollections.shared.delete(group)
 		}
 	}

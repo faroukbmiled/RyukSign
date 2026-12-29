@@ -38,7 +38,7 @@ struct PinnedTitleView: View {
 	var body: some View {
 		if let text = title.state.text {
 			Text(verbatim: text)
-				.font(.headline)
+				.font(.wasm(.headline))
 				.foregroundStyle(.secondary)
 				.frame(maxWidth: .infinity, alignment: .leading)
 				.padding(.horizontal, 20)

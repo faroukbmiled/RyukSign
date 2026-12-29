@@ -43,7 +43,7 @@ struct InstallHistoryView: View {
 						}
 						.contextMenu { _actions(for: record) }
 						.swipeActions {
-							Button(.localized("Delete"), systemImage: "trash", role: .destructive) {
+							Button(String.localized("Delete"), systemImage: "trash", role: .destructive) {
 								_history.remove([record.id])
 							}
 						}
@@ -52,7 +52,7 @@ struct InstallHistoryView: View {
 			}
 		}
 		.listStyle(.insetGrouped)
-		.navigationTitle(.localized("History"))
+		.navigationTitle(String.localized("History"))
 		.searchable(text: $_search)
 		.compatSearchScopes($_scope) {
 			ForEach(Scope.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -61,20 +61,20 @@ struct InstallHistoryView: View {
 			if _filtered.isEmpty {
 				if _search.isEmpty && _scope == .all {
 					NBContentUnavailable(
-						.localized("No History"),
+						String.localized("No History"),
 						systemImage: "clock",
 						description: .localized("Apps you sign or install show up here.")
 					)
 				} else {
-					NBContentUnavailable(.localized("No Results"), systemImage: "magnifyingglass", description: "")
+					NBContentUnavailable(String.localized("No Results"), systemImage: "magnifyingglass", description: "")
 				}
 			}
 		}
 		.toolbar {
 			if !_history.records.isEmpty {
 				NBToolbarMenu(systemImage: "ellipsis", style: .icon, placement: .topBarTrailing) {
-					Button(.localized("Clear History"), systemImage: "trash", role: .destructive) {
-						Confirmation.clearHistory.ask(.localized("Clear History"), button: .localized("Clear")) {
+					Button(String.localized("Clear History"), systemImage: "trash", role: .destructive) {
+						Confirmation.clearHistory.ask(String.localized("Clear History"), button: .localized("Clear")) {
 							_history.clear()
 						}
 					}
@@ -86,14 +86,14 @@ struct InstallHistoryView: View {
 	@ViewBuilder
 	private func _actions(for record: InstallRecord) -> some View {
 		if let url = record.downloadURL {
-			Button(.localized("Download Again"), systemImage: "arrow.down.circle") {
+			Button(String.localized("Download Again"), systemImage: "arrow.down.circle") {
 				_history.redownload(record)
 			}
-			Button(.localized("Copy Download URL"), systemImage: "link") {
+			Button(String.localized("Copy Download URL"), systemImage: "link") {
 				UIPasteboard.general.string = url.absoluteString
 			}
 		}
-		Button(.localized("Delete"), systemImage: "trash", role: .destructive) {
+		Button(String.localized("Delete"), systemImage: "trash", role: .destructive) {
 			_history.remove([record.id])
 		}
 	}
@@ -143,10 +143,10 @@ struct InstallRecordRow: View {
 
 			VStack(alignment: .leading, spacing: 3) {
 				Text(record.name)
-					.font(.body.weight(.semibold))
+					.font(.wasm(.body).weight(.semibold))
 					.lineLimit(1)
 				Text(record.subtitle)
-					.font(.footnote)
+					.font(.wasm(.footnote))
 					.foregroundStyle(.secondary)
 					.lineLimit(1)
 			}
@@ -155,11 +155,11 @@ struct InstallRecordRow: View {
 
 			VStack(alignment: .trailing, spacing: 5) {
 				Text(record.date.formatted(date: .omitted, time: .shortened))
-					.font(.caption)
+					.font(.wasm(.caption))
 					.foregroundStyle(.secondary)
 					.monospacedDigit()
 				Image(systemName: record.event.systemImage)
-					.font(.caption.weight(.semibold))
+					.font(.wasm(.caption).weight(.semibold))
 					.foregroundStyle(record.event.tint)
 					.accessibilityLabel(record.event.title)
 			}

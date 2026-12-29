@@ -58,18 +58,18 @@ struct UpdateAllView: View {
 	}
 
 	var body: some View {
-		NBNavigationView(.localized("Update All"), displayMode: .inline) {
+		NBNavigationView(String.localized("Update All"), displayMode: .inline) {
 			Form {
-				NBSection(.localized("Apps"), secondary: "\(_selected.count)/\(_pending.count)") {
+				NBSection(String.localized("Apps"), secondary: "\(_selected.count)/\(_pending.count)") {
 					ForEach(_visible) { _row($0) }
 				} footer: {
 					if _needsChoice {
-						Text(.localized("Apps found in more than one source wait until you choose where to update from."))
+						Text(verbatim: .localized("Apps found in more than one source wait until you choose where to update from."))
 					}
 				}
 
-				NBSection(.localized("When Downloaded")) {
-					Picker(.localized("When Downloaded"), selection: $_action) {
+				NBSection(String.localized("When Downloaded")) {
+					Picker(String.localized("When Downloaded"), selection: $_action) {
 						ForEach(_actions, id: \.self) { action in
 							Label(action.title, systemImage: action.systemImage).tag(action)
 						}
@@ -78,9 +78,9 @@ struct UpdateAllView: View {
 					.labelsHidden()
 				} footer: {
 					if _actions.count == 1 {
-						Text(.localized("Signing needs a certificate. Import one in Settings to sign or install right away."))
+						Text(verbatim: .localized("Signing needs a certificate. Import one in Settings to sign or install right away."))
 					} else if _action == .install {
-						Text(.localized("Signed apps install one after another in the install window."))
+						Text(verbatim: .localized("Signed apps install one after another in the install window."))
 					}
 				}
 
@@ -96,7 +96,7 @@ struct UpdateAllView: View {
 				ToolbarItem(placement: .topBarTrailing) {
 					let targets = _visible.filter { _downloads.download(for: $0) == nil }
 					let isAllSelected = targets.allSatisfy { _selection.choices[$0.id] != nil }
-					Button(.localized(isAllSelected ? "Deselect All" : "Select All")) {
+					Button(String.localized(isAllSelected ? "Deselect All" : "Select All")) {
 						for update in targets {
 							_selection.choices[update.id] = isAllSelected ? nil : _selection.choices[update.id] ?? update.best
 						}
@@ -143,17 +143,17 @@ struct UpdateAllView: View {
 
 		return HStack(spacing: 12) {
 			Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-				.font(.title2)
+				.font(.wasm(.title2))
 				.foregroundStyle(isSelected ? Color.accentColor : Color.secondary.opacity(0.5))
 
 			UpdateIcon(update: update, size: 48)
 
 			VStack(alignment: .leading, spacing: 2) {
 				Text(update.name)
-					.font(.headline)
+					.font(.wasm(.headline))
 					.lineLimit(1)
 				Text(verbatim: "\(update.installedVersion) → \((choice ?? update.best).version)")
-					.font(.subheadline)
+					.font(.wasm(.subheadline))
 					.foregroundStyle(.secondary)
 					.lineLimit(1)
 				if download == nil {
@@ -185,12 +185,12 @@ struct UpdateAllView: View {
 			_selection.route = UpdateRoute(key: update.id, sourceIDs: _sourceIDs)
 		} label: {
 			HStack(spacing: 3) {
-				Text(choice?.sourceName ?? .localized("Choose Source"))
+				Text(verbatim: choice?.sourceName ?? String.localized("Choose Source"))
 					.lineLimit(1)
 				Image(systemName: "chevron.right")
-					.font(.caption2.weight(.semibold))
+					.font(.wasm(.caption2).weight(.semibold))
 			}
-			.font(.footnote.weight(choice == nil ? .semibold : .regular))
+			.font(.wasm(.footnote).weight(choice == nil ? .semibold : .regular))
 			.foregroundStyle(choice == nil ? Color.accentColor : Color.secondary)
 		}
 		.buttonStyle(.borderless)

@@ -42,7 +42,7 @@ struct AppMetaChip: View, Equatable {
 
 	var body: some View {
 		Text(text)
-			.font(.caption2.weight(style == .plain ? .medium : .semibold))
+			.font(.wasm(.caption2).weight(style == .plain ? .medium : .semibold))
 			.foregroundStyle(_foreground)
 			.lineLimit(1)
 			.truncationMode(.tail)

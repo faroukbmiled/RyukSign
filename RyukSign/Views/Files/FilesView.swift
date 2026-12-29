@@ -40,7 +40,7 @@ struct FilesView: View {
 
 	private var _title: String {
 		if _isEditing { return .localized("%lld Selected", arguments: _selection.count) }
-		return _model.isRoot ? .localized("Files") : _name ?? _model.directory.lastPathComponent
+		return _model.isRoot ? String.localized("Files") : _name ?? _model.directory.lastPathComponent
 	}
 
 	// MARK: Body
@@ -61,7 +61,7 @@ private extension FilesView {
 				ScrollView {
 					VStack(alignment: .leading, spacing: 8) {
 						_summary
-							.font(.footnote)
+							.font(.wasm(.footnote))
 							.foregroundStyle(.secondary)
 							.padding(.horizontal, 20)
 						LazyVGrid(columns: [GridItem(.adaptive(minimum: 92, maximum: 120), spacing: 8, alignment: .top)], spacing: 6) {
@@ -96,11 +96,11 @@ private extension FilesView {
 		.animation(.snappy, value: _model.busy)
 		.alert(_promptTitle, isPresented: _isPrompting, presenting: _model.prompt) { prompt in
 			if prompt.isSecure {
-				SecureField(.localized("Password"), text: _promptText)
+				SecureField(String.localized("Password"), text: _promptText)
 			} else {
-				TextField(.localized("Name"), text: _promptText)
+				TextField(String.localized("Name"), text: _promptText)
 			}
-			Button(.localized("Cancel"), role: .cancel) {}
+			Button(String.localized("Cancel"), role: .cancel) {}
 			Button(prompt.confirmTitle) { _model.submit(_model.prompt ?? prompt) }
 		} message: { prompt in
 			if let message = prompt.message { Text(message) }
@@ -135,9 +135,9 @@ private extension FilesView {
 				NBSkeletonList()
 			} else {
 				NBContentUnavailable(
-					_query.isEmpty ? .localized("Empty Folder") : .localized("No Results"),
+					_query.isEmpty ? String.localized("Empty Folder") : String.localized("No Results"),
 					systemImage: "folder",
-					description: _query.isEmpty ? .localized("Import a file or unpack an IPA to get started.") : ""
+					description: _query.isEmpty ? String.localized("Import a file or unpack an IPA to get started.") : ""
 				)
 			}
 		}
@@ -152,13 +152,13 @@ private extension FilesView {
 						.progressViewStyle(.circular)
 						.controlSize(.large)
 					Text(progress, format: .percent.precision(.fractionLength(0)))
-						.font(.caption.monospacedDigit())
+						.font(.wasm(.caption).monospacedDigit())
 						.foregroundStyle(.secondary)
 				} else {
 					ProgressView().controlSize(.large)
 				}
 				Text(busy.message)
-					.font(.subheadline.weight(.semibold))
+					.font(.wasm(.subheadline).weight(.semibold))
 			}
 			.frame(minWidth: 140)
 			.padding(24)
@@ -186,10 +186,10 @@ private extension FilesView {
 		.swipeActions(edge: .trailing) {
 			if !_isEditing {
 				if !entry.isProtected {
-					Button(.localized("Delete"), systemImage: "trash", role: Confirmation.deleteFiles.swipeRole()) { _model.delete([entry]) }
+					Button(String.localized("Delete"), systemImage: "trash", role: Confirmation.deleteFiles.swipeRole()) { _model.delete([entry]) }
 						.tint(.red)
 				}
-				Button(.localized("Share"), systemImage: "square.and.arrow.up") { _model.share([entry]) }
+				Button(String.localized("Share"), systemImage: "square.and.arrow.up") { _model.share([entry]) }
 					.tint(.accentColor)
 			}
 		}
@@ -208,11 +208,11 @@ private extension FilesView {
 						}
 					}
 				Text(entry.name)
-					.font(.caption.weight(.medium))
+					.font(.wasm(.caption).weight(.medium))
 					.lineLimit(2)
 					.multilineTextAlignment(.center)
-				Text(entry.version ?? (entry.isDirectory ? .localized("%lld items", arguments: entry.childCount) : (entry.isMeasured ? entry.size.formattedFileSize : "")))
-					.font(.caption2)
+				Text(verbatim: entry.version ?? (entry.isDirectory ? String.localized("%lld items", arguments: entry.childCount) : (entry.isMeasured ? entry.size.formattedFileSize : "")))
+					.font(.wasm(.caption2))
 					.foregroundStyle(.secondary)
 			}
 			.frame(maxWidth: .infinity, alignment: .top)
@@ -257,7 +257,7 @@ private extension FilesView {
 	func _checkmark(_ entry: StorageEntry) -> some View {
 		let isSelected = _selection.contains(entry.id)
 		return Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-			.font(.title3)
+			.font(.wasm(.title3))
 			.foregroundStyle(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
 	}
 
@@ -265,8 +265,8 @@ private extension FilesView {
 	var _summary: some View {
 		if !_all.isEmpty {
 			Text(verbatim: _all.allSatisfy(\.isMeasured)
-				? .localized("%lld items · %@", arguments: _all.count, _all.reduce(0) { $0 + $1.size }.formattedFileSize)
-				: .localized("%lld items", arguments: _all.count))
+				? String.localized("%lld items · %@", arguments: _all.count, _all.reduce(0) { $0 + $1.size }.formattedFileSize)
+				: String.localized("%lld items", arguments: _all.count))
 		}
 	}
 
@@ -275,27 +275,27 @@ private extension FilesView {
 		if _isEditing {
 			ToolbarItem(placement: .topBarLeading) {
 				let all = Set(_entries.map(\.id))
-				Button(_selection == all ? .localized("Deselect All") : .localized("Select All")) {
+				Button(_selection == all ? String.localized("Deselect All") : String.localized("Select All")) {
 					_selection = _selection == all ? [] : all
 				}
 			}
 			ToolbarItem(placement: .topBarTrailing) {
-				Button(.localized("Done"), action: _endEditing)
+				Button(String.localized("Done"), action: _endEditing)
 					.fontWeight(.semibold)
 			}
 		} else {
 			ToolbarItem(placement: .topBarLeading) {
-				Button(.localized("Select")) { _isEditing = true }
+				Button(String.localized("Select")) { _isEditing = true }
 					.disabled(_all.isEmpty)
 			}
 			ToolbarItem(placement: .topBarTrailing) {
 				Menu {
-					Picker(.localized("View"), selection: $_isGrid.animation()) {
-						Label(.localized("List"), systemImage: "list.bullet").tag(false)
-						Label(.localized("Grid"), systemImage: "square.grid.2x2").tag(true)
+					Picker(String.localized("View"), selection: $_isGrid.animation()) {
+						Label(String.localized("List"), systemImage: "list.bullet").tag(false)
+						Label(String.localized("Grid"), systemImage: "square.grid.2x2").tag(true)
 					}
 					.pickerStyle(.inline)
-					Picker(.localized("Sort By"), selection: $_sortRaw) {
+					Picker(String.localized("Sort By"), selection: $_sortRaw) {
 						ForEach(ItemSortOption.allCases) { option in
 							Label(option.label, systemImage: option.systemImage).tag(option.rawValue)
 						}
@@ -307,9 +307,9 @@ private extension FilesView {
 			}
 			ToolbarItem(placement: .topBarTrailing) {
 				Menu {
-					Button(.localized("Import from Files"), systemImage: "square.and.arrow.down") { _model.importFiles() }
-					Button(.localized("New Folder"), systemImage: "folder.badge.plus") { _model.newFolder() }
-					Button(.localized("New Text File"), systemImage: "doc.badge.plus") { _model.newTextFile() }
+					Button(String.localized("Import from Files"), systemImage: "square.and.arrow.down") { _model.importFiles() }
+					Button(String.localized("New Folder"), systemImage: "folder.badge.plus") { _model.newFolder() }
+					Button(String.localized("New Text File"), systemImage: "doc.badge.plus") { _model.newTextFile() }
 				} label: {
 					Image(systemName: "plus")
 						.accessibilityLabel(String.localized("Add"))

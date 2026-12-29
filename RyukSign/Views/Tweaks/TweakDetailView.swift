@@ -56,7 +56,7 @@ struct TweakDetailView: View {
 		DocumentPicker.open([.dylib, .deb], multiple: true, folder: .tweaks) { urls in
 			let next = (manager.tweak(tweakId)?.versions.count ?? 0) + 1
 			if manager.addVersion(to: tweakId, fromFiles: urls, label: "v\(next)") != nil {
-				Toast.success(.localized("Version added"), systemImage: "plus.circle.fill")
+				Toast.success(String.localized("Version added"), systemImage: "plus.circle.fill")
 			}
 		}
 	}
@@ -66,7 +66,7 @@ struct TweakDetailView: View {
 			guard let versionId = manager.tweak(tweakId)?.activeVersion?.id else { return }
 			let added = manager.addComponents(to: tweakId, versionId: versionId, fromFiles: urls)
 			if !added.isEmpty {
-				Toast.success(.localized("Added %lld files", arguments: added.count), systemImage: "plus.circle.fill")
+				Toast.success(String.localized("Added %lld files", arguments: added.count), systemImage: "plus.circle.fill")
 			}
 		}
 	}
@@ -78,7 +78,7 @@ struct TweakDetailView: View {
 			let tweak = manager.tweak(tweakId),
 			let url = manager.exportableURL(for: tweak, version: version)
 		else {
-			Toast.error(.localized("Couldn't prepare the file"), duration: .long)
+			Toast.error(String.localized("Couldn't prepare the file"), duration: .long)
 			return nil
 		}
 		return url
@@ -104,13 +104,13 @@ struct TweakDetailView: View {
 extension TweakDetailView {
 	@ViewBuilder
 	private func _infoSection(_ tweak: ManagedTweak) -> some View {
-		NBSection(.localized("Info")) {
-			TextField(.localized("Name"), text: Binding(
+		NBSection(String.localized("Info")) {
+			TextField(String.localized("Name"), text: Binding(
 				get: { tweak.name },
 				set: { v in manager.mutate(tweakId) { $0.name = v } }
 			))
 
-			TextField(.localized("Notes"), text: Binding(
+			TextField(String.localized("Notes"), text: Binding(
 				get: { tweak.notes ?? "" },
 				set: { v in manager.mutate(tweakId) { $0.notes = v.isEmpty ? nil : v } }
 			), axis: .vertical)
@@ -119,17 +119,17 @@ extension TweakDetailView {
 				get: { tweak.isEnabled },
 				set: { v in manager.mutate(tweakId) { $0.isEnabled = v } }
 			)) {
-				Label(.localized("Enabled"), systemImage: "power")
+				Label(String.localized("Enabled"), systemImage: "power")
 			}
 		}
 	}
 
 	@ViewBuilder
 	private func _versionsSection(_ tweak: ManagedTweak) -> some View {
-		NBSection(.localized("Versions"), secondary: "\(tweak.versions.count)") {
+		NBSection(String.localized("Versions"), secondary: "\(tweak.versions.count)") {
 			if tweak.versions.isEmpty {
 				Text(verbatim: .localized("No versions."))
-					.font(.footnote)
+					.font(.wasm(.footnote))
 					.foregroundColor(.disabled())
 			} else {
 				ForEach(tweak.versions.sorted { $0.dateAdded > $1.dateAdded }) { version in
@@ -140,7 +140,7 @@ extension TweakDetailView {
 			Button {
 				_addVersion()
 			} label: {
-				Label(.localized("Add Version"), systemImage: "plus")
+				Label(String.localized("Add Version"), systemImage: "plus")
 			}
 		}
 	}
@@ -159,7 +159,7 @@ extension TweakDetailView {
 					Text(version.label)
 						.foregroundStyle(Color.primary)
 					Text(verbatim: "\(version.displaySummary) · \(_size(version.fileSize))")
-						.font(.caption)
+						.font(.wasm(.caption))
 						.foregroundStyle(Color.primary.opacity(0.6))
 						.lineLimit(1)
 				}
@@ -172,12 +172,12 @@ extension TweakDetailView {
 			Button(role: .destructive) {
 				manager.deleteVersion(version.id, from: tweakId)
 			} label: {
-				Label(.localized("Delete"), systemImage: "trash")
+				Label(String.localized("Delete"), systemImage: "trash")
 			}
 			Button {
 				_share(version)
 			} label: {
-				Label(.localized("Share"), systemImage: "square.and.arrow.up")
+				Label(String.localized("Share"), systemImage: "square.and.arrow.up")
 			}
 			.tint(.blue)
 		}
@@ -185,12 +185,12 @@ extension TweakDetailView {
 			Button {
 				_share(version)
 			} label: {
-				Label(.localized("Share"), systemImage: "square.and.arrow.up")
+				Label(String.localized("Share"), systemImage: "square.and.arrow.up")
 			}
 			Button {
 				_exportToFiles(version)
 			} label: {
-				Label(.localized("Save to Files"), systemImage: "folder")
+				Label(String.localized("Save to Files"), systemImage: "folder")
 			}
 			if MenuAction.scanTweak.isShown(in: _hiddenActions) {
 				Button {
@@ -207,17 +207,17 @@ extension TweakDetailView {
 	@ViewBuilder
 	private func _filesSection(_ tweak: ManagedTweak) -> some View {
 		if let version = tweak.activeVersion {
-			NBSection(.localized("Files"), secondary: "\(version.components.count)") {
+			NBSection(String.localized("Files"), secondary: "\(version.components.count)") {
 				ForEach(version.components) { component in
 					_componentRow(tweak: tweak, version: version, component: component)
 				}
 				Button {
 					_addFiles()
 				} label: {
-					Label(.localized("Add File"), systemImage: "plus")
+					Label(String.localized("Add File"), systemImage: "plus")
 				}
 			} footer: {
-				Text(.localized("A tweak can bundle several files (e.g. a .deb plus dylibs). Each one can be turned off or given its own injection settings. Add frameworks, bundles and extensions via Extract or Web Manager."))
+				Text(verbatim: .localized("A tweak can bundle several files (e.g. a .deb plus dylibs). Each one can be turned off or given its own injection settings. Add frameworks, bundles and extensions via Extract or Web Manager."))
 			}
 		}
 	}
@@ -227,12 +227,12 @@ extension TweakDetailView {
 		let isInjectable = component.fileType.isInjectable
 		DisclosureGroup(isExpanded: _componentExpansion(component.id)) {
 			Toggle(isOn: _componentEnabled(version: version, component: component)) {
-				Label(.localized("Include When Injecting"), systemImage: "syringe")
+				Label(String.localized("Include When Injecting"), systemImage: "syringe")
 			}
 
 			if isInjectable {
 				Toggle(isOn: _componentOverride(tweak: tweak, version: version, component: component)) {
-					Label(.localized("Custom Settings For This File"), systemImage: "slider.horizontal.3")
+					Label(String.localized("Custom Settings For This File"), systemImage: "slider.horizontal.3")
 				}
 				if component.config != nil {
 					TweakConfigFields(
@@ -259,13 +259,13 @@ extension TweakDetailView {
 					currentConfig: component.config ?? tweak.config
 				)
 			} label: {
-				Label(.localized("File Info & Dependencies"), systemImage: "info.circle")
+				Label(String.localized("File Info & Dependencies"), systemImage: "info.circle")
 			}
 
 			Button(role: .destructive) {
 				manager.deleteComponent(component.id, versionId: version.id, from: tweakId)
 			} label: {
-				Label(.localized("Remove File"), systemImage: "trash")
+				Label(String.localized("Remove File"), systemImage: "trash")
 			}
 		} label: {
 			HStack(spacing: 12) {
@@ -277,7 +277,7 @@ extension TweakDetailView {
 						.foregroundStyle(component.isEnabled ? AnyShapeStyle(.primary) : AnyShapeStyle(Color.primary.opacity(0.45)))
 						.lineLimit(1)
 					Text(verbatim: "\(component.fileType.displayName) · \(_size(component.fileSize))")
-						.font(.caption)
+						.font(.wasm(.caption))
 						.foregroundStyle(Color.primary.opacity(0.6))
 				}
 			}
@@ -323,31 +323,31 @@ extension TweakDetailView {
 
 	@ViewBuilder
 	private func _autoInjectSection(_ tweak: ManagedTweak) -> some View {
-		NBSection(.localized("Auto-Inject")) {
+		NBSection(String.localized("Auto-Inject")) {
 			Toggle(isOn: Binding(
 				get: { tweak.injectByDefault },
 				set: { v in manager.mutate(tweakId) { $0.injectByDefault = v } }
 			)) {
-				Label(.localized("Inject Into Every App"), systemImage: "infinity")
+				Label(String.localized("Inject Into Every App"), systemImage: "infinity")
 			}
 		} footer: {
-			Text(.localized("When on, this tweak is added to every app you sign (still editable per-sign)."))
+			Text(verbatim: .localized("When on, this tweak is added to every app you sign (still editable per-sign)."))
 		}
 
-		NBSection(tweak.injectByDefault ? .localized("Excluded Bundle IDs") : .localized("Bundle ID Rules")) {
+		NBSection(tweak.injectByDefault ? String.localized("Excluded Bundle IDs") : String.localized("Bundle ID Rules")) {
 			ForEach(tweak.autoInjectBundleIds, id: \.self) { id in
 				Text(id)
 					.swipeActions(edge: .trailing) {
 						Button(role: .destructive) {
 							manager.mutate(tweakId) { $0.autoInjectBundleIds.removeAll { $0 == id } }
 						} label: {
-							Label(.localized("Delete"), systemImage: "trash")
+							Label(String.localized("Delete"), systemImage: "trash")
 						}
 					}
 			}
 
 			HStack {
-				TextField(.localized("com.example.app"), text: $_newBundleId)
+				TextField(String.localized("com.example.app"), text: $_newBundleId)
 					.textInputAutocapitalization(.never)
 					.autocorrectionDisabled()
 				Button {
@@ -362,18 +362,18 @@ extension TweakDetailView {
 			Button {
 				Presentation.afterDismiss { _isPickingFromLibrary = true }
 			} label: {
-				Label(.localized("Choose From Library"), systemImage: "apps.iphone")
+				Label(String.localized("Choose From Library"), systemImage: "apps.iphone")
 			}
 		} footer: {
 			Text(tweak.injectByDefault
-				 ? .localized("Skip auto-inject when signing apps with these bundle identifiers.")
-				 : .localized("Auto-inject this tweak when signing apps with these bundle identifiers."))
+				 ? String.localized("Skip auto-inject when signing apps with these bundle identifiers.")
+				 : String.localized("Auto-inject this tweak when signing apps with these bundle identifiers."))
 		}
 	}
 
 	@ViewBuilder
 	private func _injectionSettingsSection(_ tweak: ManagedTweak) -> some View {
-		NBSection(.localized("Default Injection Settings")) {
+		NBSection(String.localized("Default Injection Settings")) {
 			TweakConfigFields(
 				config: Binding(
 					get: { tweak.config },
@@ -382,7 +382,7 @@ extension TweakDetailView {
 				availableExtensions: nil
 			)
 		} footer: {
-			Text(.localized("Used by every file above that doesn't have its own custom settings. Pick the injection path, folder, and which app extensions to inject into."))
+			Text(verbatim: .localized("Used by every file above that doesn't have its own custom settings. Pick the injection path, folder, and which app extensions to inject into."))
 		}
 	}
 

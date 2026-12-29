@@ -35,18 +35,18 @@ struct SigningCustomizationView: View {
 
 	// MARK: Body
 	var body: some View {
-		NBSection(.localized("Customization")) {
+		NBSection(String.localized("Customization")) {
 			Menu {
-				Button(.localized("Select Alternative Icon"), systemImage: "app.dashed") {
+				Button(String.localized("Select Alternative Icon"), systemImage: "app.dashed") {
 					Presentation.afterDismiss { _isAltPickerPresenting = true }
 				}
-				Button(.localized("Choose from Files"), systemImage: "folder") {
+				Button(String.localized("Choose from Files"), systemImage: "folder") {
 					DocumentPicker.open([.image], folder: .icons) { urls in
 						guard let url = urls.first else { return }
 						appIcon = UIImage.fromFile(url)?.resizeToSquare()
 					}
 				}
-				Button(.localized("Choose from Photos"), systemImage: "photo") {
+				Button(String.localized("Choose from Photos"), systemImage: "photo") {
 					Presentation.afterDismiss { _isImagePickerPresenting = true }
 				}
 			} label: {
@@ -76,7 +76,7 @@ struct SigningCustomizationView: View {
 				}
 			}
 
-			_infoCell(.localized("Name"), desc: options.appName ?? app.name) {
+			_infoCell(String.localized("Name"), desc: options.appName ?? app.name) {
 				SigningPropertiesView(
 					title: .localized("Name"),
 					initialValue: options.appName ?? (app.name ?? ""),
@@ -84,7 +84,7 @@ struct SigningCustomizationView: View {
 					originalValue: app.name
 				)
 			}
-			_infoCell(.localized("Identifier"), desc: options.appIdentifier ?? app.identifier) {
+			_infoCell(String.localized("Identifier"), desc: options.appIdentifier ?? app.identifier) {
 				SigningPropertiesView(
 					title: .localized("Identifier"),
 					initialValue: options.appIdentifier ?? (app.identifier ?? ""),
@@ -94,7 +94,7 @@ struct SigningCustomizationView: View {
 					identitiesOf: app
 				)
 			}
-			_infoCell(.localized("Version"), desc: options.appVersion ?? app.version) {
+			_infoCell(String.localized("Version"), desc: options.appVersion ?? app.version) {
 				SigningPropertiesView(
 					title: .localized("Version"),
 					initialValue: options.appVersion ?? (app.version ?? ""),
@@ -112,8 +112,8 @@ struct SigningCustomizationView: View {
 					}
 				)
 			} label: {
-				LabeledContent(.localized("Description")) {
-					Text(_displayedDescription ?? .localized("None"))
+				LabeledContent(String.localized("Description")) {
+					Text(verbatim: _displayedDescription ?? String.localized("None"))
 						.lineLimit(1)
 				}
 			}
@@ -127,7 +127,7 @@ struct SigningCustomizationView: View {
 			destination()
 		} label: {
 			LabeledContent(title) {
-				Text(desc ?? .localized("Unknown"))
+				Text(verbatim: desc ?? String.localized("Unknown"))
 			}
 		}
 	}

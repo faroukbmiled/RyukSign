@@ -48,14 +48,14 @@ where 	Content: View,
 				HStack(alignment: .center, spacing: 4) {
 					if let _systemName {
 						Image(systemName: _systemName)
-							.font(.system(size: 12))
+							.font(.nbWasm(size: 12))
 							.offset(y: -2)
 							.accessibilityHidden(true)
 					}
 
 					Text(_headerText)
 						.fontWeight(.bold)
-						.font(.title2)
+						.font(.nbWasm(.title2))
 						.foregroundStyle(.primary)
 						.lineLimit(1)
 						.layoutPriority(1)
@@ -64,39 +64,23 @@ where 	Content: View,
                     Spacer()
                     
 					if let _headerTextSecondary {
-						if #available(iOS 26.0, *) {
-							// Glass alone, no fill under it: fill +
-							// glass stacked into a muddy double
-							// background. Long secondaries (Library
-							// "3 - Ready to install") shrink to
-							// one line instead of squeezing the title.
-							Text(_headerTextSecondary)
-								.font(.caption)
-								.foregroundStyle(.secondary)
-								.lineLimit(1)
-								.minimumScaleFactor(0.8)
-								.contentTransition(.numericText())
-								.padding(.horizontal, 8)
-								.padding(.vertical, 4.4)
-								.glassEffect(.regular, in: .capsule)
-						} else {
-							Text(_headerTextSecondary)
-								.font(.caption)
-								.foregroundStyle(.secondary)
-								.lineLimit(1)
-								.minimumScaleFactor(0.8)
-								.contentTransition(.numericText())
-								.padding(.horizontal, 8)
-								.padding(.vertical, 4.4)
-								.background(Color(uiColor: .quaternarySystemFill))
-								.clipShape(Capsule())
-						}
+						// Plain secondary text, no grey capsule or
+						// glass pill behind it — clean headers.
+						// Long secondaries (Library "3 - Ready to
+						// install") shrink to one line instead of
+						// squeezing the title.
+						Text(_headerTextSecondary)
+							.font(.nbWasm(.caption))
+							.foregroundStyle(.secondary)
+							.lineLimit(1)
+							.minimumScaleFactor(0.8)
+							.contentTransition(.numericText())
 					}
 				}
 				.offset(y: 2)
 			,
 			footer: _footer
-				.font(.caption)
+				.font(.nbWasm(.caption))
 				.foregroundColor(.secondary)
 		) {
 			_content

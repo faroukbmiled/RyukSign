@@ -13,13 +13,11 @@ struct AppLibraryPicker: View {
 	@Environment(\.dismiss) private var dismiss
 
 	@FetchRequest(
-		sortDescriptors: [NSSortDescriptor(keyPath: \Signed.date, ascending: false)],
-		animation: .smooth
+		sortDescriptors: [NSSortDescriptor(keyPath: \Signed.date, ascending: false)]
 	) private var _signed: FetchedResults<Signed>
 
 	@FetchRequest(
-		sortDescriptors: [NSSortDescriptor(keyPath: \Imported.date, ascending: false)],
-		animation: .smooth
+		sortDescriptors: [NSSortDescriptor(keyPath: \Imported.date, ascending: false)]
 	) private var _imported: FetchedResults<Imported>
 
 	@State private var _query = ""
@@ -41,10 +39,10 @@ struct AppLibraryPicker: View {
 		NBNavigationView(title) {
 			NBList(title) {
 				if !_signedResults.isEmpty {
-					NBSection(.localized("Signed")) { _rows(_signedResults) }
+					NBSection(String.localized("Signed")) { _rows(_signedResults) }
 				}
 				if !_importedResults.isEmpty {
-					NBSection(.localized("Imported")) { _rows(_importedResults) }
+					NBSection(String.localized("Imported")) { _rows(_importedResults) }
 				}
 			}
 			.searchable(text: $_query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: Text(searchPrompt))
@@ -70,11 +68,11 @@ struct AppLibraryPicker: View {
 		HStack(spacing: 12) {
 			FRAppIconView(app: app, size: 38)
 			VStack(alignment: .leading, spacing: 2) {
-				Text(app.name ?? .localized("Unknown"))
+				Text(verbatim: app.name ?? String.localized("Unknown"))
 					.lineLimit(1)
 				if let sub = subtitle(app), !sub.isEmpty {
 					Text(sub)
-						.font(.caption)
+						.font(.wasm(.caption))
 						.foregroundStyle(.secondary)
 						.lineLimit(1)
 						.truncationMode(.middle)
@@ -83,7 +81,7 @@ struct AppLibraryPicker: View {
 			if showsChevron {
 				Spacer()
 				Image(systemName: "chevron.right")
-					.font(.caption)
+					.font(.wasm(.caption))
 					.foregroundStyle(.tertiary)
 			}
 		}
@@ -94,11 +92,11 @@ struct AppLibraryPicker: View {
 	private var _overlay: some View {
 		if !_hasResults {
 			NBContentUnavailable(
-				_libraryEmpty ? .localized("No Apps") : .localized("No Results"),
+				_libraryEmpty ? String.localized("No Apps") : String.localized("No Results"),
 				systemImage: _libraryEmpty ? "square.stack.3d.up.slash" : "magnifyingglass",
 				description: _libraryEmpty
-					? .localized("Import or sign an app to pick from your library.")
-					: .localized("No apps match your search.")
+					? String.localized("Import or sign an app to pick from your library.")
+					: String.localized("No apps match your search.")
 			)
 		}
 	}

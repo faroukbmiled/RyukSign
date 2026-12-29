@@ -8,72 +8,42 @@
 import SwiftUI
 import IDeviceSwift
 
+/// App icon inside a slim monochrome progress ring — the
+/// chic replacement for the old pie-mask icon. The ring
+/// fills with overall progress, turns into a check seal
+/// when done, and the icon greys out on failure.
 struct InstallProgressView: View {
-	@State private var _isPulsing = false
-
 	var app: AppInfoPresentable
 	@ObservedObject var viewModel: InstallerStatusViewModel
 
 	var body: some View {
-		VStack(spacing: 12) {
-			_appIcon()
-				.grayscale(viewModel.isFailed ? 1 : 0)
-				.scaleEffect(_isPulsing ? 0.85 : 0.81)
-				.animation(
-					viewModel.isFailed ? .smooth : .easeInOut(duration: 1.0).repeatForever(autoreverses: true),
-					value: _isPulsing
-				)
-				.onAppear {
-					_isPulsing = true
-				}
-				.onChange(of: viewModel.isFailed) { failed in
-					if failed { _isPulsing = false }
-				}
-		}
-	}
-	
-	@ViewBuilder
-	private func _appIcon() -> some View {
 		ZStack {
-			FRAppIconView(app: app)
-				.opacity(0.2)
-				.frame(width: 54, height: 54)
-				.foregroundStyle(Color.black)
-			
-			FRAppIconView(app: app)
-				.frame(width: 54, height: 54)
-				.mask(
-					ZStack {
-						Circle().strokeBorder(Color.white, lineWidth: 4.5)
-						PieShape(progress: viewModel.overallProgress)
-							.scaleEffect(viewModel.isCompleted ? 2.2 : 1)
-							.animation(.smooth, value: viewModel.isCompleted)
-					}
+			Circle()
+				.stroke(Color.primary.opacity(0.14), lineWidth: 3.5)
+			Circle()
+				.trim(from: 0, to: min(max(viewModel.overallProgress, 0), 1))
+				.stroke(
+					viewModel.isFailed ? Color.red : Color.primary,
+					style: StrokeStyle(lineWidth: 3.5, lineCap: .round)
 				)
+				.rotationEffect(.degrees(-90))
 				.animation(.smooth, value: viewModel.overallProgress)
+
+			FRAppIconView(app: app)
+				.frame(width: 56, height: 56)
+				.grayscale(viewModel.isFailed ? 1 : 0)
+				.scaleEffect(viewModel.isCompleted ? 0.92 : 1)
+				.animation(.smooth, value: viewModel.isCompleted)
+
+			if viewModel.isCompleted {
+				Image(systemName: "checkmark.circle.fill")
+					.font(.wasm(.title3))
+					.symbolRenderingMode(.palette)
+					.foregroundStyle(Color.primary, Color(uiColor: .systemBackground))
+					.offset(x: 26, y: 26)
+					.compatTransition()
+			}
 		}
-	}
-	
-	struct PieShape: Shape {
-		var progress: Double
-		
-		func path(in rect: CGRect) -> Path {
-			var path = Path()
-			let center = CGPoint(x: rect.midX, y: rect.midY)
-			let radius = min(rect.width, rect.height) / 2
-			let startAngle = Angle(degrees: -90)
-			let endAngle = Angle(degrees: -90 + progress * 360)
-			
-			path.move(to: center)
-			path.addArc(center: center, radius: radius, startAngle: startAngle, endAngle: endAngle, clockwise: false)
-			path.closeSubpath()
-			
-			return path
-		}
-		
-		var animatableData: Double {
-			get { progress }
-			set { progress = newValue }
-		}
+		.frame(width: 72, height: 72)
 	}
 }

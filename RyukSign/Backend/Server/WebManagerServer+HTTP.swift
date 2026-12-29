@@ -93,7 +93,7 @@ extension WebManagerServer {
 		let queue = InstallQueue.shared
 		guard let name = queue.current?.base.name else { return nil }
 		guard let installer = queue.installer else {
-			return InstallInfo(name: name, status: .localized("Open RyukSign on your device to continue."), progress: 0, failed: false, done: false, needsDevice: true, waiting: true)
+			return InstallInfo(name: name, status: .localized("Open WasmSign on your device to continue."), progress: 0, failed: false, done: false, needsDevice: true, waiting: true)
 		}
 
 		let model = installer.viewModel
@@ -103,7 +103,7 @@ extension WebManagerServer {
 		}
 		return InstallInfo(
 			name: name,
-			status: installer.isAwaitingVPN ? LoopbackVPN.connectingTitle : awaitsPrompt ? .localized("Approve it on your device.") : model.failure?.message ?? model.statusLabel,
+			status: installer.isAwaitingVPN ? LoopbackVPN.connectingTitle : awaitsPrompt ? String.localized("Approve it on your device.") : model.failure?.message ?? model.statusLabel,
 			progress: model.overallProgress,
 			failed: model.isFailed,
 			done: model.isCompleted && !model.isFailed,

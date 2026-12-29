@@ -12,15 +12,16 @@ import NimbleViews
 
 /// The three Library row shapes: A clean (native rows, one
 /// meta line + inline days status), B boxed cards, C chips. Clean
-/// is the default since the native Library redesign (new
-/// storage key, so the old boxed/chips choice resets once);
+/// is the default (new storage key again for the clean
+/// Library, so a saved boxed/chips choice resets to clean
+/// once — Cards/Chips stay selectable in Settings);
 /// the Settings picker (Appearance > Library) switches live.
 enum LibraryRowStyle: String, CaseIterable {
 	case clean
 	case cards
 	case chips
 
-	static let key = "WasmSign.libraryRowStyle.native"
+	static let key = "WasmSign.libraryRowStyle.clean"
 
 	var title: String {
 		switch self {
@@ -102,12 +103,12 @@ struct LibraryCellView: View {
 				} label: {
 					Image(systemName: _isSelected ? "checkmark.circle.fill" : "circle")
 						.foregroundColor(_isSelected ? .accentColor : .secondary)
-						.font(.title2)
+						.font(.wasm(.title2))
 						.frame(width: 36, height: 44)
 						.contentShape(Rectangle())
 				}
 				.buttonStyle(.borderless)
-				.accessibilityLabel(app.name ?? .localized("Unknown"))
+				.accessibilityLabel(app.name ?? String.localized("Unknown"))
 				.accessibilityAddTraits(_isSelected ? .isSelected : [])
 			}
 			
@@ -117,8 +118,8 @@ struct LibraryCellView: View {
 				.id(_offload.contains(app))
 			
 			VStack(alignment: .leading, spacing: 3) {
-				Text(app.name ?? .localized("Unknown"))
-					.font(.body.weight(.semibold))
+				Text(verbatim: app.name ?? String.localized("Unknown"))
+					.font(.wasm(.body).weight(.semibold))
 					.lineLimit(1)
 
 				// Meta in the chosen shape; no empty row while
@@ -141,8 +142,8 @@ struct LibraryCellView: View {
 				_toggleSelection()
 			}
 		}
-		.alert(.localized("Couldn't open that app"), isPresented: Binding(get: { _openFailure != nil }, set: { if !$0 { _openFailure = nil } })) {
-			Button(.localized("OK"), role: .cancel) {}
+		.alert(String.localized("Couldn't open that app"), isPresented: Binding(get: { _openFailure != nil }, set: { if !$0 { _openFailure = nil } })) {
+			Button(String.localized("OK"), role: .cancel) {}
 		} message: {
 			Text(_openFailure ?? "")
 		}
@@ -153,7 +154,7 @@ struct LibraryCellView: View {
 		}
 		.swipeActions(edge: .trailing) {
 			if !isEditing {
-				Button(.localized("Delete"), systemImage: "trash", role: Confirmation.deleteApps.swipeRole(forOne: true)) {
+				Button(String.localized("Delete"), systemImage: "trash", role: Confirmation.deleteApps.swipeRole(forOne: true)) {
 					Confirmation.delete([app])
 				}
 				.tint(.red)
@@ -187,7 +188,7 @@ struct LibraryCellView: View {
 			// B: every row its own flat boxed card (no shadow,
 			// blur or glass per row, so scrolling stays light).
 			if _rowStyle == .cards { return Color(.tertiarySystemFill) }
-			return isRegular ? Color(.quaternarySystemFill) : .clear
+			return .clear // clean: no grey box behind the row, any size class
 		}()
 
 		RoundedRectangle(cornerRadius: radius, style: .continuous)
@@ -204,7 +205,7 @@ struct LibraryCellView: View {
 			HStack(spacing: 5) {
 				if !_metaLine.isEmpty {
 					Text(_metaLine)
-						.font(.footnote).foregroundStyle(.secondary)
+						.font(.wasm(.footnote)).foregroundStyle(.secondary)
 						.lineLimit(1)
 						.layoutPriority(-1)
 						.environment(\.layoutDirection, .leftToRight)
@@ -256,7 +257,7 @@ struct LibraryCellView: View {
 	@ViewBuilder
 	private func _certStatus(_ certificate: CertificatePair) -> some View {
 		if certificate.revoked {
-			_daysIndicator(.localized("Revoked"), color: .red, emphasized: true)
+			_daysIndicator(String.localized("Revoked"), color: .red, emphasized: true)
 		} else if let expiration = certificate.expiration {
 			let certInfo = expiration.expirationInfo()
 			let daysLeft = expiration.timeIntervalSinceNow / 86400
@@ -271,7 +272,7 @@ struct LibraryCellView: View {
 				.fill(color)
 				.frame(width: 5, height: 5)
 			Text(text)
-				.font(.caption.weight(emphasized ? .semibold : .medium))
+				.font(.wasm(.caption).weight(emphasized ? .semibold : .medium))
 				.monospacedDigit()
 				.foregroundStyle(emphasized ? color : .secondary)
 				.lineLimit(1)
@@ -299,28 +300,28 @@ extension LibraryCellView {
 	private func _actions(for app: AppInfoPresentable) -> some View {
 		if _offload.contains(app) {
 			if _offload.canDownload(app) {
-				Button(.localized("Download Again"), systemImage: "arrow.down.circle") { _offload.download(app) }.tint(.blue)
+				Button(String.localized("Download Again"), systemImage: "arrow.down.circle") { _offload.download(app) }.tint(.blue)
 			}
 		} else if app.isSigned {
-			Button(.localized("Re-sign"), systemImage: "signature") {
+			Button(String.localized("Re-sign"), systemImage: "signature") {
 				selectedSigningAppPresenting = AnyApp(base: app)
 			}
 			.tint(.indigo)
 		} else if _isInstalled {
-			Button(.localized("Open"), systemImage: "app.badge.checkmark") {
+			Button(String.localized("Open"), systemImage: "app.badge.checkmark") {
 				AppOpener.open(entries: [app]) { failure in
 					if let failure { _openFailure = failure.message }
 				}
 			}
 			.tint(.green)
 		} else {
-			Button(.localized("Install"), systemImage: "square.and.arrow.down") {
+			Button(String.localized("Install"), systemImage: "square.and.arrow.down") {
 				InstallQueue.shared.enqueue(app)
 			}
 			.tint(.blue)
 		}
 
-		Button(.localized("Get Info"), systemImage: "info.circle") {
+		Button(String.localized("Get Info"), systemImage: "info.circle") {
 			selectedInfoAppPresenting = AnyApp(base: app)
 		}
 		.tint(.gray)
@@ -338,11 +339,11 @@ extension LibraryCellView {
 			HStack(spacing: 5) {
 				if let systemImage {
 					Image(systemName: systemImage)
-						.font(.footnote.weight(.semibold))
-						.foregroundStyle(.secondary)
+						.font(.wasm(.footnote).weight(.semibold))
+						.foregroundStyle(color)
 				}
 				Text(title)
-					.font(.subheadline.weight(.bold))
+					.font(.wasm(.subheadline).weight(.bold))
 					.foregroundStyle(color)
 					.lineLimit(1)
 			}
@@ -356,7 +357,7 @@ extension LibraryCellView {
 	private var _offloadedPill: some View {
 		let canDownload = _offload.canDownload(app)
 		if app.isSigned || canDownload {
-			_pill(.localized("Download"),
+			_pill(String.localized("Download"),
 				  systemImage: canDownload ? "icloud.and.arrow.down" : "icloud.slash") {
 				_offload.download(app)
 			}
@@ -373,24 +374,24 @@ extension LibraryCellView {
 				// UPDATE replaces OPEN/Install as the trailing
 				// pill (App Store + AltStore); the others stay
 				// in the long-press menu and swipe actions.
-				_pill(.localized("UPDATE")) { onUpdate(update) }
+				_pill(String.localized("UPDATE")) { onUpdate(update) }
 					.accessibilityLabel(String.localized("Update to %@", arguments: update.best.version))
 			} else if _isInstalled {
 				// Clear glass OPEN, App Store style; actually opens
 				// via AppOpener (private workspace, then the app's
 				// own URL schemes). Install/Sign remain in the
 				// long-press menu for reinstalling.
-				_pill(.localized("OPEN")) {
+				_pill(String.localized("OPEN")) {
 					AppOpener.open(entries: [app]) { failure in
 						if let failure { _openFailure = failure.message }
 					}
 				}
 			} else if app.isSigned {
-				_pill(.localized("Install")) {
+				_pill(String.localized("Install")) {
 					InstallQueue.shared.enqueue(app)
 				}
 			} else {
-				_pill(.localized("Sign")) {
+				_pill(String.localized("Sign")) {
 					selectedSigningAppPresenting = AnyApp(base: app)
 				}
 			}

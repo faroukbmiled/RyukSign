@@ -25,23 +25,23 @@ struct LibraryAppMenu: View {
 		_appActions
 		Divider()
 		if let onSelectMore {
-			Button(.localized("Select"), systemImage: "checkmark.circle") {
+			Button(String.localized("Select"), systemImage: "checkmark.circle") {
 				onSelectMore()
 			}
 		}
-		Button(.localized("Delete"), systemImage: "trash", role: .destructive) {
+		Button(String.localized("Delete"), systemImage: "trash", role: .destructive) {
 			Confirmation.delete([app])
 		}
 	}
 
 	@ViewBuilder
 	private var _infoActions: some View {
-		Button(.localized("Get Info"), systemImage: "info.circle") {
+		Button(String.localized("Get Info"), systemImage: "info.circle") {
 			Presentation.afterDismiss { selectedInfoAppPresenting = AnyApp(base: app) }
 		}
 
 		if _shows(.viewOnAppStore), let bundleId = app.originalIdentifier ?? app.identifier {
-			Button(.localized("View on App Store"), systemImage: "bag") {
+			Button(String.localized("View on App Store"), systemImage: "bag") {
 				AppStoreHelper.openAppStore(for: bundleId) { result in
 					switch result {
 					case .success:
@@ -76,7 +76,7 @@ struct LibraryAppMenu: View {
 		}
 
 		if let bundleId = app.originalIdentifier ?? app.identifier, _updateChecker.pins[bundleId] != nil {
-			Button(.localized("Reset Update Source"), systemImage: "pin.slash") {
+			Button(String.localized("Reset Update Source"), systemImage: "pin.slash") {
 				_updateChecker.pin(nil, for: bundleId)
 			}
 		}
@@ -84,7 +84,7 @@ struct LibraryAppMenu: View {
 		if _shows(.ignoreUpdates), let bundleId = app.originalIdentifier ?? app.identifier, !bundleId.isEmpty {
 			let isIgnored = skippedUpdates.isIgnored(bundleId)
 			Button(
-				.localized(isIgnored ? "Resume Updates" : "Ignore Updates"),
+				String.localized(isIgnored ? "Resume Updates" : "Ignore Updates"),
 				systemImage: isIgnored ? "bell" : "bell.slash"
 			) {
 				SkippedUpdatesManager.shared.toggle(bundleId)
@@ -95,13 +95,13 @@ struct LibraryAppMenu: View {
 	@ViewBuilder
 	private var _appActions: some View {
 		if app.isSigned, let id = app.identifier {
-			Button(.localized("Open"), systemImage: "app.badge.checkmark") {
+			Button(String.localized("Open"), systemImage: "app.badge.checkmark") {
 				AppOpener.open(entries: [app]) { _ in }
 			}
 		}
 		if _offload.contains(app) {
 			if _offload.canDownload(app) {
-				Button(.localized("Download Again"), systemImage: "arrow.down.circle") { _offload.download(app) }
+				Button(String.localized("Download Again"), systemImage: "arrow.down.circle") { _offload.download(app) }
 			}
 		} else {
 			_fileActions
@@ -114,22 +114,22 @@ struct LibraryAppMenu: View {
 	@ViewBuilder
 	private var _fileActions: some View {
 		if app.isSigned {
-			Button(.localized("Install"), systemImage: "square.and.arrow.down") {
+			Button(String.localized("Install"), systemImage: "square.and.arrow.down") {
 				InstallQueue.shared.enqueue(app)
 			}
-			Button(.localized("Re-sign"), systemImage: "signature") {
+			Button(String.localized("Re-sign"), systemImage: "signature") {
 				Presentation.afterDismiss { selectedSigningAppPresenting = AnyApp(base: app) }
 			}
 			if _shows(.exportApp) {
-				Button(.localized("Export"), systemImage: "square.and.arrow.up") {
+				Button(String.localized("Export"), systemImage: "square.and.arrow.up") {
 					InstallQueue.shared.enqueue(app, exporting: true)
 				}
 			}
 		} else {
-			Button(.localized("Install"), systemImage: "square.and.arrow.down") {
+			Button(String.localized("Install"), systemImage: "square.and.arrow.down") {
 				InstallQueue.shared.enqueue(app)
 			}
-			Button(.localized("Sign"), systemImage: "signature") {
+			Button(String.localized("Sign"), systemImage: "signature") {
 				Presentation.afterDismiss { selectedSigningAppPresenting = AnyApp(base: app) }
 			}
 		}

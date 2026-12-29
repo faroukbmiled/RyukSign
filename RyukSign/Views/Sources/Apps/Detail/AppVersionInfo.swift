@@ -26,15 +26,20 @@ struct AppVersionInfo: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
                 Text(verbatim: .localized("Version %@", arguments: version))
-                    .font(.subheadline)
+                    .font(.wasm(.subheadline))
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .layoutPriority(1)
                 
                 Spacer()
                 
                 if let date {
                     Text(date.formatted(.relative(presentation: .named)))
-                        .font(.subheadline)
+                        .font(.wasm(.subheadline))
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
             }
             .padding(.vertical, 4)

@@ -98,7 +98,7 @@ enum SourceHealth {
 
 			return SourceHealthItem(
 				source: alt,
-				name: alt.name ?? repo?.name ?? .localized("Unknown"),
+				name: alt.name ?? repo?.name ?? String.localized("Unknown"),
 				url: url,
 				iconURL: repo?.currentIconURL ?? alt.iconURL,
 				status: status,

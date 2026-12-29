@@ -50,7 +50,7 @@ enum CertificateHealth {
 			entitlementParts.append("aps: \(aps)")
 		}
 		if let debug = entitlements["get-task-allow"]?.value as? Bool {
-			entitlementParts.append(debug ? .localized("debug allowed") : .localized("debug not allowed"))
+			entitlementParts.append(debug ? String.localized("debug allowed") : String.localized("debug not allowed"))
 		}
 
 		let team = [decoded?.TeamName, decoded?.TeamIdentifier.first]
@@ -63,16 +63,16 @@ enum CertificateHealth {
 
 		return CertificateHealthResult(
 			verdict: verdict,
-			expiryText: expiration.map { $0.expirationInfo().formatted } ?? .localized("Unknown"),
+			expiryText: expiration.map { $0.expirationInfo().formatted } ?? String.localized("Unknown"),
 			daysLeft: daysLeft,
-			revokedText: revoked ? .localized("Revoked")
-				: status == nil ? .localized("Couldn't verify (no connection?)")
-				: .localized("Not revoked"),
+			revokedText: revoked ? String.localized("Revoked")
+				: status == nil ? String.localized("Couldn't verify (no connection?)")
+				: String.localized("Not revoked"),
 			isRevoked: revoked,
-			teamText: team.isEmpty ? .localized("Unknown") : team,
+			teamText: team.isEmpty ? String.localized("Unknown") : team,
 			entitlementsText: entitlementParts.joined(separator: "\n"),
-			filesText: filesOK ? .localized("Certificate + profile present")
-				: .localized("Missing certificate or profile file")
+			filesText: filesOK ? String.localized("Certificate + profile present")
+				: String.localized("Missing certificate or profile file")
 		)
 	}
 
@@ -121,50 +121,50 @@ struct CertificateHealthView: View {
 					Section {
 						HStack(spacing: 12) {
 							Image(systemName: _icon(result.verdict))
-								.font(.title)
+								.font(.wasm(.title))
 								.foregroundStyle(_color(result.verdict))
 							VStack(alignment: .leading, spacing: 2) {
-								Text(_title(result.verdict)).font(.headline)
+								Text(_title(result.verdict)).font(.wasm(.headline))
 								Text(cert.nickname ?? Storage.shared.getProvisionFileDecoded(for: cert)?.Name ?? "")
-									.font(.subheadline).foregroundStyle(.secondary)
+									.font(.wasm(.subheadline)).foregroundStyle(.secondary)
 							}
 						}
 					}
 					Section {
-						LabeledContent(.localized("Expires"), value: result.expiryText)
+						LabeledContent(String.localized("Expires"), value: result.expiryText)
 						if let days = result.daysLeft {
-							LabeledContent(.localized("Days Left"), value: "\(max(0, days))")
+							LabeledContent(String.localized("Days Left"), value: "\(max(0, days))")
 						}
-						LabeledContent(.localized("Revocation (OCSP)"), value: result.revokedText)
+						LabeledContent(String.localized("Revocation (OCSP)"), value: result.revokedText)
 							.foregroundStyle(result.isRevoked ? .red : .primary)
-					} header: { Text(.localized("Validity")) }
+					} header: { Text(verbatim: .localized("Validity")) }
 					Section {
 						Text(result.teamText)
-					} header: { Text(.localized("Team")) }
+					} header: { Text(verbatim: .localized("Team")) }
 					Section {
 						Text(result.entitlementsText)
-					} header: { Text(.localized("Entitlements")) }
+					} header: { Text(verbatim: .localized("Entitlements")) }
 					Section {
 						Text(result.filesText)
-					} header: { Text(.localized("Files")) }
+					} header: { Text(verbatim: .localized("Files")) }
 					Section {
-						Button(.localized("Check Again"), systemImage: "arrow.clockwise") { _run() }
+						Button(String.localized("Check Again"), systemImage: "arrow.clockwise") { _run() }
 							.disabled(_checking)
 					}
 				} else {
 					Section {
 						HStack(spacing: 12) {
 							ProgressView()
-							Text(.localized("Checking certificate health…"))
+							Text(verbatim: .localized("Checking certificate health…"))
 						}
 					}
 				}
 			}
-			.navigationTitle(.localized("Certificate Health"))
+			.navigationTitle(String.localized("Certificate Health"))
 			.navigationBarTitleDisplayMode(.inline)
 			.toolbar {
 				ToolbarItem(placement: .topBarTrailing) {
-					Button(.localized("Done")) { _dismiss() }
+					Button(String.localized("Done")) { _dismiss() }
 				}
 			}
 		}

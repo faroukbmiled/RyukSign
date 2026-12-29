@@ -18,7 +18,7 @@ struct CertificatesCellView: View {
 	var body: some View {
 		VStack(spacing: 6) {
 			let title = {
-				var title = cert.nickname ?? data?.Name ?? .localized("Unknown")
+				var title = cert.nickname ?? data?.Name ?? String.localized("Unknown")
 				
 				if let getTaskAllow = data?.Entitlements?["get-task-allow"]?.value as? Bool, getTaskAllow == true {
 					title = "🐞 \(title)"
@@ -29,7 +29,7 @@ struct CertificatesCellView: View {
 			
 			NBTitleWithSubtitleView(
 				title: title,
-				subtitle: data?.AppIDName ?? .localized("Unknown")
+				subtitle: data?.AppIDName ?? String.localized("Unknown")
 			)
 			
 			_certInfoPill(data: cert)

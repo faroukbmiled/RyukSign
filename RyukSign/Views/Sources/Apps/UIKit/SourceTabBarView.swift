@@ -21,8 +21,8 @@ struct SourceTabBarView: View {
             get: { selectedTab },
             set: { onTabSelected($0) }
         )) {
-            Text(.localized("All")).tag(SourceAppsView.SourceTab.all)
-            Text(.localized("Updates") + " (\(updateCount))").tag(SourceAppsView.SourceTab.updates)
+            Text(verbatim: .localized("All")).tag(SourceAppsView.SourceTab.all)
+            Text(verbatim: .localized("Updates") + " (\(updateCount))").tag(SourceAppsView.SourceTab.updates)
         }
         .pickerStyle(.segmented)
         .padding(.horizontal, 16)

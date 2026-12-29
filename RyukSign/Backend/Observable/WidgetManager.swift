@@ -84,7 +84,7 @@ final class WidgetManager {
 		new.certificate = Storage.shared.selectedCertificate.flatMap { certificate in
 			certificate.expiration.map {
 				WidgetSnapshot.Certificate(
-					name: certificate.nickname ?? Storage.shared.getProvisionFileDecoded(for: certificate)?.Name ?? .localized("Certificate"),
+					name: certificate.nickname ?? Storage.shared.getProvisionFileDecoded(for: certificate)?.Name ?? String.localized("Certificate"),
 					expiration: $0,
 					isRevoked: certificate.revoked
 				)

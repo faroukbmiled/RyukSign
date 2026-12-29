@@ -13,16 +13,16 @@ struct DownloadRecordRow: View {
 	var body: some View {
 		HStack(spacing: 10) {
 			Image(systemName: "exclamationmark.circle.fill")
-				.font(.title3)
+				.font(.wasm(.title3))
 				.foregroundStyle(.red)
 
 			VStack(alignment: .leading, spacing: 2) {
 				Text(record.fileName)
-					.font(.subheadline.weight(.semibold))
+					.font(.wasm(.subheadline).weight(.semibold))
 					.lineLimit(1)
 
-				Text(record.error ?? .localized("Failed"))
-					.font(.caption)
+				Text(verbatim: record.error ?? String.localized("Failed"))
+					.font(.wasm(.caption))
 					.foregroundColor(.secondary)
 					.lineLimit(2)
 			}
@@ -30,12 +30,12 @@ struct DownloadRecordRow: View {
 			Spacer(minLength: 8)
 
 			if record.canRetry {
-				_circleButton(.localized("Retry"), systemImage: "arrow.clockwise", tint: .accentColor) {
+				_circleButton(String.localized("Retry"), systemImage: "arrow.clockwise", tint: .accentColor) {
 					DownloadManager.shared.restart(record)
 				}
 			}
 
-			_circleButton(.localized("Remove"), systemImage: "xmark", tint: .secondary) {
+			_circleButton(String.localized("Remove"), systemImage: "xmark", tint: .secondary) {
 				DownloadManager.shared.dismissRecent([record])
 			}
 		}
@@ -45,16 +45,16 @@ struct DownloadRecordRow: View {
 		.contentShape(Rectangle())
 		.contextMenu {
 			if record.canRetry {
-				Button(.localized("Retry"), systemImage: "arrow.clockwise") {
+				Button(String.localized("Retry"), systemImage: "arrow.clockwise") {
 					DownloadManager.shared.restart(record)
 				}
 			}
 			if let error = record.error {
-				Button(.localized("Copy"), systemImage: "doc.on.doc") {
+				Button(String.localized("Copy"), systemImage: "doc.on.doc") {
 					UIPasteboard.general.string = error
 				}
 			}
-			Button(.localized("Remove"), systemImage: "trash", role: .destructive) {
+			Button(String.localized("Remove"), systemImage: "trash", role: .destructive) {
 				DownloadManager.shared.dismissRecent([record])
 			}
 		}
@@ -64,7 +64,7 @@ struct DownloadRecordRow: View {
 		Button(action: action) {
 			Image(systemName: systemImage)
 				.accessibilityLabel(title)
-				.font(.caption.weight(.semibold))
+				.font(.wasm(.caption).weight(.semibold))
 				.foregroundStyle(tint)
 				.frame(width: 28, height: 28)
 				.background(tint.opacity(0.15))

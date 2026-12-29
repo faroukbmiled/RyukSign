@@ -71,6 +71,9 @@ struct EscapeScanView: View {
 	@StateObject var model: EscapeScanModel
 	let title: String
 	var isPushed = false
+	/// App identity for "Trust This App" (original bundle ID)
+	var trustName: String?
+	var trustBundleIdentifier: String?
 	/// Set when gating a sign, `true` signs anyway
 	var decide: ((Bool) -> Void)?
 
@@ -97,10 +100,10 @@ struct EscapeScanView: View {
 			isPresented: Binding(get: { _allowing != nil }, set: { if !$0 { _allowing = nil } }),
 			presenting: _allowing
 		) { binary in
-			Button(.localized("Allow")) { model.allow(binary) }
-			Button(.localized("Cancel"), role: .cancel) {}
+			Button(String.localized("Allow")) { model.allow(binary) }
+			Button(String.localized("Cancel"), role: .cancel) {}
 		} message: { _ in
-			Text(.localized("It won't be flagged again. Only this exact file is allowed, so a fake with the same name is still scanned."))
+			Text(verbatim: .localized("It won't be flagged again. Only this exact file is allowed, so a fake with the same name is still scanned."))
 		}
 	}
 
@@ -108,14 +111,14 @@ struct EscapeScanView: View {
 	private var _toolbar: some ToolbarContent {
 		if let decide {
 			ToolbarItem(placement: .cancellationAction) {
-				Button(.localized("Cancel"), role: .cancel) { _finish(decide, false) }
+				Button(String.localized("Cancel"), role: .cancel) { _finish(decide, false) }
 			}
 			ToolbarItem(placement: .confirmationAction) {
-				Button(.localized("Sign Anyway")) { _finish(decide, true) }
+				Button(String.localized("Sign Anyway")) { _finish(decide, true) }
 			}
 		} else if !isPushed {
 			ToolbarItem(placement: .confirmationAction) {
-				Button(.localized("Done")) { _dismiss() }
+				Button(String.localized("Done")) { _dismiss() }
 			}
 		}
 	}
@@ -135,7 +138,7 @@ struct EscapeScanView: View {
 			} else {
 				HStack(spacing: 10) {
 					ProgressView()
-					Text(.localized("Finding binaries"))
+					Text(verbatim: .localized("Finding binaries"))
 				}
 			}
 		}
@@ -146,10 +149,10 @@ struct EscapeScanView: View {
 		Section {
 			Label {
 				VStack(alignment: .leading, spacing: 2) {
-					Text(verbatim: report.isClean ? .localized("No escape code found") : .localized("Contains code that can be used for sandbox escapes"))
-						.font(.headline)
+					Text(verbatim: report.isClean ? String.localized("No escape code found") : String.localized("Contains code that can be used for sandbox escapes"))
+						.font(.wasm(.headline))
 					Text(verbatim: .localized("Scanned %lld binaries", arguments: report.scanned))
-						.font(.subheadline)
+						.font(.wasm(.subheadline))
 						.foregroundStyle(.secondary)
 				}
 			} icon: {
@@ -159,7 +162,7 @@ struct EscapeScanView: View {
 		} footer: {
 			VStack(alignment: .leading, spacing: 4) {
 				if !report.isClean {
-					Text(.localized("Can be used, not necessarily is. Hold a binary to allow it."))
+					Text(verbatim: .localized("Can be used, not necessarily is. Hold a binary to allow it."))
 				}
 				if !report.weak.isEmpty {
 					Text(verbatim: .localized("%lld binaries only had signs common in normal apps", arguments: report.weak.count))
@@ -180,19 +183,32 @@ struct EscapeScanView: View {
 		}
 
 		if !report.encrypted.isEmpty {
-			NBSection(.localized("Partly Scanned")) {
+			NBSection(String.localized("Partly Scanned")) {
 				ForEach(report.encrypted) { binary in
-					Text(binary.path).font(.footnote.monospaced())
+					Text(binary.path).font(.wasm(.footnote).monospaced())
 				}
 			} footer: {
-				Text(.localized("Encrypted binaries hide their code. Only their unencrypted parts were checked."))
+				Text(verbatim: .localized("Encrypted binaries hide their code. Only their unencrypted parts were checked."))
+			}
+		}
+
+		if !report.isClean, let trustBundleIdentifier, !trustBundleIdentifier.isEmpty {
+			Section {
+				Button {
+					EscapeTrustedApps.shared.trust(name: trustName ?? title, bundleIdentifier: trustBundleIdentifier)
+					if let decide { _finish(decide, true) } else { _dismiss() }
+				} label: {
+					Label(String.localized("Trust This App"), systemImage: "checkmark.shield.fill")
+				}
+			} footer: {
+				Text(verbatim: .localized("Future installs of this app won't show the escape scan warning again. You can remove it in Settings, Escape Scan, Trusted Apps."))
 			}
 		}
 
 		if !report.isClean {
 			Section {
 				ShareLink(item: report.text) {
-					Label(.localized("Share Report"), systemImage: "square.and.arrow.up")
+					Label(String.localized("Share Report"), systemImage: "square.and.arrow.up")
 				}
 			}
 		}
@@ -201,28 +217,28 @@ struct EscapeScanView: View {
 	private func _binaryRow(_ binary: EscapeBinaryReport) -> some View {
 		HStack(spacing: 12) {
 			Image(systemName: binary.kind.systemImage)
-				.font(.title3)
+				.font(.wasm(.title3))
 				.foregroundStyle(binary.kind == .disguised ? AnyShapeStyle(.orange) : AnyShapeStyle(.tint))
 				.frame(width: 28)
 
 			VStack(alignment: .leading, spacing: 2) {
-				Text(binary.name).font(.headline)
+				Text(binary.name).font(.wasm(.headline))
 				Text(verbatim: binary.path == binary.name ? binary.kind.title : "\(binary.kind.title) · \(binary.path)")
-					.font(.caption)
+					.font(.wasm(.caption))
 					.foregroundStyle(.secondary)
 				if let note = _note(for: binary) {
 					Text(note)
-						.font(.caption)
+						.font(.wasm(.caption))
 						.foregroundStyle(.orange)
 				}
 			}
 		}
 		.contextMenu {
-			Button(.localized("Copy Path"), systemImage: "doc.on.doc") {
+			Button(String.localized("Copy Path"), systemImage: "doc.on.doc") {
 				UIPasteboard.general.string = binary.path
 			}
 			if !binary.fingerprints.isEmpty {
-				Button(.localized("Allow"), systemImage: "checkmark.shield") { _allowing = binary }
+				Button(String.localized("Allow"), systemImage: "checkmark.shield") { _allowing = binary }
 			}
 		}
 	}
@@ -235,19 +251,19 @@ struct EscapeScanView: View {
 
 	private func _findingRow(_ finding: EscapeFinding) -> some View {
 		VStack(alignment: .leading, spacing: 4) {
-			Text(finding.rule.title).font(.subheadline.weight(.semibold))
+			Text(finding.rule.title).font(.wasm(.subheadline).weight(.semibold))
 			Text(finding.rule.exploits)
-				.font(.caption.weight(.medium))
+				.font(.wasm(.caption).weight(.medium))
 				.foregroundStyle(finding.rule.isWeak ? AnyShapeStyle(.secondary) : AnyShapeStyle(.orange))
 			ForEach(finding.details, id: \.self) { detail in
 				Text(detail)
-					.font(.caption.monospaced())
+					.font(.wasm(.caption).monospaced())
 					.foregroundStyle(.secondary)
 			}
 		}
 		.padding(.vertical, 2)
 		.contextMenu {
-			Button(.localized("Copy"), systemImage: "doc.on.doc") {
+			Button(String.localized("Copy"), systemImage: "doc.on.doc") {
 				UIPasteboard.general.string = ([finding.rule.title] + finding.details).joined(separator: "\n")
 			}
 		}

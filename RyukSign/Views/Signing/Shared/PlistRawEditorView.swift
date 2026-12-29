@@ -31,7 +31,7 @@ struct PlistRawEditorView: View {
 			.autocorrectionDisabled()
 			.textInputAutocapitalization(.never)
 			.padding(.horizontal, 8)
-			.navigationTitle(.localized("Edit Raw"))
+			.navigationTitle(String.localized("Edit Raw"))
 			.navigationBarTitleDisplayMode(.inline)
 			.dismissableKeyboard()
 			.toolbar {
@@ -61,14 +61,14 @@ extension PlistRawEditorView {
 
 	private func _save() {
 		guard let data = _text.data(using: .utf8) else {
-			Toast.error(.localized("Invalid property list"))
+			Toast.error(String.localized("Invalid property list"))
 			return
 		}
 
 		do {
 			let object = try PropertyListSerialization.propertyList(from: data, options: [], format: nil)
 			guard let dict = object as? [String: Any] else {
-				Toast.error(.localized("The root of the property list must be a dictionary"))
+				Toast.error(String.localized("The root of the property list must be a dictionary"))
 				return
 			}
 

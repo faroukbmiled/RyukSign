@@ -33,35 +33,35 @@ struct FileHexEditorView: View {
 					HexRows(document: _document, count: data.count, width: _width, onEdit: _beginEdit)
 						.safeAreaInset(edge: .bottom, spacing: 0) { _statusBar(data) }
 				} else if let error = _document.error {
-					NBContentUnavailable(.localized("Can't Open"), systemImage: "exclamationmark.triangle", description: error)
+					NBContentUnavailable(String.localized("Can't Open"), systemImage: "exclamationmark.triangle", description: error)
 				}
 			}
 			.navigationTitle(_document.url.lastPathComponent)
 			.navigationBarTitleDisplayMode(.inline)
-			.searchable(text: $_query, placement: .navigationBarDrawer(displayMode: .always), prompt: Text(_searchMode == .hex ? "CA FE BA BE" : .localized("Text")))
+			.searchable(text: $_query, placement: .navigationBarDrawer(displayMode: .always), prompt: Text(verbatim: _searchMode == .hex ? "CA FE BA BE" : String.localized("Text")))
 			.searchScopes($_searchMode) {
 				Text(verbatim: "Hex").tag(HexDocument.SearchMode.hex)
-				Text(.localized("Text")).tag(HexDocument.SearchMode.text)
+				Text(verbatim: .localized("Text")).tag(HexDocument.SearchMode.text)
 			}
 			.onSubmit(of: .search) { _find(forward: true) }
 			.onChange(of: _query) { _ in _document.clearMatch() }
 			.onChange(of: _searchMode) { _ in _document.clearMatch() }
 			.toolbar { _toolbar }
-			.alert(.localized("Edit Bytes"), isPresented: Binding(get: { _editingRow != nil }, set: { if !$0 { _editingRow = nil } })) {
+			.alert(String.localized("Edit Bytes"), isPresented: Binding(get: { _editingRow != nil }, set: { if !$0 { _editingRow = nil } })) {
 				TextField("00 11 22", text: $_editText)
 					.textInputAutocapitalization(.characters)
 					.autocorrectionDisabled()
-				Button(.localized("Cancel"), role: .cancel) {}
-				Button(.localized("Apply")) { _applyEdit() }
+				Button(String.localized("Cancel"), role: .cancel) {}
+				Button(String.localized("Apply")) { _applyEdit() }
 			} message: {
 				Text(verbatim: _editingRow.map { HexRow.label($0 * _width) } ?? "")
 			}
-			.alert(.localized("Go to Offset"), isPresented: $_isJumping) {
+			.alert(String.localized("Go to Offset"), isPresented: $_isJumping) {
 				TextField("0x1F40", text: $_jumpText)
 					.textInputAutocapitalization(.never)
 					.autocorrectionDisabled()
-				Button(.localized("Cancel"), role: .cancel) {}
-				Button(.localized("Go")) { _jump() }
+				Button(String.localized("Cancel"), role: .cancel) {}
+				Button(String.localized("Go")) { _jump() }
 			}
 		}
 		.interactiveDismissDisabled(_document.isDirty)
@@ -77,11 +77,11 @@ struct FileHexEditorView: View {
 		}
 		ToolbarItem(placement: .topBarTrailing) {
 			Menu {
-				Button(.localized("Go to Offset"), systemImage: "arrow.down.to.line") {
+				Button(String.localized("Go to Offset"), systemImage: "arrow.down.to.line") {
 					_jumpText = ""
 					_isJumping = true
 				}
-				Button(.localized("Revert Changes"), systemImage: "arrow.uturn.backward", role: .destructive) {
+				Button(String.localized("Revert Changes"), systemImage: "arrow.uturn.backward", role: .destructive) {
 					_document.revert()
 				}
 				.disabled(!_document.isDirty)
@@ -92,7 +92,7 @@ struct FileHexEditorView: View {
 			.disabled(_document.data == nil)
 		}
 		ToolbarItem(placement: .confirmationAction) {
-			Button(.localized("Save")) { _save() }
+			Button(String.localized("Save")) { _save() }
 				.fontWeight(.semibold)
 				.disabled(!_document.isDirty)
 		}
@@ -105,21 +105,20 @@ struct FileHexEditorView: View {
 					if _document.isSearching {
 						ProgressView()
 					} else {
-						Text(verbatim: _document.match.map { .localized("Found at %@", arguments: HexRow.label($0.lowerBound)) } ?? .localized("Press Search to find"))
+						Text(verbatim: _document.match.map { .localized("Found at %@", arguments: HexRow.label($0.lowerBound)) } ?? String.localized("Press Search to find"))
 							.foregroundStyle(.secondary)
 					}
 					Spacer()
 					Button { _find(forward: false) } label: { Image(systemName: "chevron.up") }
 					Button { _find(forward: true) } label: { Image(systemName: "chevron.down") }
 				}
-				.font(.footnote)
+				.font(.wasm(.footnote))
 			}
 			if let row = _document.selection {
 				HStack(alignment: .center, spacing: 12) {
 					_inspector(at: row * _width)
-					Button(.localized("Edit")) { _beginEdit(row) }
-						.buttonStyle(.bordered)
-						.buttonBorderShape(.capsule)
+					Button(String.localized("Edit")) { _beginEdit(row) }
+						.buttonStyle(.wasmGlass(corner: 14))
 				}
 			}
 			HStack {
@@ -130,7 +129,7 @@ struct FileHexEditorView: View {
 						.foregroundStyle(.tint)
 				}
 			}
-			.font(.caption)
+			.font(.wasm(.caption))
 			.foregroundStyle(.secondary)
 		}
 		.padding(.horizontal, 16)
@@ -174,10 +173,10 @@ struct FileHexEditorView: View {
 	private func _find(forward: Bool) {
 		let needle = _searchMode == .text ? Data(_query.utf8) : HexDocument.bytes(fromHex: _query).map { Data($0) }
 		guard let needle else {
-			Toast.error(.localized("Enter whole bytes, like CA FE."))
+			Toast.error(String.localized("Enter whole bytes, like CA FE."))
 			return
 		}
-		_document.find(needle, forward: forward) { Toast.info(.localized("No matches")) }
+		_document.find(needle, forward: forward) { Toast.info(String.localized("No matches")) }
 	}
 
 	private func _beginEdit(_ row: Int) {
@@ -191,7 +190,7 @@ struct FileHexEditorView: View {
 
 		let expected = _document.bytes(at: row * _width, count: _width).count
 		guard let bytes = HexDocument.bytes(fromHex: _editText), bytes.count == expected else {
-			Toast.error(.localized("Enter exactly %lld bytes in hex.", arguments: expected))
+			Toast.error(String.localized("Enter exactly %lld bytes in hex.", arguments: expected))
 			return
 		}
 		_document.write(bytes, at: row * _width)
@@ -201,7 +200,7 @@ struct FileHexEditorView: View {
 		let text = _jumpText.trimmingCharacters(in: .whitespaces).lowercased()
 		let digits = text.hasPrefix("0x") ? String(text.dropFirst(2)) : text
 		guard let offset = Int(digits, radix: 16), (0..<(_document.data?.count ?? 0)).contains(offset) else {
-			Toast.error(.localized("That offset is outside the file."))
+			Toast.error(String.localized("That offset is outside the file."))
 			return
 		}
 		_document.scrollTarget = offset
@@ -210,7 +209,7 @@ struct FileHexEditorView: View {
 	private func _save() {
 		do {
 			try _document.save()
-			Toast.success(.localized("Saved %@", arguments: _document.url.lastPathComponent))
+			Toast.success(String.localized("Saved %@", arguments: _document.url.lastPathComponent))
 		} catch {
 			Toast.error(error.localizedDescription)
 		}
@@ -315,9 +314,9 @@ private struct HexRow: View {
 		.contentShape(Rectangle())
 		.onTapGesture { document.selection = document.selection == row ? nil : row }
 		.contextMenu {
-			Button(.localized("Edit Bytes"), systemImage: "pencil") { onEdit(row) }
-			Button(.localized("Copy Hex"), systemImage: "doc.on.doc") { UIPasteboard.general.string = bytes.hexString }
-			Button(.localized("Copy Offset"), systemImage: "number") { UIPasteboard.general.string = "0x" + Self.label(_start) }
+			Button(String.localized("Edit Bytes"), systemImage: "pencil") { onEdit(row) }
+			Button(String.localized("Copy Hex"), systemImage: "doc.on.doc") { UIPasteboard.general.string = bytes.hexString }
+			Button(String.localized("Copy Offset"), systemImage: "number") { UIPasteboard.general.string = "0x" + Self.label(_start) }
 		}
 	}
 

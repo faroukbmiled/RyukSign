@@ -54,24 +54,24 @@ struct PlistNodeView: View {
 				}
 			} footer: {
 				if _isEmpty {
-					Text(.localized("No items"))
+					Text(verbatim: .localized("No items"))
 				}
 			}
 		}
 		.toolbar {
 			NBToolbarMenu(
-				.localized("Add"),
+				String.localized("Add"),
 				systemImage: "plus",
 				style: .icon,
 				placement: .topBarTrailing
 			) {
-				Button(.localized("Add Entry"), systemImage: "plus") {
+				Button(String.localized("Add Entry"), systemImage: "plus") {
 					_present(.string)
 				}
-				Button(.localized("Add Dictionary"), systemImage: "curlybraces") {
+				Button(String.localized("Add Dictionary"), systemImage: "curlybraces") {
 					_present(.dictionary)
 				}
-				Button(.localized("Add Array"), systemImage: "list.bullet") {
+				Button(String.localized("Add Array"), systemImage: "list.bullet") {
 					_present(.array)
 				}
 			}
@@ -125,7 +125,7 @@ extension PlistNodeView {
 		}
 		.swipeActions(edge: .trailing) {
 			Button(role: .destructive, action: delete) {
-				Label(.localized("Delete"), systemImage: "trash")
+				Label(String.localized("Delete"), systemImage: "trash")
 			}
 		}
 	}

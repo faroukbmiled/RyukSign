@@ -99,8 +99,9 @@ private struct InstallQueueSheet: View {
 			}
 		}
 		.animation(.easeInOut(duration: 0.22), value: queue.index)
-		.presentationDetents([.height(200)])
-		.presentationDragIndicator(.visible)
+		.presentationDetents([.height(196)])
+		.presentationDragIndicator(.hidden)
+		.modifier(InstallSheetClearBackground())
 		.onAppear { queue.activate() }
 		.onDisappear { queue.isSheetPresented = false }
 	}
@@ -114,7 +115,7 @@ struct InstallQueuePill: View {
 	var body: some View {
 		ZStack {
 			if queue.showsPill, let current = queue.current {
-				StatusPill(app: current.base, title: current.base.name ?? .localized("App"), subtitle: _subtitle(for: current)) {
+				StatusPill(app: current.base, title: current.base.name ?? String.localized("App"), subtitle: _subtitle(for: current)) {
 					InstallQueueWindow.shared.ensure()
 					queue.isSheetPresented = true
 				}
@@ -128,6 +129,20 @@ struct InstallQueuePill: View {
 			return .localized("%lld queued", arguments: queue.upcoming.count)
 		}
 
-		return current.archive ? .localized("Exporting") : .localized("Installing")
+		return current.archive ? String.localized("Exporting") : String.localized("Installing")
+	}
+}
+
+/// The install card is its own floating glass surface, so
+/// the sheet behind it must be transparent — no grey sheet
+/// box around the glass (iOS 16.4+; older keeps the sheet).
+private struct InstallSheetClearBackground: ViewModifier {
+	@ViewBuilder
+	func body(content: Content) -> some View {
+		if #available(iOS 16.4, *) {
+			content.presentationBackground(.clear)
+		} else {
+			content
+		}
 	}
 }

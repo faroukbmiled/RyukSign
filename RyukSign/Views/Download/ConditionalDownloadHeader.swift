@@ -77,19 +77,19 @@ struct MinimizedConditionalHeader: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: model.summary.phase.icon)
-                .font(.caption)
+                .font(.wasm(.caption))
                 .foregroundColor(model.summary.phase.tint)
 
             Text("\(downloads.count)")
-                .font(.caption2.weight(.bold))
+                .font(.wasm(.caption2).weight(.bold))
                 .foregroundColor(.white)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
                 .background(model.summary.phase.tint)
                 .clipShape(Capsule())
 
-            Text(verbatim: model.summary.phase == .paused ? .localized("Paused") : "\(Int(model.summary.progress * 100))%")
-                .font(.caption.weight(.medium))
+            Text(verbatim: model.summary.phase == .paused ? String.localized("Paused") : "\(Int(model.summary.progress * 100))%")
+                .font(.wasm(.caption).weight(.medium))
                 .foregroundColor(model.summary.phase == .paused ? .orange : .primary)
                 .contentTransition(.numericText())
             
@@ -101,7 +101,7 @@ struct MinimizedConditionalHeader: View {
             } label: {
                 Image(systemName: "chevron.down")
                     .accessibilityLabel(String.localized("Hide Details"))
-                    .font(.caption)
+                    .font(.wasm(.caption))
                     .foregroundStyle(.secondary)
             }
             .buttonStyle(.borderless)
@@ -153,11 +153,11 @@ struct CollapsedConditionalHeader: View {
 
                 if model.summary.phase == .paused {
                     Image(systemName: "pause.fill")
-                        .font(.system(size: 10))
+                        .font(.wasm(size: 10))
                         .foregroundColor(.orange)
                 } else {
                     Text(verbatim: "\(Int(model.summary.progress * 100))")
-                        .font(.system(size: 10, weight: .semibold))
+                        .font(.wasm(size: 10, weight: .semibold))
                 }
             }
             .contentShape(Circle())
@@ -169,19 +169,19 @@ struct CollapsedConditionalHeader: View {
                         DownloadNavigationHelper.handleAppNameTap(for: downloads[0])
                     }) {
                         Text(downloads[0].fileName)
-                            .font(.caption.weight(.medium))
+                            .font(.wasm(.caption).weight(.medium))
                             .lineLimit(1)
-                            .foregroundColor(.accentColor)
+                            .foregroundColor(.primary)
                     }
                     .buttonStyle(.plain)
                 } else {
                     Text(verbatim: .localized("Background: %lld items", arguments: downloads.count))
-                        .font(.caption.weight(.medium))
+                        .font(.wasm(.caption).weight(.medium))
                         .lineLimit(1)
                 }
                 
                 Text(model.summary.detail)
-                    .font(.caption2)
+                    .font(.wasm(.caption2))
                     .foregroundColor(model.summary.phase.tint)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
@@ -196,7 +196,7 @@ struct CollapsedConditionalHeader: View {
                 } label: {
                     Image(systemName: "chevron.up.circle.fill")
                         .accessibilityLabel(String.localized("Hide Details"))
-                        .font(.title3)
+                        .font(.wasm(.title3))
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.borderless)
@@ -207,7 +207,7 @@ struct CollapsedConditionalHeader: View {
                 } label: {
                     Image(systemName: "chevron.down.circle.fill")
                         .accessibilityLabel(String.localized("Show Details"))
-                        .font(.title3)
+                        .font(.wasm(.title3))
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.borderless)
@@ -271,7 +271,7 @@ struct ExpandedConditionalHeader: View {
                 } label: {
                     Image(systemName: isPaused ? "play.circle.fill" : "pause.circle.fill")
                         .accessibilityLabel(String.localized(isPaused ? "Resume" : "Pause"))
-                        .font(.title3)
+                        .font(.wasm(.title3))
                         .foregroundStyle(isPaused ? .green : .orange)
                 }
                 .buttonStyle(.borderless)
@@ -282,7 +282,7 @@ struct ExpandedConditionalHeader: View {
                 } label: {
                     Image(systemName: "chevron.up.circle.fill")
                         .accessibilityLabel(String.localized("Hide Details"))
-                        .font(.title3)
+                        .font(.wasm(.title3))
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.borderless)

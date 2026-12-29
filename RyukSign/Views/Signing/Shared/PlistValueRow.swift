@@ -23,7 +23,7 @@ struct PlistValueRow: View {
 					.strikethrough(isStruck)
 				if let note {
 					Text(note)
-						.font(.caption)
+						.font(.wasm(.caption))
 						.foregroundStyle(tint)
 				}
 			}

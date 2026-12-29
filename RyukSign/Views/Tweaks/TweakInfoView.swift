@@ -47,7 +47,7 @@ struct TweakInfoView: View {
 	@State private var _applied = false
 
 	var body: some View {
-		NBList(.localized("Tweak Info")) {
+		NBList(String.localized("Tweak Info")) {
 			if let analysis = _loader.analysis {
 				_sections(analysis)
 			} else {
@@ -76,15 +76,15 @@ struct TweakInfoView: View {
 		}
 
 		if !a.dependencies.isEmpty {
-			NBSection(.localized("Dependencies")) {
+			NBSection(String.localized("Dependencies")) {
 				ForEach(a.dependencies) { _dependencyRow($0) }
 			} footer: {
-				Text(.localized("Frameworks the tweak links against. Add a missing one as another file if the tweak needs it."))
+				Text(verbatim: .localized("Frameworks the tweak links against. Add a missing one as another file if the tweak needs it."))
 			}
 		}
 
 		if !a.warnings.isEmpty || !a.notes.isEmpty {
-			NBSection(.localized("Notes")) {
+			NBSection(String.localized("Notes")) {
 				ForEach(a.warnings, id: \.self) { w in
 					_line(systemImage: "exclamationmark.triangle.fill", title: w, tint: .orange, small: true)
 				}
@@ -95,10 +95,10 @@ struct TweakInfoView: View {
 		}
 
 		if !a.debInstallPaths.isEmpty {
-			NBSection(.localized("Package Contents"), secondary: "\(a.debInstallPaths.count)") {
+			NBSection(String.localized("Package Contents"), secondary: "\(a.debInstallPaths.count)") {
 				ForEach(a.debInstallPaths, id: \.self) { p in
 					Text(verbatim: p)
-						.font(.caption.monospaced())
+						.font(.wasm(.caption).monospaced())
 						.foregroundStyle(.secondary)
 						.lineLimit(1)
 						.truncationMode(.middle)
@@ -107,10 +107,10 @@ struct TweakInfoView: View {
 		}
 
 		if !a.linkedLibraries.isEmpty {
-			NBSection(.localized("Linked Libraries"), secondary: "\(a.linkedLibraries.count)") {
+			NBSection(String.localized("Linked Libraries"), secondary: "\(a.linkedLibraries.count)") {
 				ForEach(a.linkedLibraries, id: \.self) { lib in
 					Text(verbatim: lib)
-						.font(.caption.monospaced())
+						.font(.wasm(.caption).monospaced())
 						.foregroundStyle(.secondary)
 						.lineLimit(1)
 						.truncationMode(.middle)
@@ -123,22 +123,22 @@ struct TweakInfoView: View {
 			let applied = _applied || (currentConfig?.useCustom == true
 				&& currentConfig?.customPath == path
 				&& currentConfig?.customFolder == folder)
-			NBSection(.localized("Recommended")) {
+			NBSection(String.localized("Recommended")) {
 				Button {
 					onApply(path, folder)
 					_applied = true
-					Toast.success(.localized("Applied recommended settings"), systemImage: "wand.and.stars")
+					Toast.success(String.localized("Applied recommended settings"), systemImage: "wand.and.stars")
 				} label: {
 					Label(
 						applied
-							? .localized("Applied ✓")
+							? String.localized("Applied ✓")
 							: String.localized("Use Recommended (%@ · %@)", arguments: path.rawValue, folder.rawValue == "/" ? "root" : "Frameworks"),
 						systemImage: applied ? "checkmark.circle.fill" : "wand.and.stars"
 					)
 				}
 				.disabled(applied)
 			} footer: {
-				Text(.localized("Sets this file's injection path and folder to the values that usually work for this kind of tweak."))
+				Text(verbatim: .localized("Sets this file's injection path and folder to the values that usually work for this kind of tweak."))
 			}
 		}
 	}
@@ -176,7 +176,7 @@ struct TweakInfoView: View {
 				.foregroundStyle(tint)
 				.frame(width: 22)
 			Text(title)
-				.font(small ? .footnote : .body)
+				.font(.wasm(small ? .footnote : .body))
 				.foregroundStyle(small ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
 				.fixedSize(horizontal: false, vertical: true)
 			Spacer(minLength: 0)

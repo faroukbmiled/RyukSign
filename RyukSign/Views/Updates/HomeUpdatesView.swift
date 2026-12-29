@@ -235,7 +235,7 @@ struct HomeUpdatesView: View {
 			.padding(.horizontal, 20)
 			.padding(.bottom, 32)
 		}
-		.navigationTitle(.localized("Updates"))
+		.navigationTitle(String.localized("Updates"))
 		.navigationBarTitleDisplayMode(.large)
 		.refreshable {
 			TelegramHaptics.tap()
@@ -260,16 +260,16 @@ struct HomeUpdatesView: View {
 				Circle().fill(LinearGradient(colors: [.blue, .purple],
 											 startPoint: .topLeading, endPoint: .bottomTrailing))
 				Image(systemName: "arrow.triangle.2.circlepath")
-					.font(.title2.weight(.semibold))
+					.font(.wasm(.title2).weight(.semibold))
 					.foregroundStyle(.white)
 			}
 			.frame(width: 56, height: 56)
 
 			VStack(alignment: .leading, spacing: 2) {
-				Text(.localized("Updates"))
-					.font(.title2.weight(.bold))
+				Text(verbatim: .localized("Updates"))
+					.font(.wasm(.title2).weight(.bold))
 				Text(_summary)
-					.font(.subheadline)
+					.font(.wasm(.subheadline))
 					.foregroundStyle(.secondary)
 			}
 			Spacer()
@@ -285,7 +285,7 @@ struct HomeUpdatesView: View {
 		if !_general.newVersions.isEmpty {
 			parts.append(String(format: .localized("%d new versions"), _general.newVersions.count))
 		}
-		return parts.isEmpty ? .localized("Everything is up to date") : parts.joined(separator: " · ")
+		return parts.isEmpty ? String.localized("Everything is up to date") : parts.joined(separator: " · ")
 	}
 
 	// MARK: Installed updates
@@ -293,8 +293,8 @@ struct HomeUpdatesView: View {
 	private var _installedSection: some View {
 		VStack(alignment: .leading, spacing: 0) {
 			_sectionHeader(title: .localized("Available Updates")) {
-				Button(.localized("Update All")) { _showUpdateAll = true }
-					.font(.subheadline.weight(.semibold))
+				Button(String.localized("Update All")) { _showUpdateAll = true }
+					.font(.wasm(.subheadline).weight(.semibold))
 			}
 			ForEach(Array(_checker.updates.enumerated()), id: \.element.id) { index, update in
 				_installedRow(update)
@@ -313,24 +313,24 @@ struct HomeUpdatesView: View {
 					HomeAppIcon(url: app.iconURL, size: 60)
 					VStack(alignment: .leading, spacing: 3) {
 						HStack(spacing: 6) {
-							Text(update.name).font(.headline).lineLimit(1)
-							_tag(.localized("INSTALLED"), color: .orange)
+							Text(update.name).font(.wasm(.headline)).lineLimit(1)
+							_tag(String.localized("INSTALLED"), color: .orange)
 						}
 						Text(_metaLine(app: app, version: update.best.version))
-							.font(.caption).foregroundStyle(.secondary).lineLimit(1)
+							.font(.wasm(.caption)).foregroundStyle(.secondary).lineLimit(1)
 						Text(String(format: .localized("You have %@ · from %@"),
 									update.installedVersion, update.best.sourceName))
-							.font(.caption).foregroundStyle(.secondary).lineLimit(1)
+							.font(.wasm(.caption)).foregroundStyle(.secondary).lineLimit(1)
 						if let notes = _notes(app) {
 							Text(notes)
-								.font(.subheadline).foregroundStyle(.secondary)
+								.font(.wasm(.subheadline)).foregroundStyle(.secondary)
 								.lineLimit(2)
 								.multilineTextAlignment(.leading)
 						}
 						if update.candidates.count > 1 {
 							Text(String(format: .localized("Also in %d other sources"),
 										update.candidates.count - 1))
-								.font(.caption2).foregroundStyle(.secondary)
+								.font(.wasm(.caption2)).foregroundStyle(.secondary)
 						}
 					}
 				}
@@ -354,8 +354,8 @@ struct HomeUpdatesView: View {
 	private var _newVersionsSection: some View {
 		VStack(alignment: .leading, spacing: 0) {
 			_sectionHeader(title: .localized("New Versions")) {
-				Text(.localized("Last 14 days"))
-					.font(.caption).foregroundStyle(.secondary)
+				Text(verbatim: .localized("Last 14 days"))
+					.font(.wasm(.caption)).foregroundStyle(.secondary)
 			}
 			ForEach(Array(_general.newVersions.enumerated()), id: \.element.id) { index, item in
 				_newVersionRow(item)
@@ -376,17 +376,17 @@ struct HomeUpdatesView: View {
 							if _unseenOnOpen.contains(item.key) {
 								Circle().fill(Color.accentColor).frame(width: 8, height: 8)
 							}
-							Text(item.app.currentName).font(.headline).lineLimit(1)
-							_tag(item.isGitHub ? .localized("GITHUB") : .localized("NEW"),
+							Text(item.app.currentName).font(.wasm(.headline)).lineLimit(1)
+							_tag(item.isGitHub ? String.localized("GITHUB") : String.localized("NEW"),
 								 color: item.isGitHub ? .purple : .blue)
 						}
 						Text(_metaLine(app: item.app, version: item.app.currentVersion ?? ""))
-							.font(.caption).foregroundStyle(.secondary).lineLimit(1)
+							.font(.wasm(.caption)).foregroundStyle(.secondary).lineLimit(1)
 						Text(item.sourceName)
-							.font(.caption).foregroundStyle(.secondary).lineLimit(1)
+							.font(.wasm(.caption)).foregroundStyle(.secondary).lineLimit(1)
 						if let notes = _notes(item.app) {
 							Text(notes)
-								.font(.subheadline).foregroundStyle(.secondary)
+								.font(.wasm(.subheadline)).foregroundStyle(.secondary)
 								.lineLimit(2)
 								.multilineTextAlignment(.leading)
 						}
@@ -414,7 +414,7 @@ struct HomeUpdatesView: View {
 				NavigationLink {
 					TelegramFilesView()
 				} label: {
-					Text(.localized("See All")).font(.subheadline.weight(.semibold))
+					Text(verbatim: .localized("See All")).font(.wasm(.subheadline).weight(.semibold))
 				}
 			}
 			ForEach(Array(_channels.enumerated()), id: \.element.id) { index, chat in
@@ -424,13 +424,13 @@ struct HomeUpdatesView: View {
 					HStack(spacing: 14) {
 						ChannelAvatar(chat: chat, size: 48)
 						VStack(alignment: .leading, spacing: 2) {
-							Text(chat.title).font(.headline).lineLimit(1)
+							Text(chat.title).font(.wasm(.headline)).lineLimit(1)
 							Text(String(format: .localized("%d files"), chat.fileCount))
-								.font(.caption).foregroundStyle(.secondary)
+								.font(.wasm(.caption)).foregroundStyle(.secondary)
 						}
 						Spacer()
 						Image(systemName: "chevron.right")
-							.font(.caption.weight(.semibold))
+							.font(.wasm(.caption).weight(.semibold))
 							.foregroundStyle(.tertiary)
 					}
 					.contentShape(Rectangle())
@@ -450,7 +450,7 @@ struct HomeUpdatesView: View {
 		VStack(alignment: .leading, spacing: 0) {
 			Divider()
 			HStack(alignment: .firstTextBaseline) {
-				Text(title).font(.title3.weight(.bold))
+				Text(title).font(.wasm(.title3).weight(.bold))
 				Spacer()
 				trailing()
 			}
@@ -465,7 +465,7 @@ struct HomeUpdatesView: View {
 
 	private func _tag(_ title: String, color: Color) -> some View {
 		Text(title)
-			.font(.caption2.weight(.bold))
+			.font(.wasm(.caption2).weight(.bold))
 			.padding(.horizontal, 6).padding(.vertical, 2)
 			.background(color.opacity(0.16), in: Capsule())
 			.foregroundStyle(color)
@@ -497,10 +497,10 @@ struct HomeUpdatesView: View {
 	private var _empty: some View {
 		VStack(spacing: 10) {
 			Image(systemName: "checkmark.circle.fill")
-				.font(.largeTitle).foregroundStyle(.green)
-			Text(.localized("Up to Date")).font(.headline)
-			Text(.localized("No updates or new versions in your sources, GitHub or Telegram."))
-				.font(.subheadline).foregroundStyle(.secondary)
+				.font(.wasm(.largeTitle)).foregroundStyle(.green)
+			Text(verbatim: .localized("Up to Date")).font(.wasm(.headline))
+			Text(verbatim: .localized("No updates or new versions in your sources, GitHub or Telegram."))
+				.font(.wasm(.subheadline)).foregroundStyle(.secondary)
 				.multilineTextAlignment(.center)
 		}
 		.frame(maxWidth: .infinity)

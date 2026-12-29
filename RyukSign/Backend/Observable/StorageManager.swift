@@ -194,7 +194,7 @@ final class StorageManager: ObservableObject {
 		let apps = storage.getAllApps().reduce(into: [String: AppDescriptor]()) { result, app in
 			guard let uuid = app.uuid else { return }
 			result[uuid] = AppDescriptor(
-				name: app.name ?? .localized("Unknown"),
+				name: app.name ?? String.localized("Unknown"),
 				version: app.version,
 				date: app.date ?? .distantPast,
 				isSigned: app.isSigned

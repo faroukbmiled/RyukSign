@@ -20,14 +20,14 @@ struct DetailedMiniDownloadItemView: View {
                     DownloadNavigationHelper.handleAppNameTap(for: download)
                 }) {
                     Text(download.fileName)
-                        .font(.caption2)
+                        .font(.wasm(.caption2))
                         .lineLimit(1)
                         .foregroundColor(.accentColor)
                 }
                 .buttonStyle(.plain)
             } else {
                 Text(download.fileName)
-                    .font(.caption2)
+                    .font(.wasm(.caption2))
                     .lineLimit(1)
                     .foregroundColor(.secondary)
             }
@@ -35,7 +35,7 @@ struct DetailedMiniDownloadItemView: View {
             Spacer()
 
             Text(verbatim: "\(model.phase.title) \(Int(model.phaseProgress * 100))%")
-                .font(.caption2.monospacedDigit())
+                .font(.wasm(.caption2).monospacedDigit())
                 .foregroundColor(.secondary)
                 .lineLimit(1)
 
@@ -45,7 +45,7 @@ struct DetailedMiniDownloadItemView: View {
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .accessibilityLabel(String.localized("Cancel"))
-                        .font(.caption)
+                        .font(.wasm(.caption))
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.borderless)
@@ -74,23 +74,23 @@ struct DownloadItemView: View {
                             DownloadNavigationHelper.handleAppNameTap(for: download)
                         }) {
                             Text(download.fileName)
-                                .font(.callout.weight(.semibold))
+                                .font(.wasm(.callout).weight(.semibold))
                                 .lineLimit(1)
                                 .foregroundColor(.accentColor)
                         }
                         .buttonStyle(.plain)
                     } else {
                         Text(download.fileName)
-                            .font(.callout.weight(.semibold))
+                            .font(.wasm(.callout).weight(.semibold))
                             .lineLimit(1)
                             .foregroundColor(.primary)
                     }
                     
                     HStack(spacing: 4) {
                         Image(systemName: model.phase.icon)
-                            .font(.caption2)
+                            .font(.wasm(.caption2))
                         Text(model.phase.title)
-                            .font(.caption)
+                            .font(.wasm(.caption))
                     }
                     .foregroundColor(model.phase.tint)
                     .lineLimit(1)
@@ -105,7 +105,7 @@ struct DownloadItemView: View {
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                             .accessibilityLabel(String.localized("Cancel"))
-                            .font(.title3)
+                            .font(.wasm(.title3))
                             .foregroundStyle(.secondary)
                     }
                     .buttonStyle(.borderless)
@@ -116,14 +116,14 @@ struct DownloadItemView: View {
 
             HStack {
                 Text("\(Int(model.phaseProgress * 100))%")
-                    .font(.caption.weight(.medium))
+                    .font(.wasm(.caption).weight(.medium))
                     .monospacedDigit()
 
                 Spacer()
 
                 if let detail = model.phase.processingDetail {
                     Text(detail)
-                        .font(.caption)
+                        .font(.wasm(.caption))
                         .foregroundColor(.secondary)
                 } else if model.showsByteCount {
                     HStack(spacing: 4) {
@@ -132,12 +132,12 @@ struct DownloadItemView: View {
                         Text("of")
                         Text(model.totalBytes.formattedByteCount)
                     }
-                    .font(.caption)
+                    .font(.wasm(.caption))
                     .foregroundColor(.secondary)
                     .monospacedDigit()
                 } else if model.phase == .downloading {
-                    Text(.localized("Starting..."))
-                        .font(.caption)
+                    Text(verbatim: .localized("Starting..."))
+                        .font(.wasm(.caption))
                         .foregroundColor(.secondary)
                 }
             }

@@ -39,7 +39,7 @@ enum LocalCertificateProfileServer {
 		let keepAlive = BackgroundTaskManager(
 			taskName: "LocalCertificateProfile",
 			expirationTitle: .localized("Certificate"),
-			expirationBody: .localized("Open RyukSign again to finish installing the certificate.")
+			expirationBody: .localized("Open WasmSign again to finish installing the certificate.")
 		)
 		keepAlive.start()
 		_keepAlive = keepAlive

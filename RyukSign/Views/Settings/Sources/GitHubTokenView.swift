@@ -18,19 +18,19 @@ struct GitHubTokenView: View {
 	@Environment(\.openURL) private var _openURL
 
 	var body: some View {
-		NBList(.localized("GitHub Token")) {
-			NBSection(.localized("Token")) {
+		NBList(String.localized("GitHub Token")) {
+			NBSection(String.localized("Token")) {
 				if _saved {
 					LabeledContent {
-						Text(.localized("Saved in Keychain"))
+						Text(verbatim: String.localized("Saved in Keychain"))
 							.foregroundColor(.secondary)
 					} label: {
-						Label(.localized("Token"), systemImage: "key.fill")
+						Label(String.localized("Token"), systemImage: "key.fill")
 					}
 				}
 				SecureField(_saved
-					? .localized("Paste a new token to replace it")
-					: .localized("Paste your GitHub token"), text: $_input)
+					? String.localized("Paste a new token to replace it")
+					: String.localized("Paste your GitHub token"), text: $_input)
 					.textInputAutocapitalization(.never)
 					.autocorrectionDisabled()
 				Button {
@@ -38,8 +38,8 @@ struct GitHubTokenView: View {
 				} label: {
 					HStack {
 						Text(_verifying
-							? .localized("Verifying…")
-							: .localized("Save & Verify"))
+							? String.localized("Verifying…")
+							: String.localized("Save & Verify"))
 						if _verifying { Spacer(); ProgressView() }
 					}
 				}
@@ -50,30 +50,30 @@ struct GitHubTokenView: View {
 						GitHubTokenStore.token = nil
 						_saved = false
 						_input = ""
-						_status = .localized("Token removed. GitHub sources use the public 60 requests/hour limit again.")
+						_status = String.localized("Token removed. GitHub sources use the public 60 requests/hour limit again.")
 						_statusIsError = false
 					} label: {
-						Text(.localized("Remove Token"))
+						Text(verbatim: String.localized("Remove Token"))
 					}
 				}
 				if let _status {
 					Text(_status)
-						.font(.footnote)
+						.font(.wasm(.footnote))
 						.foregroundColor(_statusIsError ? .red : .secondary)
 				}
 			} footer: {
-				Text(.localized("Optional. A token raises the GitHub limit from 60 to 5,000 requests/hour and unlocks private repositories as sources. It is stored only in this iPhone's Keychain and sent only to api.github.com."))
+				Text(verbatim: String.localized("Optional. A token raises the GitHub limit from 60 to 5,000 requests/hour and unlocks private repositories as sources. It is stored only in this iPhone's Keychain and sent only to api.github.com."))
 			}
 
-			NBSection(.localized("Create a Token")) {
+			NBSection(String.localized("Create a Token")) {
 				Button {
 					_openURL(GitHubTokenStore.createTokenURL)
 				} label: {
-					Label(.localized("Create Token on GitHub"),
+					Label(String.localized("Create Token on GitHub"),
 						  systemImage: "arrow.up.right.square")
 				}
 			} footer: {
-				Text(.localized("Choose a fine-grained token, select the repositories you want as sources, and grant read-only Contents access. That is all WasmSign needs."))
+				Text(verbatim: String.localized("Choose a fine-grained token, select the repositories you want as sources, and grant read-only Contents access. That is all WasmSign needs."))
 			}
 		}
 	}
@@ -90,10 +90,10 @@ struct GitHubTokenView: View {
 			_input = ""
 			_statusIsError = false
 			if let remaining = result.rateRemaining, let limit = result.rateLimit {
-				_status = .localized("Connected as %@ · %lld of %lld GitHub requests left this hour.",
+				_status = String.localized("Connected as %@ · %lld of %lld GitHub requests left this hour.",
 					arguments: result.login, remaining, limit)
 			} else {
-				_status = .localized("Connected as %@.", arguments: result.login)
+				_status = String.localized("Connected as %@.", arguments: result.login)
 			}
 		} catch {
 			_statusIsError = true

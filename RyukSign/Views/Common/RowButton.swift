@@ -30,14 +30,14 @@ struct RowButton: View {
 				if value != nil || accessory != nil { Spacer() }
 				if let value {
 					Text(value)
-						.font(accessory == nil ? .body : .footnote)
+						.font(.wasm(accessory == nil ? .body : .footnote))
 						.foregroundColor(.secondary)
 						.lineLimit(1)
 						.truncationMode(.middle)
 				}
 				if let accessory {
 					Image(systemName: accessory)
-						.font(.footnote)
+						.font(.wasm(.footnote))
 				}
 			}
 		}

@@ -42,7 +42,7 @@ struct ToastBanner: View {
 			if showsIcon { _icon() }
 
 			Text(item.message)
-				.font(_isCompact ? .footnote.weight(.semibold) : .subheadline.weight(.semibold))
+				.font(_isCompact ? Font.wasm(.footnote).weight(.semibold) : Font.wasm(.subheadline).weight(.semibold))
 				.foregroundStyle(.primary)
 				.lineLimit(item.action == nil ? 2 : 1)
 				.fixedSize(horizontal: false, vertical: true)
@@ -104,7 +104,7 @@ struct ToastBanner: View {
 			.replacingOccurrences(of: ".circle.fill", with: "")
 			.replacingOccurrences(of: ".triangle.fill", with: "")
 		return Image(systemName: symbol)
-			.font(.system(size: chip * 0.52, weight: .bold))
+			.font(.wasm(size: chip * 0.52, weight: .bold))
 			.foregroundStyle(color.invertsIcon ? _surface : .white)
 			.frame(width: chip, height: chip)
 			.background(_iconTint, in: Circle())
@@ -127,7 +127,7 @@ struct ToastBanner: View {
 		if let action = item.action {
 			Button(action: onAction) {
 				Text(action.title)
-					.font(_isCompact ? .footnote.weight(.bold) : .subheadline.weight(.bold))
+					.font(_isCompact ? Font.wasm(.footnote).weight(.bold) : Font.wasm(.subheadline).weight(.bold))
 					.foregroundStyle(.primary)
 					.padding(.horizontal, _isCompact ? 10 : 12)
 					.frame(minHeight: _isCompact ? 24 : 30)
@@ -140,7 +140,7 @@ struct ToastBanner: View {
 			Button(action: onDismiss) {
 				Image(systemName: "xmark")
 					.accessibilityLabel(String.localized("Close"))
-					.font(.system(size: 10, weight: .bold))
+					.font(.wasm(size: 10, weight: .bold))
 					.foregroundStyle(.secondary)
 					.frame(width: 24, height: 24)
 					.background(Color.primary.opacity(0.08), in: Circle())

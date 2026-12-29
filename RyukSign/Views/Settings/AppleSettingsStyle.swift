@@ -28,7 +28,7 @@ struct SettingsIconTile: View {
 			.frame(width: 29, height: 29)
 			.overlay {
 				Image(systemName: systemImage)
-					.font(.system(size: 15, weight: .semibold))
+					.font(.wasm(size: 15, weight: .semibold))
 					.foregroundStyle(.white)
 			}
 			.accessibilityHidden(true)
@@ -57,7 +57,7 @@ struct SettingsLabel: View {
 					Text(title)
 						.foregroundStyle(.primary)
 					Text(subtitle)
-						.font(.caption)
+						.font(.wasm(.caption))
 						.foregroundStyle(.secondary)
 				}
 			} else {

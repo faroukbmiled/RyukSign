@@ -96,7 +96,10 @@ struct DownloadBubbleFace: View {
 	private var _target: Look {
 		switch state {
 		case .running(let summary, _):
-			Look(symbol: summary.phase == .queued ? "arrow.down" : summary.phase.icon, tint: summary.phase == .paused ? .orange : .accentColor)
+			// Monochrome like every button — white glass +
+			// black ink in dark mode, black glass + white
+			// ink in light. Colour is status only.
+			Look(symbol: summary.phase == .queued ? "arrow.down" : summary.phase.icon, tint: summary.phase == .paused ? .orange : .wasmAction)
 		case .failed: Look(symbol: "exclamationmark", tint: .red)
 		case .done: Look(symbol: "checkmark", tint: .green)
 		}
@@ -129,45 +132,91 @@ struct DownloadBubbleFace: View {
 		}
 	}
 
+	/// Radius of the progress ring's centreline.
+	private var _ringRadius: CGFloat { size / 2 - 5.5 * _scale }
+
 	var body: some View {
 		ZStack {
-			Circle().stroke(_shownLook.tint.opacity(0.2), lineWidth: 3 * _scale)
+			// A whisper of light across the top of the
+			// glass — static gradient, no live blur of
+			// our own, so dragging stays free.
+			Circle()
+				.fill(LinearGradient(
+					colors: [.white.opacity(0.38), .white.opacity(0.05), .clear],
+					startPoint: .top, endPoint: .center
+				))
+				.padding(1)
+			Circle()
+				.stroke(Color.wasmAction.opacity(0.13), lineWidth: 2.6 * _scale)
+				.padding(5.5 * _scale)
 			Circle()
 				.trim(from: 0, to: max(_progress, 0.03))
-				.stroke(_shownLook.tint, style: StrokeStyle(lineWidth: 3 * _scale, lineCap: .round))
+				.stroke(
+					AngularGradient(
+						colors: [_shownLook.tint.opacity(0.45), _shownLook.tint, _shownLook.tint],
+						center: .center
+					),
+					style: StrokeStyle(lineWidth: 2.6 * _scale, lineCap: .round)
+				)
 				.rotationEffect(.degrees(-90))
-				.animation(_progress > 0.05 ? .easeOut(duration: 0.35) : nil, value: _progress)
+				.padding(5.5 * _scale)
+				.animation(_progress > 0.05 ? .smooth(duration: 0.45) : nil, value: _progress)
+			// Bright head on the arc, like a bead of light
+			// travelling the ring.
+			if case .running = state, _progress > 0.03, _progress < 0.97 {
+				Circle()
+					.fill(_shownLook.tint)
+					.frame(width: 5 * _scale, height: 5 * _scale)
+					.overlay(Circle().stroke(Color.wasmGlassSurface, lineWidth: 1.2 * _scale))
+					.offset(
+						x: _ringRadius * cos((_progress * 360 - 90) * .pi / 180),
+						y: _ringRadius * sin((_progress * 360 - 90) * .pi / 180)
+					)
+					.animation(.smooth(duration: 0.45), value: _progress)
+			}
 			if let _percent, _shownLook.symbol == "arrow.down" {
-				VStack(spacing: 0) {
-					Text(verbatim: "\(_percent)")
-						.font(.system(size: 12.5 * _scale, weight: .semibold, design: .rounded).monospacedDigit())
-						.foregroundStyle(.primary)
+				VStack(spacing: -1 * _scale) {
+					HStack(alignment: .firstTextBaseline, spacing: 0.5) {
+						Text(verbatim: "\(_percent)")
+							.font(.wasm(size: 14 * _scale, weight: .bold).monospacedDigit())
+						Text(verbatim: "%")
+							.font(.wasm(size: 8 * _scale, weight: .bold))
+							.opacity(0.55)
+					}
+					.foregroundStyle(Color.wasmAction)
 					Image(systemName: "arrow.down")
-						.font(.system(size: 7.5 * _scale, weight: .heavy))
-						.foregroundStyle(_shownLook.tint)
+						.font(.wasm(size: 7 * _scale, weight: .heavy))
+						.foregroundStyle(_shownLook.tint.opacity(0.6))
 				}
 				.transaction { $0.animation = nil }
 			} else {
 				Image(systemName: _shownLook.symbol)
-					.font(.system(size: 14 * _scale, weight: .bold))
+					.font(.wasm(size: 15 * _scale, weight: .bold))
 					.foregroundStyle(_shownLook.tint)
 					.id(_shownLook.symbol)
-					.transition(.opacity)
+					.transition(.scale(scale: 0.6).combined(with: .opacity))
 			}
 		}
-		.padding(5 * _scale)
-		.animation(_shownLook == _look ? .easeInOut(duration: 0.2) : nil, value: _shownLook)
+		.frame(width: size, height: size)
+		// Real clear Liquid Glass, inverted white/black
+		// like every button. Non-interactive: UIKit owns
+		// the tap and the drag, the glass just shines.
+		.modifier(ClearGlassCircle(interactive: false))
+		.animation(_shownLook == _look ? .smooth(duration: 0.3) : nil, value: _shownLook)
 		.overlay(alignment: .topTrailing) {
 			if _badge > 1 {
 				Text(verbatim: "\(_badge)")
-					.font(.system(size: 11, weight: .bold, design: .rounded))
-					.foregroundStyle(.white)
+					.font(.wasm(size: 10.5, weight: .bold).monospacedDigit())
+					.foregroundStyle(Color.wasmGlassSurface)
 					.padding(.horizontal, 5)
 					.frame(minWidth: 18, minHeight: 18)
-					.background(_shownLook.tint, in: Capsule())
-					.offset(x: 4, y: -4)
+					.background(Color.wasmAction, in: Capsule())
+					.overlay(Capsule().strokeBorder(Color.wasmGlassSurface.opacity(0.65), lineWidth: 1))
+					.offset(x: 5, y: -5)
+					.transition(.scale(scale: 0.5).combined(with: .opacity))
 			}
 		}
+		.animation(.smooth(duration: 0.3), value: _badge)
 		.task(id: _target) {
 			try? await Task.sleep(for: .milliseconds(250))
 			if !Task.isCancelled { _look = _target }

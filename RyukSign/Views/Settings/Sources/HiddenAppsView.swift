@@ -41,7 +41,7 @@ struct HiddenAppsView: View {
 			.map { source, entries in
 				SourceSection(
 					id: source ?? "",
-					title: source.map { _sourceNames[$0] ?? $0 } ?? .localized("All Sources"),
+					title: source.map { _sourceNames[$0] ?? $0 } ?? String.localized("All Sources"),
 					entries: entries.sorted { _name($0).localizedCaseInsensitiveCompare(_name($1)) == .orderedAscending }
 				)
 			}
@@ -49,7 +49,7 @@ struct HiddenAppsView: View {
 	}
 
 	var body: some View {
-		NBList(.localized("Hidden Apps")) {
+		NBList(String.localized("Hidden Apps")) {
 			ForEach(_sections) { section in
 				NBSection(section.title, secondary: "\(section.entries.count)") {
 					ForEach(section.entries) { entry in
@@ -72,7 +72,7 @@ struct HiddenAppsView: View {
 		.overlay {
 			if _collections.hiddenApps.isEmpty {
 				NBContentUnavailable(
-					.localized("No Hidden Apps"),
+					String.localized("No Hidden Apps"),
 					systemImage: "eye.slash",
 					description: .localized("Hold an app in a source and choose Hide App, or add a bundle ID.")
 				)
@@ -81,12 +81,12 @@ struct HiddenAppsView: View {
 		.toolbar {
 			ToolbarItem(placement: .topBarTrailing) {
 				Menu {
-					Button(.localized("Hide a Bundle ID"), systemImage: "plus") {
+					Button(String.localized("Hide a Bundle ID"), systemImage: "plus") {
 						_bundleID = ""
 						_isAdding = true
 					}
 					if !_collections.hiddenApps.isEmpty {
-						Button(.localized("Unhide All"), systemImage: "eye", role: .destructive) {
+						Button(String.localized("Unhide All"), systemImage: "eye", role: .destructive) {
 							_collections.setHidden(_collections.hiddenApps, hidden: false)
 						}
 					}
@@ -96,17 +96,17 @@ struct HiddenAppsView: View {
 				}
 			}
 		}
-		.alert(.localized("Hide a Bundle ID"), isPresented: $_isAdding) {
+		.alert(String.localized("Hide a Bundle ID"), isPresented: $_isAdding) {
 			TextField("com.example.app", text: $_bundleID)
 				.textInputAutocapitalization(.never)
 				.autocorrectionDisabled()
-			Button(.localized("Cancel"), role: .cancel) {}
-			Button(.localized("Hide")) {
+			Button(String.localized("Cancel"), role: .cancel) {}
+			Button(String.localized("Hide")) {
 				let id = _bundleID.trimmingCharacters(in: .whitespacesAndNewlines)
 				if !id.isEmpty { _collections.setHidden([id], hidden: true) }
 			}
 		} message: {
-			Text(.localized("Hidden in every source."))
+			Text(verbatim: .localized("Hidden in every source."))
 		}
 		.task(id: _collections.hiddenApps) {
 			let bundleIDs = Set(_collections.hiddenApps.map { $0.split(separator: "|").last.map(String.init) ?? $0 })
@@ -133,7 +133,7 @@ struct HiddenAppsView: View {
 	}
 
 	private func _unhide(_ entry: Entry) -> some View {
-		Button(.localized("Unhide"), systemImage: "eye") {
+		Button(String.localized("Unhide"), systemImage: "eye") {
 			_collections.setHidden([entry.key], hidden: false)
 		}
 	}

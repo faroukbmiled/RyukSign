@@ -168,8 +168,8 @@ enum EscapeScanner {
 				let matches = _needles.matches(in: bytes, range: slice, place: image.place(of:))
 				for match in matches.sorted(by: { $0.place == "__LINKEDIT" && $1.place != "__LINKEDIT" }) {
 					let line: String = match.place == "__LINKEDIT"
-						? .localized("Imports %@", arguments: match.needle)
-						: .localized("Mentions %@ in %@", arguments: match.needle, match.place)
+						? String.localized("Imports %@", arguments: match.needle)
+						: String.localized("Mentions %@ in %@", arguments: match.needle, match.place)
 					details[match.rule, default: []].append(line)
 				}
 				// Slices share code, one summary is enough

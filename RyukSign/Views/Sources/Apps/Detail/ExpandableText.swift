@@ -36,7 +36,7 @@ struct ExpandableText: View {
 							expanded.toggle()
 						}
 					}) {
-						Text(expanded ? .localized("Less") : .localized("More"))
+						Text(verbatim: expanded ? String.localized("Less") : String.localized("More"))
 					}
 				}
 
@@ -46,10 +46,11 @@ struct ExpandableText: View {
 					_translateButton()
 				}
 			}
-			.font(.caption)
+			.font(.wasm(.caption))
 			.foregroundColor(.accentColor)
 			.buttonStyle(.borderless)
 		}
+		.frame(maxWidth: .infinity, alignment: .leading)
 		.modifier(TextTranslator(
 			text: text,
 			languages: languages,
@@ -70,6 +71,8 @@ struct ExpandableText: View {
 	private func _text(_ attributed: AttributedString, hasLinks: Bool) -> some View {
 		let text = Text(attributed)
 			.lineLimit(expanded ? nil : lineLimit)
+			.fixedSize(horizontal: false, vertical: true)
+			.frame(maxWidth: .infinity, alignment: .leading)
 			.background(
 				Text(shown)
 					.lineLimit(lineLimit)
@@ -192,7 +195,7 @@ struct ExpandableText: View {
 				}
 			} label: {
 				Label(
-					translated == nil ? String.localized("Translate") : .localized("Show Original"),
+					translated == nil ? String.localized("Translate") : String.localized("Show Original"),
 					systemImage: "translate"
 				)
 			}

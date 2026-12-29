@@ -8,7 +8,10 @@
 import SwiftUI
 import NimbleViews
 
-/// What the floating download button opens
+/// What the floating download button opens: one chic
+/// clear-glass card floating over the app (no opaque grey
+/// sheet), header actions and row buttons inverted
+/// white/black glass like everywhere else.
 struct DownloadMenu: View {
 	@Binding var isPresented: Bool
 	/// Navigating while the card is still up gets lost
@@ -16,9 +19,7 @@ struct DownloadMenu: View {
 
 	@ObservedObject private var _manager = DownloadManager.shared
 	@StateObject private var _model = DownloadsSummaryModel()
-	@AppStorage(DownloadMenuColor.key) private var _color = DownloadMenuColor.darkGrey
 	@AppStorage("Feather.dynamicOverlaySize") private var _fitsContent = true
-	@Environment(\.colorScheme) private var _colorScheme
 
 	@State private var _headerHeight: CGFloat = 72
 	@ScaledMetric private var _rowHeight: CGFloat = 74
@@ -35,10 +36,6 @@ struct DownloadMenu: View {
 		return min(_headerHeight + _rowHeight * CGFloat(_manager.downloads.count) + recent, screen * 0.7)
 	}
 
-	private var _background: Color {
-		_colorScheme == .dark ? _color.dark : Color(.systemBackground)
-	}
-
 	private var _status: String {
 		guard !_manager.downloads.isEmpty else { return .localized("%lld failed", arguments: _manager.failedDownloads.count) }
 		guard _summary.phase == .downloading, _model.speed > 0 else { return _summary.detail }
@@ -51,11 +48,29 @@ struct DownloadMenu: View {
 			_header.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _headerHeight = $0 }
 			_list
 		}
-		.background(_background.ignoresSafeArea())
-		.overlay(alignment: .top) {
-			Capsule().fill(.tertiary).frame(width: 36, height: 5).padding(.top, 7)
+		.frame(height: _height)
+		.wasmGlassSurface(corner: 32)
+		.overlay {
+			// A whisper of light across the top of the
+			// glass — static gradient, no live blur of
+			// our own, so scrolling stays free.
+			LinearGradient(
+				colors: [.white.opacity(0.16), .white.opacity(0.03), .clear],
+				startPoint: .top, endPoint: .center
+			)
+			.clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
+			.allowsHitTesting(false)
 		}
-		.cardHeight(_height)
+		.overlay(alignment: .top) {
+			Capsule().fill(Color.primary.opacity(0.22)).frame(width: 38, height: 5).padding(.top, 8)
+		}
+		.shadow(color: .black.opacity(0.22), radius: 24, y: 10)
+		.padding(.horizontal, 12)
+		.padding(.top, 10)
+		.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+		.ignoresSafeArea(edges: .bottom)
+		.modifier(DownloadSheetClearBackground())
+		.cardHeight(_height + 10)
 		.task(id: _manager.downloads.map(\.id)) { _model.bind(to: _manager.downloads) }
 		.onChange(of: _isIdle) { if $0 { isPresented = false } }
 	}
@@ -66,11 +81,11 @@ struct DownloadMenu: View {
 				Button(action: _openPage) {
 					VStack(alignment: .leading, spacing: 2) {
 						HStack(spacing: 5) {
-							Text(.localized("Downloads")).font(.title3.bold())
-							Image(systemName: "chevron.forward").font(.footnote.bold()).foregroundStyle(.secondary)
+							Text(verbatim: .localized("Downloads")).font(.wasm(.title3).bold())
+							Image(systemName: "chevron.forward").font(.wasm(.footnote).bold()).foregroundStyle(.secondary)
 						}
 						Text(_status)
-							.font(.subheadline)
+							.font(.wasm(.subheadline))
 							.foregroundStyle(.secondary)
 							.monospacedDigit()
 					}
@@ -84,14 +99,14 @@ struct DownloadMenu: View {
 				Spacer(minLength: 0)
 
 				if _summary.downloadingCount + _summary.pausedCount > 0 {
-					RoundButton(title: _isPaused ? .localized("Resume All") : .localized("Pause All"), systemImage: _isPaused ? "play.fill" : "pause.fill") {
+					RoundButton(title: _isPaused ? String.localized("Resume All") : String.localized("Pause All"), systemImage: _isPaused ? "play.fill" : "pause.fill") {
 						_isPaused ? _manager.resumeAllDownloads() : _manager.pauseAllDownloads()
 					}
 				}
 				Menu { _menu } label: {
-					RoundButton.Face(title: .localized("Options"), systemImage: "ellipsis", tint: .secondary)
+					RoundButton.Face(title: .localized("Options"), systemImage: "ellipsis", tint: .wasmAction)
 				}
-				RoundButton(title: .localized("Close"), systemImage: "xmark", tint: .secondary) { isPresented = false }
+				RoundButton(title: .localized("Close"), systemImage: "xmark", tint: .wasmAction) { isPresented = false }
 			}
 
 			if _manager.downloads.count > 1 {
@@ -105,13 +120,13 @@ struct DownloadMenu: View {
 
 	@ViewBuilder
 	private var _menu: some View {
-		Button(.localized("Show All"), systemImage: "list.bullet", action: _openPage)
+		Button(String.localized("Show All"), systemImage: "list.bullet", action: _openPage)
 		if !_manager.recent.isEmpty {
-			Button(.localized("Clear Recent"), systemImage: "checkmark.circle") { _manager.clearRecent() }
+			Button(String.localized("Clear Recent"), systemImage: "checkmark.circle") { _manager.clearRecent() }
 		}
 		if _manager.downloads.contains(where: \.canCancel) {
-			Button(.localized("Cancel All"), systemImage: "xmark.circle", role: .destructive) {
-				Confirmation.cancelDownloads.ask(.localized("Cancel All"), button: .localized("Proceed")) {
+			Button(String.localized("Cancel All"), systemImage: "xmark.circle", role: .destructive) {
+				Confirmation.cancelDownloads.ask(String.localized("Cancel All"), button: .localized("Proceed")) {
 					_manager.downloads.filter(\.canCancel).forEach(_manager.cancelDownload)
 				}
 			}
@@ -127,10 +142,9 @@ struct DownloadMenu: View {
 			}
 
 			if !_manager.recent.isEmpty {
-				Text(.localized("Recent"))
-					.font(.subheadline.weight(.semibold))
+				Text(verbatim: .localized("Recent"))
+					.font(.wasm(.subheadline).weight(.semibold))
 					.foregroundStyle(.secondary)
-					.padding(.leading, 4)
 					.frame(maxWidth: .infinity, alignment: .leading)
 					.modifier(MenuRow(height: _sectionHeight))
 				ForEach(_manager.recent) { record in
@@ -160,8 +174,25 @@ private struct MenuRow: ViewModifier {
 	func body(content: Content) -> some View {
 		content
 			.frame(minHeight: height)
-			.listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 20))
+			.listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
 			.listRowBackground(Color.clear)
-			.listRowSeparator(.hidden)
+			.listRowSeparator(.visible, edges: .bottom)
+			.listRowSeparatorTint(Color.primary.opacity(0.08))
+	}
+}
+
+/// The downloads card is its own floating glass surface, so
+/// the sheet behind it must be transparent — no grey sheet
+/// box around the glass (iOS 16.4+; older keeps the sheet).
+private struct DownloadSheetClearBackground: ViewModifier {
+	@ViewBuilder
+	func body(content: Content) -> some View {
+		if #available(iOS 16.4, *) {
+			content
+				.presentationBackground(.clear)
+				.presentationDragIndicator(.hidden)
+		} else {
+			content.presentationDragIndicator(.hidden)
+		}
 	}
 }

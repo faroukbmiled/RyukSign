@@ -13,48 +13,72 @@ struct EscapeScanSettingsView: View {
 	@AppStorage(EscapeScanSettings.rawSyscallsKey) private var _rawSyscalls = true
 	@AppStorage(EscapeScanSettings.actionKey) private var _action: EscapeScanSettings.Action = .ask
 	@ObservedObject private var _allowList = EscapeAllowList.shared
+	@ObservedObject private var _trustedApps = EscapeTrustedApps.shared
 
 	var body: some View {
-		NBList(.localized("Escape Scan")) {
-			NBSection(.localized("Scan")) {
+		NBList(String.localized("Escape Scan")) {
+			NBSection(String.localized("Scan")) {
 				SigningOptionsView.picker(
-					.localized("Binaries"),
+					String.localized("Binaries"),
 					systemImage: "square.stack.3d.up",
 					selection: $_scope,
 					values: EscapeScanner.Scope.allCases
 				)
 
 				Toggle(isOn: $_rawSyscalls) {
-					Label(.localized("Raw Syscalls"), systemImage: "cpu")
+					Label(String.localized("Raw Syscalls"), systemImage: "cpu")
 				}
-				.settingsAnchor(.localized("Raw Syscalls"))
+				.settingsAnchor(String.localized("Raw Syscalls"))
 			} footer: {
-				Text(.localized("Raw syscalls can bypass the guard, but anti-debugging code uses them too."))
+				Text(verbatim: .localized("Raw syscalls can bypass the guard, but anti-debugging code uses them too."))
 			}
 
-			NBSection(.localized("Before Signing")) {
+			NBSection(String.localized("Before Signing")) {
 				SigningOptionsView.picker(
-					.localized("When Found"),
+					String.localized("When Found"),
 					systemImage: "exclamationmark.shield",
 					selection: $_action,
 					values: EscapeScanSettings.Action.allCases
 				)
 			} footer: {
-				Text(.localized("Batches and auto sign hold flagged apps for review instead of asking. Turn on Scan Before Signing in Signing Options."))
+				Text(verbatim: .localized("Batches and auto sign hold flagged apps for review instead of asking. Turn on Scan Before Signing in Signing Options."))
 			}
 
-			NBSection(.localized("Allowed"), secondary: "\(_allowList.entries.count)") {
+			NBSection(String.localized("Trusted Apps"), secondary: "\(_trustedApps.entries.count)") {
+				HStack {
+					Label(String.localized("Trust This App"), systemImage: "checkmark.shield.fill")
+					Spacer()
+					NewTag(setting: "escape.trustedApps")
+				}
+				if _trustedApps.entries.isEmpty {
+					Text(verbatim: .localized("No trusted apps yet."))
+						.foregroundStyle(.secondary)
+				}
+				ForEach(_trustedApps.entries) { entry in
+					VStack(alignment: .leading, spacing: 2) {
+						Text(entry.name)
+						Text(verbatim: entry.bundleIdentifier)
+							.font(.wasm(.caption).monospaced())
+							.foregroundStyle(.secondary)
+					}
+				}
+				.onDelete(perform: _trustedApps.remove(atOffsets:))
+			} footer: {
+				Text(verbatim: .localized("Trusted apps never show the escape scan warning when you sign or install them again. Swipe to remove one and it will be scanned and warned about again."))
+			}
+
+			NBSection(String.localized("Allowed"), secondary: "\(_allowList.entries.count)") {
 				ForEach(_allowList.entries) { entry in
 					VStack(alignment: .leading, spacing: 2) {
 						Text(entry.name)
 						Text(verbatim: String(entry.id.prefix(16)))
-							.font(.caption.monospaced())
+							.font(.wasm(.caption).monospaced())
 							.foregroundStyle(.secondary)
 					}
 				}
 				.onDelete(perform: _allowList.remove(atOffsets:))
 			} footer: {
-				Text(.localized("Matched by contents, so a fake with the same name is still scanned. WasmSign's guard and ElleKit are always allowed. Hold a binary in a scan to add it."))
+				Text(verbatim: .localized("Matched by contents, so a fake with the same name is still scanned. WasmSign's guard and ElleKit are always allowed. Hold a binary in a scan to add it."))
 			}
 		}
 	}

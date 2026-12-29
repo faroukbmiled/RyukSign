@@ -52,9 +52,9 @@ struct ActiveDownloadRow: View {
 			.frame(width: Metrics.slot)
 
 			VStack(alignment: .leading, spacing: 3) {
-				Text(download.fileName).font(.headline).lineLimit(1)
+				Text(download.fileName).font(.wasm(.headline)).lineLimit(1)
 				Text(_status)
-					.font(.subheadline)
+					.font(.wasm(.subheadline))
 					.foregroundStyle(_model.phase == .paused ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
 					.monospacedDigit()
 					.lineLimit(1)
@@ -63,7 +63,7 @@ struct ActiveDownloadRow: View {
 			Spacer(minLength: 0)
 			if !isEditing, _model.phase == .paused || download.canPause {
 				RoundButton(
-					title: _model.isPaused ? .localized("Resume") : .localized("Pause"),
+					title: _model.isPaused ? String.localized("Resume") : String.localized("Pause"),
 					systemImage: _model.isPaused ? "play.fill" : "pause.fill",
 					action: _toggle
 				)
@@ -76,12 +76,12 @@ struct ActiveDownloadRow: View {
 		.contextMenu { _menu }
 		.swipeActions(edge: .trailing) {
 			if download.canCancel {
-				Button(.localized("Cancel"), systemImage: "xmark", role: .destructive, action: _cancel)
+				Button(String.localized("Cancel"), systemImage: "xmark", role: .destructive, action: _cancel)
 			}
 		}
 		.swipeActions(edge: .leading) {
 			if _model.isPaused || download.canPause {
-				Button(_model.isPaused ? .localized("Resume") : .localized("Pause"), systemImage: _model.isPaused ? "play" : "pause", action: _toggle)
+				Button(_model.isPaused ? String.localized("Resume") : String.localized("Pause"), systemImage: _model.isPaused ? "play" : "pause", action: _toggle)
 					.tint(_model.isPaused ? .green : .orange)
 			}
 		}
@@ -94,21 +94,21 @@ struct ActiveDownloadRow: View {
 	@ViewBuilder
 	private var _menu: some View {
 		if _model.isPaused || download.canPause {
-			Button(_model.isPaused ? .localized("Resume") : .localized("Pause"), systemImage: _model.isPaused ? "play" : "pause", action: _toggle)
+			Button(_model.isPaused ? String.localized("Resume") : String.localized("Pause"), systemImage: _model.isPaused ? "play" : "pause", action: _toggle)
 		}
 		if !download.url.isFileURL {
-			Button(.localized("Copy Download URL"), systemImage: "link") { UIPasteboard.general.string = download.url.absoluteString }
+			Button(String.localized("Copy Download URL"), systemImage: "link") { UIPasteboard.general.string = download.url.absoluteString }
 		}
 		if !download.isManual, !download.onlyArchiving {
-			Button(.localized("Show in Sources"), systemImage: TabEnum.sources.icon) {
+			Button(String.localized("Show in Sources"), systemImage: TabEnum.sources.icon) {
 				leave { AppNavigationManager.shared.navigateToApp(appId: download.id, appName: download.fileName, sourceIdentifier: download.origin?.source) }
 			}
 		}
 		if let onSelect {
-			Button(.localized("Select"), systemImage: "checkmark.circle", action: onSelect)
+			Button(String.localized("Select"), systemImage: "checkmark.circle", action: onSelect)
 		}
 		if download.canCancel {
-			Button(.localized("Cancel"), systemImage: "xmark", role: .destructive, action: _cancel)
+			Button(String.localized("Cancel"), systemImage: "xmark", role: .destructive, action: _cancel)
 		}
 	}
 }
@@ -132,7 +132,7 @@ struct DownloadHistoryRow: View {
 		}
 		return [
 			record.origin?.version,
-			record.sourceName ?? (record.url.isFileURL ? .localized("Imported") : record.url.host),
+			record.sourceName ?? (record.url.isFileURL ? String.localized("Imported") : record.url.host),
 			record.byteCount > 0 ? record.byteCount.formattedByteCount : nil
 		].compactMap { $0 }.joined(separator: " · ")
 	}
@@ -144,9 +144,9 @@ struct DownloadHistoryRow: View {
 				.frame(width: Metrics.slot)
 
 			VStack(alignment: .leading, spacing: 3) {
-				Text(record.fileName).font(.headline).lineLimit(1)
+				Text(record.fileName).font(.wasm(.headline)).lineLimit(1)
 				Text(_subtitle)
-					.font(.subheadline)
+					.font(.wasm(.subheadline))
 					.foregroundStyle(record.failed ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
 					.lineLimit(_showsFullError ? nil : record.failed ? 2 : 1)
 			}
@@ -157,11 +157,11 @@ struct DownloadHistoryRow: View {
 				} else {
 					VStack(alignment: .trailing, spacing: 4) {
 						Text(record.date, format: .dateTime.hour().minute())
-							.font(.footnote)
+							.font(.wasm(.footnote))
 							.foregroundStyle(.secondary)
 							.monospacedDigit()
 						if isInLibrary {
-							Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+							Image(systemName: "chevron.forward").font(.wasm(.footnote).weight(.semibold)).foregroundStyle(.tertiary)
 						}
 					}
 				}
@@ -175,11 +175,11 @@ struct DownloadHistoryRow: View {
 		}
 		.contextMenu { _menu }
 		.swipeActions(edge: .trailing) {
-			Button(.localized("Remove"), systemImage: "trash", role: .destructive, action: onRemove)
+			Button(String.localized("Remove"), systemImage: "trash", role: .destructive, action: onRemove)
 		}
 		.swipeActions(edge: .leading) {
 			if record.canRestart {
-				Button(record.failed ? .localized("Retry") : .localized("Download Again"), systemImage: "arrow.clockwise", action: _restart)
+				Button(record.failed ? String.localized("Retry") : String.localized("Download Again"), systemImage: "arrow.clockwise", action: _restart)
 					.tint(.accentColor)
 			}
 		}
@@ -199,7 +199,7 @@ struct DownloadHistoryRow: View {
 		case .failed: ("exclamationmark", .red)
 		}
 		return Image(systemName: symbol)
-			.font(.system(size: 9, weight: .heavy))
+			.font(.wasm(size: 9, weight: .heavy))
 			.foregroundStyle(.white)
 			.frame(width: 18, height: 18)
 			.background(tint, in: Circle())
@@ -211,26 +211,26 @@ struct DownloadHistoryRow: View {
 	@ViewBuilder
 	private var _menu: some View {
 		if isInLibrary {
-			Button(.localized("Show in Library"), systemImage: TabEnum.library.icon, action: _reveal)
+			Button(String.localized("Show in Library"), systemImage: TabEnum.library.icon, action: _reveal)
 		}
 		if record.canRestart {
-			Button(record.failed ? .localized("Retry") : .localized("Download Again"), systemImage: "arrow.clockwise", action: _restart)
+			Button(record.failed ? String.localized("Retry") : String.localized("Download Again"), systemImage: "arrow.clockwise", action: _restart)
 		}
 		if record.isFromSource {
-			Button(.localized("Show in Sources"), systemImage: TabEnum.sources.icon) {
+			Button(String.localized("Show in Sources"), systemImage: TabEnum.sources.icon) {
 				leave { AppNavigationManager.shared.navigateToApp(appId: record.downloadID, appName: record.fileName, sourceIdentifier: record.origin?.source) }
 			}
 		}
 		if !record.url.isFileURL {
-			Button(.localized("Copy Download URL"), systemImage: "link") { UIPasteboard.general.string = record.url.absoluteString }
+			Button(String.localized("Copy Download URL"), systemImage: "link") { UIPasteboard.general.string = record.url.absoluteString }
 		}
 		if let error = record.error {
-			Button(.localized("Copy Error"), systemImage: "doc.on.doc") { UIPasteboard.general.string = error }
+			Button(String.localized("Copy Error"), systemImage: "doc.on.doc") { UIPasteboard.general.string = error }
 		}
 		if let onSelect {
-			Button(.localized("Select"), systemImage: "checkmark.circle", action: onSelect)
+			Button(String.localized("Select"), systemImage: "checkmark.circle", action: onSelect)
 		}
-		Button(.localized("Remove"), systemImage: "trash", role: .destructive, action: onRemove)
+		Button(String.localized("Remove"), systemImage: "trash", role: .destructive, action: onRemove)
 	}
 }
 
@@ -247,6 +247,7 @@ struct DownloadIcon: View {
 			LazyImage(url: url) { state in
 				(state.image ?? Image("App_Unknown")).appIconStyle(size: size)
 			}
+			.processors([.resize(width: size * 3)])
 		}
 	}
 }
@@ -254,7 +255,7 @@ struct DownloadIcon: View {
 struct RoundButton: View {
 	let title: String
 	let systemImage: String
-	var tint = Color.accentColor
+	var tint = Color.wasmAction
 	let action: () -> Void
 
 	var body: some View {
@@ -269,10 +270,10 @@ struct RoundButton: View {
 
 		var body: some View {
 			Image(systemName: systemImage)
-				.font(.subheadline.weight(.bold))
+				.font(.wasm(.subheadline).weight(.bold))
 				.foregroundStyle(tint)
 				.frame(width: 36, height: 36)
-				.background(Color(.quaternarySystemFill), in: Circle())
+				.modifier(ClearGlassCircle())
 				.contentShape(Circle())
 				.accessibilityLabel(title)
 		}

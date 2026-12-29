@@ -12,6 +12,12 @@
 //    (TelegramFilesModel.searchFiles)
 //  Recent searches are kept and offered when the field is empty.
 //
+//  Design C "Glass Spotlight" (picked 2026-12-29): aurora
+//  background, floating glass result cards, scope circles,
+//  and the search field floating at the bottom above the tab
+//  bar like iOS 26 search. Aurora is static gradients only
+//  (no live blur/animation) so scrolling stays light.
+//
 //  Perf: the app index is built once per catalog change off the main
 //  thread with pre-lowercased fields; keystrokes are debounced and the
 //  scan itself runs detached with cancellation, capped for scrolling.
@@ -26,6 +32,8 @@ import NimbleExtensions
 struct SearchTabView: View {
 	@ObservedObject private var _sourcesVM = SourcesViewModel.shared
 	@ObservedObject private var _telegram = TelegramFilesModel.shared
+	@Environment(\.colorScheme) private var _colorScheme
+	@FocusState private var _searchFocused: Bool
 
 	@FetchRequest(
 		entity: AltSource.entity(),
@@ -71,6 +79,17 @@ struct SearchTabView: View {
 			case .sources: .localized("Sources")
 			case .library: .localized("Library")
 			case .telegram: .localized("Telegram")
+			}
+		}
+
+		/// Label inside the Glass Spotlight scope circle.
+		var shortTitle: String {
+			switch self {
+			case .all: .localized("All")
+			case .apps: .localized("Apps")
+			case .sources: "Src"
+			case .library: "Lib"
+			case .telegram: "TG"
 			}
 		}
 	}
@@ -167,27 +186,32 @@ struct SearchTabView: View {
 
 	var body: some View {
 		NavigationStack {
-			List {
-				_filterBar
-					.listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
-					.listRowSeparator(.hidden)
-
-				if _appliedQuery.isEmpty {
-					_emptyQuerySections
-				} else {
-					_resultSections
+			ZStack {
+				_auroraBackground
+				ScrollView {
+					LazyVStack(alignment: .leading, spacing: 14) {
+						_filterBar
+						if _appliedQuery.isEmpty {
+							_emptyQuerySections
+						} else {
+							_resultSections
+						}
+					}
+					.padding(.horizontal, 16)
+					.padding(.top, 6)
+					.padding(.bottom, 20)
 				}
+				.scrollDismissesKeyboard(.interactively)
 			}
-			.listStyle(.plain)
+			.safeAreaInset(edge: .bottom) { _bottomSearchBar }
 			.navigationDestination(isPresented: $_showSelectedEntry) {
 				if let entry = _selectedEntry {
 					SourceAppsDetailView(source: entry.source, app: entry.app)
 				}
 			}
-			.navigationTitle(.localized("Search"))
-			.searchable(text: $_query, placement: .navigationBarDrawer(displayMode: .always),
-						prompt: .localized("Apps, bundle IDs, developers…"))
-			.onSubmit(of: .search) { _saveRecent(_trimmedQuery) }
+			.navigationTitle(String.localized("Search"))
+			.navigationBarTitleDisplayMode(.large)
+			.toolbarBackground(.hidden, for: .navigationBar)
 			.sheet(item: $_librarySheet) { sheet in
 				if let app = Storage.shared.app(withUuid: sheet.id) {
 					LibraryInfoView(app: app)
@@ -206,72 +230,189 @@ struct SearchTabView: View {
 			.task(id: _appliedQuery + "|" + _scope.rawValue + "|" + String(_telegram.isConnected)) {
 				await _searchTelegramFiles()
 			}
+			.onAppear {
+				// Spotlight behaviour: land ready to type. The
+				// small delay lets the tab transition finish so
+				// the keyboard doesn't fight it.
+				DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+					_searchFocused = true
+				}
+			}
 		}
+	}
+
+	// MARK: - Glass Spotlight chrome
+
+	/// Static aurora: indigo glow up top melting into a deep
+	/// green at the bottom (pastel in light mode). Gradients
+	/// only — no blur pass, nothing animating — so the cards
+	/// float over colour without costing scroll frames.
+	private var _auroraBackground: some View {
+		let dark = _colorScheme == .dark
+		return ZStack {
+			LinearGradient(
+				colors: dark
+					? [Color(red: 0.16, green: 0.13, blue: 0.38),
+					   Color(red: 0.05, green: 0.05, blue: 0.14),
+					   Color(red: 0.02, green: 0.10, blue: 0.07)]
+					: [Color(red: 0.86, green: 0.84, blue: 0.98),
+					   Color(red: 0.95, green: 0.97, blue: 0.99),
+					   Color(red: 0.82, green: 0.95, blue: 0.88)],
+				startPoint: .top, endPoint: .bottom)
+			RadialGradient(
+				colors: [Color(red: 0.35, green: 0.30, blue: 0.95).opacity(dark ? 0.45 : 0.28), .clear],
+				center: .topTrailing, startRadius: 0, endRadius: 420)
+			RadialGradient(
+				colors: [Color(red: 0.10, green: 0.75, blue: 0.55).opacity(dark ? 0.32 : 0.22), .clear],
+				center: .bottomLeading, startRadius: 0, endRadius: 460)
+		}
+		.ignoresSafeArea()
+	}
+
+	/// The search field floating above the tab bar, iOS 26
+	/// style. safeAreaInset keeps it clear of the tab bar and
+	/// lifts it with the keyboard.
+	private var _bottomSearchBar: some View {
+		HStack(spacing: 10) {
+			Image(systemName: "magnifyingglass")
+				.font(.wasm(.body).weight(.semibold))
+				.foregroundStyle(.secondary)
+			TextField(String.localized("Apps, bundle IDs, developers…"), text: $_query)
+				.font(.wasm(.body))
+				.focused($_searchFocused)
+				.submitLabel(.search)
+				.autocorrectionDisabled()
+				.textInputAutocapitalization(.never)
+				.onSubmit { _saveRecent(_trimmedQuery) }
+			if !_query.isEmpty {
+				Button {
+					_query = ""
+					_searchFocused = true
+				} label: {
+					Image(systemName: "xmark.circle.fill")
+						.foregroundStyle(.secondary)
+				}
+				.buttonStyle(.plain)
+				.accessibilityLabel(String.localized("Clear"))
+			}
+		}
+		.padding(.horizontal, 18)
+		.frame(height: 54)
+		.wasmGlassSurface(corner: 27)
+		.shadow(color: .black.opacity(_colorScheme == .dark ? 0.45 : 0.16),
+				radius: 18, y: 8)
+		.padding(.horizontal, 16)
+		.padding(.bottom, 8)
+	}
+
+	/// One floating glass card. Every result lives in one of
+	/// these; LazyVStack only builds the visible ones.
+	private func _glassCard<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+		content()
+			.padding(14)
+			.frame(maxWidth: .infinity, alignment: .leading)
+			.wasmGlassSurface(corner: 20)
+			.shadow(color: .black.opacity(_colorScheme == .dark ? 0.35 : 0.10),
+					radius: 14, y: 6)
+	}
+
+	private func _sectionHeader(_ title: String, count: Int? = nil) -> some View {
+		HStack(alignment: .firstTextBaseline) {
+			Text(title)
+				.font(.wasm(.title3).weight(.bold))
+			Spacer()
+			if let count {
+				Text(verbatim: "\(count)")
+					.font(.wasm(.subheadline))
+					.foregroundStyle(.secondary)
+			}
+		}
+		.padding(.top, 8)
 	}
 
 	// MARK: - Filter bar
 
 	@ViewBuilder
 	private var _filterBar: some View {
-		ScrollView(.horizontal, showsIndicators: false) {
-			HStack(spacing: 8) {
+		VStack(alignment: .leading, spacing: 12) {
+			// Scope circles, Glass Spotlight style: the picked
+			// scope is the inverted white/black glass circle,
+			// the rest are quiet glass.
+			HStack(spacing: 10) {
 				ForEach(Scope.allCases, id: \.self) { scope in
-					_chip(scope.title, selected: _scope == scope) { _scope = scope }
-				}
-
-				Divider().frame(height: 20)
-
-				Menu {
-					Button(.localized("All Categories")) { _category = nil }
-					ForEach(_categories) { category in
-						Button {
-							_category = category.name
-							if _scope != .all { _scope = .apps }
-						} label: {
-							if _category == category.name {
-								Label("\(category.name) (\(category.count))", systemImage: "checkmark")
-							} else {
-								Text("\(category.name) (\(category.count))")
-							}
+					Button {
+						withAnimation(.spring(response: 0.32, dampingFraction: 0.8)) {
+							_scope = scope
 						}
+					} label: {
+						Text(scope.shortTitle)
+							.font(.wasm(.subheadline).weight(.semibold))
+							.lineLimit(1)
+							.minimumScaleFactor(0.7)
+							.frame(width: 54, height: 54)
+							.wasmGlassButton(corner: 27,
+											 tone: _scope == scope ? .adaptive : .adaptiveSurface)
 					}
-				} label: {
-					_menuLabel(_category ?? .localized("Category"), active: _category != nil)
+					.buttonStyle(.plain)
+					.accessibilityLabel(scope.title)
 				}
-
-				Menu {
-					Button(.localized("All Sources")) { _sourceKey = nil }
-					ForEach(Array(_sources), id: \.objectID) { alt in
-						Button {
-							_sourceKey = _key(for: alt)
-							if _scope != .all { _scope = .apps }
-						} label: {
-							if _sourceKey == _key(for: alt) {
-								Label(alt.name ?? .localized("Unknown"), systemImage: "checkmark")
-							} else {
-								Text(alt.name ?? .localized("Unknown"))
-							}
-						}
-					}
-				} label: {
-					_menuLabel(_selectedSourceName ?? .localized("Source"), active: _sourceKey != nil)
-				}
-
-				Menu {
-					ForEach(Sort.allCases, id: \.self) { sort in
-						Button { _sort = sort } label: {
-							if _sort == sort {
-								Label(sort.title, systemImage: "checkmark")
-							} else {
-								Text(sort.title)
-							}
-						}
-					}
-				} label: {
-					_menuLabel(_sort.title, active: _sort != .relevance)
-				}
+				Spacer(minLength: 0)
 			}
-			.padding(.vertical, 2)
+
+			ScrollView(.horizontal, showsIndicators: false) {
+				HStack(spacing: 8) {
+					Menu {
+						Button(String.localized("All Categories")) { _category = nil }
+						ForEach(_categories) { category in
+							Button {
+								_category = category.name
+								if _scope != .all { _scope = .apps }
+							} label: {
+								if _category == category.name {
+									Label("\(category.name) (\(category.count))", systemImage: "checkmark")
+								} else {
+									Text("\(category.name) (\(category.count))")
+								}
+							}
+						}
+					} label: {
+						_menuLabel(_category ?? String.localized("Category"), active: _category != nil)
+					}
+
+					Menu {
+						Button(String.localized("All Sources")) { _sourceKey = nil }
+						ForEach(Array(_sources), id: \.objectID) { alt in
+							Button {
+								_sourceKey = _key(for: alt)
+								if _scope != .all { _scope = .apps }
+							} label: {
+								if _sourceKey == _key(for: alt) {
+									Label(alt.name ?? String.localized("Unknown"), systemImage: "checkmark")
+								} else {
+									Text(verbatim: alt.name ?? String.localized("Unknown"))
+								}
+							}
+						}
+					} label: {
+						_menuLabel(_selectedSourceName ?? String.localized("Source"), active: _sourceKey != nil)
+					}
+
+					Menu {
+						ForEach(Sort.allCases, id: \.self) { sort in
+							Button { _sort = sort } label: {
+								if _sort == sort {
+									Label(sort.title, systemImage: "checkmark")
+								} else {
+									Text(sort.title)
+								}
+							}
+						}
+					} label: {
+						_menuLabel(_sort.title, active: _sort != .relevance)
+					}
+				}
+				.padding(.vertical, 2)
+			}
 		}
 	}
 
@@ -287,11 +428,11 @@ struct SearchTabView: View {
 	private func _chip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
 		Button(action: action) {
 			Text(title)
-				.font(.subheadline.weight(.semibold))
-				.padding(.horizontal, 12)
-				.padding(.vertical, 6)
-				.background(selected ? Color.accentColor : Color.secondary.opacity(0.15), in: Capsule())
-				.foregroundStyle(selected ? Color.white : Color.primary)
+				.font(.wasm(.subheadline).weight(.semibold))
+				.padding(.horizontal, 14)
+				.padding(.vertical, 8)
+				.wasmGlassButton(corner: 16,
+								 tone: selected ? .adaptive : .adaptiveSurface)
 		}
 		.buttonStyle(.plain)
 	}
@@ -299,13 +440,13 @@ struct SearchTabView: View {
 	private func _menuLabel(_ title: String, active: Bool) -> some View {
 		HStack(spacing: 4) {
 			Text(title).lineLimit(1)
-			Image(systemName: "chevron.down").font(.caption2.bold())
+			Image(systemName: "chevron.down").font(.wasm(.caption2).bold())
 		}
-		.font(.subheadline.weight(.semibold))
-		.padding(.horizontal, 12)
-		.padding(.vertical, 6)
-		.background(active ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.15), in: Capsule())
-		.foregroundStyle(active ? Color.accentColor : Color.primary)
+		.font(.wasm(.subheadline).weight(.semibold))
+		.padding(.horizontal, 14)
+		.padding(.vertical, 8)
+		.wasmGlassButton(corner: 16,
+						 tone: active ? .adaptive : .adaptiveSurface)
 	}
 
 	// MARK: - Empty query
@@ -313,57 +454,68 @@ struct SearchTabView: View {
 	@ViewBuilder
 	private var _emptyQuerySections: some View {
 		if !_recents.isEmpty {
-			Section {
-				ForEach(_recents, id: \.self) { recent in
-					Button {
-						_query = recent
-					} label: {
-						Label(recent, systemImage: "clock.arrow.circlepath")
-							.foregroundStyle(.primary)
-					}
+			HStack(alignment: .firstTextBaseline) {
+				Text(verbatim: .localized("Recent Searches"))
+					.font(.wasm(.title3).weight(.bold))
+				Spacer()
+				Button(String.localized("Clear")) {
+					_recents = []
+					UserDefaults.standard.removeObject(forKey: Self._recentsKey)
 				}
-				.onDelete { offsets in
-					_recents.remove(atOffsets: offsets)
-					UserDefaults.standard.set(_recents, forKey: Self._recentsKey)
-				}
-			} header: {
-				HStack {
-					Text(.localized("Recent Searches"))
-					Spacer()
-					Button(.localized("Clear")) {
-						_recents = []
-						UserDefaults.standard.removeObject(forKey: Self._recentsKey)
+				.font(.wasm(.subheadline).weight(.semibold))
+			}
+			.padding(.top, 8)
+
+			ForEach(_recents, id: \.self) { recent in
+				_glassCard {
+					HStack(spacing: 12) {
+						Button {
+							_query = recent
+						} label: {
+							Label(recent, systemImage: "clock.arrow.circlepath")
+								.font(.wasm(.body).weight(.medium))
+								.foregroundStyle(.primary)
+								.frame(maxWidth: .infinity, alignment: .leading)
+								.contentShape(Rectangle())
+						}
+						.buttonStyle(.plain)
+						Button {
+							_recents.removeAll { $0 == recent }
+							UserDefaults.standard.set(_recents, forKey: Self._recentsKey)
+						} label: {
+							Image(systemName: "xmark")
+								.font(.wasm(.caption).bold())
+								.foregroundStyle(.secondary)
+						}
+						.buttonStyle(.plain)
 					}
-					.font(.caption.bold())
-					.textCase(nil)
 				}
 			}
 		}
 
 		if !_categories.isEmpty {
-			Section(.localized("Browse Categories")) {
-				ScrollView(.horizontal, showsIndicators: false) {
-					HStack(spacing: 8) {
-						ForEach(Array(_categories.prefix(20))) { category in
-							_chip(category.name, selected: false) {
-								_category = category.name
-								_scope = .apps
-								// A category-only browse still needs a query
-								// to leave the empty state; the category name
-								// itself matches every app in it.
-								_query = category.name
-							}
+			_sectionHeader(String.localized("Browse Categories"))
+			ScrollView(.horizontal, showsIndicators: false) {
+				HStack(spacing: 8) {
+					ForEach(Array(_categories.prefix(20))) { category in
+						_chip(category.name, selected: false) {
+							_category = category.name
+							_scope = .apps
+							// A category-only browse still needs a query
+							// to leave the empty state; the category name
+							// itself matches every app in it.
+							_query = category.name
 						}
 					}
-					.padding(.vertical, 2)
 				}
-				.listRowSeparator(.hidden)
+				.padding(.vertical, 2)
 			}
 		}
 
-		Section {
-			Label(.localized("Search every app in your sources, your Library and Telegram — by name, bundle ID, developer or category."),
+		_glassCard {
+			Label(String.localized("Search every app in your sources, your Library and Telegram — by name, bundle ID, developer or category."),
 				  systemImage: "magnifyingglass")
+				.font(.wasm(.subheadline))
 				.foregroundStyle(.secondary)
 		}
 	}
@@ -373,25 +525,12 @@ struct SearchTabView: View {
 	@ViewBuilder
 	private var _resultSections: some View {
 		if _scope == .all || _scope == .apps {
-			if !_appResults.isEmpty {
-				Section(String(format: .localized("%d results"), _appResults.count)) {
-					ForEach(_appResults) { entry in
-						Button {
-							guard !_showSelectedEntry else { return }
-							_saveRecent(_appliedQuery)
-							_selectedEntry = entry
-							_showSelectedEntry = true
-						} label: {
-							HStack {
-								_appRow(entry)
-								Spacer()
-								Image(systemName: "chevron.right")
-									.font(.caption.bold())
-									.foregroundStyle(.tertiary)
-							}
-							.contentShape(Rectangle())
-						}
-						.buttonStyle(.plain)
+			if let best = _appResults.first {
+				_bestMatchCard(best)
+				if _appResults.count > 1 {
+					_sectionHeader(String.localized("Apps"), count: _appResults.count)
+					ForEach(Array(_appResults.dropFirst())) { entry in
+						_appCard(entry)
 					}
 				}
 			}
@@ -399,8 +538,9 @@ struct SearchTabView: View {
 
 		if _scope == .all || _scope == .sources {
 			if !_sourceResults.isEmpty {
-				Section(.localized("Sources")) {
-					ForEach(_sourceResults) { source in
+				_sectionHeader(String.localized("Sources"), count: _sourceResults.count)
+				ForEach(_sourceResults) { source in
+					_glassCard {
 						if let alt = _sources.first(where: { _key(for: $0) == source.key }) {
 							NavigationLink {
 								SourceAppsView(
@@ -411,8 +551,14 @@ struct SearchTabView: View {
 									}
 								)
 							} label: {
-								_sourceRow(source)
+								HStack {
+									_sourceRow(source)
+									Spacer()
+									_chevron
+								}
+								.contentShape(Rectangle())
 							}
+							.buttonStyle(.plain)
 						} else {
 							_sourceRow(source)
 						}
@@ -423,24 +569,24 @@ struct SearchTabView: View {
 
 		if _scope == .all || _scope == .library {
 			if !_libraryResults.isEmpty {
-				Section(.localized("Library")) {
-					ForEach(_libraryResults) { entry in
+				_sectionHeader(String.localized("Library"), count: _libraryResults.count)
+				ForEach(_libraryResults) { entry in
+					_glassCard {
 						Button {
 							_saveRecent(_appliedQuery)
 							_librarySheet = LibrarySheet(id: entry.uuid)
 						} label: {
 							HStack(spacing: 12) {
-								_placeholder(48)
+								_placeholder(52)
 								VStack(alignment: .leading, spacing: 2) {
-									Text(entry.name).font(.headline).lineLimit(1)
+									Text(entry.name).font(.wasm(.headline)).lineLimit(1)
 									Text([entry.identifier, entry.version.map { "v\($0)" },
-										  entry.isSigned ? .localized("Signed") : .localized("Imported")]
+										  entry.isSigned ? String.localized("Signed") : String.localized("Imported")]
 										.compactMap { $0 }.joined(separator: " · "))
-										.font(.caption).foregroundStyle(.secondary).lineLimit(1)
+										.font(.wasm(.caption)).foregroundStyle(.secondary).lineLimit(1)
 								}
 								Spacer()
-								Image(systemName: "chevron.right")
-									.font(.caption.bold()).foregroundStyle(.tertiary)
+								_chevron
 							}
 							.contentShape(Rectangle())
 						}
@@ -455,31 +601,110 @@ struct SearchTabView: View {
 		}
 
 		if _isSearching {
-			HStack {
-				ProgressView()
-				Text(.localized("Searching…")).foregroundStyle(.secondary)
+			_glassCard {
+				HStack(spacing: 12) {
+					ProgressView()
+					Text(verbatim: .localized("Searching…")).foregroundStyle(.secondary)
+				}
 			}
 		} else if _appResults.isEmpty && _sourceResults.isEmpty && _libraryResults.isEmpty
 			&& (_scope == .apps || _scope == .sources || _scope == .library
 				|| (_scope == .all && _telegramMatches.isEmpty && _telegramFileMatches.isEmpty)) {
-			Section {
-				Label(.localized("No results. Try a name, bundle ID, developer or category."),
+			_glassCard {
+				Label(String.localized("No results. Try a name, bundle ID, developer or category."),
 					  systemImage: "magnifyingglass")
 					.foregroundStyle(.secondary)
 			}
 		}
 	}
 
+	private var _chevron: some View {
+		Image(systemName: "chevron.right")
+			.font(.wasm(.caption).bold())
+			.foregroundStyle(.tertiary)
+	}
+
+	private func _openApp(_ entry: Entry) {
+		guard !_showSelectedEntry else { return }
+		_saveRecent(_appliedQuery)
+		_selectedEntry = entry
+		_showSelectedEntry = true
+	}
+
+	/// The top hit as the big Glass Spotlight card: large icon,
+	/// Best Match line, GET + Details pills.
+	private func _bestMatchCard(_ entry: Entry) -> some View {
+		let sourceCount = Set(_appResults
+			.filter { $0.bundleID != nil && $0.bundleID == entry.bundleID }
+			.map(\.sourceKey)).count
+		return _glassCard {
+			VStack(alignment: .leading, spacing: 14) {
+				HStack(spacing: 14) {
+					_icon(entry.app.iconURL, size: 64)
+					VStack(alignment: .leading, spacing: 3) {
+						Text(entry.name)
+							.font(.wasm(.title3).weight(.bold))
+							.lineLimit(2)
+						Text([entry.category?.capitalized,
+							  entry.version.map { "v\($0)" }]
+							.compactMap { $0 }.joined(separator: " · "))
+							.font(.wasm(.subheadline))
+							.foregroundStyle(.secondary)
+							.lineLimit(1)
+						Text(sourceCount > 1
+							? String(format: .localized("Best Match · %d sources"), sourceCount)
+							: String.localized("Best Match"))
+							.font(.wasm(.caption).weight(.semibold))
+							.foregroundStyle(.teal)
+					}
+					Spacer(minLength: 0)
+				}
+				HStack(spacing: 10) {
+					HomeGetButton(app: entry.app, source: entry.source,
+								  sourceID: entry.sourceKey)
+					Button {
+						_openApp(entry)
+					} label: {
+						Text(verbatim: .localized("Details"))
+							.font(.wasm(.footnote).weight(.bold))
+							.padding(.horizontal, 18)
+							.frame(minHeight: 34)
+							.wasmGlassButton(corner: 16, tone: .adaptiveSurface)
+					}
+					.buttonStyle(.plain)
+					Spacer(minLength: 0)
+				}
+			}
+		}
+	}
+
+	private func _appCard(_ entry: Entry) -> some View {
+		_glassCard {
+			HStack(spacing: 12) {
+				Button {
+					_openApp(entry)
+				} label: {
+					_appRow(entry)
+						.frame(maxWidth: .infinity, alignment: .leading)
+						.contentShape(Rectangle())
+				}
+				.buttonStyle(.plain)
+				HomeGetButton(app: entry.app, source: entry.source,
+							  sourceID: entry.sourceKey)
+			}
+		}
+	}
+
 	private func _appRow(_ entry: Entry) -> some View {
 		HStack(spacing: 12) {
-			_icon(entry.app.iconURL, size: 48)
+			_icon(entry.app.iconURL, size: 52)
 			VStack(alignment: .leading, spacing: 2) {
-				Text(entry.name).font(.headline).lineLimit(1)
+				Text(entry.name).font(.wasm(.headline)).lineLimit(1)
 				Text(_appSubtitle(entry))
-					.font(.caption).foregroundStyle(.secondary).lineLimit(1)
+					.font(.wasm(.caption)).foregroundStyle(.secondary).lineLimit(1)
 				if let bundleID = entry.bundleID {
 					Text(bundleID)
-						.font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
+						.font(.wasm(.caption2)).foregroundStyle(.tertiary).lineLimit(1)
 				}
 			}
 		}
@@ -499,9 +724,9 @@ struct SearchTabView: View {
 		HStack(spacing: 12) {
 			_icon(source.iconURL, size: 40)
 			VStack(alignment: .leading, spacing: 2) {
-				Text(source.name).font(.headline).lineLimit(1)
+				Text(source.name).font(.wasm(.headline)).lineLimit(1)
 				Text(source.subtitle ?? String(format: .localized("%d apps"), source.appCount))
-					.font(.caption).foregroundStyle(.secondary).lineLimit(1)
+					.font(.wasm(.caption)).foregroundStyle(.secondary).lineLimit(1)
 			}
 		}
 	}
@@ -556,72 +781,176 @@ struct SearchTabView: View {
 		}
 	}
 
+	/// One Telegram file as a clean app-like row: gradient kind tile
+	/// with the channel photo badged on its corner, parsed title,
+	/// version/kind/tag chips, channel + size, compact glass
+	/// Download. The raw filename stays on long-press copy.
+	private func _telegramFileRow(_ file: TelegramChatFile) -> some View {
+		let parts = file.displayParts
+		let chat = _telegram.chats.first { $0.id == file.chatId }
+		let channel = file.chatTitle.isEmpty ? chat?.title : file.chatTitle
+		let (symbol, tint): (String, Color) = switch file.kind {
+		case .ipa: ("app.fill", .cyan)
+		case .dylib, .deb: ("puzzlepiece.extension.fill", .purple)
+		case nil: ("doc.fill", .gray)
+		}
+		return HStack(spacing: 12) {
+			ZStack(alignment: .bottomTrailing) {
+				Image(systemName: symbol)
+					.font(.system(size: 22, weight: .semibold))
+					.foregroundStyle(.white)
+					.frame(width: 52, height: 52)
+					.background(tint.gradient,
+						in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+				if let path = chat?.photoPath,
+					let photo = UIImage(contentsOfFile: path) {
+					Image(uiImage: photo)
+						.resizable().scaledToFill()
+						.frame(width: 20, height: 20)
+						.clipShape(Circle())
+						.overlay(Circle().strokeBorder(Color(.systemBackground), lineWidth: 2))
+						.offset(x: 4, y: 4)
+				}
+			}
+			VStack(alignment: .leading, spacing: 3) {
+				Text(parts.title)
+					.font(.wasm(.headline)).lineLimit(1)
+				HStack(spacing: 5) {
+					if let version = parts.version {
+						_telegramChip("v\(version)", tint: .cyan)
+					}
+					if let kind = file.kind {
+						_telegramChip(kind.rawValue.uppercased(), tint: tint)
+					}
+					if let tag = parts.tag {
+						_telegramChip(tag, tint: .secondary)
+					}
+				}
+				Text([channel, file.size.formattedByteCount]
+					.compactMap { $0 }.joined(separator: " · "))
+					.font(.wasm(.caption)).foregroundStyle(.secondary).lineLimit(1)
+			}
+			Spacer(minLength: 4)
+			// The button mirrors the main DownloadManager entry this
+			// download creates: while it runs it shows live progress
+			// and can't be tapped again (pause/resume/cancel live in
+			// the Downloads tab, wired to TDLib).
+			if let progress = _telegram.downloadProgress[file.id] {
+				HStack(spacing: 5) {
+					ProgressView(value: progress)
+						.progressViewStyle(.circular)
+						.controlSize(.small)
+					Text("\(Int(progress * 100))%")
+						.monospacedDigit()
+				}
+				.font(.wasm(.subheadline).weight(.semibold))
+				.foregroundStyle(Color.wasmAction)
+				.padding(.horizontal, 13)
+				.padding(.vertical, 8)
+				.wasmGlassButton(corner: 17)
+				.fixedSize(horizontal: true, vertical: false)
+			} else {
+				Button {
+					_saveRecent(_appliedQuery)
+					Task { await _telegram.downloadAndImport(file) }
+				} label: {
+					HStack(spacing: 5) {
+						Image(systemName: "arrow.down")
+							.font(.wasm(.caption).bold())
+						Text(verbatim: .localized("Download"))
+					}
+					.font(.wasm(.subheadline).weight(.semibold))
+					.foregroundStyle(Color.wasmAction)
+					.padding(.horizontal, 13)
+					.padding(.vertical, 8)
+					.wasmGlassButton(corner: 17)
+				}
+				.buttonStyle(.plain)
+				.fixedSize(horizontal: true, vertical: false)
+			}
+		}
+		.contextMenu {
+			Button {
+				UIPasteboard.general.string = file.filename
+			} label: {
+				Label(String.localized("Copy filename"), systemImage: "doc.on.doc")
+			}
+		}
+	}
+
+	private func _telegramChip(_ text: String, tint: Color) -> some View {
+		Text(text)
+			.font(.wasm(.caption2).weight(.semibold))
+			.foregroundStyle(tint)
+			.padding(.horizontal, 6)
+			.padding(.vertical, 2)
+			.background(tint.opacity(0.14), in: Capsule())
+			.lineLimit(1)
+	}
+
 	@ViewBuilder
 	private var _telegramSections: some View {
 		if !_telegramMatches.isEmpty {
-			Section(.localized("Telegram Channels")) {
-				ForEach(_telegramMatches) { chat in
+			_sectionHeader(String.localized("Telegram Channels"), count: _telegramMatches.count)
+			ForEach(_telegramMatches) { chat in
+				_glassCard {
 					NavigationLink {
 						TelegramChatFilesView(chat: chat)
 					} label: {
 						HStack(spacing: 12) {
 							Image(systemName: chat.isChannel ? "megaphone.fill" : "person.2.fill")
 								.foregroundStyle(.cyan)
-								.frame(width: 40, height: 40)
-								.background(Color.cyan.opacity(0.15), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+								.frame(width: 52, height: 52)
+								.background(Color.cyan.opacity(0.15), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
 							VStack(alignment: .leading, spacing: 2) {
-								Text(chat.title).font(.headline).lineLimit(1)
-								Text(chat.isChannel ? .localized("Channel") : .localized("Group"))
-									.font(.caption).foregroundStyle(.secondary)
+								Text(chat.title).font(.wasm(.headline)).lineLimit(1)
+								Text(verbatim: chat.isChannel ? String.localized("Channel") : String.localized("Group"))
+									.font(.wasm(.caption)).foregroundStyle(.secondary)
 							}
+							Spacer()
+							_chevron
 						}
+						.contentShape(Rectangle())
 					}
+					.buttonStyle(.plain)
 				}
 			}
 		}
 
 		if !_telegramFileMatches.isEmpty {
-			Section(.localized("Telegram Files")) {
-				ForEach(_telegramFileMatches, id: \.uniqueKey) { file in
-					HStack(spacing: 12) {
-						Image(systemName: "doc.fill")
-							.foregroundStyle(.cyan)
-							.frame(width: 40, height: 40)
-							.background(Color.cyan.opacity(0.15), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-						VStack(alignment: .leading, spacing: 2) {
-							Text(file.filename).font(.subheadline).lineLimit(1)
-							Text([file.chatTitle.isEmpty
-									? _telegram.chats.first { $0.id == file.chatId }?.title
-									: file.chatTitle,
-								  file.size.formattedByteCount]
-								.compactMap { $0 }.joined(separator: " · "))
-								.font(.caption).foregroundStyle(.secondary).lineLimit(1)
-						}
-						Spacer()
-						Button(.localized("Download")) {
-							_saveRecent(_appliedQuery)
-							Task { await _telegram.downloadAndImport(file) }
-						}
-						.buttonStyle(.bordered)
-						.controlSize(.small)
-					}
-				}
+			HStack(spacing: 8) {
+				Image(systemName: "paperplane.fill")
+					.font(.wasm(.caption).bold())
+					.foregroundStyle(.white)
+					.frame(width: 24, height: 24)
+					.background(Color.cyan.gradient, in: Circle())
+				Text(verbatim: .localized("Telegram Files"))
+					.font(.wasm(.title3).weight(.bold))
+				Spacer()
+				Text(verbatim: "\(_telegramFileMatches.count)")
+					.font(.wasm(.subheadline))
+					.foregroundStyle(.secondary)
+			}
+			.padding(.top, 8)
+			ForEach(_telegramFileMatches, id: \.uniqueKey) { file in
+				_glassCard { _telegramFileRow(file) }
 			}
 		}
 
 		if _scope == .telegram && _telegramMatches.isEmpty && _telegramFileMatches.isEmpty && !_isSearching {
-			Section {
+			_glassCard {
 				if _telegram.isConnected || !_telegram.chats.isEmpty {
-					Label(.localized("No Telegram channels or files match."),
+					Label(String.localized("No Telegram channels or files match."),
 						  systemImage: "paperplane")
 						.foregroundStyle(.secondary)
 				} else {
 					NavigationLink {
 						TelegramFilesView()
 					} label: {
-						Label(.localized("Connect Telegram to search its channels and files"),
+						Label(String.localized("Connect Telegram to search its channels and files"),
 							  systemImage: "paperplane")
 					}
+					.buttonStyle(.plain)
 				}
 			}
 		}
@@ -632,7 +961,7 @@ struct SearchTabView: View {
 	private func _refreshLibrary() {
 		_library = Storage.shared.getAllApps().compactMap { app in
 			guard let uuid = app.uuid else { return nil }
-			let name = app.name ?? app.identifier ?? .localized("Unknown")
+			let name = app.name ?? app.identifier ?? String.localized("Unknown")
 			return LibraryEntry(
 				uuid: uuid,
 				name: name,
@@ -646,12 +975,19 @@ struct SearchTabView: View {
 	}
 
 	private func _rebuildIndex() async {
+		// Same coalescing as Home: catalogs land one by one
+		// during a refresh; rebuilding the whole index for
+		// each is wasted work that competes with scrolling.
+		if !_index.isEmpty {
+			try? await Task.sleep(nanoseconds: 900_000_000)
+			guard !Task.isCancelled else { return }
+		}
 		// Snapshot Sendable values on the main actor; AltSource objects
 		// themselves never leave it.
 		let pairs: [(key: String, repo: ASRepository)] = _sourcesVM.sources.map {
 			(_key(for: $0.key), $0.value)
 		}
-		let built = await Task.detached(priority: .userInitiated) { () -> ([Entry], [(String, Int)]) in
+		let built = await Task.detached(priority: .utility) { () -> ([Entry], [(String, Int)]) in
 			var out: [Entry] = []
 			out.reserveCapacity(pairs.reduce(0) { $0 + $1.repo.apps.count })
 			var categoryCounts: [String: Int] = [:]
@@ -716,7 +1052,7 @@ struct SearchTabView: View {
 		let sourceEntries: [SourceEntry] = _sourcesVM.sources.map { alt, repo in
 			SourceEntry(
 				key: _key(for: alt),
-				name: alt.name ?? repo.name ?? .localized("Unknown"),
+				name: alt.name ?? repo.name ?? String.localized("Unknown"),
 				subtitle: repo.subtitle,
 				iconURL: repo.currentIconURL ?? alt.iconURL,
 				appCount: repo.apps.count,

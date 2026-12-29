@@ -8,17 +8,350 @@
 import SwiftUI
 import NimbleViews
 
-/// Floating glass card on its own: no sheet window and no dim/black
-/// backdrop behind it — the app stays fully visible around the card.
-/// Icon, version jump, scrolling release notes and the
-/// Update / Remind / Ignore actions in one chic card.
+// MARK: - Watusi landscape card
+//
+// طبق الأصل من كارت تحديث Watusi/WhatsApp: pale-mint landscape
+// illustration with a phone in the middle on top, then the title,
+// one quiet "WasmSign vX • size • date" subtitle, What's New as
+// feature rows (mint icon circle + bold title + detail), and one
+// big green pill. No grey card, no chips, no tall hero.
+
+private let _watusiGreen = Color(red: 0.075, green: 0.66, blue: 0.42)
+private let _watusiPill = Color(red: 0.145, green: 0.827, blue: 0.4)
+private let _mintTop = Color(red: 0.875, green: 0.973, blue: 0.914)
+private let _mintBottom = Color(red: 0.71, green: 0.933, blue: 0.808)
+
+/// Pale-mint landscape: sun, clouds, rolling hills and a phone
+/// showing the WasmSign icon, exactly the Watusi header shape.
+private struct _WatusiLandscape: View {
+	var body: some View {
+		ZStack {
+			LinearGradient(colors: [_mintTop, _mintBottom],
+			               startPoint: .top, endPoint: .bottom)
+
+			// Sun
+			Circle()
+				.fill(Color(red: 1.0, green: 0.85, blue: 0.45))
+				.frame(width: 54, height: 54)
+				.offset(x: 118, y: -52)
+
+			// Clouds
+			_cloud.offset(x: -118, y: -58)
+			_cloud.scaleEffect(0.7).offset(x: 58, y: -74)
+
+			// Rolling hills
+			Ellipse()
+				.fill(Color(red: 0.45, green: 0.85, blue: 0.62).opacity(0.75))
+				.frame(width: 420, height: 150)
+				.offset(x: -120, y: 92)
+			Ellipse()
+				.fill(Color(red: 0.24, green: 0.74, blue: 0.5).opacity(0.85))
+				.frame(width: 460, height: 160)
+				.offset(x: 130, y: 104)
+			Ellipse()
+				.fill(Color(red: 0.13, green: 0.62, blue: 0.42))
+				.frame(width: 560, height: 150)
+				.offset(y: 128)
+
+			// Phone in the middle of the landscape
+			_phone
+				.rotationEffect(.degrees(-4))
+				.offset(y: 8)
+		}
+		.frame(height: 196)
+		.clipped()
+		.accessibilityHidden(true)
+	}
+
+	private var _cloud: some View {
+		ZStack {
+			Capsule().fill(Color.white.opacity(0.9))
+				.frame(width: 74, height: 22)
+			Circle().fill(Color.white.opacity(0.9))
+				.frame(width: 30, height: 30)
+				.offset(x: -14, y: -10)
+			Circle().fill(Color.white.opacity(0.9))
+				.frame(width: 24, height: 24)
+				.offset(x: 14, y: -8)
+		}
+	}
+
+	private var _phone: some View {
+		ZStack {
+			RoundedRectangle(cornerRadius: 24, style: .continuous)
+				.fill(Color.white)
+				.frame(width: 88, height: 158)
+				.shadow(color: .black.opacity(0.22), radius: 14, y: 8)
+			RoundedRectangle(cornerRadius: 19, style: .continuous)
+				.fill(LinearGradient(
+					colors: [Color(red: 0.16, green: 0.78, blue: 0.72),
+					         Color(red: 0.05, green: 0.5, blue: 0.55)],
+					startPoint: .topLeading, endPoint: .bottomTrailing))
+				.frame(width: 78, height: 148)
+			VStack(spacing: 8) {
+				Image.currentAppIcon.appIconStyle(size: 46)
+				Capsule().fill(Color.white.opacity(0.85))
+					.frame(width: 44, height: 6)
+				Capsule().fill(Color.white.opacity(0.55))
+					.frame(width: 32, height: 6)
+				Image(systemName: "checkmark.circle.fill")
+					.font(.wasm(.title3))
+					.foregroundStyle(.white)
+			}
+			Capsule().fill(Color.black.opacity(0.85))
+				.frame(width: 30, height: 7)
+				.offset(y: -66)
+		}
+	}
+}
+
+/// One What's New feature row, Watusi style.
+private struct _WatusiFeature: Identifiable {
+	let id: Int
+	let title: String
+	let detail: String
+
+	var icon: String {
+		let text = (title + " " + detail).lowercased()
+		switch true {
+		case text.contains("librar"): return "books.vertical.fill"
+		case text.contains("categor"): return "square.grid.2x2.fill"
+		case text.contains("game"): return "gamecontroller.fill"
+		case text.contains("notif"): return "bell.badge.fill"
+		case text.contains("icon"): return "app.badge.fill"
+		case text.contains("banner") || text.contains("background"): return "photo.fill"
+		case text.contains("button") || text.contains("glass"): return "circle.hexagongrid.fill"
+		case text.contains("hero") || text.contains("home"): return "house.fill"
+		case text.contains("source") || text.contains("cache"): return "tray.full.fill"
+		case text.contains("certif") || text.contains("revoke") || text.contains("sign"): return "checkmark.seal.fill"
+		case text.contains("telegram"): return "paperplane.fill"
+		case text.contains("search"): return "magnifyingglass"
+		case text.contains("speed") || text.contains("fast") || text.contains("smooth"): return "bolt.fill"
+		default: return "sparkles"
+		}
+	}
+
+	/// Release notes bullets ("- **Title** — detail") become rows.
+	/// Headings and the bilingual duplicate tail are skipped; plain
+	/// paragraphs fall back to one row each.
+	static func parse(_ notes: String) -> [_WatusiFeature] {
+		var features: [_WatusiFeature] = []
+		for rawLine in notes.components(separatedBy: .newlines) {
+			var line = rawLine.trimmingCharacters(in: .whitespaces)
+			if line.isEmpty || line.hasPrefix("#") { continue }
+			let lower = line.lowercased()
+			if lower.hasPrefix("what's new") || lower.hasPrefix("download") { continue }
+			// Stop at the Arabic half of bilingual notes: rows show once.
+			if line.unicodeScalars.contains(where: { (0x0600...0x06FF).contains($0.value) }),
+			   !features.isEmpty { break }
+			for prefix in ["- ", "• ", "* "] where line.hasPrefix(prefix) {
+				line = String(line.dropFirst(prefix.count))
+			}
+			line = line.replacingOccurrences(of: "**", with: "")
+				.trimmingCharacters(in: .whitespaces)
+			if line.isEmpty { continue }
+			let parts = line.components(separatedBy: " — ")
+			if parts.count > 1 {
+				features.append(_WatusiFeature(
+					id: features.count,
+					title: parts[0].trimmingCharacters(in: .whitespaces),
+					detail: parts.dropFirst().joined(separator: " — ")
+						.trimmingCharacters(in: .whitespaces)))
+			} else {
+				features.append(_WatusiFeature(id: features.count, title: line, detail: ""))
+			}
+			if features.count >= 12 { break }
+		}
+		return features
+	}
+}
+
+private struct _WatusiFeatureRows: View {
+	let notes: String
+	let maxHeight: CGFloat
+
+	var body: some View {
+		let features = _WatusiFeature.parse(notes)
+		ScrollView(showsIndicators: false) {
+			VStack(alignment: .leading, spacing: 18) {
+				if features.isEmpty {
+					MarkdownView(text: notes)
+						.foregroundStyle(.secondary)
+						.frame(maxWidth: .infinity, alignment: .leading)
+				} else {
+					ForEach(features) { feature in
+						HStack(alignment: .top, spacing: 14) {
+							ZStack {
+								Circle().fill(_mintBottom.opacity(0.55))
+									.frame(width: 44, height: 44)
+								Image(systemName: feature.icon)
+									.font(.wasm(.body).weight(.semibold))
+									.foregroundStyle(_watusiGreen)
+							}
+							VStack(alignment: .leading, spacing: 3) {
+								Text(verbatim: feature.title)
+									.font(.wasm(.body).weight(.semibold))
+									.fixedSize(horizontal: false, vertical: true)
+								if !feature.detail.isEmpty {
+									Text(verbatim: feature.detail)
+										.font(.wasm(.subheadline))
+										.foregroundStyle(.secondary)
+										.fixedSize(horizontal: false, vertical: true)
+								}
+							}
+							.frame(maxWidth: .infinity, alignment: .leading)
+						}
+					}
+				}
+			}
+			.padding(.vertical, 2)
+		}
+		.frame(maxHeight: maxHeight)
+	}
+}
+
+/// The shared Watusi card shell: landscape, title, subtitle, rows.
+/// Floating in the exact center of the screen with transparent
+/// space all around it — no sheet, no dim, no black window behind.
+private struct _WatusiCard<Footer: View>: View {
+	let title: String
+	let subtitle: String
+	let notes: String
+	let notesMaxHeight: CGFloat
+	var onClose: (() -> Void)? = nil
+	@ViewBuilder let footer: () -> Footer
+
+	var body: some View {
+		VStack(spacing: 0) {
+			ZStack(alignment: .top) {
+				_WatusiLandscape()
+				if let onClose {
+					HStack {
+						Spacer()
+						Button(action: onClose) {
+							Image(systemName: "xmark")
+								.font(.wasm(.footnote).weight(.bold))
+								.foregroundStyle(Color.black.opacity(0.55))
+								.frame(width: 32, height: 32)
+								.background(Color.white.opacity(0.75), in: Circle())
+						}
+						.accessibilityLabel(String.localized("Close"))
+					}
+					.padding(.top, 12)
+					.padding(.horizontal, 16)
+				}
+			}
+
+			VStack(spacing: 14) {
+				VStack(spacing: 6) {
+					Text(title)
+						.font(.wasm(.title2).bold())
+						.multilineTextAlignment(.center)
+					Text(verbatim: subtitle)
+						.font(.wasm(.subheadline))
+						.foregroundStyle(.secondary)
+						.multilineTextAlignment(.center)
+				}
+				if !notes.isEmpty {
+					_WatusiFeatureRows(notes: notes, maxHeight: notesMaxHeight)
+				}
+				footer()
+			}
+			.padding(.horizontal, 24)
+			.padding(.top, 20)
+			.padding(.bottom, 26)
+		}
+		.frame(maxWidth: 520)
+		.background(Color(.systemBackground),
+		            in: RoundedRectangle(cornerRadius: 32, style: .continuous))
+		.clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
+		.overlay(
+			RoundedRectangle(cornerRadius: 32, style: .continuous)
+				.strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+		)
+		.shadow(color: .black.opacity(0.28), radius: 36, y: 14)
+	}
+}
+
+private struct _WatusiGreenPill: View {
+	let title: String
+	let action: () -> Void
+
+	var body: some View {
+		Button(action: action) {
+			Text(title)
+				.font(.wasm(.headline))
+				.foregroundStyle(.white)
+				.lineLimit(1)
+				.minimumScaleFactor(0.8)
+				.frame(maxWidth: .infinity)
+				.frame(height: 54)
+				.background(_watusiPill, in: Capsule())
+		}
+		.buttonStyle(PressableStyle(scale: 0.98))
+	}
+}
+
+/// No sheet window at all: clear presentation background and square
+/// presentation corners, so only the card is visible over the dim.
+/// `presentationBackground` is iOS 16.4+; on 16.0–16.3 the sheet keeps
+/// its opaque background (no public API to clear it there).
+private struct _ClearPresentationBackground: ViewModifier {
+	@ViewBuilder
+	func body(content: Content) -> some View {
+		if #available(iOS 16.4, *) {
+			content
+				.presentationBackground(.clear)
+				.presentationCornerRadius(0)
+		} else {
+			content
+		}
+	}
+}
+
+/// Floating presentation: the card sits in the exact center of the
+/// screen, transparent all around it so the page behind stays fully
+/// visible. Tapping the transparent area dismisses.
+private struct _FloatingCard<Content: View>: View {
+	let onTapOutside: () -> Void
+	@ViewBuilder let content: (CGFloat) -> Content
+	@State private var _appeared = false
+
+	var body: some View {
+		GeometryReader { geometry in
+			ZStack {
+				Color.clear
+					.contentShape(Rectangle())
+					.ignoresSafeArea()
+					.onTapGesture { onTapOutside() }
+
+				content(geometry.size.height)
+					.padding(.horizontal, 18)
+					.padding(.vertical, 28)
+					.frame(maxWidth: .infinity, maxHeight: .infinity)
+					.scaleEffect(_appeared ? 1 : 0.92)
+					.offset(y: _appeared ? 0 : 24)
+					.opacity(_appeared ? 1 : 0)
+			}
+			.frame(width: geometry.size.width, height: geometry.size.height)
+		}
+		.background(Color.clear)
+		.onAppear {
+			withAnimation(.spring(response: 0.42, dampingFraction: 0.84)) {
+				_appeared = true
+			}
+		}
+	}
+}
+
+// MARK: - Update card
+
 struct SelfUpdateSheet: View {
 	let release: SelfUpdateRelease
 	var offersReminders: Bool = true
 
 	@ObservedObject private var _manager = SelfUpdateManager.shared
 	@Environment(\.dismiss) private var dismiss
-	@State private var _appeared = false
 
 	private var _isWorking: Bool {
 		switch _manager.phase {
@@ -50,324 +383,152 @@ struct SelfUpdateSheet: View {
 		}
 	}
 
-	/// Release titles come from GitHub and may still carry the old name.
-	private var _releaseTitle: String {
-		release.title.replacingOccurrences(of: "RyukSign", with: "WasmSign")
-	}
-
-	var body: some View {
-		GeometryReader { geometry in
-			ZStack {
-				// Invisible tap catcher only: no dim, no black window.
-				// The card floats directly over the app behind it.
-				Color.clear
-					.contentShape(Rectangle())
-					.ignoresSafeArea()
-					.onTapGesture {
-						// Tapping outside is "remind me later"; while a
-						// cancellable step runs it must not lose the flow.
-						if !_isCancellable { dismiss() }
-					}
-
-				_card(notesMaxHeight: _notesMaxHeight(containerHeight: geometry.size.height))
-					.frame(maxWidth: 460)
-					.padding(.horizontal, 20)
-					.scaleEffect(_appeared ? 1 : 0.92)
-					.opacity(_appeared ? 1 : 0)
-			}
-			.frame(width: geometry.size.width, height: geometry.size.height)
+	private var _subtitle: String {
+		var parts = ["WasmSign v\(release.version)"]
+		if release.assetSize > 0 {
+			parts.append(ByteCountFormatter.string(fromByteCount: release.assetSize, countStyle: .file))
 		}
-		.background(Color.clear)
-		.presentationDetents([.large])
-		.presentationDragIndicator(.hidden)
-		.modifier(_ClearPresentationBackground())
-		.interactiveDismissDisabled(_isCancellable)
-		.onAppear {
-			_manager.setShown(true)
-			withAnimation(.spring(response: 0.42, dampingFraction: 0.84)) {
-				_appeared = true
-			}
+		if let date = release.publishedAt {
+			parts.append(date.formatted(date: .abbreviated, time: .omitted))
 		}
-		.onDisappear { _manager.setShown(false) }
+		return parts.joined(separator: " • ")
 	}
-
-	private func _notesMaxHeight(containerHeight: CGFloat) -> CGFloat {
-		// Compact header frees room: notes get the flexible space.
-		let base = min(max(containerHeight - 560, 140), 340)
-		return _failure == nil ? base : max(base - 70, 90)
-	}
-
-	// MARK: Card
-
-	private func _card(notesMaxHeight: CGFloat) -> some View {
-		VStack(spacing: 16) {
-			if _isWorking {
-				HStack {
-					Spacer()
-					_closeButton
-				}
-				SelfUpdateProgressView(release: release)
-					.transition(.opacity)
-			} else {
-				_header
-				if !release.notes.isEmpty {
-					_notes(maxHeight: notesMaxHeight)
-				}
-				_footer
-			}
-		}
-		.animation(.easeInOut(duration: 0.3), value: _isWorking)
-		.padding(20)
-		.modifier(_UpdateCardGlass())
-		.overlay {
-			RoundedRectangle(cornerRadius: 32, style: .continuous)
-				.strokeBorder(
-					LinearGradient(
-						colors: [Color.white.opacity(0.35), Color.primary.opacity(0.08)],
-						startPoint: .top,
-						endPoint: .bottom
-					),
-					lineWidth: 1
-				)
-		}
-		.shadow(color: .black.opacity(0.32), radius: 36, y: 16)
-	}
-
-	@ViewBuilder
-	private var _closeButton: some View {
-		if _isCancellable {
-			Button(.localized("Cancel")) { _manager.endFlow() }
-				.font(.subheadline.weight(.semibold))
-				.padding(.horizontal, 16)
-				.frame(minHeight: 36)
-				.wasmGlassButton(corner: 13)
-		} else {
-			Button {
-				dismiss()
-			} label: {
-				Image(systemName: "xmark")
-					.font(.footnote.weight(.bold))
-					.foregroundStyle(.secondary)
-					.frame(width: 34, height: 34)
-					.wasmGlassButton(corner: 12)
-			}
-			.accessibilityLabel(String.localized(_isWorking ? "Hide" : "Close"))
-		}
-	}
-
-	// MARK: Header
-
-	private var _header: some View {
-		// Watusi-style compact header: icon, title and version in one
-		// row, close button inside the layout (never clipped), then a
-		// wrapping chip row. No tall empty gradient hero.
-		VStack(alignment: .leading, spacing: 14) {
-			HStack(alignment: .center, spacing: 14) {
-				Image.currentAppIcon.appIconStyle(size: 58)
-					.overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.7))
-				VStack(alignment: .leading, spacing: 3) {
-					Text(_releaseTitle)
-						.font(.title3.bold())
-						.lineLimit(1)
-						.minimumScaleFactor(0.8)
-					Text(_title)
-						.font(.subheadline.weight(.semibold))
-						.foregroundStyle(Color.accentColor)
-				}
-				Spacer(minLength: 8)
-				_closeButton
-			}
-			// Chips wrap onto a second row instead of truncating.
-			VStack(alignment: .leading, spacing: 8) {
-				HStack(spacing: 8) {
-					if release.change != .reinstall {
-						_chip("v\(Bundle.main.version)", icon: "iphone")
-						Image(systemName: "arrow.right")
-							.font(.caption2.weight(.bold))
-							.foregroundStyle(.secondary)
-							.flipsForRightToLeftLayoutDirection(true)
-					}
-					_chip("v\(release.version)", icon: "sparkles", tinted: true)
-					Spacer(minLength: 0)
-				}
-				if release.assetSize > 0 || release.publishedAt != nil {
-					HStack(spacing: 8) {
-						if release.assetSize > 0 {
-							_chip(ByteCountFormatter.string(fromByteCount: release.assetSize, countStyle: .file), icon: "arrow.down.circle")
-						}
-						if let date = release.publishedAt {
-							_chip(date.formatted(date: .abbreviated, time: .omitted), icon: "calendar")
-						}
-						Spacer(minLength: 0)
-					}
-				}
-			}
-		}
-		.frame(maxWidth: .infinity, alignment: .leading)
-	}
-
-	private func _chip(_ text: String, icon: String, tinted: Bool = false) -> some View {
-		Label(text, systemImage: icon)
-			.font(.caption.weight(.semibold))
-			.monospacedDigit()
-			.lineLimit(1)
-			.fixedSize(horizontal: true, vertical: false)
-			.foregroundStyle(tinted ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Color.secondary))
-			.padding(.horizontal, 12)
-			.frame(minHeight: 32)
-			// Static info chip, not a button.
-			.wasmGlassSurface(corner: 12)
-	}
-
-	// MARK: Notes
-
-	private func _notes(maxHeight: CGFloat) -> some View {
-		VStack(alignment: .leading, spacing: 8) {
-			Label(.localized(release.change == .update ? "What's New" : "Release Notes"), systemImage: "list.bullet.rectangle")
-				.font(.headline)
-			ScrollView(showsIndicators: true) {
-				MarkdownView(text: release.notes)
-					.foregroundStyle(.secondary)
-					.textSelection(.enabled)
-					.frame(maxWidth: .infinity, alignment: .leading)
-			}
-			.frame(maxHeight: maxHeight)
-		}
-		.padding(14)
-		.background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-		.overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.7))
-		.frame(maxWidth: .infinity, alignment: .leading)
-	}
-
-	// MARK: Footer
 
 	private var _failure: String? {
 		if case .failed(let message) = _manager.phase { message } else { nil }
 	}
 
+	var body: some View {
+		_FloatingCard(onTapOutside: {
+			if !_isCancellable { dismiss() }
+		}) { containerHeight in
+			_card(containerHeight: containerHeight)
+		}
+		.presentationDetents([.large])
+		.presentationDragIndicator(.hidden)
+		.modifier(_ClearPresentationBackground())
+		.interactiveDismissDisabled(_isCancellable)
+		.onAppear { _manager.setShown(true) }
+		.onDisappear { _manager.setShown(false) }
+	}
+
+	@ViewBuilder
+	private func _card(containerHeight: CGFloat) -> some View {
+		if _isWorking {
+			_WatusiCard(title: _title, subtitle: _subtitle, notes: "",
+			            notesMaxHeight: 0,
+			            onClose: _isCancellable ? nil : { dismiss() }) {
+				VStack(spacing: 16) {
+					SelfUpdateProgressView(release: release)
+					if _isCancellable {
+						Button(String.localized("Cancel")) { _manager.endFlow() }
+							.font(.wasm(.subheadline).weight(.semibold))
+							.foregroundStyle(_watusiGreen)
+					}
+				}
+			}
+			.transition(.opacity)
+		} else {
+			_WatusiCard(title: _title, subtitle: _subtitle, notes: release.notes,
+			            notesMaxHeight: min(max(containerHeight - 660, 110), 320),
+			            onClose: { dismiss() }) {
+				_footer
+			}
+		}
+	}
+
 	private var _footer: some View {
-		VStack(spacing: 12) {
+		VStack(spacing: 14) {
 			if _manager.phase == .signedReady {
 				Label(
-					.localized("Downloaded and signed with your remembered certificate. It's ready in the Library — set up pairing in Installation settings, then tap Install there. iOS doesn't allow silent self-replacement."),
+					String.localized("Downloaded and signed with your remembered certificate. It's ready in the Library — set up pairing in Installation settings, then tap Install there. iOS doesn't allow silent self-replacement."),
 					systemImage: "checkmark.circle.fill"
 				)
-				.font(.footnote)
+				.font(.wasm(.footnote))
 				.foregroundStyle(.green)
 				.frame(maxWidth: .infinity, alignment: .leading)
 			}
-			if let cert = _manager.resolvedCertificate() {
-				Label(
-					String.localized("Signing certificate: %@", arguments: cert.nickname ?? .localized("Selected certificate")),
-					systemImage: "checkmark.seal"
-				)
-				.font(.footnote)
-				.foregroundStyle(.secondary)
-				.frame(maxWidth: .infinity, alignment: .leading)
-			}
-			Label(
-				_failure ?? .localized("Downloads into Downloads/Library, signs with your remembered certificate and settings, then installs. iOS may ask you to confirm."),
-				systemImage: _failure == nil ? "info.circle" : "exclamationmark.triangle.fill"
-			)
-			.font(.footnote)
-			.foregroundStyle(_failure == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.red))
-			.frame(maxWidth: .infinity, alignment: .leading)
-
-			if _failure != nil, _manager.method == .idevice, InstallConnection.current == .localDevVPN {
-				_secondaryButton(.localized("Connect to LocalDevVPN"), action: LoopbackVPN.connect)
+			if let failure = _failure {
+				Label(failure, systemImage: "exclamationmark.triangle.fill")
+					.font(.wasm(.footnote))
+					.foregroundStyle(.red)
+					.frame(maxWidth: .infinity, alignment: .leading)
+				if _manager.method == .idevice, InstallConnection.current == .localDevVPN {
+					Button(String.localized("Connect to LocalDevVPN"), action: LoopbackVPN.connect)
+						.font(.wasm(.subheadline).weight(.semibold))
+						.foregroundStyle(_watusiGreen)
+				}
+			} else if let cert = _manager.resolvedCertificate() {
+				Text(verbatim: String.localized("Signing certificate: %@", arguments: cert.nickname ?? String.localized("Selected certificate")))
+					.font(.wasm(.footnote))
+					.foregroundStyle(.secondary)
+					.multilineTextAlignment(.center)
 			}
 
-			Button {
+			_WatusiGreenPill(title: _failure == nil ? _actionTitle : String.localized("Try Again")) {
 				_manager.beginUpdate(to: release)
-			} label: {
-				Label(_failure == nil ? _actionTitle : .localized("Try Again"), systemImage: "arrow.down.app.fill")
-					.font(.headline)
-					.foregroundStyle(Color.wasmAction)
-					.lineLimit(1)
-					.minimumScaleFactor(0.8)
-					.frame(maxWidth: .infinity)
-					.frame(height: 58)
-					.wasmGlassButton(corner: 20)
 			}
-			.buttonStyle(PressableStyle(scale: 0.98))
 
 			if offersReminders, _failure == nil {
-				HStack(spacing: 10) {
-					_secondaryButton(.localized("Remind Me Later")) { dismiss() }
-					_secondaryButton(.localized("Ignore This Version"), role: .destructive) {
+				HStack(spacing: 28) {
+					Button(String.localized("Remind Me Later")) { dismiss() }
+						.foregroundStyle(_watusiGreen)
+					Button(String.localized("Ignore This Version"), role: .destructive) {
 						_manager.ignore(release.tag)
 						dismiss()
 					}
 				}
+				.font(.wasm(.subheadline).weight(.semibold))
 			}
 
 			if release.downloadURL != nil || release.releaseURL != nil {
 				HStack(spacing: 22) {
 					if let url = release.downloadURL {
 						Link(destination: url) {
-							Label(.localized("Download IPA"), systemImage: "arrow.down.circle")
+							Label(String.localized("Download IPA"), systemImage: "arrow.down.circle")
 						}
 					}
 					if let url = release.releaseURL {
 						Link(destination: url) {
-							Label(.localized("Open Release"), systemImage: "safari")
+							Label(String.localized("Open Release"), systemImage: "safari")
 						}
 					}
 				}
-				.font(.footnote.weight(.semibold))
+				.font(.wasm(.footnote).weight(.semibold))
+				.foregroundStyle(_watusiGreen)
 			}
 		}
 	}
-
-	private func _secondaryButton(
-		_ title: String,
-		role: ButtonRole? = nil,
-		action: @escaping () -> Void
-	) -> some View {
-		Button(role: role, action: action) {
-			Text(title)
-				.font(.subheadline.weight(.semibold))
-				.lineLimit(1)
-				.minimumScaleFactor(0.8)
-				.frame(maxWidth: .infinity)
-				.frame(height: 50)
-				.wasmGlassButton(corner: 17)
-		}
-		.buttonStyle(.plain)
-		.foregroundStyle(role == .destructive ? AnyShapeStyle(Color.red) : AnyShapeStyle(Color.primary))
-	}
 }
 
-/// Real Liquid Glass on iOS 26, material glass before that.
-private struct _UpdateCardGlass: ViewModifier {
-	func body(content: Content) -> some View {
-		#if compiler(>=6.2)
-		if #available(iOS 26.0, *) {
-			content.glassEffect(.regular, in: .rect(cornerRadius: 32))
-		} else { _material(content) }
-		#else
-		_material(content)
-		#endif
-	}
-	private func _material(_ content: Content) -> some View {
-		content.background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 32, style: .continuous))
-	}
-}
+// MARK: - Post-update card
 
-/// No sheet window at all: clear presentation background and square
-/// presentation corners, so only the floating card is visible and the
-/// app shows through everywhere around it.
-/// `presentationBackground` is iOS 16.4+; on 16.0–16.3 the sheet keeps
-/// its opaque background (no public API to clear it there).
-private struct _ClearPresentationBackground: ViewModifier {
-	@ViewBuilder
-	func body(content: Content) -> some View {
-		if #available(iOS 16.4, *) {
-			content
-				.presentationBackground(.clear)
-				.presentationCornerRadius(0)
-		} else {
-			content
+/// Same Watusi landscape card, shown once on first launch after
+/// updating, with that version's What's New as feature rows.
+struct PostUpdateSheet: View {
+	let info: PostUpdateInfo
+	@Environment(\.dismiss) private var dismiss
+
+	var body: some View {
+		_FloatingCard(onTapOutside: { _close() }) { containerHeight in
+			_WatusiCard(
+				title: .localized("You're on the latest version"),
+				subtitle: "WasmSign v\(info.version)",
+				notes: info.notes,
+				notesMaxHeight: min(max(containerHeight - 660, 110), 320),
+				onClose: { _close() }
+			) {
+				_WatusiGreenPill(title: .localized("Got It")) { _close() }
+			}
 		}
+		.presentationDetents([.large])
+		.presentationDragIndicator(.hidden)
+		.modifier(_ClearPresentationBackground())
+		.onDisappear { SelfUpdateManager.shared.markPostUpdateSeen() }
+	}
+
+	private func _close() {
+		SelfUpdateManager.shared.markPostUpdateSeen()
+		dismiss()
 	}
 }

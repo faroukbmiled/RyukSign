@@ -113,7 +113,7 @@ enum FR {
 		Task.detached {
 			let log = SigningLog.shared
 			log.reset()
-			log.info(.localized("Preparing to sign %@", arguments: app.name ?? .localized("app")))
+			log.info(String.localized("Preparing to sign %@", arguments: app.name ?? String.localized("app")))
 
 			let keepAlive = BackgroundTaskManager(
 				taskName: "Signing",
@@ -139,7 +139,7 @@ enum FR {
 					throw SigningFileHandlerError.appNotFound
 				}
 
-				log.success(.localized("Signed successfully"))
+				log.success(String.localized("Signed successfully"))
 				await MainActor.run {
 					// Whatever path signed it (manual, auto, batch), the
 					// next update of this app preselects this certificate.
@@ -211,10 +211,10 @@ enum FR {
 		do {
 			let works = try HeartbeatManager.importPairing(Data(contentsOf: url))
 			guard InstallConnection.current == .direct ? works.direct : works.vpn else {
-				return Toast.error(.localized("This pairing file doesn't work with this connection"))
+				return Toast.error(String.localized("This pairing file doesn't work with this connection"))
 			}
 			HeartbeatManager.shared.start(true)
-			Toast.success(.localized("Pairing file imported"))
+			Toast.success(String.localized("Pairing file imported"))
 		} catch {
 			Toast.error(error.localizedDescription)
 		}
@@ -239,7 +239,7 @@ enum FR {
 			let error = NSError(domain: "Feather", code: 0, userInfo: [NSLocalizedDescriptionKey: String.localized("Invalid URL")])
 			if showAlerts {
 				DispatchQueue.main.async {
-					Toast.error(.localized("Invalid URL"), duration: .sticky)
+					Toast.error(String.localized("Invalid URL"), duration: .sticky)
 				}
 			}
 			competion(.failure(error))
@@ -257,7 +257,7 @@ enum FR {
 						let id = data.id ?? url.absoluteString
 						guard !Storage.shared.sourceExists(id) else {
 							let error = NSError(domain: "Feather", code: 1, userInfo: [NSLocalizedDescriptionKey: String.localized("Repository already added.")])
-							if showAlerts { Toast.error(.localized("Repository already added."), duration: .sticky) }
+							if showAlerts { Toast.error(String.localized("Repository already added."), duration: .sticky) }
 							competion(.failure(error)); return
 						}
 						Storage.shared.addSource(url, repository: data, id: id) { _ in
@@ -277,7 +277,17 @@ enum FR {
 		let userAgent = UserAgentSettings.validated(userAgent)
 		let headers = userAgent.map { ["User-Agent": $0] } ?? UserAgentSettings.headers(forSource: nil)
 
-		NBFetchService().fetch(from: url, headers: headers) { (result: Result<ASRepository, Error>) in
+		NBFetchService().fetch(
+			from: url, headers: headers,
+			onResponseData: { data, etag, lastModified in
+				// Cache on add: the first Home load then
+				// paints this source instantly instead of
+				// downloading its catalog a second time.
+				Task.detached(priority: .utility) {
+					SourceCache.store(data, for: RyukSignAPI.catalogURL(for: url), etag: etag, lastModified: lastModified)
+				}
+			}
+		) { (result: Result<ASRepository, Error>) in
 			DispatchQueue.main.async {
 				switch result {
 				case .success(let data):
@@ -294,7 +304,7 @@ enum FR {
 					} else {
 						let error = NSError(domain: "Feather", code: 1, userInfo: [NSLocalizedDescriptionKey: String.localized("Repository already added.")])
 						if showAlerts {
-							Toast.error(.localized("Repository already added."), duration: .sticky)
+							Toast.error(String.localized("Repository already added."), duration: .sticky)
 						}
 						competion(.failure(error))
 					}
@@ -348,7 +358,7 @@ enum FR {
 				var title: String
 				let decoded = Storage.shared.getProvisionFileDecoded(for: cert)
 				
-				title = cert.nickname ?? decoded?.Name ?? .localized("Unknown")
+				title = cert.nickname ?? decoded?.Name ?? String.localized("Unknown")
 				
 				if let getTaskAllow = decoded?.Entitlements?["get-task-allow"]?.value as? Bool, getTaskAllow == true {
 					title = "🐞 \(title)"
@@ -380,20 +390,57 @@ enum FR {
 		return await withTaskGroup(of: (URL, ASRepository?).self) { group in
 			for item in requests {
 				group.addTask {
+					// Direct cache link: a fresh cached catalog
+					// answers instantly (Add Sources used to
+					// re-download every featured catalog on
+					// every open); a stale one revalidates
+					// conditionally and is the fallback when
+					// the network fails — never wiped.
+					let cached = SourceCache.data(for: item.request)
+					let cachedRepo = cached.flatMap {
+						try? JSONDecoder().decode(ASRepository.self, from: $0.data)
+					}
+					if let cached, let cachedRepo, !SourceCache.isStale(cached.date) {
+						return (item.url, cachedRepo)
+					}
 					if let ref = GitHubSource.parse(item.url) {
 						guard let fetched = try? await GitHubSource.fetchWithData(ref, token: GitHubTokenStore.token)
-						else { return (item.url, nil) }
-						SourceCache.store(fetched.data, for: item.url)
+						else { return (item.url, cachedRepo) }
+						let data = fetched.data
+						Task.detached(priority: .utility) {
+							SourceCache.store(data, for: item.request)
+						}
 						return (item.url, fetched.repository)
 					}
+					let validators = cachedRepo != nil
+						? SourceCache.validators(for: item.request) : nil
 					let repository: ASRepository? = await withCheckedContinuation { continuation in
-						service.fetch(from: item.request, headers: item.headers) { (result: Result<ASRepository, Error>) in
+						service.fetch(
+							from: item.request, headers: item.headers,
+							etag: validators?.etag,
+							lastModified: validators?.lastModified,
+							onResponseData: { data, etag, lastModified in
+								Task.detached(priority: .utility) {
+									SourceCache.store(data, for: item.request, etag: etag, lastModified: lastModified)
+								}
+							},
+							onNotModified: { etag, lastModified in
+								Task.detached(priority: .utility) {
+									SourceCache.touch(for: item.request, etag: etag, lastModified: lastModified)
+								}
+							}
+						) { (result: Result<ASRepository, Error>) in
 							switch result {
 							case .success(let repository):
 								continuation.resume(returning: repository)
 							case .failure(let error):
-								Logger.misc.error("Failed to fetch \(item.url.absoluteString, privacy: .public): \(error.localizedDescription, privacy: .public)")
-								continuation.resume(returning: nil)
+								if let fetchError = error as? NBFetchService.NBFetchServiceError,
+								   case .notModified = fetchError {
+									// Cached copy is current.
+								} else {
+									Logger.misc.error("Failed to fetch \(item.url.absoluteString, privacy: .public): \(error.localizedDescription, privacy: .public)")
+								}
+								continuation.resume(returning: cachedRepo)
 							}
 						}
 					}

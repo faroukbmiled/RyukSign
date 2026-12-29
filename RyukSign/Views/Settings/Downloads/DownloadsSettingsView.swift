@@ -11,7 +11,6 @@ import NimbleViews
 struct DownloadsSettingsView: View {
 	@AppStorage(DownloadDisplay.key) private var _display = DownloadDisplay.floating
 	@AppStorage(DownloadBubble.sizeKey) private var _size = DownloadBubble.defaultSize
-	@AppStorage(DownloadMenuColor.key) private var _menuColor = DownloadMenuColor.darkGrey
 	@AppStorage("Feather.dynamicOverlaySize") private var _fitsMenu = true
 	@AppStorage("Feather.backgroundDownloadHeaderStartState") private var _headerState = ConditionalDownloadHeaderView.HeaderState.collapsed
 	@AppStorage("Feather.showDownloadHeaderInSourcesTab") private var _showsHeaderInSources = true
@@ -22,18 +21,18 @@ struct DownloadsSettingsView: View {
 
 	// MARK: Body
 	var body: some View {
-		NBList(.localized("Downloads")) {
+		NBList(String.localized("Downloads")) {
 			Section {
-				DownloadDisplayPreview(prefs: _tabs, display: _display, size: _size, headerState: _headerState, menuColor: _menuColor, fitsMenu: _fitsMenu, showsHeaderInSources: _showsHeaderInSources)
+				DownloadDisplayPreview(prefs: _tabs, display: _display, size: _size, headerState: _headerState, fitsMenu: _fitsMenu, showsHeaderInSources: _showsHeaderInSources)
 			}
 
 			Section {
 				Picker(selection: $_display) {
 					ForEach(DownloadDisplay.allCases, id: \.self) { Text($0.title).tag($0) }
 				} label: {
-					Label(.localized("Show Progress"), systemImage: "eye")
+					Label(String.localized("Show Progress"), systemImage: "eye")
 				}
-				.settingsAnchor(.localized("Show Progress"))
+				.settingsAnchor(String.localized("Show Progress"))
 
 				switch _display {
 				case .floating: _floatingOptions
@@ -45,11 +44,11 @@ struct DownloadsSettingsView: View {
 			}
 
 			Section {
-				Toggle(.localized("Downloads Tab"), systemImage: TabEnum.downloads.icon, isOn: Binding(
+				Toggle(String.localized("Downloads Tab"), systemImage: TabEnum.downloads.icon, isOn: Binding(
 					get: { _hasTab },
 					set: { _tabs.setHidden(.downloads, !$0) }
 				))
-				.settingsAnchor(.localized("Downloads Tab"))
+				.settingsAnchor(String.localized("Downloads Tab"))
 			} footer: {
 				if let note = _tabs.delayNote {
 					Text(note)
@@ -57,14 +56,14 @@ struct DownloadsSettingsView: View {
 			}
 
 			Section {
-				Toggle(.localized("Keep Recent Downloads"), systemImage: "clock", isOn: $_keepsRecent)
-					.settingsAnchor(.localized("Keep Recent Downloads"))
+				Toggle(String.localized("Keep Recent Downloads"), systemImage: "clock", isOn: $_keepsRecent)
+					.settingsAnchor(String.localized("Keep Recent Downloads"))
 					.onChange(of: _keepsRecent) { keeps in
 						if !keeps { DownloadManager.shared.clearFinished() }
 					}
-				RowButton(.localized("Open Downloads"), systemImage: "arrow.up.forward") { DownloadsNavigator.shared.open() }
+				RowButton(String.localized("Open Downloads"), systemImage: "arrow.up.forward") { DownloadsNavigator.shared.open() }
 			} footer: {
-				Text(.localized("Failed downloads always stay so you can retry them."))
+				Text(verbatim: .localized("Failed downloads always stay so you can retry them."))
 			}
 		}
 		.animation(.default, value: _display)
@@ -76,7 +75,7 @@ struct DownloadsSettingsView: View {
 			HStack(spacing: 10) {
 				Label {
 					HStack(spacing: 8) {
-						Text(.localized("Icon Size"))
+						Text(verbatim: .localized("Icon Size"))
 						NewTag(setting: DownloadBubble.sizeKey)
 					}
 				} icon: {
@@ -86,7 +85,7 @@ struct DownloadsSettingsView: View {
 				if _size != DownloadBubble.defaultSize {
 					Button { withAnimation(.smooth) { _size = DownloadBubble.defaultSize } } label: {
 						Image(systemName: "arrow.counterclockwise")
-							.font(.footnote.weight(.semibold))
+							.font(.wasm(.footnote).weight(.semibold))
 							.accessibilityLabel(String.localized("Reset to Default"))
 					}
 					.buttonStyle(.borderless)
@@ -99,32 +98,36 @@ struct DownloadsSettingsView: View {
 			Slider(value: Binding(get: { _size }, set: { _size = $0.rounded() }), in: DownloadBubble.sizes)
 				.accessibilityLabel(String.localized("Icon Size"))
 		}
-		.settingsAnchor(.localized("Icon Size"))
+		.settingsAnchor(String.localized("Icon Size"))
 
-		Picker(selection: $_menuColor) {
-			ForEach(DownloadMenuColor.allCases, id: \.self) { Text($0.title).tag($0) }
-		} label: {
-			Label(.localized("Menu Color"), systemImage: "paintbrush")
+		// The menu is clear glass now, like the install
+		// card — no opaque menu colour to pick anymore.
+		Toggle(isOn: $_fitsMenu) {
+			Label {
+				HStack(spacing: 8) {
+					Text(verbatim: .localized("Fit Menu to Downloads"))
+					NewTag(setting: "downloads.glassSheet")
+				}
+			} icon: {
+				Image(systemName: "arrow.up.and.down")
+			}
 		}
-		.settingsAnchor(.localized("Menu Color"))
-
-		Toggle(.localized("Fit Menu to Downloads"), systemImage: "arrow.up.and.down", isOn: $_fitsMenu)
-			.settingsAnchor(.localized("Fit Menu to Downloads"))
+		.settingsAnchor(String.localized("Fit Menu to Downloads"))
 	}
 
 	@ViewBuilder
 	private var _headerOptions: some View {
 		Picker(selection: $_headerState) {
-			Text(.localized("Minimized")).tag(ConditionalDownloadHeaderView.HeaderState.minimized)
-			Text(.localized("Collapsed")).tag(ConditionalDownloadHeaderView.HeaderState.collapsed)
-			Text(.localized("Expanded")).tag(ConditionalDownloadHeaderView.HeaderState.expanded)
+			Text(verbatim: .localized("Minimized")).tag(ConditionalDownloadHeaderView.HeaderState.minimized)
+			Text(verbatim: .localized("Collapsed")).tag(ConditionalDownloadHeaderView.HeaderState.collapsed)
+			Text(verbatim: .localized("Expanded")).tag(ConditionalDownloadHeaderView.HeaderState.expanded)
 		} label: {
-			Label(.localized("Starts As"), systemImage: "rectangle.topthird.inset.filled")
+			Label(String.localized("Starts As"), systemImage: "rectangle.topthird.inset.filled")
 		}
-		.settingsAnchor(.localized("Starts As"))
+		.settingsAnchor(String.localized("Starts As"))
 
-		Toggle(.localized("Show in Sources Tab"), systemImage: TabEnum.sources.icon, isOn: $_showsHeaderInSources)
-			.settingsAnchor(.localized("Show in Sources Tab"))
+		Toggle(String.localized("Show in Sources Tab"), systemImage: TabEnum.sources.icon, isOn: $_showsHeaderInSources)
+			.settingsAnchor(String.localized("Show in Sources Tab"))
 	}
 }
 
@@ -135,7 +138,6 @@ private struct DownloadDisplayPreview: View {
 	let display: DownloadDisplay
 	let size: CGFloat
 	let headerState: ConditionalDownloadHeaderView.HeaderState
-	let menuColor: DownloadMenuColor
 	let fitsMenu: Bool
 	let showsHeaderInSources: Bool
 
@@ -164,9 +166,10 @@ private struct DownloadDisplayPreview: View {
 			if display == .floating {
 				VStack(alignment: .trailing, spacing: 8) {
 					_menuMock
+					// The face carries its own glass now,
+					// exactly as it floats over the app.
 					DownloadBubbleFace(state: .running(DownloadProgressSummary([Self._sample]), count: 1), size: size)
 						.frame(width: size, height: size)
-						.background { FloatingButtonBackground() }
 				}
 				.padding(.trailing, FloatingButtonStage.margin)
 				.padding(.bottom, _bottom)
@@ -177,13 +180,13 @@ private struct DownloadDisplayPreview: View {
 		.animation(.smooth, value: display)
 		.animation(.smooth, value: headerState)
 		.animation(.smooth, value: size)
-		.animation(.smooth, value: menuColor)
 		.animation(.smooth, value: fitsMenu)
 		.animation(.smooth, value: showsHeaderInSources)
 	}
 
-	/// Live mock of the floating menu: colour + fit-to-downloads
-	/// height change the moment their settings change.
+	/// Live mock of the floating menu: the same clear-glass
+	/// surface the real sheet uses, and the fit-to-downloads
+	/// height changes the moment its setting changes.
 	private var _menuMock: some View {
 		VStack(alignment: .leading, spacing: 6) {
 			Capsule().frame(width: 86, height: 8)
@@ -193,10 +196,10 @@ private struct DownloadDisplayPreview: View {
 				Capsule().frame(width: 52, height: 8).opacity(0.2)
 			}
 		}
-		.foregroundStyle(.white.opacity(0.85))
+		.foregroundStyle(.primary.opacity(0.85))
 		.padding(12)
-		.background(menuColor.dark, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-		.overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.primary.opacity(0.12)) }
+		.wasmGlassSurface(corner: 16)
+		.shadow(color: .black.opacity(0.18), radius: 12, y: 6)
 	}
 
 	@ViewBuilder

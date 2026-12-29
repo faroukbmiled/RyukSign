@@ -13,7 +13,9 @@ import NukeUI
 struct ExtendedTabbarView: View {
     @Environment(\.horizontalSizeClass) var horizontalSizeClass
     @AppStorage("Feather.tabCustomization") var customization = TabViewCustomization()
-    @StateObject var viewModel = SourcesViewModel.shared
+    // Not observed: every catalog publish used to re-evaluate
+    // the whole TabView. SourceAppsView observes it itself.
+    private let viewModel = SourcesViewModel.shared
 
     @ObservedObject private var tabSelection = TabSelectionObserver.shared
     @ObservedObject private var _tabPrefs = TabBarPreferences.shared
@@ -29,8 +31,7 @@ struct ExtendedTabbarView: View {
     
     @FetchRequest(
         entity: AltSource.entity(),
-        sortDescriptors: [NSSortDescriptor(keyPath: \AltSource.name, ascending: true)],
-        animation: .snappy
+        sortDescriptors: [NSSortDescriptor(keyPath: \AltSource.name, ascending: true)]
     ) private var _sources: FetchedResults<AltSource>
 
     enum TabSelection: Hashable {
@@ -124,18 +125,18 @@ struct ExtendedTabbarView: View {
 
             if horizontalSizeClass != .compact {
             TabSection("Sources") {
-                Tab(.localized("All Repositories"), systemImage: TabEnum.sources.icon, value: TabSelection.allRepositories) {
+                Tab(String.localized("All Repositories"), systemImage: TabEnum.sources.icon, value: TabSelection.allRepositories) {
                     NavigationStack {
                         if _sources.isEmpty {
                             NoRepositoriesView { _isAddingPresenting = true }
-                                .navigationTitle(.localized("All Repositories"))
+                                .navigationTitle(String.localized("All Repositories"))
                         } else {
                             _sourceApps(Array(_sources))
                         }
                     }
                 }
 
-                Tab(.localized("Favorite Apps"), systemImage: "star", value: TabSelection.favorites) {
+                Tab(String.localized("Favorite Apps"), systemImage: "star", value: TabSelection.favorites) {
                     NavigationStack {
                         _sourceApps(_collections.favoriteSources(_sources), title: .localized("Favorite Apps"), favoritesOnly: true)
                     }
@@ -155,10 +156,10 @@ struct ExtendedTabbarView: View {
                             _sourceApps([source])
                         }
                     } label: {
-                        _icon(source.name ?? .localized("Unknown"), iconUrl: source.iconURL)
+                        _icon(source.name ?? String.localized("Unknown"), iconUrl: source.iconURL)
                     }
                     .swipeActions {
-                        Button(.localized("Delete"), systemImage: "trash", role: Confirmation.deleteSources.swipeRole(forOne: true)) {
+                        Button(String.localized("Delete"), systemImage: "trash", role: Confirmation.deleteSources.swipeRole(forOne: true)) {
                             Confirmation.delete([source])
                         }
                     }
@@ -167,7 +168,7 @@ struct ExtendedTabbarView: View {
                 }
             }
             .sectionActions {
-                Button(.localized("Add Source"), systemImage: "plus") {
+                Button(String.localized("Add Source"), systemImage: "plus") {
                     _isAddingPresenting = true
                 }
             }

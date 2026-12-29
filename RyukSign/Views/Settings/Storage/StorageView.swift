@@ -74,7 +74,7 @@ struct StorageView: View {
 
 	// MARK: Body
 	var body: some View {
-		NBList(.localized("Storage")) {
+		NBList(String.localized("Storage")) {
 			Section {
 				StorageUsageBar(report: _manager.report)
 					.listRowInsets(EdgeInsets(top: 16, leading: 20, bottom: 16, trailing: 20))
@@ -116,7 +116,7 @@ private extension StorageView {
 		Section {
 			Button(role: .destructive) {
 				Confirmation.freeUpSpace.ask(
-					.localized("Free Up Space"),
+					String.localized("Free Up Space"),
 					message: .localized("Clears caches, logs, temp files and leftovers. Your apps, tweaks and certificates stay."),
 					button: .localized("Free Up Space")
 				) {
@@ -124,7 +124,7 @@ private extension StorageView {
 				}
 			} label: {
 				HStack {
-					Label(.localized("Free Up Space"), systemImage: "trash")
+					Label(String.localized("Free Up Space"), systemImage: "trash")
 					Spacer()
 					if let report = _manager.report, !_isClearing {
 						Text(report.reclaimable.formattedFileSize)
@@ -134,22 +134,22 @@ private extension StorageView {
 					}
 				}
 			}
-			.settingsAnchor(.localized("Free Up Space"))
+			.settingsAnchor(String.localized("Free Up Space"))
 			.disabled((_manager.report?.reclaimable ?? 0) == 0)
 
 			NavigationLink(destination: AutoCleanupView()) {
 				Label {
 					HStack(spacing: 8) {
-						Text(.localized("Automatic Cleanup"))
+						Text(verbatim: .localized("Automatic Cleanup"))
 						NewTag(.storage)
 					}
 				} icon: {
 					Image(systemName: "sparkles")
 				}
 			}
-			.settingsAnchor(.localized("Automatic Cleanup"))
+			.settingsAnchor(String.localized("Automatic Cleanup"))
 		} footer: {
-			Text(.localized("Signing keeps the imported copy too, so an app you signed is stored twice. Delete the import if you won't sign it again."))
+			Text(verbatim: .localized("Signing keeps the imported copy too, so an app you signed is stored twice. Delete the import if you won't sign it again."))
 		}
 	}
 
@@ -158,7 +158,7 @@ private extension StorageView {
 		Task {
 			await _manager.clear(StorageCategory.safeToClear)
 			_isClearing = false
-			Toast.success(.localized("Space freed"))
+			Toast.success(String.localized("Space freed"))
 		}
 	}
 }
@@ -170,7 +170,7 @@ struct StorageRowLabel: View {
 	var body: some View {
 		HStack(spacing: 12) {
 			Image(systemName: usage.category.symbol)
-				.font(.system(size: 14, weight: .semibold))
+				.font(.wasm(size: 14, weight: .semibold))
 				.foregroundStyle(.white)
 				.frame(width: 28, height: 28)
 				.background(usage.category.tint, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
@@ -179,7 +179,7 @@ struct StorageRowLabel: View {
 				Text(usage.category.title)
 				if usage.count > 0 {
 					Text(verbatim: .localized("%lld items", arguments: usage.count))
-						.font(.caption)
+						.font(.wasm(.caption))
 						.foregroundStyle(.secondary)
 				}
 			}
@@ -187,7 +187,7 @@ struct StorageRowLabel: View {
 			Spacer(minLength: 8)
 
 			Text(usage.size.formattedFileSize)
-				.font(.subheadline)
+				.font(.wasm(.subheadline))
 				.foregroundStyle(.secondary)
 		}
 	}
@@ -219,18 +219,18 @@ struct StorageUsageBar: View {
 		VStack(alignment: .leading, spacing: 10) {
 			HStack(alignment: .firstTextBaseline) {
 				Text(verbatim: (report?.total ?? 0).formattedFileSize)
-					.font(.system(size: 30, weight: .semibold, design: .rounded))
+					.font(.wasm(size: 30, weight: .semibold))
 					.contentTransition(.numericText())
 					.redacted(reason: report == nil ? .placeholder : [])
-				Text(.localized("used by WasmSign"))
-					.font(.subheadline)
+				Text(verbatim: .localized("used by WasmSign"))
+					.font(.wasm(.subheadline))
 					.foregroundStyle(.secondary)
 			}
 
 			_bar
 
 			Text(verbatim: .localized("%@ free on device", arguments: (report?.deviceFree ?? 0).formattedFileSize))
-				.font(.caption)
+				.font(.wasm(.caption))
 				.foregroundStyle(.secondary)
 				.redacted(reason: report == nil ? .placeholder : [])
 		}

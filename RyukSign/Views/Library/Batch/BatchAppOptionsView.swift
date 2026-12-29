@@ -21,7 +21,7 @@ struct BatchAppOptionsView: View {
 	// MARK: Body
 	var body: some View {
 		ScrollViewReader { proxy in
-			NBList(app.name ?? .localized("Unknown")) {
+			NBList(app.name ?? String.localized("Unknown")) {
 				SigningCustomizationView(
 					app: app,
 					options: $options,
@@ -39,13 +39,13 @@ struct BatchAppOptionsView: View {
 
 				Section {
 				} footer: {
-					Text(.localized("The certificate and properties are set once for the whole batch."))
+					Text(verbatim: .localized("The certificate and properties are set once for the whole batch."))
 				}
 			}
 		}
 		.toolbar {
 			NBToolbarButton(
-				.localized("Reset"),
+				String.localized("Reset"),
 				style: .text,
 				placement: .topBarTrailing,
 				action: onReset

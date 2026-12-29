@@ -34,6 +34,7 @@ struct SourceNewsCardView: View {
 						placeholderView
 					}
 				}
+				.processors([.resize(width: 750)])
 			} else {
 				placeholderView
 			}
@@ -45,17 +46,14 @@ struct SourceNewsCardView: View {
 			)
 			.frame(height: 70)
 			.frame(maxWidth: .infinity, alignment: .bottom)
-			.overlay(
-				NBVariableBlurView()
-					.rotationEffect(.degrees(180))
-					.frame(height: 50)
-					.frame(maxHeight: .infinity, alignment: .bottom)
-			)
+			// No per-card variable blur: a live blur over every
+			// card in a scrolling shelf is a frame killer on
+			// iPhone 12; the gradient above carries the text.
 			.clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 			
 			if new.pinned {
 				Image(systemName: "pin.fill")
-					.font(.caption.bold())
+					.font(.wasm(.caption).bold())
 					.foregroundColor(.white)
 					.padding(6)
 					.background(Color.orange, in: Circle())
@@ -64,7 +62,7 @@ struct SourceNewsCardView: View {
 			}
 
 			Text(new.title)
-				.font(.headline)
+				.font(.wasm(.headline))
 				.foregroundColor(.white)
 				.lineLimit(2)
 				.multilineTextAlignment(.leading)

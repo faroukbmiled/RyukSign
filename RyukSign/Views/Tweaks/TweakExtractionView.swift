@@ -53,30 +53,30 @@ struct TweakExtractionView: View {
 	}
 
 	var body: some View {
-		NBNavigationView(.localized("Extract Tweaks")) {
+		NBNavigationView(String.localized("Extract Tweaks")) {
 			Group {
 				if candidates.isEmpty {
 					NBContentUnavailable(
-						.localized("Nothing Found"),
+						String.localized("Nothing Found"),
 						systemImage: "magnifyingglass",
 						description: .localized("No dylibs, frameworks or bundles were found inside.")
 					)
 					.frame(maxWidth: .infinity, maxHeight: .infinity)
 					.background(Color(.systemGroupedBackground).ignoresSafeArea())
 				} else {
-					NBList(.localized("Extract Tweaks")) {
+					NBList(String.localized("Extract Tweaks")) {
 						if _isSearching {
 							_searchResults
 						} else {
 							_groupedList
 						}
 					}
-					.searchable(text: $_query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: Text(.localized("Search tweaks")))
+					.searchable(text: $_query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: Text(verbatim: .localized("Search tweaks")))
 				}
 			}
 			.toolbar {
 				ToolbarItem(placement: .topBarLeading) {
-					Button(.localized("Cancel")) { _finish() }
+					Button(String.localized("Cancel")) { _finish() }
 				}
 				if !candidates.isEmpty {
 					ToolbarItem(placement: .topBarTrailing) {
@@ -85,18 +85,18 @@ struct TweakExtractionView: View {
 								Button {
 									_confirmOrImport(combine: false)
 								} label: {
-									Label(.localized("Import as Separate Tweaks"), systemImage: "square.on.square")
+									Label(String.localized("Import as Separate Tweaks"), systemImage: "square.on.square")
 								}
 								Button {
 									_confirmOrImport(combine: true)
 								} label: {
-									Label(.localized("Combine Into One Tweak"), systemImage: "square.stack.3d.down.right")
+									Label(String.localized("Combine Into One Tweak"), systemImage: "square.stack.3d.down.right")
 								}
 							} label: {
-								Text(.localized("Import")).fontWeight(.semibold)
+								Text(verbatim: .localized("Import")).fontWeight(.semibold)
 							}
 						} else {
-							Button(.localized("Import")) { _confirmOrImport(combine: false) }
+							Button(String.localized("Import")) { _confirmOrImport(combine: false) }
 								.fontWeight(.semibold)
 								.disabled(_selection.isEmpty)
 						}
@@ -107,12 +107,12 @@ struct TweakExtractionView: View {
 								Button {
 									withAnimation(.smooth) { _expanded = Set(_groups.map { $0.folder }) }
 								} label: {
-									Label(.localized("Expand All"), systemImage: "chevron.down")
+									Label(String.localized("Expand All"), systemImage: "chevron.down")
 								}
 								Button {
 									withAnimation(.smooth) { _expanded = [] }
 								} label: {
-									Label(.localized("Collapse All"), systemImage: "chevron.right")
+									Label(String.localized("Collapse All"), systemImage: "chevron.right")
 								}
 							} label: {
 								Image(systemName: "list.bullet.indent")
@@ -122,7 +122,7 @@ struct TweakExtractionView: View {
 					}
 					ToolbarItem(placement: .bottomBar) {
 						HStack {
-							Button(_selection.count == candidates.count ? .localized("Deselect All") : .localized("Select All")) {
+							Button(_selection.count == candidates.count ? String.localized("Deselect All") : String.localized("Select All")) {
 								withAnimation(.smooth) {
 									if _selection.count == candidates.count { _selection.removeAll() }
 									else { _selection = Set(candidates.map { $0.id }) }
@@ -130,7 +130,7 @@ struct TweakExtractionView: View {
 							}
 							Spacer()
 							Text(verbatim: .localized("%lld selected", arguments: _selection.count))
-								.font(.footnote)
+								.font(.wasm(.footnote))
 								.foregroundStyle(Color.primary.opacity(0.6))
 						}
 					}
@@ -142,12 +142,12 @@ struct TweakExtractionView: View {
 			TweakFolderPickerView(currentFolderId: nil) { target in
 				manager.moveTweaks(prompt.ids, toFolder: target)
 				if let folder = manager.folder(target) {
-					Toast.success(.localized("Moved %lld to %@", arguments: prompt.ids.count, folder.name), systemImage: "folder.fill")
+					Toast.success(String.localized("Moved %lld to %@", arguments: prompt.ids.count, folder.name), systemImage: "folder.fill")
 				}
 			}
 		}
-		.alert(.localized("Add Tweaks?"), isPresented: $_showImportConfirm) {
-			Button(.localized("Cancel"), role: .cancel) {}
+		.alert(String.localized("Add Tweaks?"), isPresented: $_showImportConfirm) {
+			Button(String.localized("Cancel"), role: .cancel) {}
 			Button(String.localized("Add %lld", arguments: _selection.count)) { _import(combine: _pendingCombine) }
 		} message: {
 			Text(verbatim: .localized("You're about to add %lld items to your Tweak Manager. Many of these are usually part of the app, not tweaks.", arguments: _selection.count))
@@ -174,7 +174,7 @@ struct TweakExtractionView: View {
 
 	@ViewBuilder
 	private var _groupedList: some View {
-		NBSection(.localized("Found"), secondary: "\(candidates.count)") {
+		NBSection(String.localized("Found"), secondary: "\(candidates.count)") {
 			ForEach(_groups, id: \.folder) { group in
 				DisclosureGroup(isExpanded: _expansion(group.folder)) {
 					ForEach(group.items) { candidate in
@@ -186,20 +186,20 @@ struct TweakExtractionView: View {
 				}
 			}
 		} footer: {
-			Text(.localized("Tap a folder to expand it, then pick the tweaks to import. Most items here are part of the app — choose only what you need."))
+			Text(verbatim: .localized("Tap a folder to expand it, then pick the tweaks to import. Most items here are part of the app — choose only what you need."))
 		}
 	}
 
 	@ViewBuilder
 	private var _searchResults: some View {
 		if _filtered.isEmpty {
-			NBSection(.localized("Results")) {
+			NBSection(String.localized("Results")) {
 				Text(verbatim: .localized("No matches."))
-					.font(.footnote)
+					.font(.wasm(.footnote))
 					.foregroundColor(.disabled())
 			}
 		} else {
-			NBSection(.localized("Results"), secondary: "\(_filtered.count)") {
+			NBSection(String.localized("Results"), secondary: "\(_filtered.count)") {
 				ForEach(_filtered) { _row($0, showFolder: true) }
 			}
 		}
@@ -217,7 +217,7 @@ struct TweakExtractionView: View {
 				}
 			} label: {
 				Image(systemName: allSelected ? "checkmark.circle.fill" : (selectedInFolder > 0 ? "minus.circle.fill" : "circle"))
-					.font(.system(size: 18))
+					.font(.wasm(size: 18))
 					.foregroundStyle(selectedInFolder > 0 ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
 			}
 			.buttonStyle(.plain)
@@ -227,12 +227,12 @@ struct TweakExtractionView: View {
 				.frame(width: 24)
 
 			VStack(alignment: .leading, spacing: 1) {
-				Text(group.folder.isEmpty ? .localized("Root") : _folderName(group.folder))
+				Text(verbatim: group.folder.isEmpty ? String.localized("Root") : _folderName(group.folder))
 					.foregroundStyle(.primary)
 					.lineLimit(1)
 					.truncationMode(.middle)
 				Text(verbatim: _folderSubtitle(count: group.items.count, selected: selectedInFolder))
-					.font(.caption2)
+					.font(.wasm(.caption2))
 					.foregroundStyle(Color.primary.opacity(0.55))
 			}
 		}
@@ -264,7 +264,7 @@ struct TweakExtractionView: View {
 					Text(candidate.name)
 						.lineLimit(1)
 					Text(verbatim: _subtitle(candidate, showFolder: showFolder))
-						.font(.caption)
+						.font(.wasm(.caption))
 						.foregroundStyle(Color.primary.opacity(0.6))
 						.lineLimit(1)
 						.truncationMode(.middle)
@@ -299,7 +299,7 @@ struct TweakExtractionView: View {
 
 		var addedIds: Set<UUID> = []
 		if combine {
-			let name = chosen.first?.url.deletingPathExtension().lastPathComponent ?? .localized("Tweak")
+			let name = chosen.first?.url.deletingPathExtension().lastPathComponent ?? String.localized("Tweak")
 			if let tweak = manager.addTweak(name: name, fromFiles: chosen.map { $0.url }) {
 				addedIds.insert(tweak.id)
 			}
@@ -312,7 +312,7 @@ struct TweakExtractionView: View {
 		}
 
 		guard !addedIds.isEmpty else {
-			Toast.error(.localized("Couldn't import tweak"), duration: .sticky)
+			Toast.error(String.localized("Couldn't import tweak"), duration: .sticky)
 			_finish()
 			return
 		}
@@ -364,7 +364,7 @@ struct TweakIPAExtractView: View {
 					ProgressView()
 				}
 				Text(verbatim: .localized("Scanning %@…", arguments: ipaURL.lastPathComponent))
-					.font(.callout)
+					.font(.wasm(.callout))
 					.foregroundStyle(Color.primary.opacity(0.6))
 			}
 			.task { await _run() }
@@ -372,11 +372,11 @@ struct TweakIPAExtractView: View {
 			TweakExtractionView(candidates: candidates, cleanupURL: workDir)
 		case let .failed(message):
 			NBContentUnavailable(
-				.localized("Couldn't Read IPA"),
+				String.localized("Couldn't Read IPA"),
 				systemImage: "exclamationmark.triangle",
 				description: message
 			) {
-				Button(.localized("Close")) { dismiss() }
+				Button(String.localized("Close")) { dismiss() }
 			}
 		}
 	}
@@ -411,7 +411,7 @@ struct TweakAppExtractPickerView: View {
 
 	private func _scan(_ app: AppInfoPresentable) {
 		guard let appURL = Storage.shared.getAppDirectory(for: app) else {
-			Toast.error(.localized("Couldn't open that app"), duration: .long)
+			Toast.error(String.localized("Couldn't open that app"), duration: .long)
 			return
 		}
 		_scanned = ScannedApp(candidates: TweakExtractor.candidates(inApp: appURL))

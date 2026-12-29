@@ -73,7 +73,7 @@ struct SourcesCellView: View {
 						_deleteAction()
 					}
 					Divider()
-					Button(.localized("User-Agent"), systemImage: "network") {
+					Button(String.localized("User-Agent"), systemImage: "network") {
 						_isEditingUserAgent = true
 					}
 				}
@@ -92,7 +92,7 @@ extension SourcesCellView {
 	private var _content: some View {
 		if _isGrid {
 			CollectionTile(
-				title: source.name ?? .localized("Unknown"),
+				title: source.name ?? String.localized("Unknown"),
 				caption: _count.map(ASRepository.countTitle) ?? _host,
 				badge: isEditMode ? nil : _badge,
 				previews: isEditMode && isWide ? [] : _repository?.previewIcons ?? [],
@@ -103,13 +103,13 @@ extension SourcesCellView {
 		} else {
 			HStack {
 				FRIconCellView(
-					title: source.name ?? .localized("Unknown"),
+					title: source.name ?? String.localized("Unknown"),
 					subtitle: _host,
 					iconUrl: source.iconURL
 				)
 				if let _badge {
 					Image(systemName: _badge)
-						.font(.caption)
+						.font(.wasm(.caption))
 						.foregroundStyle(_isExcluded ? AnyShapeStyle(.secondary) : AnyShapeStyle(.yellow))
 				}
 				RowCount(count: _count)
@@ -122,6 +122,7 @@ extension SourcesCellView {
 		LazyImage(url: source.iconURL) { state in
 			(state.image ?? Image("App_Unknown")).appIconStyle(size: 44)
 		}
+		.processors([.resize(width: 132)])
 	}
 
 	private func _favoriteAction() -> some View {
@@ -130,7 +131,7 @@ extension SourcesCellView {
 			_collections.toggleFavorite(source)
 		} label: {
 			Label(
-				isFavorite ? .localized("Unfavorite") : .localized("Favorite"),
+				isFavorite ? String.localized("Unfavorite") : String.localized("Favorite"),
 				systemImage: isFavorite ? "star.slash" : "star"
 			)
 		}
@@ -149,22 +150,22 @@ extension SourcesCellView {
 					}
 				}
 			}
-			Button(.localized("New Group"), systemImage: "plus") {
+			Button(String.localized("New Group"), systemImage: "plus") {
 				_isCreatingGroup = true
 			}
 		} label: {
-			Label(.localized("Add to Group"), systemImage: "rectangle.stack")
+			Label(String.localized("Add to Group"), systemImage: "rectangle.stack")
 		}
 	}
 
 	private func _deleteAction(role: ButtonRole? = .destructive) -> some View {
-		Button(.localized("Delete"), systemImage: "trash", role: role) {
+		Button(String.localized("Delete"), systemImage: "trash", role: role) {
 			Confirmation.delete([source])
 		}
 	}
 
 	private func _copyAction() -> some View {
-		Button(.localized("Copy"), systemImage: "doc.on.clipboard") {
+		Button(String.localized("Copy"), systemImage: "doc.on.clipboard") {
 			UIPasteboard.general.string = source.sourceURL?.absoluteString
 		}
 	}
@@ -176,7 +177,7 @@ extension SourcesCellView {
 			_isExcluded = newValue
 		} label: {
 			Label(
-				_isExcluded ? .localized("Show in All") : .localized("Hide from All"),
+				_isExcluded ? String.localized("Show in All") : String.localized("Hide from All"),
 				systemImage: _isExcluded ? "eye" : "eye.slash"
 			)
 		}
@@ -192,7 +193,7 @@ extension ASRepository {
 
 	static func countTitle(_ count: Int) -> String {
 		count < 1000
-			? .localized("%lld Apps", arguments: count)
-			: .localized("%@ Apps", arguments: count.formatted(.number.notation(.compactName)))
+			? String.localized("%lld Apps", arguments: count)
+			: String.localized("%@ Apps", arguments: count.formatted(.number.notation(.compactName)))
 	}
 }

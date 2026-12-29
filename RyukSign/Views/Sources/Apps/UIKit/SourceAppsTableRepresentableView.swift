@@ -72,13 +72,18 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
 
     func setupTableHeader(_ tableView: UITableView, context: Context) {
         let coordinator = context.coordinator
+        // Check identity BEFORE assigning rootView / measuring:
+        // every updateUIView used to re-layout the whole shelf
+        // (Telegram + news) even when nothing in it changed.
+        let preKey = "\(tableView.bounds.width)-\(telegramShelfKey)-\(showsTelegramShelf)-\(tabs.map { String(describing: $0.selectedTab) } ?? "-")-\(tabs?.updateCount ?? -1)-\(coordinator.news.map(\.id).joined(separator: ","))"
+        guard coordinator.headerKey != preKey else { return }
         let header = SourceListHeader(
             tabs: tabs,
             news: coordinator.news,
             showsTelegramShelf: showsTelegramShelf,
             onOpenTelegramChannel: onOpenTelegramChannel,
             onSeeAllTelegram: onSeeAllTelegram)
-        coordinator.headerHost.rootView = header
+        coordinator.headerHost.rootView = AnyView(header.wasmRootEnvironment())
 
         // The shelf's height depends on its content (loading /
         // empty card / channel cards, Dynamic Type), so measure
@@ -93,9 +98,7 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
         } else {
             height = header.height
         }
-        let key = "\(height)-\(width)-\(telegramShelfKey)-\(showsTelegramShelf)"
-        guard coordinator.headerKey != key else { return }
-        coordinator.headerKey = key
+        coordinator.headerKey = preKey
         coordinator.headerHeight = height
 
         DispatchQueue.main.async {
@@ -214,7 +217,7 @@ extension SourceAppsTableRepresentableView {
         var refreshControl: UIRefreshControl?
 
         var news: [ASRepository.News] = []
-        let headerHost = UIHostingController(rootView: SourceListHeader(tabs: nil, news: []))
+        let headerHost: UIHostingController<AnyView> = UIHostingController(rootView: AnyView(SourceListHeader(tabs: nil, news: []).wasmRootEnvironment()))
         var headerHeight: CGFloat = 0
         var headerKey = ""
 

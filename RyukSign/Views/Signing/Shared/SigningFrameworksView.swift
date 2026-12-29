@@ -31,7 +31,7 @@ struct SigningFrameworksView: View {
 
 	// MARK: Body
 	var body: some View {
-		NBList(.localized("Frameworks & PlugIns")) {
+		NBList(String.localized("Frameworks & PlugIns")) {
 			Group {
 				if !_filteredFrameworks.isEmpty {
 					NBSection(_frameworksPath) {
@@ -63,8 +63,8 @@ struct SigningFrameworksView: View {
 					_filteredFrameworks.isEmpty,
 					_filteredPlugins.isEmpty
 				{
-					Text(.localized("No Frameworks or PlugIns Found."))
-						.font(.footnote)
+					Text(verbatim: .localized("No Frameworks or PlugIns Found."))
+						.font(.wasm(.footnote))
 						.foregroundColor(.disabled())
 				}
 			}
@@ -73,7 +73,7 @@ struct SigningFrameworksView: View {
 		.searchable(
 			text: $_query,
 			placement: .navigationBarDrawer(displayMode: .automatic),
-			prompt: Text(.localized("Search Frameworks"))
+			prompt: Text(verbatim: .localized("Search Frameworks"))
 		)
 		.onAppear(perform: _listFrameworksAndPlugins)
 	}

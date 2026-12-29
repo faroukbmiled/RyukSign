@@ -30,7 +30,7 @@ struct LibraryInfoView: View {
 
 				Section {
 					_linksSection(for: app)
-					Button(.localized("Open in Files"), systemImage: "folder") {
+					Button(String.localized("Open in Files"), systemImage: "folder") {
 						UIApplication.open(Storage.shared.getUuidDirectory(for: app)!.toSharedDocumentsURL()!)
 					}
 				}
@@ -49,21 +49,21 @@ struct LibraryInfoView: View {
 extension LibraryInfoView {
 	@ViewBuilder
 	private func _infoSection(for app: AppInfoPresentable) -> some View {
-		NBSection(.localized("Info")) {
+		NBSection(String.localized("Info")) {
 			if let name = app.name {
-				_infoCell(.localized("Name"), desc: name)
+				_infoCell(String.localized("Name"), desc: name)
 			}
 
 			if let ver = app.version {
-				_infoCell(.localized("Version"), desc: ver)
+				_infoCell(String.localized("Version"), desc: ver)
 			}
 
 			if let id = app.identifier {
-				_infoCell(.localized("Identifier"), desc: id)
+				_infoCell(String.localized("Identifier"), desc: id)
 			}
 
 			if let originalId = app.originalIdentifier, originalId != app.identifier {
-				_infoCell(.localized("Original Identifier"), desc: originalId)
+				_infoCell(String.localized("Original Identifier"), desc: originalId)
 			}
 
 			NavigationLink {
@@ -80,22 +80,22 @@ extension LibraryInfoView {
 					}
 				)
 			} label: {
-				LabeledContent(.localized("Description")) {
-					Text(LinkTagParser.strip(from: _displayedDescription) ?? .localized("None"))
+				LabeledContent(String.localized("Description")) {
+					Text(LinkTagParser.strip(from: _displayedDescription) ?? String.localized("None"))
 						.lineLimit(1)
 				}
 			}
 			.copyableText(LinkTagParser.strip(from: _displayedDescription) ?? "")
 
 			if let date = app.date {
-				_infoCell(.localized("Date Added"), desc: date.formatted())
+				_infoCell(String.localized("Date Added"), desc: date.formatted())
 			}
 
 			if
 				let appDirectory = Storage.shared.getAppDirectory(for: app),
 				let minimumOS = Bundle(url: appDirectory)?.object(forInfoDictionaryKey: "MinimumOSVersion") as? String
 			{
-				_infoCell(.localized("Minimum OS"), desc: minimumOS)
+				_infoCell(String.localized("Minimum OS"), desc: minimumOS)
 			}
 		}
 	}
@@ -103,7 +103,7 @@ extension LibraryInfoView {
 	@ViewBuilder
 	private func _certSection(for app: AppInfoPresentable) -> some View {
 		if let cert = Storage.shared.getCertificate(from: app) {
-			NBSection(.localized("Certificate")) {
+			NBSection(String.localized("Certificate")) {
 				CertificatesCellView(
 					cert: cert
 				)
@@ -113,11 +113,11 @@ extension LibraryInfoView {
 	
 	@ViewBuilder
 	private func _bundleSection(for app: AppInfoPresentable) -> some View {
-		NBSection(.localized("Bundle")) {
-			NavigationLink(.localized("Alternative Icons")) {
+		NBSection(String.localized("Bundle")) {
+			NavigationLink(String.localized("Alternative Icons")) {
 				SigningAlternativeIconView(app: app, appIcon: .constant(nil), isModifing: false)
 			}
-			NavigationLink(.localized("Frameworks & PlugIns")) {
+			NavigationLink(String.localized("Frameworks & PlugIns")) {
 				SigningFrameworksView(app: app, options: .constant(nil))
 			}
 		}
@@ -125,11 +125,11 @@ extension LibraryInfoView {
 	
 	@ViewBuilder
 	private func _executableSection(for app: AppInfoPresentable) -> some View {
-		NBSection(.localized("Executable")) {
-			NavigationLink(.localized("Dylibs")) {
+		NBSection(String.localized("Executable")) {
+			NavigationLink(String.localized("Dylibs")) {
 				SigningDylibView(app: app, options: .constant(nil))
 			}
-			NavigationLink(.localized("Entitlements")) {
+			NavigationLink(String.localized("Entitlements")) {
 				_EntitlementsView(app: app)
 			}
 		}
@@ -172,8 +172,8 @@ private struct _EntitlementsView: View {
 		{
 			CertificatesInfoEntitlementView(entitlements: entitlements.mapValues { AnyCodable($0) })
 		} else {
-			Text(.localized("No Entitlements listed."))
-				.font(.footnote)
+			Text(verbatim: .localized("No Entitlements listed."))
+				.font(.wasm(.footnote))
 				.foregroundStyle(.secondary)
 		}
 	}

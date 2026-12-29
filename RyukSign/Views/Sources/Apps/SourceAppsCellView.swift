@@ -35,6 +35,7 @@ struct SourceAppsCellView: View {
 									.offset(x: 39, y: 4)
 							}
 						}
+						.processors([.resize(width: 60)])
 					}
 				}
 				DownloadButtonView(app: app, source: source)
@@ -45,7 +46,7 @@ struct SourceAppsCellView: View {
 			   let desc = app.localizedDescription {
 				Text(desc)
 					.frame(maxWidth: .infinity, alignment: .leading)
-					.font(.subheadline)
+					.font(.wasm(.subheadline))
 					.foregroundStyle(.secondary)
 					.padding(.top, 2)
 			}
@@ -55,7 +56,7 @@ struct SourceAppsCellView: View {
 	static func appDescription(app: ASRepository.App) -> String {
 		let optionalComponents: [String?] = [
 			app.currentVersion,
-			app.currentDescription ?? .localized("An awesome application")
+			app.currentDescription ?? String.localized("An awesome application")
 		]
 		
 		let components: [String] = optionalComponents.compactMap { value in

@@ -14,66 +14,66 @@ struct FileActions: View {
 	var body: some View {
 		Text(entry.name)
 		ControlGroup {
-			Button(.localized("Share"), systemImage: "square.and.arrow.up") { model.share([entry]) }
+			Button(String.localized("Share"), systemImage: "square.and.arrow.up") { model.share([entry]) }
 			if !entry.isProtected {
-				Button(.localized("Rename"), systemImage: "pencil") { model.rename(entry) }
+				Button(String.localized("Rename"), systemImage: "pencil") { model.rename(entry) }
 			}
 			if model.canAddFiles {
-				Button(.localized("Duplicate"), systemImage: "plus.square.on.square") { model.duplicate(entry) }
+				Button(String.localized("Duplicate"), systemImage: "plus.square.on.square") { model.duplicate(entry) }
 			}
 		}
 
 		Section {
 			if entry.isPackage {
-				Button(.localized("Import to Library"), systemImage: "square.and.arrow.down") { model.importToLibrary(entry) }
+				Button(String.localized("Import to Library"), systemImage: "square.and.arrow.down") { model.importToLibrary(entry) }
 			}
 			if entry.isExtractable {
-				Button(.localized("Extract"), systemImage: "arrow.up.bin") { model.extract(entry) }
+				Button(String.localized("Extract"), systemImage: "arrow.up.bin") { model.extract(entry) }
 			}
 			if entry.isAppBundle {
-				Button(.localized("Package as IPA"), systemImage: "shippingbox") { model.package(entry) }
+				Button(String.localized("Package as IPA"), systemImage: "shippingbox") { model.package(entry) }
 			}
 			if entry.isTweak {
-				Button(.localized("Add to Tweaks"), systemImage: TabEnum.tweaks.icon) { model.addToTweaks(entry) }
+				Button(String.localized("Add to Tweaks"), systemImage: TabEnum.tweaks.icon) { model.addToTweaks(entry) }
 			}
 			if entry.isCertificatePart {
-				Button(.localized("Import Certificate"), systemImage: "checkmark.seal") { model.importCertificate(entry) }
+				Button(String.localized("Import Certificate"), systemImage: "checkmark.seal") { model.importCertificate(entry) }
 			}
 		}
 
 		if !entry.isDirectory, !entry.isProtected || FileQuickLook.canPreview(entry.url) {
 			Menu {
 				if FileQuickLook.canPreview(entry.url) {
-					Button(.localized("Quick Look"), systemImage: "eye") {
+					Button(String.localized("Quick Look"), systemImage: "eye") {
 						Presentation.afterDismiss { FileQuickLook.present(entry.url) }
 					}
 				}
 				if entry.isPropertyList, !entry.isProtected {
-					Button(.localized("Property List Editor"), systemImage: "list.bullet.rectangle") { model.open(.plist, entry) }
+					Button(String.localized("Property List Editor"), systemImage: "list.bullet.rectangle") { model.open(.plist, entry) }
 				}
 				if entry.isEditableText, !entry.isProtected {
-					Button(.localized("Text Editor"), systemImage: "doc.text") { model.open(.text, entry) }
+					Button(String.localized("Text Editor"), systemImage: "doc.text") { model.open(.text, entry) }
 				}
 				if !entry.isProtected {
-					Button(.localized("Hex Editor"), systemImage: "number") { model.open(.hex, entry) }
+					Button(String.localized("Hex Editor"), systemImage: "number") { model.open(.hex, entry) }
 				}
 			} label: {
-				Label(.localized("Open With"), systemImage: "arrow.up.forward.app")
+				Label(String.localized("Open With"), systemImage: "arrow.up.forward.app")
 			}
 		}
 
 		Section {
 			if !entry.isProtected {
-				Button(.localized("Move"), systemImage: "folder") { model.startTransfer([entry], copying: false) }
+				Button(String.localized("Move"), systemImage: "folder") { model.startTransfer([entry], copying: false) }
 			}
-			Button(.localized("Copy To"), systemImage: "doc.on.doc") { model.startTransfer([entry], copying: true) }
+			Button(String.localized("Copy To"), systemImage: "doc.on.doc") { model.startTransfer([entry], copying: true) }
 			if !entry.isExtractable {
-				Button(.localized("Compress"), systemImage: "archivebox") { model.compress([entry]) }
+				Button(String.localized("Compress"), systemImage: "archivebox") { model.compress([entry]) }
 			}
 		}
 
 		if !entry.isProtected {
-			Button(.localized("Delete"), systemImage: "trash", role: .destructive) { model.delete([entry]) }
+			Button(String.localized("Delete"), systemImage: "trash", role: .destructive) { model.delete([entry]) }
 		}
 	}
 }

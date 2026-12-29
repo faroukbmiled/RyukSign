@@ -37,20 +37,20 @@ struct DownloadsHero: View {
 				ZStack {
 					DownloadPhaseRing(phase: _summary.phase, progress: _summary.progress, size: 74, lineWidth: 7)
 					Text(_summary.progress, format: .percent.precision(.fractionLength(0)))
-						.font(.system(size: 17, weight: .bold, design: .rounded))
+						.font(.wasm(size: 17, weight: .bold))
 						.monospacedDigit()
 						.contentTransition(.numericText())
 				}
 				VStack(alignment: .leading, spacing: 3) {
 					Text(_summary.phase == .downloading && _speed.current > 0 ? "\(_speed.current.formattedByteCount)/s" : _summary.title)
-						.font(.system(.title2, design: .rounded).weight(.bold))
+						.font(.wasm(.title2).weight(.bold))
 						.monospacedDigit()
 						.contentTransition(.numericText())
 					Text(_summary.detail)
-						.font(.subheadline)
+						.font(.wasm(.subheadline))
 						.foregroundStyle(.secondary)
 					Text(_details)
-						.font(.footnote)
+						.font(.wasm(.footnote))
 						.foregroundStyle(.secondary)
 						.monospacedDigit()
 				}
@@ -61,15 +61,15 @@ struct DownloadsHero: View {
 
 			HStack(spacing: 10) {
 				_button(
-					_isPaused ? .localized("Resume All") : .localized("Pause All"),
+					_isPaused ? String.localized("Resume All") : String.localized("Pause All"),
 					systemImage: _isPaused ? "play.fill" : "pause.fill",
 					tint: .accentColor,
 					isEnabled: _summary.pausedCount + _summary.downloadingCount > 0
 				) {
 					_isPaused ? DownloadManager.shared.resumeAllDownloads() : DownloadManager.shared.pauseAllDownloads()
 				}
-				_button(.localized("Cancel All"), systemImage: "xmark", tint: .red, isEnabled: downloads.contains(where: \.canCancel)) {
-					Confirmation.cancelDownloads.ask(.localized("Cancel All"), button: .localized("Proceed")) {
+				_button(String.localized("Cancel All"), systemImage: "xmark", tint: .red, isEnabled: downloads.contains(where: \.canCancel)) {
+					Confirmation.cancelDownloads.ask(String.localized("Cancel All"), button: .localized("Proceed")) {
 						downloads.filter(\.canCancel).forEach(DownloadManager.shared.cancelDownload)
 					}
 				}
@@ -96,7 +96,7 @@ struct DownloadsHero: View {
 				Image(systemName: systemImage).imageScale(.small)
 				Text(title).lineLimit(1)
 			}
-			.font(.subheadline.weight(.semibold))
+			.font(.wasm(.subheadline).weight(.semibold))
 			.minimumScaleFactor(0.8)
 			.foregroundStyle(tint)
 			.frame(maxWidth: .infinity)
@@ -160,6 +160,6 @@ enum DownloadTime {
 	}()
 
 	static func left(_ seconds: TimeInterval) -> String {
-		.localized("%@ left", arguments: _formatter.string(from: min(max(seconds, 1), 86_400)) ?? "")
+		String.localized("%@ left", arguments: _formatter.string(from: min(max(seconds, 1), 86_400)) ?? "")
 	}
 }

@@ -35,13 +35,13 @@ public struct NBContentUnavailable<Actions: View>: View {
 		} else {
 			VStack(spacing: 10) {
 				Image(systemName: systemImage)
-					.font(.system(size: 52))
+					.font(.nbWasm(size: 52))
 					.foregroundStyle(.secondary)
 				Text(title)
-					.font(.title2.weight(.bold))
+					.font(.nbWasm(.title2).weight(.bold))
 					.multilineTextAlignment(.center)
 				Text(description)
-					.font(.callout)
+					.font(.nbWasm(.callout))
 					.foregroundStyle(.secondary)
 					.multilineTextAlignment(.center)
 				actions

@@ -30,17 +30,23 @@ public struct NBButton: View {
 		case .icon:
 			Image(systemName: _icon)
 				.font(.caption).bold()
+				.foregroundStyle(Color.primary)
 				.frame(width: 29, height: 29)
-				.background(Color(uiColor: .quaternarySystemFill))
-				.clipShape(Circle())
+				.nbGlass(in: Circle())
 			
 		case .text:
 			Text(_title)
 				.font(.footnote).bold()
+				.foregroundStyle(Color.primary)
 				.padding(.horizontal, _horizontalPadding)
 				.frame(height: 29)
-				.background(Color(uiColor: .quaternarySystemFill))
-				.clipShape(Capsule())
+				.nbGlass(in: Capsule())
 		}
     }
 }
+
+
+/// Inverted white/black clear glass for the small
+/// toolbar-style buttons — same ground + edge as the
+/// app's glass buttons, replacing the old grey fill.
+private extension View { func nbGlass<S: Shape>(in shape: S) -> some View { self.background(.ultraThinMaterial, in: shape) } }

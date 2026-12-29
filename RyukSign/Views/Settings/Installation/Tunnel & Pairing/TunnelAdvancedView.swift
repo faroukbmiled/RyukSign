@@ -16,24 +16,24 @@ struct TunnelAdvancedView: View {
 	private var _isValid: Bool { BuiltInTunnel.isValidAddress(_address) }
 
 	var body: some View {
-		NBList(.localized("Advanced")) {
+		NBList(String.localized("Advanced")) {
 			Section {
-				LabeledContent(.localized("Device Address")) {
+				LabeledContent(String.localized("Device Address")) {
 					TextField(HeartbeatManager.defaultIPAddress, text: $_address)
 						.keyboardType(.numbersAndPunctuation)
 						.multilineTextAlignment(.trailing)
 						.foregroundStyle(_isValid ? AnyShapeStyle(.primary) : AnyShapeStyle(.red))
 				}
 				if _address != HeartbeatManager.defaultIPAddress {
-					Button(.localized("Reset")) { _address = HeartbeatManager.defaultIPAddress }
+					Button(String.localized("Reset")) { _address = HeartbeatManager.defaultIPAddress }
 				}
 			} footer: {
-				Text(.localized("Only change this if it clashes with your network. LocalDevVPN needs the same peer address."))
+				Text(verbatim: .localized("Only change this if it clashes with your network. LocalDevVPN needs the same peer address."))
 			}
 
 			if _tunnel.status != .invalid {
 				Section {
-					Button(.localized("Remove VPN Profile"), role: .destructive) {
+					Button(String.localized("Remove VPN Profile"), role: .destructive) {
 						UserDefaults.standard.set(false, forKey: BuiltInTunnel.enabledKey)
 						Task { await _tunnel.removeProfile() }
 					}

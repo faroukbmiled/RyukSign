@@ -84,7 +84,7 @@ struct SettingsView: View {
         if _sizeClass == .regular {
             NavigationSplitView {
                 _list
-                    .navigationTitle(onClose == nil ? .localized("Settings") : "")
+                    .navigationTitle(onClose == nil ? String.localized("Settings") : "")
                     .navigationBarTitleDisplayMode(onClose == nil ? .automatic : .inline)
                     .navigationSplitViewColumnWidth(min: 300, ideal: 360, max: 420)
                     .tabPage()
@@ -96,7 +96,7 @@ struct SettingsView: View {
             }
             .onChange(of: _route) { _ in UIApplication.shared.endEditing() }
         } else {
-            NBNavigationView(onClose == nil ? .localized("Settings") : "", displayMode: onClose == nil ? .automatic : .inline) {
+            NBNavigationView(onClose == nil ? String.localized("Settings") : "", displayMode: onClose == nil ? .automatic : .inline) {
                 _list
                     .tabPage()
                     .navigationDestination(for: SettingsRoute.self, destination: _destination)
@@ -124,11 +124,11 @@ struct SettingsView: View {
                         onClose()
                     } label: {
                         Image(systemName: "xmark")
-                            .font(.system(size: 13, weight: .bold))
+                            .font(.wasm(size: 13, weight: .bold))
                             .frame(width: 32, height: 32)
                             .background(Color(uiColor: .secondarySystemFill), in: Circle())
                     }
-                    .accessibilityLabel(.localized("Close"))
+                    .accessibilityLabel(String.localized("Close"))
                 }
             }
         }
@@ -136,7 +136,7 @@ struct SettingsView: View {
         .overlay {
             if !_search.isEmpty && _pageMatches.isEmpty && _settingMatches.isEmpty {
                 NBContentUnavailable(
-                    .localized("No Results"),
+                    String.localized("No Results"),
                     systemImage: "magnifyingglass",
                     description: .localized("No settings match your search.")
                 )
@@ -156,11 +156,11 @@ extension SettingsView {
             _profileHeader()
         }
 
-        NBSection(.localized("Profile")) {
+        NBSection(String.localized("Profile")) {
             HStack(spacing: 10) {
-                SettingsLabel(.localized("Profile Name"), systemImage: "person.text.rectangle.fill", color: .blue)
+                SettingsLabel(String.localized("Profile Name"), systemImage: "person.text.rectangle.fill", color: .blue)
                 Spacer()
-                TextField(.localized("Your name"), text: $_profileName)
+                TextField(String.localized("Your name"), text: $_profileName)
                     .multilineTextAlignment(.trailing)
                     .textContentType(.name)
                     .autocorrectionDisabled()
@@ -173,7 +173,7 @@ extension SettingsView {
             }
         }
 
-        NBSection(.localized("General")) {
+        NBSection(String.localized("General")) {
             _link(.appearance)
             _link(.language)
             _link(.appIcon)
@@ -182,10 +182,10 @@ extension SettingsView {
                 _showEditHome = true
             } label: {
                 HStack {
-                    SettingsLabel(.localized("Edit Home"), systemImage: "slider.horizontal.3", color: .indigo)
+                    SettingsLabel(String.localized("Edit Home"), systemImage: "slider.horizontal.3", color: .indigo)
                     Spacer()
                     Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
+                        .font(.wasm(.caption).weight(.semibold))
                         .foregroundStyle(.secondary)
                 }
                 .foregroundStyle(.primary)
@@ -195,29 +195,29 @@ extension SettingsView {
             _link(.confirmations)
         }
 
-        NBSection(.localized("Certificates")) {
+        NBSection(String.localized("Certificates")) {
             if let cert = selectedCertificate {
                 CertificatesCellView(cert: cert)
             } else {
-                Text(.localized("No Certificate"))
-                    .font(.footnote)
+                Text(verbatim: .localized("No Certificate"))
+                    .font(.wasm(.footnote))
                     .foregroundColor(.secondary)
             }
             _link(.certificates)
             _link(.reSignApps)
         } footer: {
-            Text(.localized("Add and manage certificates used for signing applications."))
+            Text(verbatim: .localized("Add and manage certificates used for signing applications."))
         }
 
-        NBSection(.localized("Signing")) {
+        NBSection(String.localized("Signing")) {
             _link(.signingOptions)
             _link(.tweaks)
             _link(.installation)
         }
 
-        NBSection(.localized("Sources & Updates")) {
+        NBSection(String.localized("Sources & Updates")) {
             NavigationLink { TelegramFilesView() } label: {
-                SettingsLabel(.localized("IPAs from Telegram"), systemImage: "paperplane.fill", color: .blue)
+                SettingsLabel(String.localized("IPAs from Telegram"), systemImage: "paperplane.fill", color: .blue)
             }
             _link(.sources)
             _link(.appUpdates)
@@ -227,7 +227,7 @@ extension SettingsView {
 
         _files()
 
-        NBSection(.localized("Data")) {
+        NBSection(String.localized("Data")) {
             _link(.storage)
             _link(.history)
             _link(.backup)
@@ -246,16 +246,16 @@ extension SettingsView {
             _showProfileEditor = true
         } label: {
             HStack {
-                SettingsLabel(.localized("Profile Picture"), systemImage: "person.crop.circle.fill", color: .gray)
+                SettingsLabel(String.localized("Profile Picture"), systemImage: "person.crop.circle.fill", color: .gray)
                 Spacer()
                 Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
+                    .font(.wasm(.caption).weight(.semibold))
                     .foregroundStyle(.secondary)
             }
             .foregroundStyle(.primary)
             .contentShape(Rectangle())
         }
-        .accessibilityLabel(.localized("Change Profile Picture"))
+        .accessibilityLabel(String.localized("Change Profile Picture"))
     }
 
     /// App Store account-style header (Settings tab only); tapping
@@ -269,23 +269,23 @@ extension SettingsView {
                 HStack(spacing: 14) {
                     _profileAvatar
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: WasmProfileStore.displayName.isEmpty ? .localized("Profile") : WasmProfileStore.displayName)
-                            .font(.title3.weight(.semibold))
+                        Text(verbatim: WasmProfileStore.displayName.isEmpty ? String.localized("Profile") : WasmProfileStore.displayName)
+                            .font(.wasm(.title3).weight(.semibold))
                             .foregroundStyle(.primary)
-                        Text(.localized("Tap to edit your profile"))
-                            .font(.subheadline)
+                        Text(verbatim: .localized("Tap to edit your profile"))
+                            .font(.wasm(.subheadline))
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
                     Image(systemName: "chevron.right")
-                        .font(.footnote.weight(.semibold))
+                        .font(.wasm(.footnote).weight(.semibold))
                         .foregroundStyle(.tertiary)
                 }
                 .padding(.vertical, 6)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(.localized("Change Profile Picture"))
+            .accessibilityLabel(String.localized("Change Profile Picture"))
             .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
         }
     }
@@ -339,7 +339,7 @@ extension SettingsView {
                         Circle().fill(.green).frame(width: 7, height: 7)
                         Text(verbatim: "VPN").foregroundStyle(.secondary)
                     }
-                    .font(.subheadline)
+                    .font(.wasm(.subheadline))
                     .accessibilityElement()
                     .accessibilityLabel(String.localized("VPN connected"))
                 }
@@ -368,17 +368,17 @@ extension SettingsView {
     
     @ViewBuilder
     private func _files() -> some View {
-        NBSection(.localized("Files")) {
+        NBSection(String.localized("Files")) {
             _link(.filesCompression)
             _link(.webManager)
             Menu {
-                Button(.localized("Open Documents"), systemImage: "folder") {
+                Button(String.localized("Open Documents"), systemImage: "folder") {
                     UIApplication.open(URL.documentsDirectory.toSharedDocumentsURL()!)
                 }
-                Button(.localized("Open Archives"), systemImage: "archivebox") {
+                Button(String.localized("Open Archives"), systemImage: "archivebox") {
                     UIApplication.open(FileManager.default.archives.toSharedDocumentsURL()!)
                 }
-                Button(.localized("Open Certificates"), systemImage: "checkmark.seal") {
+                Button(String.localized("Open Certificates"), systemImage: "checkmark.seal") {
                     UIApplication.open(FileManager.default.certificates.toSharedDocumentsURL()!)
                 }
             } label: {

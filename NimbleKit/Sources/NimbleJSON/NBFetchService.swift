@@ -35,6 +35,22 @@ public class NBFetchService {
 	}
 
 	public init() {}
+
+	/// Dedicated catalog session: many sources share a host
+	/// (raw.githubusercontent.com), and the shared session's
+	/// per-host cap serialized them behind each other.
+	/// No URLCache — callers keep their own catalog cache
+	/// with validators, a second copy only wastes disk.
+	private static let session: URLSession = {
+		let config = URLSessionConfiguration.default
+		config.httpMaximumConnectionsPerHost = 12
+		config.timeoutIntervalForRequest = 30
+		config.timeoutIntervalForResource = 90
+		config.waitsForConnectivity = false
+		config.requestCachePolicy = .reloadIgnoringLocalCacheData
+		config.urlCache = nil
+		return URLSession(configuration: config)
+	}()
 }
 
 // MARK: - Class extension: fetch
@@ -73,6 +89,7 @@ extension NBFetchService {
 			// Create URLRequest with gzip support
 			var request = URLRequest(url: url)
 			request.setValue("gzip, deflate, br", forHTTPHeaderField: "Accept-Encoding")
+			request.setValue("application/json", forHTTPHeaderField: "Accept")
 			request.cachePolicy = .reloadIgnoringLocalCacheData
 			request.timeoutInterval = 30
 
@@ -89,7 +106,12 @@ extension NBFetchService {
 				request.setValue(lastModified, forHTTPHeaderField: "If-Modified-Since")
 			}
 
-			let task = URLSession.shared.dataTask(with: request) { data, response, error in
+			let task = Self.session.dataTask(with: request) { data, response, error in
+			  // Decode off the session's serial delegate queue:
+			  // multi-megabyte catalog JSON decoded one-by-one
+			  // there, so each finished download waited for
+			  // every catalog ahead of it to parse first.
+			  DispatchQueue.global(qos: .userInitiated).async {
 				if let error = error {
 					Self.log.error("Request FAILED \(url.absoluteString, privacy: .public): \(error.localizedDescription, privacy: .public)")
 					completion(.failure(NBFetchServiceError.networkError(error)))
@@ -138,6 +160,7 @@ extension NBFetchService {
 					Self.log.error("Request PARSE FAIL (HTTP \(statusCode, privacy: .public)) \(url.absoluteString, privacy: .public): \(error.localizedDescription, privacy: .public)\nBody: \(snippet, privacy: .public)")
 					completion(.failure(NBFetchServiceError.parsingError(error)))
 				}
+			  }
 			}
 
 			task.resume()

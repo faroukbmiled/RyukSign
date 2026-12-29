@@ -14,7 +14,7 @@ struct HeldAppsView: View {
 	@State private var _reviewing: HeldApps.Item?
 
 	var body: some View {
-		NBNavigationView(.localized("Needs Review"), displayMode: .inline) {
+		NBNavigationView(String.localized("Needs Review"), displayMode: .inline) {
 			List {
 				Section {
 					ForEach(_held.items) { item in
@@ -22,20 +22,20 @@ struct HeldAppsView: View {
 					}
 				} footer: {
 					VStack(alignment: .leading, spacing: 4) {
-						Text(.localized("Held apps contain code that can be used for sandbox escapes. Tap one to review it."))
-						Text(.localized("Skipped apps stay in your Library unsigned."))
+						Text(verbatim: .localized("Held apps contain code that can be used for sandbox escapes. Tap one to review it."))
+						Text(verbatim: .localized("Skipped apps stay in your Library unsigned."))
 					}
 				}
 			}
 			.animation(.smooth, value: _held.items)
 			.toolbar {
-				NBToolbarButton(.localized("Done"), style: .text, placement: .topBarTrailing) { _dismiss() }
+				NBToolbarButton(String.localized("Done"), style: .text, placement: .topBarTrailing) { _dismiss() }
 			}
 		}
 		.sheet(item: $_reviewing) { item in
 			if let app = Storage.shared.app(withUuid: item.id) {
 				NavigationStack {
-					EscapeScanView(model: _held.scanModel(for: item, app: app), title: app.name ?? "") { sign in
+					EscapeScanView(model: _held.scanModel(for: item, app: app), title: app.name ?? "", trustName: app.name, trustBundleIdentifier: app.originalIdentifier ?? app.identifier) { sign in
 						if sign { _held.sign(item) }
 					}
 				}
@@ -51,11 +51,11 @@ struct HeldAppsView: View {
 			FRAppIconView(app: app, size: 44)
 
 			VStack(alignment: .leading, spacing: 4) {
-				Text(app.name ?? .localized("Unknown"))
-					.font(.headline)
+				Text(verbatim: app.name ?? String.localized("Unknown"))
+					.font(.wasm(.headline))
 					.lineLimit(1)
-				Text(isSigning ? .localized("Signing") : .localized("Needs review"))
-					.font(.subheadline)
+				Text(verbatim: isSigning ? String.localized("Signing") : String.localized("Needs review"))
+					.font(.wasm(.subheadline))
 					.foregroundStyle(isSigning ? AnyShapeStyle(.secondary) : AnyShapeStyle(.orange))
 			}
 			.frame(maxWidth: .infinity, alignment: .leading)
@@ -63,10 +63,9 @@ struct HeldAppsView: View {
 			if isSigning {
 				ProgressView()
 			} else {
-				Button(.localized("Skip")) { _held.remove(item.id) }
-					.font(.subheadline.weight(.medium))
-					.buttonStyle(.bordered)
-					.controlSize(.small)
+				Button(String.localized("Skip")) { _held.remove(item.id) }
+					.font(.wasm(.subheadline).weight(.medium))
+					.buttonStyle(.wasmGlass(corner: 12))
 			}
 		}
 		.padding(.vertical, 4)
@@ -86,7 +85,7 @@ struct HeldAppsPill: View {
 			if !_held.isPresented, let first = pending.first, let app = Storage.shared.app(withUuid: first.id) {
 				StatusPill(
 					app: app,
-					title: pending.count == 1 ? app.name ?? .localized("App") : .localized("%lld Apps", arguments: pending.count),
+					title: pending.count == 1 ? app.name ?? String.localized("App") : String.localized("%lld Apps", arguments: pending.count),
 					subtitle: .localized("Needs review"),
 					tint: .orange
 				) { _held.isPresented = true }

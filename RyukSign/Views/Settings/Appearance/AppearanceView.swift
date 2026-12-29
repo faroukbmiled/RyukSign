@@ -31,6 +31,9 @@ struct AppearanceView: View {
 	@AppStorage(WasmHeroStyle.key)
 	private var _heroStyleRaw: String = WasmHeroStyle.fullBleed.rawValue
 
+	@AppStorage(WasmHeroArtworkStyle.key)
+	private var _heroArtworkStyleRaw: String = WasmHeroArtworkStyle.fullArtwork.rawValue
+
 	@AppStorage(LibraryRowStyle.key)
 	private var _libraryRowStyleRaw: String = LibraryRowStyle.clean.rawValue
 	private var _libraryRowStyle: LibraryRowStyle {
@@ -56,9 +59,9 @@ struct AppearanceView: View {
 
 	// MARK: Body
 	var body: some View {
-		NBList(.localized("Appearance")) {
+		NBList(String.localized("Appearance")) {
 			Section {
-				Picker(.localized("Appearance"), selection: $_userIntefacerStyle) {
+				Picker(String.localized("Appearance"), selection: $_userIntefacerStyle) {
 					ForEach(UIUserInterfaceStyle.allCases.sorted(by: { $0.rawValue < $1.rawValue }), id: \.rawValue) { style in
 						Text(style.label).tag(style.rawValue)
 					}
@@ -66,36 +69,50 @@ struct AppearanceView: View {
 				.pickerStyle(.segmented)
 			}
 
-			NBSection(.localized("Font")) {
-				HStack(spacing: 8) {
-					Text(.localized("App Font"))
-					NewTag(setting: "appFont")
-					Spacer()
-					Text((AppFont(rawValue: _appFontRaw) ?? .rounded).title)
-						.foregroundStyle(.secondary)
+			NBSection(String.localized("Font")) {
+				NavigationLink {
+					FontsView()
+				} label: {
+					HStack(spacing: 8) {
+						Text(verbatim: .localized("App Font"))
+						NewTag(setting: "appFont")
+						NewTag(setting: "fonts.page")
+						Spacer()
+						Text((AppFont(rawValue: _appFontRaw) ?? .rounded).title)
+							.foregroundStyle(.secondary)
+					}
 				}
-				.settingsAnchor(.localized("App Font"))
-
-				_fontGroup(.localized("Design"), AppFont.allCases.filter { !$0.isArabicPreset && !$0.isEnglishPreset })
-				_fontGroup(.localized("Arabic Fonts"), AppFont.allCases.filter(\.isArabicPreset))
-				_fontGroup(.localized("English Fonts"), AppFont.allCases.filter(\.isEnglishPreset))
+				.settingsAnchor(String.localized("App Font"))
 			} footer: {
-				Text(.localized("Rounded is the default. The font applies across the whole app right away."))
+				Text(verbatim: .localized("Rounded is the default. The font applies across the whole app right away."))
 			}
 
-			NBSection(.localized("Home")) {
+			NBSection(String.localized("Home")) {
 				Picker(selection: $_heroStyleRaw) {
 					ForEach(WasmHeroStyle.allCases, id: \.rawValue) { style in
 						Text(style.title).tag(style.rawValue)
 					}
 				} label: {
 					HStack(spacing: 8) {
-						Text(.localized("Hero Style"))
+						Text(verbatim: .localized("Hero Style"))
 						NewTag(setting: "heroStyle")
 					}
 				}
 				.pickerStyle(.segmented)
-				.settingsAnchor(.localized("Hero Style"))
+				.settingsAnchor(String.localized("Hero Style"))
+
+				Picker(selection: $_heroArtworkStyleRaw) {
+					ForEach(WasmHeroArtworkStyle.allCases, id: \.rawValue) { style in
+						Text(style.title).tag(style.rawValue)
+					}
+				} label: {
+					HStack(spacing: 8) {
+						Text(verbatim: .localized("Full Hero"))
+						NewTag(setting: "heroArtworkStyle")
+					}
+				}
+				.pickerStyle(.segmented)
+				.settingsAnchor(String.localized("Full Hero"))
 
 				HStack(spacing: 12) {
 					if let image = _bgPreview {
@@ -106,29 +123,29 @@ struct AppearanceView: View {
 							.transition(.opacity)
 					} else {
 						Image(systemName: "photo.on.rectangle.angled")
-							.font(.title2).foregroundStyle(.secondary)
+							.font(.wasm(.title2)).foregroundStyle(.secondary)
 							.frame(width: 54, height: 54)
 					}
 					VStack(alignment: .leading, spacing: 2) {
 						HStack(spacing: 8) {
-							Text(.localized("Custom Background"))
+							Text(verbatim: .localized("Custom Background"))
 							NewTag(setting: "customBackground")
 						}
-						Text(.localized("Photo or image link behind Home"))
-							.font(.footnote).foregroundStyle(.secondary)
+						Text(verbatim: .localized("Photo or image link behind Home"))
+							.font(.wasm(.footnote)).foregroundStyle(.secondary)
 						// Explicit load state: busy / applied /
 						// failed (stored but unreadable — used to
 						// claim "applied" over a placeholder) /
 						// none.
 						if _bgBusy {
-							Label(.localized("Applying…"), systemImage: "arrow.triangle.2.circlepath")
-								.font(.footnote).foregroundStyle(.secondary)
+							Label(String.localized("Applying…"), systemImage: "arrow.triangle.2.circlepath")
+								.font(.wasm(.footnote)).foregroundStyle(.secondary)
 						} else if _bgPreview != nil || (_bgPath.isEmpty && !_bgURL.isEmpty) {
-							Label(.localized("Background applied"), systemImage: "checkmark.circle.fill")
-								.font(.footnote).foregroundStyle(.green)
+							Label(String.localized("Background applied"), systemImage: "checkmark.circle.fill")
+								.font(.wasm(.footnote)).foregroundStyle(.green)
 						} else if !_bgPath.isEmpty {
-							Label(.localized("Couldn't load the saved background"), systemImage: "exclamationmark.triangle.fill")
-								.font(.footnote).foregroundStyle(.orange)
+							Label(String.localized("Couldn't load the saved background"), systemImage: "exclamationmark.triangle.fill")
+								.font(.wasm(.footnote)).foregroundStyle(.orange)
 						}
 					}
 					Spacer()
@@ -136,19 +153,19 @@ struct AppearanceView: View {
 				}
 				.animation(.easeInOut(duration: 0.25), value: _bgRevision)
 				.animation(.easeInOut(duration: 0.25), value: _bgBusy)
-				.settingsAnchor(.localized("Custom Background"))
+				.settingsAnchor(String.localized("Custom Background"))
 
 				PhotosPicker(selection: $_bgPickerItem, matching: .images) {
-					Label(.localized("Choose Photo"), systemImage: "photo")
+					Label(String.localized("Choose Photo"), systemImage: "photo")
 				}
 				.disabled(_bgBusy)
 				HStack(spacing: 10) {
-					TextField(.localized("Image link"), text: $_bgLink)
+					TextField(String.localized("Image link"), text: $_bgLink)
 						.keyboardType(.URL)
 						.textContentType(.URL)
 						.autocorrectionDisabled()
 						.textInputAutocapitalization(.never)
-					Button(.localized("Apply")) {
+					Button(String.localized("Apply")) {
 						_bgBusy = true
 						Task { @MainActor in
 							if await WasmBackgroundStore.download(from: _bgLink) {
@@ -156,7 +173,7 @@ struct AppearanceView: View {
 									path: UserDefaults.standard.string(
 										forKey: WasmBackgroundStore.pathKey) ?? "")
 							} else {
-								Toast.error(.localized("Couldn't load that image"))
+								Toast.error(String.localized("Couldn't load that image"))
 							}
 							_bgBusy = false
 						}
@@ -164,17 +181,17 @@ struct AppearanceView: View {
 					.disabled(_bgLink.trimmingCharacters(in: .whitespaces).isEmpty || _bgBusy)
 				}
 				if !_bgPath.isEmpty || !_bgURL.isEmpty {
-					Button(.localized("Remove Background"), systemImage: "trash", role: .destructive) {
+					Button(String.localized("Remove Background"), systemImage: "trash", role: .destructive) {
 						WasmBackgroundStore.remove()
 						_bgPreview = nil
 						_bgLink = ""
 					}
 				}
 			} footer: {
-				Text(.localized("Full Screen runs the hero behind the status bar; Card keeps it in a rounded card. A custom background blends under the hero artwork, so Home always matches the hero."))
+				Text(verbatim: .localized("Full Screen runs the hero behind the status bar; Card keeps it in a rounded card. A custom background blends under the hero artwork, so Home always matches the hero."))
 			}
 
-			NBSection(.localized("Theme")) {
+			NBSection(String.localized("Theme")) {
 				AppearanceTintColorView()
 					.listRowInsets(EdgeInsets())
 					.listRowBackground(EmptyView())
@@ -182,53 +199,53 @@ struct AppearanceView: View {
 
 			Section {
 				ColorPicker(
-					.localized("Custom Theme Color"),
+					String.localized("Custom Theme Color"),
 					selection: _tintColorBinding,
 					supportsOpacity: false
 				)
 			}
 
-			NBSection(.localized("Library")) {
+			NBSection(String.localized("Library")) {
 				Picker(selection: $_libraryRowStyleRaw) {
 					ForEach(LibraryRowStyle.allCases, id: \.rawValue) { style in
 						Text(style.title).tag(style.rawValue)
 					}
 				} label: {
 					HStack(spacing: 8) {
-						Text(.localized("Library Rows"))
-						NewTag(setting: "library.native")
+						Text(verbatim: .localized("Library Rows"))
+						NewTag(setting: "library.clean")
 					}
 				}
 				.pickerStyle(.segmented)
-				.settingsAnchor(.localized("Library Rows"))
+				.settingsAnchor(String.localized("Library Rows"))
 
 				_libraryRowPreview
 
 				if #available(iOS 18.0, *) {
-					Toggle(.localized("Dynamic Icons"), isOn: $_shouldChangeIconsBasedOffStyle)
-						.settingsAnchor(.localized("Dynamic Icons"))
+					Toggle(String.localized("Dynamic Icons"), isOn: $_shouldChangeIconsBasedOffStyle)
+						.settingsAnchor(String.localized("Dynamic Icons"))
 					if #available(iOS 18.2, *) {
-						Toggle(.localized("Tinted Icons"), isOn: $_shouldTintIcons)
-							.settingsAnchor(.localized("Tinted Icons"))
+						Toggle(String.localized("Tinted Icons"), isOn: $_shouldTintIcons)
+							.settingsAnchor(String.localized("Tinted Icons"))
 					}
 				}
 			} footer: {
-				Text(.localized("Clean is one quiet line, Cards boxes every app, Chips shows version, size and certificate as pills. Applies to the Library right away."))
+				Text(verbatim: .localized("Clean is one quiet line, Cards boxes every app, Chips shows version, size and certificate as pills. Applies to the Library right away."))
 			}
 
 			Section {
-				NavigationLink(.localized("Menu Items"), destination: MenuActionsView())
-				.settingsAnchor(.localized("Menu Items"))
+				NavigationLink(String.localized("Menu Items"), destination: MenuActionsView())
+				.settingsAnchor(String.localized("Menu Items"))
 			} footer: {
-				Text(.localized("Choose which extra items show when you hold an app or tweak."))
+				Text(verbatim: .localized("Choose which extra items show when you hold an app or tweak."))
 			}
 
 			if #available(iOS 19.0, *) {
-				NBSection(.localized("Experiments")) {
-					Toggle(.localized("Enable Liquid Glass"), isOn: $_ignoreSolariumLinkedOnCheck)
-						.settingsAnchor(.localized("Enable Liquid Glass"))
+				NBSection(String.localized("Experiments")) {
+					Toggle(String.localized("Enable Liquid Glass"), isOn: $_ignoreSolariumLinkedOnCheck)
+						.settingsAnchor(String.localized("Enable Liquid Glass"))
 				} footer: {
-					Text(.localized("This enables liquid glass for this app, this requires a restart of the app to take effect."))
+					Text(verbatim: .localized("This enables liquid glass for this app, this requires a restart of the app to take effect."))
 				}
 			}
 		}
@@ -247,10 +264,10 @@ struct AppearanceView: View {
 						_bgPreview = WasmBackgroundStore.loadImage(
 							path: UserDefaults.standard.string(
 								forKey: WasmBackgroundStore.pathKey) ?? "")
-						Toast.error(.localized("Couldn't load that image"))
+						Toast.error(String.localized("Couldn't load that image"))
 					}
 				} else {
-					Toast.error(.localized("Couldn't load that image"))
+					Toast.error(String.localized("Couldn't load that image"))
 				}
 				_bgBusy = false
 				_bgPickerItem = nil
@@ -288,7 +305,7 @@ struct AppearanceView: View {
 				.frame(width: 52, height: 52)
 			VStack(alignment: .leading, spacing: 5) {
 				Text(verbatim: "WasmSign")
-					.font(.system(.body, design: .rounded).weight(.semibold))
+					.font(.wasm(.body).weight(.semibold))
 					.lineLimit(1)
 				if _libraryRowStyle == .chips {
 					HStack(spacing: 5) {
@@ -298,14 +315,14 @@ struct AppearanceView: View {
 					.environment(\.layoutDirection, .leftToRight)
 				} else {
 					Text(verbatim: "v5.8 · 72 MB")
-						.font(.footnote).foregroundStyle(.secondary)
+						.font(.wasm(.footnote)).foregroundStyle(.secondary)
 						.lineLimit(1)
 						.environment(\.layoutDirection, .leftToRight)
 				}
 			}
 			Spacer()
-			Text(.localized("OPEN"))
-				.font(.headline.bold())
+			Text(verbatim: .localized("OPEN"))
+				.font(.wasm(.headline).bold())
 				.foregroundStyle(Color.wasmAction)
 				.lineLimit(1)
 				.padding(.horizontal, 14)
@@ -319,35 +336,6 @@ struct AppearanceView: View {
 		)
 		.animation(.easeInOut(duration: 0.25), value: _libraryRowStyleRaw)
 		.accessibilityHidden(true)
-	}
-
-	@ViewBuilder
-	private func _fontGroup(_ title: String, _ fonts: [AppFont]) -> some View {
-		Text(title).font(.footnote).foregroundStyle(.secondary)
-		ForEach(fonts, id: \.rawValue) { font in
-			Button {
-				_appFontRaw = font.rawValue
-			} label: {
-				HStack(spacing: 12) {
-					VStack(alignment: .leading, spacing: 2) {
-						Text(verbatim: font.title)
-							.font(font.font(size: 17, weight: .semibold))
-							.foregroundStyle(.primary)
-						Text(verbatim: "WasmSign \u{2022} \u{0648}\u{0633}\u{0645} 123")
-							.font(font.font(size: 15))
-							.foregroundStyle(.secondary)
-					}
-					Spacer()
-					if font.rawValue == _appFontRaw {
-						Image(systemName: "checkmark.circle.fill")
-							.foregroundStyle(Color.accentColor)
-					}
-				}
-				.contentShape(Rectangle())
-			}
-			.buttonStyle(.plain)
-			.accessibilityAddTraits(font.rawValue == _appFontRaw ? [.isSelected] : [])
-		}
 	}
 
 }

@@ -40,7 +40,7 @@ enum SourceAppActions {
 	static func hide(_ app: ASRepository.App, in repository: ASRepository?) {
 		let collections = SourceCollections.shared
 		guard let key = collections.hide(app, in: repository) else { return }
-		Toast.undo(.localized("Hid %@", arguments: app.currentName), systemImage: "eye.slash", restore: {
+		Toast.undo(String.localized("Hid %@", arguments: app.currentName), systemImage: "eye.slash", restore: {
 			collections.setHidden([key], hidden: false)
 		}, commit: {})
 	}
@@ -56,18 +56,18 @@ struct SourceAppMenu: View {
 
 	var body: some View {
 		if let uuid = SourceAppActions.libraryUUID(of: app) {
-			Button(.localized("View in Library"), systemImage: "square.grid.2x2") {
+			Button(String.localized("View in Library"), systemImage: "square.grid.2x2") {
 				TabSelectionObserver.shared.navigateToLibraryWithHighlight(uuid: uuid)
 			}
 		}
 
 		let isFavorite = _collections.isFavorite(app, in: repository)
-		Button(isFavorite ? .localized("Unfavorite") : .localized("Favorite"), systemImage: isFavorite ? "star.slash" : "star") {
+		Button(isFavorite ? String.localized("Unfavorite") : String.localized("Favorite"), systemImage: isFavorite ? "star.slash" : "star") {
 			_collections.toggleFavorite(app, in: repository)
 		}
 
 		if let bundleID = app.id {
-			Button(.localized("View on App Store"), systemImage: "bag") {
+			Button(String.localized("View on App Store"), systemImage: "bag") {
 				SourceAppActions.openAppStore(bundleID)
 			}
 		}
@@ -79,7 +79,7 @@ struct SourceAppMenu: View {
 				}
 			}
 		} label: {
-			Label(.localized("Previous Versions"), systemImage: "square.and.arrow.down.on.square")
+			Label(String.localized("Previous Versions"), systemImage: "square.and.arrow.down.on.square")
 		}
 
 		Menu {
@@ -89,31 +89,31 @@ struct SourceAppMenu: View {
 				}
 			}
 		} label: {
-			Label(.localized("Copy Download URLs"), systemImage: "list.bullet")
+			Label(String.localized("Copy Download URLs"), systemImage: "list.bullet")
 		}
 
 		if let bundleID = app.id {
 			Section {
 				if _collections.isHidden(app, in: repository) {
-					Button(.localized("Unhide"), systemImage: "eye") {
+					Button(String.localized("Unhide"), systemImage: "eye") {
 						_collections.unhide(app, in: repository)
 					}
 				} else {
 					Menu {
-						Button(.localized("In This Source"), systemImage: "eye.slash") {
+						Button(String.localized("In This Source"), systemImage: "eye.slash") {
 							SourceAppActions.hide(app, in: repository)
 						}
-						Button(.localized("In All Sources"), systemImage: "eye.slash.circle") {
+						Button(String.localized("In All Sources"), systemImage: "eye.slash.circle") {
 							SourceAppActions.hide(app, in: nil)
 						}
 					} label: {
-						Label(.localized("Hide App"), systemImage: "eye.slash")
+						Label(String.localized("Hide App"), systemImage: "eye.slash")
 					}
 				}
 				if let key = updateKey ?? (AppUpdateChecker.shared.libraryKeys.contains(bundleID) ? bundleID : nil) {
 					let isIgnored = SkippedUpdatesManager.shared.isIgnored(key)
 					Button(
-						isIgnored ? .localized("Resume Updates") : .localized("Ignore Updates"),
+						isIgnored ? String.localized("Resume Updates") : String.localized("Ignore Updates"),
 						systemImage: isIgnored ? "bell" : "bell.slash"
 					) {
 						SkippedUpdatesManager.shared.toggle(key)

@@ -5,7 +5,7 @@
 //  Instant Home, first frame: the last hero the user saw is
 //  persisted (text + downscaled artwork files) and restored
 //  synchronously at view creation, so a cold launch paints the
-//  finished hero immediately — artwork, title, meta — instead
+//  finished hero immediately — artwork, title, description — instead
 //  of a loading shape while catalogs decode and images fetch.
 //  The live catalog rebuild replaces it behind the scenes and
 //  re-saves the snapshot (prefetching the next batch's artwork
@@ -20,6 +20,8 @@ struct HomeHeroSnapshotItem: Codable, Identifiable, Sendable {
 	let id: String
 	let name: String
 	let subtitle: String
+	/// Legacy: hero meta line removed (title + description
+	/// only); field kept so old snapshots still decode.
 	let meta: String
 	/// Remote artwork (screenshot, or icon when no screenshot).
 	let artworkURL: String?
@@ -175,13 +177,24 @@ enum HomeHeroSnapshotStore {
 			// swipe still waits on the network. Visible window
 			// first at normal priority, next batch low.
 			var seen = Set<String>()
-			let requests: [ImageRequest] = prefetchURLs.enumerated().compactMap { index, url in
-				guard seen.insert(url.absoluteString).inserted else { return nil }
-				return ImageRequest(
-					url: url,
-					processors: [.resize(width: 720)],
-					priority: index < items.count ? .normal : .low
-				)
+			// Hero artwork (720) AND its ambient-background twin
+			// (80): the background now blends continuously with
+			// the swipe, so the neighbour's tiny blurred variant
+			// must already be cached or it pops in mid-blend.
+			let requests: [ImageRequest] = prefetchURLs.enumerated().flatMap { index, url -> [ImageRequest] in
+				guard seen.insert(url.absoluteString).inserted else { return [] }
+				return [
+					ImageRequest(
+						url: url,
+						processors: [.resize(width: 720)],
+						priority: index < items.count ? .normal : .low
+					),
+					ImageRequest(
+						url: url,
+						processors: [.resize(width: 80)],
+						priority: .low
+					),
+				]
 			}
 			for start in stride(from: 0, to: requests.count, by: 4) {
 				let chunk = Array(requests[start..<min(start + 4, requests.count)])
@@ -209,17 +222,21 @@ enum HomeHeroSnapshotStore {
 							// Stable across launches (String.hashValue is not).
 							var hash: UInt64 = 5381
 							for byte in raw.utf8 { hash = hash &* 33 &+ UInt64(byte) }
-							let name = "hero-\(hash).jpg"
+							let name = item.isIconArtwork ? "hero-icon-\(hash).jpg" : "hero-\(hash).jpg"
 							let file = directory.appendingPathComponent(name)
 							if fm.fileExists(atPath: file.path) {
 								return (index, name)
 							}
+							// Icon artwork is drawn across the full
+							// hero (style A), so it needs poster
+							// resolution, not tile resolution.
 							let request = ImageRequest(
-								url: url, processors: [.resize(width: 720)]
+								url: url,
+								processors: [.resize(width: item.isIconArtwork ? 900 : 720)]
 							)
 							guard let image = try? await ImagePipeline.shared.image(for: request),
 								  let data = downscaledJPEG(
-									image, maxWidth: item.isIconArtwork ? 400 : 720
+									image, maxWidth: item.isIconArtwork ? 900 : 720
 								  ),
 								  (try? data.write(to: file, options: .atomic)) != nil
 							else { return nil }

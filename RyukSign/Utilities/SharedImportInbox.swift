@@ -114,11 +114,11 @@ enum SharedImportInbox {
         if apps > 0 {
             TabSelectionObserver.shared.open(.library)
             Toast.success(
-                apps == 1 ? .localized("Importing to Library") : String.localized("Importing %lld apps to Library", arguments: apps),
+                apps == 1 ? String.localized("Importing to Library") : String.localized("Importing %lld apps to Library", arguments: apps),
                 systemImage: "square.and.arrow.down.fill"
             )
         } else if tweaks > 0 {
-            Toast.success(.localized("Added to Tweak Manager"), systemImage: "wrench.and.screwdriver.fill")
+            Toast.success(String.localized("Added to Tweak Manager"), systemImage: "wrench.and.screwdriver.fill")
         }
     }
 }

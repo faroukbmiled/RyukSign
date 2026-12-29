@@ -15,7 +15,7 @@ struct ImportFoldersView: View {
 
 	// MARK: Body
 	var body: some View {
-		NBList(.localized("Import Folders")) {
+		NBList(String.localized("Import Folders")) {
 			Section {
 				ForEach(ImportFolder.allCases) { folder in
 					ImportFolderCellView(folder: folder, name: _names[folder]) {
@@ -26,7 +26,7 @@ struct ImportFoldersView: View {
 					}
 				}
 			} footer: {
-				Text(.localized("Give a type its own folder and its picker always opens there. Anything left unset reopens wherever you last browsed, which iOS shares across every picker. Swipe a row to clear it."))
+				Text(verbatim: .localized("Give a type its own folder and its picker always opens there. Anything left unset reopens wherever you last browsed, which iOS shares across every picker. Swipe a row to clear it."))
 			}
 
 			if !_names.isEmpty {
@@ -35,10 +35,10 @@ struct ImportFoldersView: View {
 						ImportFolder.allCases.forEach { $0.clear() }
 						_reload()
 					} label: {
-						Label(.localized("Clear All Folders"), systemImage: "xmark.circle")
+						Label(String.localized("Clear All Folders"), systemImage: "xmark.circle")
 					}
 				} footer: {
-					Text(.localized("Puts every type back to reopening where you last browsed."))
+					Text(verbatim: .localized("Puts every type back to reopening where you last browsed."))
 				}
 			}
 		}
@@ -69,11 +69,11 @@ private struct ImportFolderCellView: View {
 
 	// MARK: Body
 	var body: some View {
-		RowButton(folder.title, systemImage: folder.icon, value: name ?? .localized("Last Used"), action: onSelect)
+		RowButton(folder.title, systemImage: folder.icon, value: name ?? String.localized("Last Used"), action: onSelect)
 		.swipeActions(edge: .trailing) {
 			if name != nil {
 				Button(role: .destructive, action: onClear) {
-					Label(.localized("Clear"), systemImage: "xmark.circle")
+					Label(String.localized("Clear"), systemImage: "xmark.circle")
 				}
 			}
 		}

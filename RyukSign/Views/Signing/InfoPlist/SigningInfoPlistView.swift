@@ -41,16 +41,16 @@ struct SigningInfoPlistView: View {
 		// Reading the overrides parses a plist blob, so the whole screen renders off one snapshot.
 		let merged = MergedInfoPlist(original: _original, options: options)
 
-		NBList(.localized("Info.plist")) {
+		NBList(String.localized("Info.plist")) {
 			Section {
 				NavigationLink {
 					SigningInfoPlistBackgroundModesView(options: $options, original: _original)
 				} label: {
-					Text(.localized("Background Modes"))
+					Text(verbatim: .localized("Background Modes"))
 				}
 				.badge(merged.backgroundModes.count)
 			} footer: {
-				Text(.localized("These changes are written into the app's Info.plist before it is signed. Editing keys the app relies on can stop it from launching."))
+				Text(verbatim: .localized("These changes are written into the app's Info.plist before it is signed. Editing keys the app relies on can stop it from launching."))
 			}
 
 			Section {
@@ -62,7 +62,7 @@ struct SigningInfoPlistView: View {
 		.searchable(
 			text: $_query,
 			placement: .navigationBarDrawer(displayMode: .automatic),
-			prompt: Text(.localized("Search Keys"))
+			prompt: Text(verbatim: .localized("Search Keys"))
 		)
 		.dismissableKeyboard()
 		.toolbar {
@@ -120,13 +120,13 @@ extension SigningInfoPlistView {
 	@ToolbarContentBuilder
 	private func _toolbar(for merged: MergedInfoPlist) -> some ToolbarContent {
 		ToolbarItem(placement: .topBarLeading) {
-			Button(_editMode.isEditing ? .localized("Done") : .localized("Select")) {
+			Button(_editMode.isEditing ? String.localized("Done") : String.localized("Select")) {
 				_toggleSelectMode()
 			}
 		}
 		if _editMode.isEditing {
 			NBToolbarMenu(
-				.localized("More"),
+				String.localized("More"),
 				systemImage: "ellipsis",
 				style: .icon,
 				placement: .topBarTrailing
@@ -147,7 +147,7 @@ extension SigningInfoPlistView {
 				.disabled(changedCount == 0)
 			}
 			NBToolbarMenu(
-				.localized("Add"),
+				String.localized("Add"),
 				systemImage: "plus",
 				style: .icon,
 				placement: .topBarTrailing
@@ -159,7 +159,7 @@ extension SigningInfoPlistView {
 
 	@ViewBuilder
 	private func _selectionActions(for merged: MergedInfoPlist) -> some View {
-		Button(.localized("Copy"), systemImage: "doc.on.doc") {
+		Button(String.localized("Copy"), systemImage: "doc.on.doc") {
 			_clipboard.set(_selectedKeys.reduce(into: [String: Any]()) { result, key in
 				result[key] = merged.value(for: key)
 			})
@@ -167,13 +167,13 @@ extension SigningInfoPlistView {
 		}
 		.disabled(_selectedKeys.isEmpty)
 
-		Button(.localized("Reset"), systemImage: "arrow.uturn.backward") {
+		Button(String.localized("Reset"), systemImage: "arrow.uturn.backward") {
 			_selectedKeys.forEach { _reset($0) }
 			_toggleSelectMode()
 		}
 		.disabled(!_selectedKeys.contains(where: merged.isEdited))
 
-		Button(.localized("Delete"), systemImage: "trash", role: .destructive) {
+		Button(String.localized("Delete"), systemImage: "trash", role: .destructive) {
 			_selectedKeys.forEach { _remove($0) }
 			_toggleSelectMode()
 		}
@@ -181,10 +181,10 @@ extension SigningInfoPlistView {
 
 		Divider()
 
-		Button(.localized("Select All"), systemImage: "checkmark.circle") {
+		Button(String.localized("Select All"), systemImage: "checkmark.circle") {
 			_selectedKeys = Set(_keys(in: merged))
 		}
-		Button(.localized("Deselect All"), systemImage: "circle") {
+		Button(String.localized("Deselect All"), systemImage: "circle") {
 			_selectedKeys.removeAll()
 		}
 		.disabled(_selectedKeys.isEmpty)
@@ -192,16 +192,16 @@ extension SigningInfoPlistView {
 
 	@ViewBuilder
 	private func _addMenu(for merged: MergedInfoPlist) -> some View {
-		Button(.localized("Add Entry"), systemImage: "plus") {
+		Button(String.localized("Add Entry"), systemImage: "plus") {
 			_presentDraft(kind: .string)
 		}
-		Button(.localized("Add Dictionary"), systemImage: "curlybraces") {
+		Button(String.localized("Add Dictionary"), systemImage: "curlybraces") {
 			_presentDraft(kind: .dictionary)
 		}
-		Button(.localized("Add Array"), systemImage: "list.bullet") {
+		Button(String.localized("Add Array"), systemImage: "list.bullet") {
 			_presentDraft(kind: .array)
 		}
-		Menu(.localized("Common Keys")) {
+		Menu(String.localized("Common Keys")) {
 			ForEach(InfoPlistCommonKeys.groups, id: \.title) { group in
 				Menu(group.title) {
 					ForEach(group.keys.filter { merged.value(for: $0.key) == nil }) { entry in
@@ -213,20 +213,20 @@ extension SigningInfoPlistView {
 			}
 		}
 		if !_clipboard.entries.isEmpty {
-			Button(.localized("Paste"), systemImage: "doc.on.clipboard") {
+			Button(String.localized("Paste"), systemImage: "doc.on.clipboard") {
 				_clipboard.entries.forEach { _set($0.value, for: $0.key, replacing: nil) }
 			}
 		}
 
 		Divider()
 
-		Button(.localized("Edit Raw"), systemImage: "chevron.left.forwardslash.chevron.right") {
+		Button(String.localized("Edit Raw"), systemImage: "chevron.left.forwardslash.chevron.right") {
 			_showsRaw = true
 			_isDraftPresenting = true
 		}
 
 		if options.infoPlistChangeCount > 0 {
-			Button(.localized("Reset All Changes"), systemImage: "arrow.triangle.2.circlepath", role: .destructive) {
+			Button(String.localized("Reset All Changes"), systemImage: "arrow.triangle.2.circlepath", role: .destructive) {
 				options.infoPlistOverrides = nil
 				options.infoPlistRemovals = nil
 			}
@@ -269,14 +269,14 @@ extension SigningInfoPlistView {
 				Button(role: .destructive) {
 					_remove(key)
 				} label: {
-					Label(.localized("Remove"), systemImage: "trash")
+					Label(String.localized("Remove"), systemImage: "trash")
 				}
 			}
 			if merged.isEdited(key) {
 				Button {
 					_reset(key)
 				} label: {
-					Label(.localized("Reset"), systemImage: "arrow.uturn.backward")
+					Label(String.localized("Reset"), systemImage: "arrow.uturn.backward")
 				}
 				.tint(.blue)
 			}

@@ -62,7 +62,7 @@ enum TabEnum: String, CaseIterable, Hashable, Codable, Identifiable {
 		case .files: FilesView()
 		case .downloads: DownloadsView()
 		case .settings: SettingsView()
-		case .certificates: NBNavigationView(.localized("Certificates")) { CertificatesView() }
+		case .certificates: NBNavigationView(String.localized("Certificates")) { CertificatesView() }
 		}
 	}
 

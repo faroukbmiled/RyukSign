@@ -72,7 +72,7 @@ struct SigningEntitlementsEditorView: View {
 
 	// MARK: Body
 	var body: some View {
-		NBList(.localized("Entries")) {
+		NBList(String.localized("Entries")) {
 			ForEach(_keys, id: \.self) { key in
 				_row(for: key)
 			}
@@ -80,7 +80,7 @@ struct SigningEntitlementsEditorView: View {
 		.searchable(
 			text: $_query,
 			placement: .navigationBarDrawer(displayMode: .automatic),
-			prompt: Text(.localized("Search Entitlements"))
+			prompt: Text(verbatim: .localized("Search Entitlements"))
 		)
 		.dismissableKeyboard()
 		.toolbar {
@@ -111,15 +111,15 @@ struct SigningEntitlementsEditorView: View {
 			titleVisibility: .visible
 		) {
 			if _detailMatch == .differs, let key = _detailKey {
-				Button(.localized("Reset to Certificate Value")) {
+				Button(String.localized("Reset to Certificate Value")) {
 					_resetToCertificateValue(key)
 				}
 			}
-			Button(.localized("Cancel"), role: .cancel) {}
+			Button(String.localized("Cancel"), role: .cancel) {}
 		} message: {
-			Text(_detailMatch == .missing
-				? .localized("Not granted by the selected certificate's provisioning profile")
-				: .localized("Value differs from the selected certificate's provisioning profile"))
+			Text(verbatim: _detailMatch == .missing
+				? String.localized("Not granted by the selected certificate's provisioning profile")
+				: String.localized("Value differs from the selected certificate's provisioning profile"))
 		}
 		.onAppear(perform: _load)
 	}
@@ -130,13 +130,13 @@ extension SigningEntitlementsEditorView {
 	@ToolbarContentBuilder
 	private var _toolbar: some ToolbarContent {
 		ToolbarItem(placement: .topBarLeading) {
-			Button(_editMode.isEditing ? .localized("Done") : .localized("Select")) {
+			Button(_editMode.isEditing ? String.localized("Done") : String.localized("Select")) {
 				_toggleSelectMode()
 			}
 		}
 		if _editMode.isEditing {
 			NBToolbarMenu(
-				.localized("More"),
+				String.localized("More"),
 				systemImage: "ellipsis",
 				style: .icon,
 				placement: .topBarTrailing
@@ -155,7 +155,7 @@ extension SigningEntitlementsEditorView {
 				.disabled(_flaggedCount == 0)
 			}
 			NBToolbarMenu(
-				.localized("Add"),
+				String.localized("Add"),
 				systemImage: "plus",
 				style: .icon,
 				placement: .topBarTrailing
@@ -167,19 +167,19 @@ extension SigningEntitlementsEditorView {
 
 	@ViewBuilder
 	private var _selectionActions: some View {
-		Button(.localized("Copy"), systemImage: "doc.on.doc") {
+		Button(String.localized("Copy"), systemImage: "doc.on.doc") {
 			_clipboard.set(_dict.filter { _selectedKeys.contains($0.key) })
 			_toggleSelectMode()
 		}
 		.disabled(_selectedKeys.isEmpty)
 
-		Button(.localized("Reset to Certificate Value"), systemImage: "arrow.uturn.backward") {
+		Button(String.localized("Reset to Certificate Value"), systemImage: "arrow.uturn.backward") {
 			_resetToCertificateValues(_selectedKeys)
 			_toggleSelectMode()
 		}
 		.disabled(_selectedKeys.isDisjoint(with: _mismatchedKeys))
 
-		Button(.localized("Delete"), systemImage: "trash", role: .destructive) {
+		Button(String.localized("Delete"), systemImage: "trash", role: .destructive) {
 			_delete(_selectedKeys)
 			_toggleSelectMode()
 		}
@@ -187,10 +187,10 @@ extension SigningEntitlementsEditorView {
 
 		Divider()
 
-		Button(.localized("Select All"), systemImage: "checkmark.circle") {
+		Button(String.localized("Select All"), systemImage: "checkmark.circle") {
 			_selectedKeys = Set(_keys)
 		}
-		Button(.localized("Deselect All"), systemImage: "circle") {
+		Button(String.localized("Deselect All"), systemImage: "circle") {
 			_selectedKeys.removeAll()
 		}
 		.disabled(_selectedKeys.isEmpty)
@@ -198,17 +198,17 @@ extension SigningEntitlementsEditorView {
 
 	@ViewBuilder
 	private var _addMenu: some View {
-		Button(.localized("Add Entry"), systemImage: "plus") {
+		Button(String.localized("Add Entry"), systemImage: "plus") {
 			_present(.string)
 		}
-		Button(.localized("Add Dictionary"), systemImage: "curlybraces") {
+		Button(String.localized("Add Dictionary"), systemImage: "curlybraces") {
 			_present(.dictionary)
 		}
-		Button(.localized("Add Array"), systemImage: "list.bullet") {
+		Button(String.localized("Add Array"), systemImage: "list.bullet") {
 			_present(.array)
 		}
 		if !_otherFiles.isEmpty {
-			Menu(.localized("Merge From Library")) {
+			Menu(String.localized("Merge From Library")) {
 				ForEach(_otherFiles) { other in
 					Button(other.name) {
 						_merge(_manager.load(other))
@@ -216,26 +216,26 @@ extension SigningEntitlementsEditorView {
 				}
 			}
 		}
-		Button(.localized("Import File"), systemImage: "square.and.arrow.down") {
+		Button(String.localized("Import File"), systemImage: "square.and.arrow.down") {
 			DocumentPicker.open([.xmlPropertyList, .plist, .entitlements, .mobileProvision, .json], folder: .entitlements) { urls in
 				guard let url = urls.first else { return }
 				_importMerge(from: url)
 			}
 		}
 		if !_clipboard.entries.isEmpty {
-			Button(.localized("Paste"), systemImage: "doc.on.clipboard") {
+			Button(String.localized("Paste"), systemImage: "doc.on.clipboard") {
 				_merge(_clipboard.entries)
 			}
 		}
 		Divider()
 
-		Button(.localized("Edit Raw"), systemImage: "chevron.left.forwardslash.chevron.right") {
+		Button(String.localized("Edit Raw"), systemImage: "chevron.left.forwardslash.chevron.right") {
 			_showsRaw = true
 			_isAddingPresenting = true
 		}
 
 		if !_mismatchedKeys.isEmpty {
-			Button(.localized("Reset All Mismatched"), systemImage: "arrow.triangle.2.circlepath") {
+			Button(String.localized("Reset All Mismatched"), systemImage: "arrow.triangle.2.circlepath") {
 				_resetAllMismatched()
 			}
 		}
@@ -262,7 +262,7 @@ extension SigningEntitlementsEditorView {
 
 	private func _importMerge(from url: URL) {
 		guard let dict = EntitlementsManager.parseEntitlements(from: url) else {
-			Toast.error(.localized("Couldn't read entitlements from that file"))
+			Toast.error(String.localized("Couldn't read entitlements from that file"))
 			return
 		}
 		_merge(dict)
@@ -356,7 +356,7 @@ extension SigningEntitlementsEditorView {
 				_dict.removeValue(forKey: key)
 				_save()
 			} label: {
-				Label(.localized("Delete"), systemImage: "trash")
+				Label(String.localized("Delete"), systemImage: "trash")
 			}
 		}
 	}

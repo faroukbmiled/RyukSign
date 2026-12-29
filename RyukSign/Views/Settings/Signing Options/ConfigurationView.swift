@@ -19,15 +19,15 @@ struct ConfigurationView: View {
 	
 	// MARK: Body
     var body: some View {
-		NBList(.localized("Signing Options")) {
+		NBList(String.localized("Signing Options")) {
             Section {
                 NavigationLink(destination: SigningPresetsView()) {
-                    Label(.localized("Presets"), systemImage: "square.stack")
+                    Label(String.localized("Presets"), systemImage: "square.stack")
                 }
-                .settingsAnchor(.localized("Presets"))
+                .settingsAnchor(String.localized("Presets"))
                 .badge(_presets.presets.count)
             } footer: {
-                Text(.localized("Save signing settings and reuse them when signing."))
+                Text(verbatim: .localized("Save signing settings and reuse them when signing."))
             }
             Section {
                 NavigationLink(destination: ConfigurationDictView(
@@ -36,32 +36,32 @@ struct ConfigurationView: View {
                         dataDict: $_optionsManager.options.displayNames
                     )
                 ) {
-                    Label(.localized("Display Names"), systemImage: "character.cursor.ibeam")
+                    Label(String.localized("Display Names"), systemImage: "character.cursor.ibeam")
                 }
-                .settingsAnchor(.localized("Display Names"))
+                .settingsAnchor(String.localized("Display Names"))
                 NavigationLink(destination: ConfigurationDictView(
                         title: .localized("Identifiers"),
                         keyKind: .identifier,
                         dataDict: $_optionsManager.options.identifiers
                     )
                 ) {
-                    Label(.localized("Identifiers"), systemImage: "person.text.rectangle")
+                    Label(String.localized("Identifiers"), systemImage: "person.text.rectangle")
                 }
-                .settingsAnchor(.localized("Identifiers"))
+                .settingsAnchor(String.localized("Identifiers"))
             }footer: {
-                Text(.localized("This allows you to set rules for automatically replacing the Bundle ID/Display Name when signing an app."))
+                Text(verbatim: .localized("This allows you to set rules for automatically replacing the Bundle ID/Display Name when signing an app."))
             }
             Section {
-                Toggle(.localized("Library Identifiers"), systemImage: "books.vertical", isOn: $_libraryIdentifiers)
-                    .settingsAnchor(.localized("Library Identifiers"))
+                Toggle(String.localized("Library Identifiers"), systemImage: "books.vertical", isOn: $_libraryIdentifiers)
+                    .settingsAnchor(String.localized("Library Identifiers"))
             } footer: {
-                Text(.localized("Suggest bundle IDs from other copies of the same app."))
+                Text(verbatim: .localized("Suggest bundle IDs from other copies of the same app."))
             }
             Section {
-                Toggle(.localized("Show Logs While Signing"), systemImage: "text.alignleft", isOn: $_autoShowLogs)
-                    .settingsAnchor(.localized("Show Logs While Signing"))
+                Toggle(String.localized("Show Logs While Signing"), systemImage: "text.alignleft", isOn: $_autoShowLogs)
+                    .settingsAnchor(String.localized("Show Logs While Signing"))
             } footer: {
-                Text(.localized("Automatically open a live log console when signing starts. You can also open it from the Show Logs button while a sign is running."))
+                Text(verbatim: .localized("Automatically open a live log console when signing starts. You can also open it from the Show Logs button while a sign is running."))
             }
             SigningOptionsView(options: $_optionsManager.options)
 		}
@@ -73,7 +73,7 @@ struct ConfigurationView: View {
 				}
 			}
 			NBToolbarMenu(
-				.localized("PPQ Protection"),
+				String.localized("PPQ Protection"),
 				systemImage: "character.textbox",
 				style: .icon,
 				placement: .topBarTrailing
@@ -95,10 +95,10 @@ extension ConfigurationView {
 	@ViewBuilder
 	private func _randomMenuItem() -> some View {
 		Section(_optionsManager.options.ppqString) {
-			Button(.localized("Change")) {
+			Button(String.localized("Change")) {
 				isRandomAlertPresenting = true
 			}
-			Button(.localized("Copy")) {
+			Button(String.localized("Copy")) {
 				UIPasteboard.general.string = _optionsManager.options.ppqString
 			}
 		}
@@ -106,13 +106,13 @@ extension ConfigurationView {
 	
 	@ViewBuilder
 	private func _randomMenuAlert() -> some View {
-		TextField(.localized("String"), text: $randomString)
-		Button(.localized("Save")) {
+		TextField(String.localized("String"), text: $randomString)
+		Button(String.localized("Save")) {
 			if !randomString.isEmpty {
 				_optionsManager.options.ppqString = randomString
 			}
 		}
 		
-		Button(.localized("Cancel"), role: .cancel) {}
+		Button(String.localized("Cancel"), role: .cancel) {}
 	}
 }

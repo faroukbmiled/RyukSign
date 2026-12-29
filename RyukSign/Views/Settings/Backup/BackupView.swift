@@ -21,17 +21,17 @@ struct BackupView: View {
 
 	// MARK: Body
 	var body: some View {
-		NBList(.localized("Backup & Restore")) {
+		NBList(String.localized("Backup & Restore")) {
 			Section {
 				Button {
 					_pendingExport = nil
 					_showExportPicker = true
 				} label: {
-					Label(.localized("Create Backup"), systemImage: "square.and.arrow.up")
+					Label(String.localized("Create Backup"), systemImage: "square.and.arrow.up")
 				}
-				.settingsAnchor(.localized("Create Backup"))
+				.settingsAnchor(String.localized("Create Backup"))
 			} footer: {
-				Text(.localized("Saves what you pick to one file. Signed and imported apps aren't included."))
+				Text(verbatim: .localized("Saves what you pick to one file. Signed and imported apps aren't included."))
 			}
 
 			Section {
@@ -47,11 +47,11 @@ struct BackupView: View {
 						}
 					}
 				} label: {
-					Label(.localized("Restore from Backup"), systemImage: "square.and.arrow.down")
+					Label(String.localized("Restore from Backup"), systemImage: "square.and.arrow.down")
 				}
-				.settingsAnchor(.localized("Restore from Backup"))
+				.settingsAnchor(String.localized("Restore from Backup"))
 			} footer: {
-				Text(.localized("Open a backup file, then pick what comes back."))
+				Text(verbatim: .localized("Open a backup file, then pick what comes back."))
 			}
 		}
 		.disabled(_isWorking)
@@ -86,12 +86,12 @@ struct BackupView: View {
 				}
 			)
 		}
-		.alert(.localized("Backup Password"), isPresented: $_showRestorePassword) {
-			SecureField(.localized("Password"), text: $_password)
-			Button(.localized("Cancel"), role: .cancel) {}
-			Button(.localized("Continue")) { _openBackup() }
+		.alert(String.localized("Backup Password"), isPresented: $_showRestorePassword) {
+			SecureField(String.localized("Password"), text: $_password)
+			Button(String.localized("Cancel"), role: .cancel) {}
+			Button(String.localized("Continue")) { _openBackup() }
 		} message: {
-			Text(.localized("Enter the password this backup was encrypted with."))
+			Text(verbatim: .localized("Enter the password this backup was encrypted with."))
 		}
 	}
 
@@ -102,8 +102,8 @@ struct BackupView: View {
 				Color(.systemBackground).opacity(0.6).ignoresSafeArea()
 				VStack(spacing: 14) {
 					ProgressView()
-					Text(.localized("Working…"))
-						.font(.footnote)
+					Text(verbatim: .localized("Working…"))
+						.font(.wasm(.footnote))
 						.foregroundStyle(.secondary)
 				}
 				.padding(24)
@@ -130,7 +130,7 @@ struct BackupView: View {
 					components: pending.components
 				)
 				_isWorking = false
-				Toast.success(.localized("Backup created"))
+				Toast.success(String.localized("Backup created"))
 				DocumentPicker.export([url])
 			} catch {
 				_isWorking = false
@@ -148,7 +148,7 @@ struct BackupView: View {
 				let archive = try await BackupManager.shared.open(url, password: password)
 				_isWorking = false
 				guard !archive.contents.isEmpty else {
-					Toast.error(.localized("This backup is empty."))
+					Toast.error(String.localized("This backup is empty."))
 					return
 				}
 				_archive = archive

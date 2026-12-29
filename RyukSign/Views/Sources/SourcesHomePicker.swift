@@ -14,11 +14,11 @@ struct SourcesLayoutPicker: View {
 
 	var body: some View {
 		Picker(selection: $_isGrid.animation()) {
-			Label(.localized("List"), systemImage: "list.bullet").tag(false)
-			Label(.localized("Grid"), systemImage: "square.grid.2x2").tag(true)
+			Label(String.localized("List"), systemImage: "list.bullet").tag(false)
+			Label(String.localized("Grid"), systemImage: "square.grid.2x2").tag(true)
 		} label: {
 			HStack(spacing: 8) {
-				Text(.localized("Layout"))
+				Text(verbatim: .localized("Layout"))
 				NewTag(setting: "sourcesLayout")
 			}
 		}
@@ -31,18 +31,18 @@ struct SourcesHomePicker: View {
 
 	var body: some View {
 		Picker(selection: $_collections.home) {
-			Label(.localized("Repositories"), systemImage: "list.bullet").tag(SourcesHome.list)
-			Label(.localized("All Repositories"), systemImage: "square.stack").tag(SourcesHome.all)
-			Label(.localized("Favorite Apps"), systemImage: "star").tag(SourcesHome.favorites)
+			Label(String.localized("Repositories"), systemImage: "list.bullet").tag(SourcesHome.list)
+			Label(String.localized("All Repositories"), systemImage: "square.stack").tag(SourcesHome.all)
+			Label(String.localized("Favorite Apps"), systemImage: "star").tag(SourcesHome.favorites)
 			ForEach(_collections.groups) { group in
 				Label(group.name, systemImage: "rectangle.stack").tag(SourcesHome.group(group.id))
 			}
 		} label: {
 			if isInMenu {
-				Label(.localized("Default View"), systemImage: "house")
+				Label(String.localized("Default View"), systemImage: "house")
 			} else {
 				HStack(spacing: 8) {
-					Text(.localized("Default View"))
+					Text(verbatim: .localized("Default View"))
 					NewTag(setting: "sourcesHome")
 				}
 			}
@@ -66,7 +66,7 @@ struct SourceCollectionIcon: View {
 		Group {
 			if icons.isEmpty {
 				Image(systemName: systemImage)
-					.font(.system(size: size * 0.4, weight: .semibold))
+					.font(.wasm(size: size * 0.4, weight: .semibold))
 					.foregroundStyle(.tint)
 			} else {
 				LazyVGrid(columns: Array(repeating: GridItem(.fixed(_cell), spacing: _gap), count: 2), spacing: _gap) {
@@ -78,6 +78,7 @@ struct SourceCollectionIcon: View {
 								Image("App_Unknown").resizable().scaledToFill()
 							}
 						}
+						.processors([.resize(width: _cell * 3)])
 						.frame(width: _cell, height: _cell)
 						.clipShape(RoundedRectangle(cornerRadius: _cell * 0.26, style: .continuous))
 					}
@@ -91,7 +92,7 @@ struct SourceCollectionIcon: View {
 		.overlay(alignment: .bottomTrailing) {
 			if let badge {
 				Image(systemName: badge)
-					.font(.system(size: size * 0.2, weight: .bold))
+					.font(.wasm(size: size * 0.2, weight: .bold))
 					.foregroundStyle(.white)
 					.frame(width: size * 0.36, height: size * 0.36)
 					.background(Color.orange, in: Circle())

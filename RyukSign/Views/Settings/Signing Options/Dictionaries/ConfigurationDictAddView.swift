@@ -26,15 +26,15 @@ struct ConfigurationDictAddView: View {
 
 	// MARK: Body
     var body: some View {
-		NBList(.localized("New")) {
+		NBList(String.localized("New")) {
 			Section {
-				TextField(.localized("Value"), text: $_newKey)
-				TextField(.localized("Replacement"), text: $_newValue)
+				TextField(String.localized("Value"), text: $_newKey)
+				TextField(String.localized("Replacement"), text: $_newValue)
 			}
 			.autocapitalization(.none)
 
 			Section {
-				Button(.localized("Choose from Library"), systemImage: "square.grid.2x2") {
+				Button(String.localized("Choose from Library"), systemImage: "square.grid.2x2") {
 					_isLibraryPickerPresenting = true
 				}
 			}
@@ -47,7 +47,7 @@ struct ConfigurationDictAddView: View {
 		.dismissableKeyboard()
 		.toolbar {
 			NBToolbarButton(
-				.localized("Save"),
+				String.localized("Save"),
 				style: .text,
 				placement: .confirmationAction,
 				isDisabled: saveButtonDisabled

@@ -45,7 +45,7 @@ final class AppOffload: ObservableObject {
 			let freed = await Task.detached(priority: .userInitiated) {
 				targets.reduce(Int64(0)) { $0 + Self._empty($1.bundle) }
 			}.value
-			Toast.success(.localized("Freed %@", arguments: freed.formattedFileSize), systemImage: "externaldrive.badge.checkmark")
+			Toast.success(String.localized("Freed %@", arguments: freed.formattedFileSize), systemImage: "externaldrive.badge.checkmark")
 		}
 	}
 

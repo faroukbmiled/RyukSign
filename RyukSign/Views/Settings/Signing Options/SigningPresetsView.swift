@@ -18,10 +18,10 @@ struct SigningPresetsView: View {
 			ForEach(_manager.presets) { preset in
 				Text(preset.name)
 					.swipeActions(edge: .trailing) {
-						Button(.localized("Delete"), systemImage: "trash", role: .destructive) {
+						Button(String.localized("Delete"), systemImage: "trash", role: .destructive) {
 							_manager.delete(preset)
 						}
-						Button(.localized("Rename"), systemImage: "pencil") {
+						Button(String.localized("Rename"), systemImage: "pencil") {
 							_name = preset.name
 							_renaming = preset
 						}
@@ -29,28 +29,28 @@ struct SigningPresetsView: View {
 					}
 			}
 		}
-		.navigationTitle(.localized("Presets"))
+		.navigationTitle(String.localized("Presets"))
 		.navigationBarTitleDisplayMode(.inline)
 		.overlay {
 			if _manager.presets.isEmpty {
 				NBContentUnavailable(
-					.localized("No Presets"),
+					String.localized("No Presets"),
 					systemImage: "square.stack",
-					description: .localized("Save signing settings from the Presets menu.")
+					description: String.localized("Save signing settings from the Presets menu.")
 				)
 			}
 		}
 		.alert(
-			.localized("Rename"),
+			String.localized("Rename"),
 			isPresented: Binding(get: { _renaming != nil }, set: { if !$0 { _renaming = nil } })
 		) {
-			TextField(.localized("Name"), text: $_name)
-			Button(.localized("Save")) {
+			TextField(String.localized("Name"), text: $_name)
+			Button(String.localized("Save")) {
 				let name = _name.trimmingCharacters(in: .whitespacesAndNewlines)
 				guard let preset = _renaming, !name.isEmpty else { return }
 				_manager.rename(preset, to: name)
 			}
-			Button(.localized("Cancel"), role: .cancel) {}
+			Button(String.localized("Cancel"), role: .cancel) {}
 		}
 	}
 }

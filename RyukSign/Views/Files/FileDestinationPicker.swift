@@ -50,16 +50,16 @@ private struct _Folder: View {
 		}
 		.overlay {
 			if _folders.isEmpty {
-				Text(.localized("No Folders"))
+				Text(verbatim: .localized("No Folders"))
 					.foregroundStyle(.secondary)
 			}
 		}
 		.navigationTitle(title)
 		.navigationBarTitleDisplayMode(.inline)
 		.toolbar {
-			ToolbarItem(placement: .cancellationAction) { Button(.localized("Cancel"), action: onCancel) }
+			ToolbarItem(placement: .cancellationAction) { Button(String.localized("Cancel"), action: onCancel) }
 			ToolbarItem(placement: .bottomBar) {
-				Button(transfer.copying ? .localized("Copy Here") : .localized("Move Here")) {
+				Button(transfer.copying ? String.localized("Copy Here") : String.localized("Move Here")) {
 					onPick(url)
 				}
 				.fontWeight(.semibold)

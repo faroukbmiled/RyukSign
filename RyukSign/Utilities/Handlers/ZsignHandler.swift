@@ -31,7 +31,7 @@ final class ZsignHandler {
 			return
 		}
 		
-		SigningLog.shared.info(.localized("Removing injected dylibs"))
+		SigningLog.shared.info(String.localized("Removing injected dylibs"))
 
 		let bundle = Bundle(url: _appUrl)
 		let execPath = _appUrl.appendingPathComponent(bundle?.exec ?? "").relativePath

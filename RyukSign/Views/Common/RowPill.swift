@@ -20,7 +20,7 @@ struct RowPill: View {
 		switch style {
 		case .plain: .wasmAction
 		case .prominent: .wasmAction
-		case .quiet: .secondary
+		case .quiet: Color.wasmAction.opacity(0.55)
 		}
 	}
 
@@ -29,7 +29,7 @@ struct RowPill: View {
 			if let systemImage { Image(systemName: systemImage) }
 			Text(title)
 		}
-		.font(.headline.bold())
+		.font(.wasm(.headline).bold())
 		.lineLimit(1)
 		.fixedSize()
 		.foregroundStyle(_foreground)

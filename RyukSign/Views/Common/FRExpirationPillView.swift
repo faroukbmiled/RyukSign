@@ -16,7 +16,7 @@ struct FRExpirationPillView: View {
 	
 	var body: some View {
 		let textLabel = revoked
-		? .localized("Revoked")
+		? String.localized("Revoked")
 		: expiration?.formatted ?? title
 		
 		let textForeground = (expiration == nil)
@@ -29,7 +29,7 @@ struct FRExpirationPillView: View {
 		
 		Text(textLabel)
 			.lineLimit(0)
-			.font(.headline.bold())
+			.font(.wasm(.headline).bold())
 			.foregroundStyle(textForeground)
 			.padding(.horizontal, 12)
 			.padding(.vertical, 6)

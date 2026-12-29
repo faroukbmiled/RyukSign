@@ -93,7 +93,7 @@ extension SourceAppsTableRepresentableView.Coordinator {
             headerView?.contentConfiguration = UIHostingConfiguration {
                 HStack {
                     Text(verbatim: title)
-                        .font(.headline)
+                        .font(.wasm(.headline))
                     Spacer()
                 }
             }
@@ -154,7 +154,7 @@ extension SourceAppsTableRepresentableView.Coordinator {
             let isFavorite = collections.isFavorite(app, in: entry.source)
             var top: [UIMenuElement] = [
                 UIAction(
-                    title: isFavorite ? .localized("Unfavorite") : .localized("Favorite"),
+                    title: isFavorite ? String.localized("Unfavorite") : String.localized("Favorite"),
                     image: UIImage(systemName: isFavorite ? "star.slash" : "star")
                 ) { _ in collections.toggleFavorite(app, in: entry.source) }
             ]
@@ -207,7 +207,7 @@ extension SourceAppsTableRepresentableView.Coordinator {
             if AppUpdateChecker.shared.libraryKeys.contains(bundleID) {
                 let isIgnored = SkippedUpdatesManager.shared.isIgnored(bundleID)
                 bottom.append(UIAction(
-                    title: isIgnored ? .localized("Resume Updates") : .localized("Ignore Updates"),
+                    title: isIgnored ? String.localized("Resume Updates") : String.localized("Ignore Updates"),
                     image: UIImage(systemName: isIgnored ? "bell" : "bell.slash")
                 ) { _ in SkippedUpdatesManager.shared.toggle(bundleID) })
             }

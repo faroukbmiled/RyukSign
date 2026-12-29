@@ -35,10 +35,9 @@ struct AppPreview<Header: View, Overlay: View>: View {
 				_sampleBar
 				if let separate = prefs.separateTab {
 					Image(systemName: separate.roundIcon)
-						.font(.body.weight(.semibold))
+						.font(.wasm(.body).weight(.semibold))
 						.frame(width: 52, height: 52)
-						.background(.ultraThinMaterial, in: Circle())
-						.overlay { Circle().strokeBorder(.primary.opacity(0.12)) }
+						.modifier(ClearGlassCircle(interactive: false, tone: .adaptiveSurface))
 						.transition(.scale.combined(with: .opacity))
 				}
 			}
@@ -69,11 +68,11 @@ struct AppPreview<Header: View, Overlay: View>: View {
 			ForEach(_bar, id: \.self) { tab in
 				VStack(spacing: 3) {
 					_icon(for: tab)
-						.font(.system(size: _compact ? 17 : 20, weight: .semibold))
+						.font(.wasm(size: _compact ? 17 : 20, weight: .semibold))
 						.frame(height: 24)
 					if prefs.showsNames && !_compact {
 						Text(tab.title)
-							.font(.system(size: 10, weight: .medium))
+							.font(.wasm(size: 10, weight: .medium))
 							.lineLimit(1)
 							.minimumScaleFactor(0.7)
 					}
@@ -91,8 +90,7 @@ struct AppPreview<Header: View, Overlay: View>: View {
 			}
 		}
 		.padding(.horizontal, 6)
-		.background(.ultraThinMaterial, in: Capsule())
-		.overlay { Capsule().strokeBorder(.primary.opacity(0.12)) }
+		.wasmGlassSurface(corner: 26)
 		.frame(maxWidth: _compact ? 220 : .infinity)
 	}
 
@@ -106,7 +104,7 @@ struct AppPreview<Header: View, Overlay: View>: View {
 					.trim(from: 0, to: max(0.05, downloads.progress))
 					.stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
 					.rotationEffect(.degrees(-90))
-				Image(systemName: "arrow.down").font(.system(size: 9, weight: .bold))
+				Image(systemName: "arrow.down").font(.wasm(size: 9, weight: .bold))
 			}
 			.frame(width: 22, height: 22)
 		} else {
@@ -117,11 +115,11 @@ struct AppPreview<Header: View, Overlay: View>: View {
 	private var _page: some View {
 		VStack(alignment: .leading, spacing: 14) {
 			HStack {
-				Text(_selected.title).font(.title2.bold())
+				Text(_selected.title).font(.wasm(.title2).bold())
 				Spacer()
 				if profileButton == true {
 					Image(systemName: "person.crop.circle.fill")
-						.font(.title3)
+						.font(.wasm(.title3))
 						.foregroundStyle(.secondary)
 						.transition(.scale.combined(with: .opacity))
 				}

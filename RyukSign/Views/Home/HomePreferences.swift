@@ -234,6 +234,28 @@ enum WasmHeroStyle: String, CaseIterable {
 	}
 }
 
+/// What fills the full hero. Full Artwork is style A: the
+/// app's screenshot — or, with no screenshot, its icon symbol
+/// enlarged past the hero edges and dissolved into its own
+/// colours — IS the artwork, poster-style. Icons keeps the
+/// classic look: the app icon as a centred tile over a blurred
+/// field of its own colours. Full Artwork is the default.
+enum WasmHeroArtworkStyle: String, CaseIterable {
+	case fullArtwork
+	case icons
+
+	static let key = "wasm.heroArtworkStyle"
+	static var current: WasmHeroArtworkStyle {
+		WasmHeroArtworkStyle(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .fullArtwork
+	}
+	var title: String {
+		switch self {
+		case .fullArtwork: return .localized("Full Artwork")
+		case .icons: return .localized("Icons")
+		}
+	}
+}
+
 /// User-chosen Home background (photo or image link), stored like
 /// the profile picture: file in Documents, defaults keep the name
 /// and the source link. When set it sits UNDER the ambient hero

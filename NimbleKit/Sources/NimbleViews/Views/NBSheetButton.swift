@@ -47,14 +47,16 @@ public struct NBSheetButton: View {
 			}
 		}
 		.frame(maxWidth: .infinity, maxHeight: .infinity)
-		.background {
-			adaptiveGlassBackground(
-				tintColor: isEnabled ? backgroundColor : Color(uiColor: .quaternarySystemFill),
-				fallback: isEnabled ? backgroundColor : Color(uiColor: .quaternarySystemFill)
-			)
-		}
+		.background { adaptiveGlassBackground() }
 		.foregroundColor(foregroundColor)
+		.opacity(isEnabled ? 1 : 0.35)
 		.clipShape(RoundedRectangle(cornerRadius: _cornerRadius, style: .continuous))
+		.overlay {
+			if _style == .prominent {
+				RoundedRectangle(cornerRadius: _cornerRadius, style: .continuous)
+					.strokeBorder(Color.nbAction.opacity(0.55), lineWidth: 1.5)
+			}
+		}
 		.contentShape(RoundedRectangle(cornerRadius: _cornerRadius, style: .continuous))
 		.fontWeight(.semibold)
 		.frame(height: 50)
@@ -73,34 +75,45 @@ public struct NBSheetButton: View {
 	}
 
 	
-	private var backgroundColor: Color {
-		switch _style {
-		case .prominent: 	.accentColor
-		case .standard: 	Color(uiColor: .quaternarySystemFill)
-		}
-	}
-	
-	private var foregroundColor: Color {
-		switch _style {
-		case .prominent: 	.white
-		case .standard: 	.accentColor
-		}
-	}
+	/// White/black glass in both styles (the app-wide button
+	/// rule), inverted against the page: black glass +
+	/// white text in light mode, white glass + black text
+	/// in dark. Prominent is told apart by the monochrome
+	/// ring, never an accent fill.
+	private var foregroundColor: Color { .nbAction }
 
 	private var _cornerRadius: CGFloat { NBRadius.large }
 }
 
+/// Inverted button pair shared by the NimbleKit buttons
+/// so they match the app's WasmGlassButton exactly: white
+/// ground + black text in dark mode, black ground +
+/// white text in light mode.
+extension Color {
+	static let nbAction = Color(UIColor {
+		$0.userInterfaceStyle == .dark ? .black : .white
+	})
+	static let nbGlassSurface = Color(UIColor {
+		$0.userInterfaceStyle == .dark
+			? UIColor(white: 1, alpha: 1)
+			: UIColor(white: 0.04, alpha: 1)
+	})
+}
+
 private extension View {
 	@ViewBuilder
-	func adaptiveGlassBackground(
-		tintColor: Color,
-		fallback: Color
-	) -> some View {
+	func adaptiveGlassBackground() -> some View {
 		if #available(iOS 26.0, *) {
-			Color.clear
-				.glassEffect(.regular.tint(tintColor), in: .rect(cornerRadius: 28, style: .continuous))
+			Color.nbGlassSurface.opacity(0.55)
+				.glassEffect(.clear.interactive(),
+							 in: .rect(cornerRadius: NBRadius.large, style: .continuous))
 		} else {
-			fallback
+			ZStack {
+				RoundedRectangle(cornerRadius: NBRadius.large, style: .continuous)
+					.fill(.ultraThinMaterial)
+				RoundedRectangle(cornerRadius: NBRadius.large, style: .continuous)
+					.fill(Color.nbGlassSurface.opacity(0.55))
+			}
 		}
 	}
 }

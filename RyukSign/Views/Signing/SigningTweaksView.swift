@@ -25,14 +25,14 @@ struct SigningTweaksView: View {
 
 	// MARK: Body
 	var body: some View {
-		NBList(.localized("Tweaks")) {
+		NBList(String.localized("Tweaks")) {
 			_librarySection
 			_manualSection
 			_defaultsSection
 		}
 		.toolbar {
 			NBToolbarButton(
-				.localized("Add"),
+				String.localized("Add"),
 				systemImage: "plus",
 				style: .icon,
 				placement: .topBarTrailing
@@ -61,7 +61,7 @@ extension SigningTweaksView {
 	@ViewBuilder
 	private var _librarySection: some View {
 		NBSection(
-			.localized("From Library"),
+			String.localized("From Library"),
 			secondary: _specs.wrappedValue.isEmpty ? nil : "\(_specs.wrappedValue.count)"
 		) {
 			ForEach(_specs) { $spec in
@@ -71,10 +71,10 @@ extension SigningTweaksView {
 			Button {
 				_isLibraryPickerPresenting = true
 			} label: {
-				Label(.localized("Add From Library"), systemImage: "books.vertical")
+				Label(String.localized("Add From Library"), systemImage: "books.vertical")
 			}
 		} footer: {
-			Text(.localized("Tweaks pulled in by auto-inject rules. Tap one to choose exactly where it injects."))
+			Text(verbatim: .localized("Tweaks pulled in by auto-inject rules. Tap one to choose exactly where it injects."))
 		}
 	}
 
@@ -93,7 +93,7 @@ extension SigningTweaksView {
 					Text(spec.wrappedValue.displayName)
 						.lineLimit(1)
 					Text(_specSummary(spec.wrappedValue))
-						.font(.caption)
+						.font(.wasm(.caption))
 						.foregroundStyle(.secondary)
 				}
 			}
@@ -102,49 +102,49 @@ extension SigningTweaksView {
 			Button(role: .destructive) {
 				options.tweakInjections?.removeAll { $0.id == spec.wrappedValue.id }
 			} label: {
-				Label(.localized("Remove"), systemImage: "minus.circle")
+				Label(String.localized("Remove"), systemImage: "minus.circle")
 			}
 		}
 	}
 
 	@ViewBuilder
 	private var _manualSection: some View {
-		NBSection(.localized("Manual Tweaks")) {
+		NBSection(String.localized("Manual Tweaks")) {
 			if !options.injectionFiles.isEmpty {
 				ForEach(options.injectionFiles, id: \.absoluteString) { tweak in
 					_file(tweak: tweak)
 				}
 			} else {
 				Text(verbatim: .localized("No files chosen. Use + to add one just for this sign."))
-					.font(.footnote)
+					.font(.wasm(.footnote))
 					.foregroundColor(.disabled())
 			}
 
 			Toggle(isOn: $options.injectIntoExtensions) {
-				Label(.localized("Inject Into Extensions"), systemImage: "syringe")
+				Label(String.localized("Inject Into Extensions"), systemImage: "syringe")
 			}
 		} footer: {
-			Text(.localized("Files added here apply only to this sign. The toggle injects these manual tweaks into every app extension — library tweaks above use their own per-tweak target instead."))
+			Text(verbatim: .localized("Files added here apply only to this sign. The toggle injects these manual tweaks into every app extension — library tweaks above use their own per-tweak target instead."))
 		}
 	}
 
 	@ViewBuilder
 	private var _defaultsSection: some View {
-		NBSection(.localized("Defaults")) {
+		NBSection(String.localized("Defaults")) {
 			SigningOptionsView.picker(
-				.localized("Injection Path"),
+				String.localized("Injection Path"),
 				systemImage: "doc.badge.gearshape",
 				selection: $options.injectPath,
 				values: Options.InjectPath.allCases
 			)
 			SigningOptionsView.picker(
-				.localized("Injection Folder"),
+				String.localized("Injection Folder"),
 				systemImage: "folder.badge.gearshape",
 				selection: $options.injectFolder,
 				values: Options.InjectFolder.allCases
 			)
 		} footer: {
-			Text(.localized("Default injection path and folder. Library tweaks set to use custom settings override these."))
+			Text(verbatim: .localized("Default injection path and folder. Library tweaks set to use custom settings override these."))
 		}
 	}
 
@@ -170,7 +170,7 @@ extension SigningTweaksView {
 				}
 			}
 		} label: {
-			Label(.localized("Delete"), systemImage: "trash")
+			Label(String.localized("Delete"), systemImage: "trash")
 		}
 	}
 
@@ -188,7 +188,7 @@ extension SigningTweaksView {
 			: String.localized("%lld files", arguments: files.count)
 		let targetings = Set(files.filter { $0.enabled && $0.fileType.isInjectable }.map { _targetingLabel($0.config.targeting) })
 		guard let target = targetings.first else { return fileText }
-		let targetText = targetings.count == 1 ? target : .localized("mixed targets")
+		let targetText = targetings.count == 1 ? target : String.localized("mixed targets")
 		return "\(fileText) · \(targetText)"
 	}
 
@@ -198,8 +198,8 @@ extension SigningTweaksView {
 		case .all: return .localized("All extensions")
 		case .selected(let names):
 			return names.isEmpty
-			? .localized("No extensions selected")
-			: .localized("%lld extensions", arguments: names.count)
+			? String.localized("No extensions selected")
+			: String.localized("%lld extensions", arguments: names.count)
 		}
 	}
 }
@@ -243,29 +243,29 @@ private struct SigningLibraryTweakPicker: View {
 	private var _allIds: Set<UUID> { Set(_available.map { $0.id }) }
 
 	var body: some View {
-		NBNavigationView(.localized("Add From Library")) {
+		NBNavigationView(String.localized("Add From Library")) {
 			Group {
 				if manager.injectableTweaks.allSatisfy({ existingIds.contains($0.id) }) {
 					NBContentUnavailable(
-						.localized("Nothing to Add"),
+						String.localized("Nothing to Add"),
 						systemImage: "books.vertical",
 						description: .localized("Every tweak in your library is already added, disabled, or has no files.")
 					)
 					.frame(maxWidth: .infinity, maxHeight: .infinity)
 					.background(Color(.systemGroupedBackground).ignoresSafeArea())
 				} else {
-					NBList(.localized("Add From Library")) {
+					NBList(String.localized("Add From Library")) {
 						_pickerContent
 					}
-					.searchable(text: $_query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: Text(.localized("Search tweaks")))
+					.searchable(text: $_query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: Text(verbatim: .localized("Search tweaks")))
 				}
 			}
 			.toolbar {
 				ToolbarItem(placement: .topBarLeading) {
-					Button(.localized("Cancel")) { dismiss() }
+					Button(String.localized("Cancel")) { dismiss() }
 				}
 				ToolbarItem(placement: .topBarTrailing) {
-					Button(_selection.isEmpty ? .localized("Add") : String.localized("Add %lld", arguments: _selection.count)) {
+					Button(_selection.isEmpty ? String.localized("Add") : String.localized("Add %lld", arguments: _selection.count)) {
 						_addSelected()
 					}
 					.fontWeight(.semibold)
@@ -273,7 +273,7 @@ private struct SigningLibraryTweakPicker: View {
 				}
 				ToolbarItem(placement: .bottomBar) {
 					HStack {
-						Button(_selection == _allIds && !_allIds.isEmpty ? .localized("Deselect All") : .localized("Select All")) {
+						Button(_selection == _allIds && !_allIds.isEmpty ? String.localized("Deselect All") : String.localized("Select All")) {
 							withAnimation(.smooth) {
 								_selection = (_selection == _allIds) ? [] : _allIds
 							}
@@ -281,7 +281,7 @@ private struct SigningLibraryTweakPicker: View {
 						.disabled(_available.isEmpty)
 						Spacer()
 						Text(verbatim: .localized("%lld selected", arguments: _selection.count))
-							.font(.footnote)
+							.font(.wasm(.footnote))
 							.foregroundStyle(Color.primary.opacity(0.6))
 					}
 				}
@@ -292,10 +292,10 @@ private struct SigningLibraryTweakPicker: View {
 	@ViewBuilder
 	private var _pickerContent: some View {
 		if _isSearching {
-			NBSection(.localized("Results"), secondary: "\(_available.count)") {
+			NBSection(String.localized("Results"), secondary: "\(_available.count)") {
 				if _available.isEmpty {
 					Text(verbatim: .localized("No matches."))
-						.font(.footnote)
+						.font(.wasm(.footnote))
 						.foregroundColor(.disabled())
 				} else {
 					ForEach(_available) { _row($0) }
@@ -310,10 +310,10 @@ private struct SigningLibraryTweakPicker: View {
 			}
 
 			let loose = _inFolder(nil)
-			NBSection(.localized("Tweaks"), secondary: loose.isEmpty ? nil : "\(loose.count)") {
+			NBSection(String.localized("Tweaks"), secondary: loose.isEmpty ? nil : "\(loose.count)") {
 				if loose.isEmpty {
 					Text(verbatim: .localized("Nothing here. Tweaks you add land here unless filed in a folder."))
-						.font(.footnote)
+						.font(.wasm(.footnote))
 						.foregroundColor(.disabled())
 				} else {
 					ForEach(loose) { _row($0) }

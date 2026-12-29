@@ -60,11 +60,11 @@ extension DownloadProgressSummary {
 
 	var detail: String {
 		var parts: [String] = []
-		if downloadingCount > 0 { parts.append(.localized("%lld downloading", arguments: downloadingCount)) }
-		if pausedCount > 0 { parts.append(.localized("%lld paused", arguments: pausedCount)) }
-		if importingCount > 0 { parts.append(.localized("%lld importing", arguments: importingCount)) }
-		if signingCount > 0 { parts.append(.localized("%lld signing", arguments: signingCount)) }
-		return parts.isEmpty ? .localized("Preparing...") : parts.joined(separator: ", ")
+		if downloadingCount > 0 { parts.append(String.localized("%lld downloading", arguments: downloadingCount)) }
+		if pausedCount > 0 { parts.append(String.localized("%lld paused", arguments: pausedCount)) }
+		if importingCount > 0 { parts.append(String.localized("%lld importing", arguments: importingCount)) }
+		if signingCount > 0 { parts.append(String.localized("%lld signing", arguments: signingCount)) }
+		return parts.isEmpty ? String.localized("Preparing...") : parts.joined(separator: ", ")
 	}
 }
 
@@ -106,7 +106,7 @@ struct DownloadPhaseRing: View {
 		ZStack {
 			Circle().stroke(tint.opacity(0.18), lineWidth: lineWidth)
 			if isWaiting, !_reducesMotion {
-				TimelineView(.animation) { context in
+				TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
 					Circle()
 						.trim(from: 0, to: 0.28)
 						.stroke(tint, style: _stroke)

@@ -31,7 +31,7 @@ struct FilePlistEditorView: View {
 						_isDirty = true
 					}
 				} else {
-					NBContentUnavailable(.localized("Can't Open"), systemImage: "exclamationmark.triangle", description: _error ?? "")
+					NBContentUnavailable(String.localized("Can't Open"), systemImage: "exclamationmark.triangle", description: _error ?? "")
 						.opacity(_error == nil ? 0 : 1)
 				}
 			}
@@ -40,7 +40,7 @@ struct FilePlistEditorView: View {
 					EditorCancelButton(isDirty: _isDirty)
 				}
 				ToolbarItem(placement: .confirmationAction) {
-					Button(.localized("Save")) { _save() }
+					Button(String.localized("Save")) { _save() }
 						.fontWeight(.semibold)
 						.disabled(!_isDirty)
 				}
@@ -72,7 +72,7 @@ struct FilePlistEditorView: View {
 		do {
 			let data = try PropertyListSerialization.data(fromPropertyList: dictionary, format: _format, options: 0)
 			try data.write(to: url, options: .atomic)
-			Toast.success(.localized("Saved %@", arguments: url.lastPathComponent))
+			Toast.success(String.localized("Saved %@", arguments: url.lastPathComponent))
 			dismiss()
 		} catch {
 			Toast.error(error.localizedDescription)

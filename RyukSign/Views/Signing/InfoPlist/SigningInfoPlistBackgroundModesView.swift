@@ -45,20 +45,20 @@ struct SigningInfoPlistBackgroundModesView: View {
 
 	// MARK: Body
 	var body: some View {
-		NBList(.localized("Background Modes")) {
+		NBList(String.localized("Background Modes")) {
 			Section {
 				ForEach(_modes, id: \.id) { mode in
 					Toggle(isOn: _binding(for: mode.id)) {
 						VStack(alignment: .leading, spacing: 2) {
 							Text(mode.title)
 							Text(mode.id)
-								.font(.caption)
+								.font(.wasm(.caption))
 								.foregroundStyle(.secondary)
 						}
 					}
 				}
 			} footer: {
-				Text(.localized("Background modes only work when the app or an injected tweak actually implements them. Some also need a matching entitlement to install."))
+				Text(verbatim: .localized("Background modes only work when the app or an injected tweak actually implements them. Some also need a matching entitlement to install."))
 			}
 		}
 	}

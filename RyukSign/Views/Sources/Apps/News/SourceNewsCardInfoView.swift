@@ -36,6 +36,7 @@ struct SourceNewsCardInfoView: View {
 									placeholderView
 								}
 							}
+							.processors([.resize(width: 1050)])
 						} else {
 							placeholderView
 						}
@@ -51,13 +52,13 @@ struct SourceNewsCardInfoView: View {
 					
 					VStack(alignment: .leading, spacing: 12) {
 						Text(new.title)
-							.font(.title.bold())
+							.font(.wasm(.title).bold())
 							.foregroundStyle(.tint)
 							.multilineTextAlignment(.leading)
 						
 						if !new.caption.isEmpty {
 							Text(new.caption)
-								.font(.body)
+								.font(.wasm(.body))
 								.foregroundStyle(.secondary)
 								.multilineTextAlignment(.leading)
 						}
@@ -78,6 +79,7 @@ struct SourceNewsCardInfoView: View {
 												.frame(width: 260, height: 160)
 										}
 									}
+									.processors([.resize(width: 780)])
 									.clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 								}
 							}
@@ -104,7 +106,7 @@ struct SourceNewsCardInfoView: View {
 						
 						if let date = new.date?.date {
 							Text(date.formatted(date: .abbreviated, time: .omitted))
-								.font(.footnote)
+								.font(.wasm(.footnote))
 								.foregroundStyle(.secondary)
 						}
 					}

@@ -67,6 +67,8 @@ class DownloadManager: NSObject, ObservableObject {
 	}
 	#endif
 	var lastUpdateTime: Date = Date()
+	/// Last manager-wide publish per external (Telegram) download.
+	private var _lastExternalPublish: [String: Date] = [:]
 	var updateThrottle: TimeInterval = 2.0
 
 	/// Makes the next Live Activity / progress notification skip the update throttle.
@@ -646,7 +648,16 @@ class DownloadManager: NSObject, ObservableObject {
 			if totalBytes > 0 { download.totalBytes = totalBytes }
 			download.progress = download.totalBytes > 0
 				? min(1, Double(bytesDownloaded) / Double(download.totalBytes)) : 0
-			self.objectWillChange.send()
+			// TDLib reports per chunk; publishing manager-wide
+			// on every chunk redraws every observing screen
+			// (Home shelf, Downloads, tab bar) mid-scroll. The
+			// per-download publishers still fire, and progress
+			// models already throttle their own redraw to 0.2s.
+			let now = Date()
+			if now.timeIntervalSince(self._lastExternalPublish[download.id] ?? .distantPast) >= 0.2 {
+				self._lastExternalPublish[download.id] = now
+				self.objectWillChange.send()
+			}
 		}
 	}
 
@@ -870,7 +881,7 @@ class DownloadManager: NSObject, ObservableObject {
 			switch result {
 			case .success:
 				self.report(.finished, for: download, status: .localized("Signed")) {
-					Toast.success(.localized("Signed successfully"), systemImage: "checkmark.seal.fill")
+					Toast.success(String.localized("Signed successfully"), systemImage: "checkmark.seal.fill")
 				}
 			case .failure(let held as EscapeScanGate.Held):
 				HeldApps.shared.add(app, report: held.report, installs: action == .install)

@@ -76,7 +76,7 @@ final class HeldApps: ObservableObject {
 
 	func sign(_ item: Item) {
 		guard let app = Storage.shared.app(withUuid: item.id), signing.insert(item.id).inserted else { return }
-		let name = app.name ?? .localized("Unknown")
+		let name = app.name ?? String.localized("Unknown")
 
 		Task {
 			let result = await AutoSignManager.shared.sign(app, installs: item.installs, skipsEscapeScan: true)
@@ -86,7 +86,7 @@ final class HeldApps: ObservableObject {
 			case .success(let signed):
 				DownloadHistory.shared.markSigned(item.id, as: signed.uuid)
 				DownloadAlert.reportSigning(signed: [name])
-				Toast.success(.localized("Signed successfully"), systemImage: "checkmark.seal.fill")
+				Toast.success(String.localized("Signed successfully"), systemImage: "checkmark.seal.fill")
 			case .failure(let error):
 				DownloadAlert.reportSigning(failed: [name])
 				Toast.error(error.localizedDescription, duration: .sticky)

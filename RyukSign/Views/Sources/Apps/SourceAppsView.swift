@@ -82,9 +82,9 @@ struct SourceAppsView: View {
         if let title {
             title
         } else if object.count == 1 {
-            object[0].name ?? .localized("Unknown")
+            object[0].name ?? String.localized("Unknown")
         } else {
-            .localized("%lld Sources", arguments: object.count)
+            String.localized("%lld Sources", arguments: object.count)
         }
     }
     
@@ -138,7 +138,7 @@ struct SourceAppsView: View {
                     .background(Color(.systemBackground))
             } else if favoritesOnly && _sources != nil && !isLoading && viewModel.isFinished {
                 NBContentUnavailable(
-                    .localized("No Favorite Apps"),
+                    String.localized("No Favorite Apps"),
                     systemImage: "star",
                     description: .localized("Hold an app and choose Favorite to pin it here.")
                 )
@@ -238,12 +238,12 @@ struct SourceAppsView: View {
         Section {
             if !_updates.isEmpty && !_sourcesShowUpdatesAsTab {
                 Toggle(isOn: $showUpdatesOnly) {
-                    Label(.localized("Updates Only"), systemImage: "arrow.down.circle")
+                    Label(String.localized("Updates Only"), systemImage: "arrow.down.circle")
                 }
             }
             if !_collections.hiddenApps.isEmpty {
                 Toggle(isOn: $_showsHiddenApps) {
-                    Label(.localized("Show Hidden Apps"), systemImage: "eye")
+                    Label(String.localized("Show Hidden Apps"), systemImage: "eye")
                 }
             }
             if isSourcesRoot {
@@ -286,13 +286,13 @@ struct SourceAppsView: View {
     private var toolbarMenuContent: some View {
         if let sources = _sources, sources.count == 1 {
             if let url = sources[0].website {
-                Button(.localized("Visit Website"), systemImage: "globe") {
+                Button(String.localized("Visit Website"), systemImage: "globe") {
                     UIApplication.open(url)
                 }
             }
 
             if let url = sources[0].patreonURL {
-                Button(.localized("Visit Patreon"), systemImage: "dollarsign.circle") {
+                Button(String.localized("Visit Patreon"), systemImage: "dollarsign.circle") {
                     UIApplication.open(url)
                 }
             }
@@ -300,7 +300,7 @@ struct SourceAppsView: View {
 
         Divider()
 
-        Button(.localized("Copy"), systemImage: "doc.on.doc") {
+        Button(String.localized("Copy"), systemImage: "doc.on.doc") {
             guard !object.isEmpty else {
                 UIAlertController.showAlertWithOk(
                     title: .localized("Error"),
@@ -454,12 +454,12 @@ struct SourceAppsView: View {
     private var _emptyStateView: some View {
         VStack(spacing: 12) {
             Image(systemName: "exclamationmark.arrow.triangle.2.circlepath")
-                .font(.system(size: 42))
+                .font(.wasm(size: 42))
                 .foregroundStyle(.secondary)
-            Text(.localized("Couldn't load apps"))
-                .font(.headline)
-            Text(.localized("The source returned no data. If this is a premium source, your access may have expired or failed to authenticate."))
-                .font(.subheadline)
+            Text(verbatim: .localized("Couldn't load apps"))
+                .font(.wasm(.headline))
+            Text(verbatim: .localized("The source returned no data. If this is a premium source, your access may have expired or failed to authenticate."))
+                .font(.wasm(.subheadline))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
             Button {
@@ -470,10 +470,10 @@ struct SourceAppsView: View {
                     _load()
                 }
             } label: {
-                Text(.localized("Retry"))
+                Text(verbatim: .localized("Retry"))
                     .fontWeight(.medium)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.wasmGlass(emphasized: true))
             .padding(.top, 4)
         }
         .padding(40)
@@ -556,7 +556,7 @@ struct SortPicker: View {
     @Binding var selection: SourceAppsView.SortOption
 
     var body: some View {
-        Picker(.localized("Sort by"), selection: $selection) {
+        Picker(String.localized("Sort by"), selection: $selection) {
             ForEach(SourceAppsView.SortOption.allCases, id: \.self) { option in
                 Label(option.displayName, systemImage: option.systemImage).tag(option)
             }
@@ -568,9 +568,9 @@ struct SortOrderPicker: View {
     @Binding var ascending: Bool
 
     var body: some View {
-        Picker(.localized("Order"), selection: $ascending) {
-            Label(.localized("Ascending"), systemImage: "arrow.up").tag(true)
-            Label(.localized("Descending"), systemImage: "arrow.down").tag(false)
+        Picker(String.localized("Order"), selection: $ascending) {
+            Label(String.localized("Ascending"), systemImage: "arrow.up").tag(true)
+            Label(String.localized("Descending"), systemImage: "arrow.down").tag(false)
         }
     }
 }

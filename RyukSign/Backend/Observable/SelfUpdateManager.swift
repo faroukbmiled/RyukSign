@@ -48,6 +48,12 @@ struct SelfUpdateRelease: Identifiable, Equatable {
 	}
 }
 
+struct PostUpdateInfo: Identifiable, Equatable {
+	let version: String
+	let notes: String
+	var id: String { version }
+}
+
 enum SelfUpdatePhase: Equatable {
 	case idle
 	case downloading(Double)
@@ -69,6 +75,7 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 	@Published var phase: SelfUpdatePhase = .idle
 	@Published var installProgress: Double = 0
 	@Published var prompted: SelfUpdateRelease?
+	@Published var postUpdate: PostUpdateInfo?
 
 	private let _repo = "MustafaMohammed12/WasmSign"
 	private let _perPage = 30
@@ -80,6 +87,9 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		static let method = "Feather.selfUpdateMethod"
 		static let baselineTag = "RyukSign.selfUpdateBaselineTag"
 		static let notifiedTag = "RyukSign.selfUpdateNotifiedTag"
+		static let lastRunVersion = "wasm.selfUpdate.lastRunVersion"
+		static let pendingVersion = "wasm.selfUpdate.pendingVersion"
+		static let pendingNotes = "wasm.selfUpdate.pendingNotes"
 	}
 
 	private var _downloadContinuation: CheckedContinuation<URL, Error>?
@@ -156,9 +166,33 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 
 	@MainActor
 	func checkOnLaunch() async {
+		preparePostUpdateIfNeeded()
 		guard isAutoCheckEnabled else { return }
 		await check()
-		prompted = available
+		if postUpdate == nil { prompted = available }
+	}
+
+	/// Watusi-style post-update card: first launch on a new version
+	/// (not a fresh install) shows what changed, once.
+	func preparePostUpdateIfNeeded() {
+		let defaults = UserDefaults.standard
+		let current = Bundle.main.version
+		guard let last = defaults.string(forKey: Keys.lastRunVersion) else {
+			defaults.set(current, forKey: Keys.lastRunVersion)
+			return
+		}
+		guard last != current, postUpdate == nil else { return }
+		let notes = defaults.string(forKey: Keys.pendingVersion) == current
+			? (defaults.string(forKey: Keys.pendingNotes) ?? "") : ""
+		postUpdate = PostUpdateInfo(version: current, notes: notes)
+	}
+
+	func markPostUpdateSeen() {
+		let defaults = UserDefaults.standard
+		defaults.set(Bundle.main.version, forKey: Keys.lastRunVersion)
+		defaults.removeObject(forKey: Keys.pendingVersion)
+		defaults.removeObject(forKey: Keys.pendingNotes)
+		postUpdate = nil
 	}
 
 	/// Notification tap: refresh, then show the floating update card.
@@ -349,6 +383,8 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 	/// One cancellable task per run, cancelling on sheet dismiss stops the poll republishing
 	@MainActor
 	func beginUpdate(to release: SelfUpdateRelease) {
+		UserDefaults.standard.set(release.version, forKey: Keys.pendingVersion)
+		UserDefaults.standard.set(release.notes, forKey: Keys.pendingNotes)
 		_flow?.cancel()
 		_flow = Task { await performUpdate(to: release) }
 	}
@@ -377,7 +413,7 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 	@MainActor
 	func performUpdate(to release: SelfUpdateRelease) async {
 		guard let certificate = resolvedCertificate() else {
-			phase = .failed(.localized("No signing certificate selected. Choose one in Update settings."))
+			phase = .failed(String.localized("No signing certificate selected. Choose one in Update settings."))
 			return
 		}
 
@@ -653,7 +689,12 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		let session = URLSession(configuration: .default, delegate: self, delegateQueue: nil)
 		_progressHandler = { [weak self] progress in
 			Task { @MainActor in
-				if case .downloading = self?.phase { self?.phase = .downloading(progress) }
+				// Per-chunk publishing re-rendered root/Home/
+				// Settings at network rate; whole percents only.
+				guard let self, case .downloading(let current) = self.phase else { return }
+				if progress >= 1 || Int(progress * 100) != Int(current * 100) {
+					self.phase = .downloading(progress)
+				}
 			}
 		}
 		// Created first, a session that was already cancelled can't make tasks

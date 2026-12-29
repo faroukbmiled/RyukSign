@@ -16,14 +16,14 @@ extension Storage {
 		let snapshots = objects.map(ManagedSnapshot.init)
 		let directories = apps.compactMap(getUuidDirectory(for:))
 		let message: String = apps.count == 1
-			? .localized("Deleted %@", arguments: apps[0].name ?? .localized("Unknown"))
-			: .localized("Deleted %lld apps", arguments: apps.count)
+			? String.localized("Deleted %@", arguments: apps[0].name ?? String.localized("Unknown"))
+			: String.localized("Deleted %lld apps", arguments: apps.count)
 
 		objects.forEach(context.delete)
 		saveContext()
 		guard !context.hasChanges else {
 			context.rollback()
-			Toast.error(.localized("Couldn't delete. Try again."))
+			Toast.error(String.localized("Couldn't delete. Try again."))
 			return
 		}
 
@@ -41,8 +41,8 @@ extension Storage {
 		let snapshots = sources.map(ManagedSnapshot.init)
 		let urls = sources.compactMap(\.sourceURL)
 		let message: String = sources.count == 1
-			? .localized("Deleted %@", arguments: sources[0].name ?? .localized("Unknown"))
-			: .localized("Deleted %lld repositories", arguments: sources.count)
+			? String.localized("Deleted %@", arguments: sources[0].name ?? String.localized("Unknown"))
+			: String.localized("Deleted %lld repositories", arguments: sources.count)
 
 		sources.forEach(context.delete)
 		saveContext()

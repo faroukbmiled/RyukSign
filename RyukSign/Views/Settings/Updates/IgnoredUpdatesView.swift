@@ -26,17 +26,17 @@ struct IgnoredUpdatesView: View {
 						_row(bundleID)
 					}
 				} footer: {
-					Text(.localized("Ignored apps don't count toward the Library update badge and don't appear in the Updates list. You can still update them manually."))
+					Text(verbatim: .localized("Ignored apps don't count toward the Library update badge and don't appear in the Updates list. You can still update them manually."))
 				}
 			}
 		}
-		.navigationTitle(.localized("Ignored Updates"))
+		.navigationTitle(String.localized("Ignored Updates"))
 		.navigationBarTitleDisplayMode(.inline)
 		.searchable(text: $_search, placement: .navigationBarDrawer(displayMode: .always))
 		.toolbar {
 			if !_manager.bundleIDs.isEmpty {
 				ToolbarItem(placement: .topBarTrailing) {
-					Button(.localized("Resume All"), role: .destructive) {
+					Button(String.localized("Resume All"), role: .destructive) {
 						_resumeAll()
 					}
 				}
@@ -52,7 +52,7 @@ struct IgnoredUpdatesView: View {
 				.foregroundStyle(.secondary)
 				.frame(width: 22)
 			Text(bundleID)
-				.font(.subheadline)
+				.font(.wasm(.subheadline))
 				.textSelection(.enabled)
 				.lineLimit(1)
 				.truncationMode(.middle)
@@ -62,7 +62,7 @@ struct IgnoredUpdatesView: View {
 			Button {
 				_manager.resume(bundleID)
 			} label: {
-				Label(.localized("Resume Updates"), systemImage: "bell")
+				Label(String.localized("Resume Updates"), systemImage: "bell")
 			}
 			.tint(.accentColor)
 		}
@@ -72,13 +72,13 @@ struct IgnoredUpdatesView: View {
 	private var _overlay: some View {
 		if _manager.bundleIDs.isEmpty {
 			NBContentUnavailable(
-				.localized("No Ignored Apps"),
+				String.localized("No Ignored Apps"),
 				systemImage: "bell.slash",
 				description: .localized("Long-press an app in Sources and choose Ignore Updates. Ignored apps appear here.")
 			)
 		} else if _filtered.isEmpty {
 			NBContentUnavailable(
-				.localized("No Results"),
+				String.localized("No Results"),
 				systemImage: "magnifyingglass",
 				description: .localized("No ignored apps match your search.")
 			)

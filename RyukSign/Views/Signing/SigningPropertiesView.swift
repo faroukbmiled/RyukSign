@@ -38,7 +38,7 @@ struct SigningPropertiesView: View {
 					Button {
 						text = suggestion
 					} label: {
-						Label(.localized("Match Certificate Identifier"), systemImage: "checkmark.seal")
+						Label(String.localized("Match Certificate Identifier"), systemImage: "checkmark.seal")
 					}
 				} footer: {
 					Text(verbatim: .localized("Use %@ from your selected provisioning profile.", arguments: suggestion))
@@ -49,10 +49,10 @@ struct SigningPropertiesView: View {
 					Button {
 						text = copy
 					} label: {
-						Label(.localized("Make a Separate Copy"), systemImage: "plus.square.on.square")
+						Label(String.localized("Make a Separate Copy"), systemImage: "plus.square.on.square")
 					}
 				} footer: {
-					Text(.localized("Installs next to the original."))
+					Text(verbatim: .localized("Installs next to the original."))
 				}
 			}
 			if _identities.contains(where: { $0.identifier != identitiesOf?.identifier }) {
@@ -61,9 +61,9 @@ struct SigningPropertiesView: View {
 						_identityRow(identity)
 					}
 				} header: {
-					Text(.localized("In Your Library"))
+					Text(verbatim: .localized("In Your Library"))
 				} footer: {
-					Text(.localized("Pick an identifier to update that copy instead of installing a new one."))
+					Text(verbatim: .localized("Pick an identifier to update that copy instead of installing a new one."))
 				}
 			}
 		}
@@ -71,7 +71,7 @@ struct SigningPropertiesView: View {
 		.toolbar {
 			if let originalValue, !originalValue.isEmpty {
 				NBToolbarButton(
-					.localized("Reset"),
+					String.localized("Reset"),
 					systemImage: "arrow.uturn.backward",
 					placement: .topBarTrailing,
 					isDisabled: text == originalValue
@@ -80,7 +80,7 @@ struct SigningPropertiesView: View {
 				}
 			}
 			NBToolbarButton(
-				.localized("Save"),
+				String.localized("Save"),
 				style: .text,
 				placement: .topBarTrailing,
 				isDisabled: saveButtonDisabled
@@ -106,7 +106,7 @@ struct SigningPropertiesView: View {
 	private func _identityRow(_ identity: AppIdentity) -> some View {
 		let details = [
 			identity.isInstalled ? String.localized("Installed") : nil,
-			identity.app.isSigned ? .localized("Signed") : .localized("Imported"),
+			identity.app.isSigned ? String.localized("Signed") : String.localized("Imported"),
 			identity.app.version,
 			identity.app.name == identitiesOf?.name ? nil : identity.app.name
 		]
@@ -118,19 +118,19 @@ struct SigningPropertiesView: View {
 				FRAppIconView(app: identity.app, size: 36)
 				VStack(alignment: .leading, spacing: 2) {
 					Text(identity.identifier)
-						.font(.subheadline)
+						.font(.wasm(.subheadline))
 						.foregroundStyle(Color.primary)
 						.lineLimit(1)
 						.truncationMode(.middle)
 					Text(details.compactMap { $0 }.joined(separator: " • "))
-						.font(.caption)
+						.font(.wasm(.caption))
 						.foregroundStyle(Color.secondary)
 						.lineLimit(1)
 				}
 				Spacer(minLength: 8)
 				if text == identity.identifier {
 					Image(systemName: "checkmark")
-						.font(.body.weight(.semibold))
+						.font(.wasm(.body).weight(.semibold))
 						.foregroundStyle(.tint)
 				}
 			}

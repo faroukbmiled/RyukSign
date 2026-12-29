@@ -172,7 +172,7 @@ extension DownloadManager: URLSessionDownloadDelegate {
 			NSURLErrorNoPermissionsToReadFile
 		].contains(nsError.code)
 
-		fail(download, error: nsError, status: cannotConnect ? .localized("Download failed, cannot connect to server") : .localized("Download failed"))
+		fail(download, error: nsError, status: cannotConnect ? String.localized("Download failed, cannot connect to server") : String.localized("Download failed"))
 	}
 
 	private func fail(_ download: Download, error: Error, status: String) {

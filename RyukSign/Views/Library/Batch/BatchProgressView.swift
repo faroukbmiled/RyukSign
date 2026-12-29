@@ -33,18 +33,18 @@ struct BatchProgressView: View {
 				} footer: {
 					if runner.held > 0 {
 						Text(verbatim: runner.isFinished
-							? .localized("Held apps contain code that can be used for sandbox escapes. Tap one to review it.")
-							: .localized("Held apps contain code that can be used for sandbox escapes. Review them when the batch is done."))
+							? String.localized("Held apps contain code that can be used for sandbox escapes. Tap one to review it.")
+							: String.localized("Held apps contain code that can be used for sandbox escapes. Review them when the batch is done."))
 					}
 				}
 			}
 			.toolbar {
 				if runner.isFinished || runner.isCancelled {
-					NBToolbarButton(.localized("Done"), style: .text, placement: .topBarTrailing) {
+					NBToolbarButton(String.localized("Done"), style: .text, placement: .topBarTrailing) {
 						dismiss()
 					}
 				} else {
-					NBToolbarButton(.localized("Cancel"), style: .text, placement: .topBarLeading) {
+					NBToolbarButton(String.localized("Cancel"), style: .text, placement: .topBarLeading) {
 						runner.cancel()
 					}
 				}
@@ -82,7 +82,7 @@ struct BatchProgressView: View {
 						.transition(.opacity)
 				} else {
 					Image(systemName: _summaryIcon)
-						.font(.system(size: 34, weight: .semibold))
+						.font(.wasm(size: 34, weight: .semibold))
 						.foregroundStyle(_accent)
 						.transition(.scale(scale: 0.6).combined(with: .opacity))
 				}
@@ -92,10 +92,10 @@ struct BatchProgressView: View {
 			.padding(.top, 8)
 
 			Text(_headline)
-				.font(.headline)
+				.font(.wasm(.headline))
 
 			Text(_detail)
-				.font(.subheadline)
+				.font(.wasm(.subheadline))
 				.foregroundStyle(.secondary)
 				.multilineTextAlignment(.center)
 				.lineLimit(1)
@@ -134,13 +134,13 @@ struct BatchProgressView: View {
 	private var _headline: String {
 		runner.isFinished
 			? _title
-			: .localized("%lld of %lld", arguments: runner.currentIndex + 1, runner.items.count)
+			: String.localized("%lld of %lld", arguments: runner.currentIndex + 1, runner.items.count)
 	}
 
 	private var _detail: String {
 		guard runner.isFinished else {
 			return runner.items.indices.contains(runner.currentIndex)
-				? (runner.items[runner.currentIndex].installable.name ?? .localized("Unknown"))
+				? (runner.items[runner.currentIndex].installable.name ?? String.localized("Unknown"))
 				: ""
 		}
 
@@ -148,8 +148,8 @@ struct BatchProgressView: View {
 			return .localized("%lld of %lld", arguments: runner.succeeded, runner.items.count)
 		}
 		var parts = [String.localized("%lld succeeded", arguments: runner.succeeded)]
-		if runner.failed > 0 { parts.append(.localized("%lld failed", arguments: runner.failed)) }
-		if runner.held > 0 { parts.append(.localized("%lld held for review", arguments: runner.held)) }
+		if runner.failed > 0 { parts.append(String.localized("%lld failed", arguments: runner.failed)) }
+		if runner.held > 0 { parts.append(String.localized("%lld held for review", arguments: runner.held)) }
 		return parts.joined(separator: ", ")
 	}
 
@@ -164,15 +164,15 @@ struct BatchProgressView: View {
 			FRAppIconView(app: item.installable, size: 44)
 
 			VStack(alignment: .leading, spacing: 4) {
-				Text(item.installable.name ?? .localized("Unknown"))
-					.font(.headline)
+				Text(verbatim: item.installable.name ?? String.localized("Unknown"))
+					.font(.wasm(.headline))
 					.lineLimit(1)
 
 				if isInstalling, let installer = runner.currentInstaller {
 					BatchInstallStatusView(installer: installer)
 				} else {
 					Text(_subtitle(for: item))
-						.font(.subheadline)
+						.font(.wasm(.subheadline))
 						.foregroundStyle(_isFailed(item) ? Color.red : item.state == .held ? .orange : .secondary)
 						.lineLimit(_expanded.contains(item.id) ? nil : 2)
 				}
@@ -180,10 +180,9 @@ struct BatchProgressView: View {
 			.frame(maxWidth: .infinity, alignment: .leading)
 
 			if isInstalling {
-				Button(.localized("Skip"), action: runner.skipCurrentInstall)
-					.font(.subheadline.weight(.medium))
-					.buttonStyle(.bordered)
-					.controlSize(.small)
+				Button(String.localized("Skip"), action: runner.skipCurrentInstall)
+					.font(.wasm(.subheadline).weight(.medium))
+					.buttonStyle(.wasmGlass(corner: 12))
 			} else {
 				_stateIcon(for: item)
 			}
@@ -210,7 +209,7 @@ struct BatchProgressView: View {
 	private func _subtitle(for item: BatchItem) -> String {
 		switch item.state {
 		case .queued: .localized("Queued")
-		case .working: runner.phase == .signing ? .localized("Signing") : .localized("Installing")
+		case .working: runner.phase == .signing ? String.localized("Signing") : String.localized("Installing")
 		case .signed: .localized("Signed")
 		case .alreadySigned: .localized("Already Signed")
 		case .installed: .localized("Installed")
@@ -270,7 +269,7 @@ private struct BatchInstallStatusView: View {
 				installer.isAwaitingVPN ? LoopbackVPN.connectingTitle : viewModel.statusLabel,
 				systemImage: installer.isAwaitingVPN ? "network" : viewModel.statusImage
 			)
-				.font(.subheadline)
+				.font(.wasm(.subheadline))
 				.foregroundStyle(.secondary)
 				.labelStyle(.titleAndIcon)
 				.lineLimit(1)

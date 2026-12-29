@@ -36,11 +36,11 @@ struct TweakTargetingPicker: View {
 			get: { mode },
 			set: { _setMode($0) }
 		)) {
-			Text(.localized("Main Only")).tag(Mode.mainOnly)
-			Text(.localized("All Extensions")).tag(Mode.all)
-			Text(.localized("Selected")).tag(Mode.selected)
+			Text(verbatim: .localized("Main Only")).tag(Mode.mainOnly)
+			Text(verbatim: .localized("All Extensions")).tag(Mode.all)
+			Text(verbatim: .localized("Selected")).tag(Mode.selected)
 		} label: {
-			Label(.localized("Inject Into"), systemImage: "syringe")
+			Label(String.localized("Inject Into"), systemImage: "syringe")
 		}
 		.pickerStyle(.menu)
 
@@ -48,7 +48,7 @@ struct TweakTargetingPicker: View {
 			if let available = availableExtensions {
 				if available.isEmpty {
 					Text(verbatim: .localized("This app has no extensions."))
-						.font(.footnote)
+						.font(.wasm(.footnote))
 						.foregroundColor(.disabled())
 				} else {
 					ForEach(available, id: \.self) { name in
@@ -57,7 +57,7 @@ struct TweakTargetingPicker: View {
 				}
 			} else {
 				Text(verbatim: .localized("You'll choose the extensions when signing an app."))
-					.font(.footnote)
+					.font(.wasm(.footnote))
 					.foregroundColor(.disabled())
 			}
 		}
@@ -98,12 +98,12 @@ struct TweakConfigFields: View {
 
 	var body: some View {
 		Toggle(isOn: $config.useCustom) {
-			Label(.localized("Use Custom Settings"), systemImage: "slider.horizontal.3")
+			Label(String.localized("Use Custom Settings"), systemImage: "slider.horizontal.3")
 		}
 
 		if config.useCustom {
 			SigningOptionsView.picker(
-				.localized("Injection Path"),
+				String.localized("Injection Path"),
 				systemImage: "doc.badge.gearshape",
 				selection: Binding(
 					get: { config.customPath },
@@ -112,7 +112,7 @@ struct TweakConfigFields: View {
 				values: Options.InjectPath.allCases
 			)
 			SigningOptionsView.picker(
-				.localized("Injection Folder"),
+				String.localized("Injection Folder"),
 				systemImage: "folder.badge.gearshape",
 				selection: Binding(
 					get: { config.customFolder },
@@ -163,23 +163,23 @@ struct TweakLibraryRow: View {
 		.buttonStyle(.plain)
 		.swipeActions(edge: .trailing, allowsFullSwipe: true) {
 			Button(role: Confirmation.deleteTweaks.swipeRole(forOne: true), action: onDelete) {
-				Label(.localized("Delete"), systemImage: "trash")
+				Label(String.localized("Delete"), systemImage: "trash")
 			}
 			.tint(.red)
 			Button(action: onShare) {
-				Label(.localized("Share"), systemImage: "square.and.arrow.up")
+				Label(String.localized("Share"), systemImage: "square.and.arrow.up")
 			}
 			.tint(.blue)
 		}
 		.contextMenu {
 			Button(action: onShare) {
-				Label(.localized("Share"), systemImage: "square.and.arrow.up")
+				Label(String.localized("Share"), systemImage: "square.and.arrow.up")
 			}
 			Button(action: onExport) {
-				Label(.localized("Save to Files"), systemImage: "folder")
+				Label(String.localized("Save to Files"), systemImage: "folder")
 			}
 			Button(action: onMove) {
-				Label(.localized("Move to Folder"), systemImage: "folder")
+				Label(String.localized("Move to Folder"), systemImage: "folder")
 			}
 			if MenuAction.scanTweak.isShown(in: _hiddenActions) {
 				Button {
@@ -190,7 +190,7 @@ struct TweakLibraryRow: View {
 			}
 			Divider()
 			Button(role: .destructive, action: onDelete) {
-				Label(.localized("Delete"), systemImage: "trash")
+				Label(String.localized("Delete"), systemImage: "trash")
 			}
 		}
 	}
@@ -210,8 +210,8 @@ struct TweakFolderPickerView: View {
 	@State private var _newFolderName = ""
 
 	var body: some View {
-		NBNavigationView(.localized("Move to Folder")) {
-			NBList(.localized("Move to Folder")) {
+		NBNavigationView(String.localized("Move to Folder")) {
+			NBList(String.localized("Move to Folder")) {
 				Section {
 					_pickRow(title: .localized("Uncategorized"), systemImage: "tray", folderId: nil)
 					ForEach(manager.folders) { folder in
@@ -223,15 +223,15 @@ struct TweakFolderPickerView: View {
 						_newFolderName = ""
 						_showNewFolder = true
 					} label: {
-						Label(.localized("New Folder"), systemImage: "folder.badge.plus")
+						Label(String.localized("New Folder"), systemImage: "folder.badge.plus")
 					}
 				}
 			}
 			.toolbar { NBToolbarButton(role: .close) }
-			.alert(.localized("New Folder"), isPresented: $_showNewFolder) {
-				TextField(.localized("Folder Name"), text: $_newFolderName)
-				Button(.localized("Cancel"), role: .cancel) {}
-				Button(.localized("Create")) {
+			.alert(String.localized("New Folder"), isPresented: $_showNewFolder) {
+				TextField(String.localized("Folder Name"), text: $_newFolderName)
+				Button(String.localized("Cancel"), role: .cancel) {}
+				Button(String.localized("Create")) {
 					let folder = manager.addFolder(name: _newFolderName)
 					onPick(folder.id)
 					dismiss()

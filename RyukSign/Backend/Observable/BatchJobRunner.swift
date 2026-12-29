@@ -180,7 +180,7 @@ final class BatchJobRunner: ObservableObject {
 
 	private func _sign(at index: Int, options: Options, remaining: Int = 1) async {
 		let app = items[index].app
-		JobActivity.shared.begin(.signing, app.name ?? .localized("Unknown"), remaining: remaining)
+		JobActivity.shared.begin(.signing, app.name ?? String.localized("Unknown"), remaining: remaining)
 		items[index].state = .working
 
 		let result = await withCheckedContinuation { (continuation: CheckedContinuation<Result<Signed, Error>, Never>) in
@@ -245,7 +245,7 @@ final class BatchJobRunner: ObservableObject {
 	private func _reportSigned(_ items: [BatchItem]) {
 		var signed: [String] = [], failed: [String] = [], held: [String] = []
 		for item in items {
-			let name = item.installable.name ?? .localized("Unknown")
+			let name = item.installable.name ?? String.localized("Unknown")
 			switch item.state {
 			case .signed: signed.append(name)
 			case .failed: failed.append(name)

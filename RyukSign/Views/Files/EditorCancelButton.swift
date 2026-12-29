@@ -14,11 +14,12 @@ struct EditorCancelButton: View {
 	let isDirty: Bool
 
 	var body: some View {
-		Button(.localized("Cancel")) {
+		Button(String.localized("Cancel")) {
 			if isDirty { _isConfirming = true } else { _dismiss() }
 		}
-		.confirmationDialog(.localized("Unsaved Changes"), isPresented: $_isConfirming, titleVisibility: .visible) {
-			Button(.localized("Discard Changes"), role: .destructive) { _dismiss() }
+		.tint(.primary)
+		.confirmationDialog(String.localized("Unsaved Changes"), isPresented: $_isConfirming, titleVisibility: .visible) {
+			Button(String.localized("Discard Changes"), role: .destructive) { _dismiss() }
 		}
 	}
 }

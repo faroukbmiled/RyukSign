@@ -45,7 +45,7 @@ struct TelegramGlobalSearchView: View {
 					.telegramRow()
 			} else if let errorMessage {
 				Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-					.font(.footnote).foregroundStyle(.orange)
+					.font(.wasm(.footnote)).foregroundStyle(.orange)
 					.frame(maxWidth: .infinity, alignment: .leading)
 					.padding(14).telegramGlass(corner: 18).telegramRow()
 			}
@@ -71,7 +71,7 @@ struct TelegramGlobalSearchView: View {
 						HStack {
 							Spacer()
 							if isSearching { ProgressView() }
-							Text(String.localized("Load more")).font(.subheadline.weight(.semibold))
+							Text(verbatim: String.localized("Load more")).font(.wasm(.subheadline).weight(.semibold))
 							Spacer()
 						}.padding(.vertical, 12).telegramGlass(corner: 18)
 					}
@@ -87,7 +87,7 @@ struct TelegramGlobalSearchView: View {
 		.navigationTitle(String.localized("Search all channels"))
 		.navigationBarTitleDisplayMode(.inline)
 		.searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic),
-		            prompt: Text(String.localized("Search files in all channels")))
+		            prompt: Text(verbatim: String.localized("Search files in all channels")))
 		.navigationDestination(isPresented: Binding(
 			get: { openChat != nil },
 			set: { if !$0 { openChat = nil } }
@@ -165,10 +165,10 @@ struct TelegramGlobalSearchView: View {
 
 	private func chip(_ kind: TelegramFileKind?, _ title: String) -> some View {
 		Button { TelegramHaptics.tap(); withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) { filter = kind } } label: {
-			Text(title).font(.subheadline.weight(.semibold))
+			Text(title).font(.wasm(.subheadline).weight(.semibold))
+				.foregroundStyle(Color.wasmAction)
 				.padding(.horizontal, 14).padding(.vertical, 8)
-				.background(filter == kind ? Color.accentColor : Color.primary.opacity(0.07), in: Capsule())
-				.foregroundStyle(filter == kind ? .white : .primary)
+				.wasmGlassButton(corner: 17, emphasized: filter == kind)
 		}.buttonStyle(PressableStyle(scale: 0.92))
 	}
 
@@ -185,14 +185,14 @@ struct TelegramGlobalSearchView: View {
 			HStack(spacing: 12) {
 				ChannelAvatar(chat: chat, size: 48)
 				VStack(alignment: .leading, spacing: 3) {
-					Text(file.filename).font(.subheadline.weight(.semibold)).lineLimit(2)
+					Text(file.filename).font(.wasm(.subheadline).weight(.semibold)).lineLimit(2)
 					HStack(spacing: 6) {
 						Text(chat.title).lineLimit(1).fontWeight(.semibold)
 						Text("·")
 						Text(ByteCountFormatter.string(fromByteCount: file.size, countStyle: .file))
 						Text("·")
 						Text(file.date, style: .date)
-					}.font(.caption).foregroundStyle(.secondary)
+					}.font(.wasm(.caption)).foregroundStyle(.secondary)
 					if downloading.contains(file.uniqueKey) {
 						ProgressView(value: model.downloadProgress[file.id] ?? 0)
 					}
@@ -204,7 +204,7 @@ struct TelegramGlobalSearchView: View {
 					SuccessCheck()
 				} else {
 					Image(systemName: "arrow.down.circle.fill")
-						.font(.system(size: 30)).foregroundStyle(Color.accentColor)
+						.font(.wasm(size: 30)).foregroundStyle(Color.accentColor)
 				}
 			}
 			.padding(12).telegramGlass(corner: 20)

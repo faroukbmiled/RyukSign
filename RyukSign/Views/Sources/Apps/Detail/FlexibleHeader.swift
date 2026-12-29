@@ -37,12 +37,19 @@ private struct FlexibleHeaderScrollViewModifier: ViewModifier {
 			.onScrollGeometryChange(for: CGFloat.self) { geometry in
 				min(geometry.contentOffset.y + geometry.contentInsets.top, 0)
 			} action: { _, offset in
-				geometry.offset = offset
+				// Normal scrolling pins this at 0; assigning the
+				// same value every tick still invalidated the
+				// banner for the whole scroll.
+				if abs(offset - geometry.offset) > 0.5 {
+					geometry.offset = offset
+				}
 			}
 			.onGeometryChange(for: CGSize.self) { geometry in
 				geometry.size
 			} action: {
-				geometry.windowHeight = $0.height
+				if abs($0.height - geometry.windowHeight) > 0.5 {
+					geometry.windowHeight = $0.height
+				}
 			}
 			.environment(geometry)
 	}

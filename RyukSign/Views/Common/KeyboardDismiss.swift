@@ -24,7 +24,7 @@ extension View {
 					Button {
 						UIApplication.shared.endEditing()
 					} label: {
-						Text(String.localized("Done")).fontWeight(.semibold)
+						Text(verbatim: String.localized("Done")).fontWeight(.semibold)
 					}
 				}
 			}

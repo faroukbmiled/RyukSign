@@ -124,18 +124,27 @@ struct FRAppIconView: View {
 		colorScheme == .dark ? .dark : .light
 	}
 
+	/// Resolving the .app inside a Library folder lists that
+	/// folder on disk; doing it in body meant 3 directory
+	/// listings per visible cell per render while scrolling.
+	/// The path is stable per app copy, so resolve once and
+	/// cache by uuid + date + icon name.
+	private static var _bundleURLCache: [String: URL] = [:]
+
 	private var _bundleURL: URL? {
-		if let app {
-			return Storage.shared.getAppDirectory(for: app)
-		} else {
-			return Bundle.main.bundleURL
-		}
+		guard let app else { return Bundle.main.bundleURL }
+		let key = "\(app.uuid ?? "")|\(app.date?.timeIntervalSince1970 ?? 0)|\(app.icon ?? "")"
+		if let cached = Self._bundleURLCache[key] { return cached }
+		guard let resolved = Storage.shared.getAppDirectory(for: app) else { return nil }
+		if Self._bundleURLCache.count > 512 { Self._bundleURLCache.removeAll() }
+		Self._bundleURLCache[key] = resolved
+		return resolved
 	}
 
 	/// A fresh loader has `image == nil` until its async `.task` runs; reading the cache
 	/// synchronously here shows an already-cached icon without a placeholder flash.
-	private var _cachedImage: UIImage? {
-		guard let bundleURL = _bundleURL else { return nil }
+	private func _cachedImage(_ bundleURL: URL?) -> UIImage? {
+		guard let bundleURL else { return nil }
 		return FRIconCache.shared.image(
 			for: bundleURL,
 			appearance: appearance,
@@ -146,8 +155,9 @@ struct FRAppIconView: View {
 	}
 
 	var body: some View {
-		Group {
-			if let image = _cachedImage ?? (loader.bundleURL == _bundleURL ? loader.image : nil) {
+		let bundleURL = _bundleURL
+		return Group {
+			if let image = _cachedImage(bundleURL) ?? (loader.bundleURL == bundleURL ? loader.image : nil) {
 				Image(uiImage: image)
 					.appIconStyle(size: size)
 			} else {
@@ -155,16 +165,16 @@ struct FRAppIconView: View {
 					.appIconStyle(size: size)
 			}
 		}
-		.task(id: "\(_bundleURL?.path ?? "")\(appearance.rawValue)\(selectedColorHex)\(shouldTintIcons)\(shouldChangeIconsBasedOffStyle)") {
-			_load()
+		.task(id: "\(bundleURL?.path ?? "")\(appearance.rawValue)\(selectedColorHex)\(shouldTintIcons)\(shouldChangeIconsBasedOffStyle)") {
+			_load(bundleURL)
 		}
 		.onDisappear {
 			loader.cancel()
 		}
 	}
 
-	private func _load() {
-		guard let bundleURL = _bundleURL else { return }
+	private func _load(_ bundleURL: URL?) {
+		guard let bundleURL else { return }
 
 		loader.load(
 			bundleURL: bundleURL,

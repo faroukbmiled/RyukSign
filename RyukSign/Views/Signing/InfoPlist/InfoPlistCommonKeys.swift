@@ -18,13 +18,13 @@ struct InfoPlistCommonKey: Identifiable {
 enum InfoPlistCommonKeys {
 	static var groups: [(title: String, keys: [InfoPlistCommonKey])] {
 		[
-			(.localized("Network"), [
+			(String.localized("Network"), [
 				InfoPlistCommonKey(key: "NSAppTransportSecurity", value: ["NSAllowsArbitraryLoads": true]),
 				InfoPlistCommonKey(key: "NSLocalNetworkUsageDescription", value: ""),
 				InfoPlistCommonKey(key: "NSBonjourServices", value: [String]()),
 				InfoPlistCommonKey(key: "UIRequiresPersistentWiFi", value: true)
 			]),
-			(.localized("Privacy"), [
+			(String.localized("Privacy"), [
 				InfoPlistCommonKey(key: "NSCameraUsageDescription", value: ""),
 				InfoPlistCommonKey(key: "NSMicrophoneUsageDescription", value: ""),
 				InfoPlistCommonKey(key: "NSPhotoLibraryUsageDescription", value: ""),
@@ -38,7 +38,7 @@ enum InfoPlistCommonKeys {
 				InfoPlistCommonKey(key: "NSSpeechRecognitionUsageDescription", value: ""),
 				InfoPlistCommonKey(key: "NSUserTrackingUsageDescription", value: "")
 			]),
-			(.localized("Interface"), [
+			(String.localized("Interface"), [
 				InfoPlistCommonKey(key: "UIStatusBarHidden", value: true),
 				InfoPlistCommonKey(key: "UIViewControllerBasedStatusBarAppearance", value: false),
 				InfoPlistCommonKey(key: "UIStatusBarStyle", value: "UIStatusBarStyleDefault"),
@@ -55,7 +55,7 @@ enum InfoPlistCommonKeys {
 				]),
 				InfoPlistCommonKey(key: "UIPrerenderedIcon", value: true)
 			]),
-			(.localized("Capabilities"), [
+			(String.localized("Capabilities"), [
 				InfoPlistCommonKey(key: "LSSupportsOpeningDocumentsInPlace", value: true),
 				InfoPlistCommonKey(key: "LSApplicationQueriesSchemes", value: [String]()),
 				InfoPlistCommonKey(key: "UIRequiredDeviceCapabilities", value: [String]()),

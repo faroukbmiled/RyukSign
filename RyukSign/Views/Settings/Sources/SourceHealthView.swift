@@ -35,8 +35,8 @@ struct SourceHealthView: View {
 	}
 
 	var body: some View {
-		NBList(.localized("Source Health")) {
-			NBSection(.localized("Summary")) {
+		NBList(String.localized("Source Health")) {
+			NBSection(String.localized("Summary")) {
 				HStack(spacing: 16) {
 					_summaryCount(_counts.working, .localized("Working"), .green)
 					_summaryCount(_counts.stale, .localized("Stale"), .orange)
@@ -49,16 +49,16 @@ struct SourceHealthView: View {
 				Button {
 					Task { await _refreshAll() }
 				} label: {
-					Label(.localized("Force Refresh All"), systemImage: "arrow.clockwise")
+					Label(String.localized("Force Refresh All"), systemImage: "arrow.clockwise")
 				}
 				.disabled(_isRefreshingAll || _sources.isEmpty)
 			} footer: {
-				Text(.localized("Force refresh bypasses the cache and re-downloads every catalog now. A source is stale when its last successful fetch is older than your refresh setting, and broken when it failed to load with no cached copy to show."))
+				Text(verbatim: .localized("Force refresh bypasses the cache and re-downloads every catalog now. A source is stale when its last successful fetch is older than your refresh setting, and broken when it failed to load with no cached copy to show."))
 			}
 
-			NBSection(.localized("Sources")) {
+			NBSection(String.localized("Sources")) {
 				if _items.isEmpty {
-					Text(.localized("No sources yet."))
+					Text(verbatim: .localized("No sources yet."))
 						.foregroundStyle(.secondary)
 				}
 				ForEach(_items) { item in
@@ -88,11 +88,11 @@ struct SourceHealthView: View {
 			VStack(alignment: .leading, spacing: 2) {
 				HStack(spacing: 6) {
 					Text(item.name)
-						.font(.headline)
+						.font(.wasm(.headline))
 						.lineLimit(1)
 					if item.isGitHub {
-						Text(.localized("GitHub"))
-							.font(.caption2.bold())
+						Text(verbatim: .localized("GitHub"))
+							.font(.wasm(.caption2).bold())
 							.padding(.horizontal, 6)
 							.padding(.vertical, 2)
 							.background(Color.secondary.opacity(0.15), in: Capsule())
@@ -100,12 +100,12 @@ struct SourceHealthView: View {
 					}
 				}
 				Text(_detailLine(item))
-					.font(.caption)
+					.font(.wasm(.caption))
 					.foregroundStyle(.secondary)
 					.lineLimit(2)
 				if let url = item.url {
 					Text(url.host ?? url.absoluteString)
-						.font(.caption2)
+						.font(.wasm(.caption2))
 						.foregroundStyle(.tertiary)
 						.lineLimit(1)
 				}
@@ -121,20 +121,20 @@ struct SourceHealthView: View {
 					Image(systemName: "arrow.clockwise")
 				}
 				.buttonStyle(.borderless)
-				.accessibilityLabel(.localized("Force Refresh"))
+				.accessibilityLabel(String.localized("Force Refresh"))
 			}
 		}
 		.contextMenu {
 			Button {
 				Task { await _forceRefresh(item) }
 			} label: {
-				Label(.localized("Force Refresh"), systemImage: "arrow.clockwise")
+				Label(String.localized("Force Refresh"), systemImage: "arrow.clockwise")
 			}
 			if let url = item.url {
 				Button {
 					UIPasteboard.general.string = url.absoluteString
 				} label: {
-					Label(.localized("Copy Source URL"), systemImage: "doc.on.doc")
+					Label(String.localized("Copy Source URL"), systemImage: "doc.on.doc")
 				}
 			}
 		}
@@ -146,17 +146,17 @@ struct SourceHealthView: View {
 			parts.append(String(format: .localized("%d apps"), count))
 		}
 		if let fetched = item.lastFetched {
-			parts.append(.localized(
+			parts.append(String.localized(
 				"Updated %@",
 				arguments: RelativeDateTimeFormatter().localizedString(for: fetched, relativeTo: Date())
 			))
 		} else if item.status == .broken {
-			parts.append(.localized("Never loaded"))
+			parts.append(String.localized("Never loaded"))
 		} else if !SourceCache.isEnabled {
-			parts.append(.localized("Caching is off"))
+			parts.append(String.localized("Caching is off"))
 		}
 		if let newest = item.newestAppDate {
-			parts.append(.localized(
+			parts.append(String.localized(
 				"Newest app %@",
 				arguments: DateFormatter.localizedString(from: newest, dateStyle: .medium, timeStyle: .none)
 			))
@@ -167,10 +167,10 @@ struct SourceHealthView: View {
 	private func _summaryCount(_ count: Int, _ title: String, _ color: Color) -> some View {
 		VStack(spacing: 2) {
 			Text(verbatim: "\(count)")
-				.font(.title3.bold())
+				.font(.wasm(.title3).bold())
 				.foregroundStyle(color)
 			Text(title)
-				.font(.caption)
+				.font(.wasm(.caption))
 				.foregroundStyle(.secondary)
 		}
 	}
@@ -183,7 +183,7 @@ struct SourceHealthView: View {
 		case .checking: .secondary
 		}
 		return Text(status.title)
-			.font(.caption.bold())
+			.font(.wasm(.caption).bold())
 			.padding(.horizontal, 8)
 			.padding(.vertical, 4)
 			.background(color.opacity(0.15), in: Capsule())

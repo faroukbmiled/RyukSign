@@ -25,7 +25,7 @@ struct SigningDescriptionView: View {
 	// MARK: Body
 	var body: some View {
 		NBList(title) {
-			TextField(.localized("Description"), text: $text, axis: .vertical)
+			TextField(String.localized("Description"), text: $text, axis: .vertical)
 				.lineLimit(1...50)
 				.textInputAutocapitalization(.none)
 		}
@@ -33,14 +33,14 @@ struct SigningDescriptionView: View {
 		.toolbar {
 			if !text.isEmpty {
 				ToolbarItem(placement: .topBarTrailing) {
-					Button(.localized("Clear")) {
+					Button(String.localized("Clear")) {
 						text = ""
 					}
 					.foregroundStyle(.secondary)
 				}
 			}
 			NBToolbarButton(
-				.localized("Save"),
+				String.localized("Save"),
 				style: .text,
 				placement: .topBarTrailing,
 				isDisabled: saveButtonDisabled

@@ -43,11 +43,11 @@ struct SigningAdvancedView: View {
 
 	// MARK: Body
 	var body: some View {
-		NBSection(.localized("Advanced")) {
+		NBSection(String.localized("Advanced")) {
 			NavigationLink {
 				SigningTweaksView(app: app, options: $options)
 			} label: {
-				Label(.localized("Tweaks"), systemImage: "syringe")
+				Label(String.localized("Tweaks"), systemImage: "syringe")
 			}
 			.badge(_activeInjectionCount)
 
@@ -55,34 +55,34 @@ struct SigningAdvancedView: View {
 				NavigationLink {
 					SigningDylibView(app: app, options: $options.optional())
 				} label: {
-					Label(.localized("Existing Dylibs"), systemImage: "doc.text.magnifyingglass")
+					Label(String.localized("Existing Dylibs"), systemImage: "doc.text.magnifyingglass")
 				}
 
 				NavigationLink {
 					SigningFrameworksView(app: app, options: $options.optional())
 				} label: {
-					Label(.localized("Frameworks & PlugIns"), systemImage: "shippingbox")
+					Label(String.localized("Frameworks & PlugIns"), systemImage: "shippingbox")
 				}
 				NavigationLink {
 					SigningEntitlementsView(bindingValue: $options.appEntitlementsFile, app: app, certificate: certificate)
 				} label: {
-					Label(.localized("Entitlements (Experimental)"), systemImage: options.appEntitlementsFile == nil ? "checkmark.seal" : "checkmark.seal.fill")
+					Label(String.localized("Entitlements (Experimental)"), systemImage: options.appEntitlementsFile == nil ? "checkmark.seal" : "checkmark.seal.fill")
 				}
 				.badge(_entitlementsFlagCount)
 
 				NavigationLink {
 					SigningInfoPlistView(app: app, options: $options)
 				} label: {
-					Label(.localized("Info.plist (Experimental)"), systemImage: options.infoPlistChangeCount == 0 ? "doc.text" : "doc.text.fill")
+					Label(String.localized("Info.plist (Experimental)"), systemImage: options.infoPlistChangeCount == 0 ? "doc.text" : "doc.text.fill")
 				}
 				.badge(options.infoPlistChangeCount)
 			} label: {
 				HStack {
-					Label(.localized("Modify"), systemImage: "wrench.adjustable")
+					Label(String.localized("Modify"), systemImage: "wrench.adjustable")
 					if _modifyActivityCount > 0 {
 						Spacer()
 						Text("\(_modifyActivityCount)")
-							.font(.footnote)
+							.font(.wasm(.footnote))
 							.foregroundStyle(.secondary)
 					}
 				}
@@ -103,15 +103,15 @@ struct SigningAdvancedView: View {
 						options: $options,
 						temporaryOptions: OptionsManager.shared.options
 					)}
-					.navigationTitle(.localized("Properties"))
+					.navigationTitle(String.localized("Properties"))
 				} label: {
-					Label(.localized("Properties"), systemImage: "slider.horizontal.3")
+					Label(String.localized("Properties"), systemImage: "slider.horizontal.3")
 				}
 
 				NavigationLink {
 					EscapeScanPresenter.view(for: app, options: options, isPushed: true)
 				} label: {
-					Label(.localized("Scan for Escapes"), systemImage: "checkmark.shield")
+					Label(String.localized("Scan for Escapes"), systemImage: "checkmark.shield")
 				}
 			}
 		}

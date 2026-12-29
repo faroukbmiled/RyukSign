@@ -43,7 +43,7 @@ struct AllVersionsView: View {
 	}
 
 	var body: some View {
-		NBList(.localized("All Versions"), type: .list) {
+		NBList(String.localized("All Versions"), type: .list) {
 			ForEach(_filtered) { release in
 				Button { _selected = release } label: { _row(release) }
 					.tint(.primary)
@@ -61,14 +61,14 @@ struct AllVersionsView: View {
 		.toolbar {
 			ToolbarItem(placement: .topBarTrailing) {
 				Menu {
-					Picker(.localized("Sort"), selection: $_newestFirst) {
-						Text(.localized("Newest First")).tag(true)
-						Text(.localized("Oldest First")).tag(false)
+					Picker(String.localized("Sort"), selection: $_newestFirst) {
+						Text(verbatim: .localized("Newest First")).tag(true)
+						Text(verbatim: .localized("Oldest First")).tag(false)
 					}
-					Picker(.localized("Show"), selection: $_filter) {
-						Text(.localized("All")).tag(Filter.all)
-						Text(.localized("Stable")).tag(Filter.stable)
-						Text(.localized("Beta")).tag(Filter.beta)
+					Picker(String.localized("Show"), selection: $_filter) {
+						Text(verbatim: .localized("All")).tag(Filter.all)
+						Text(verbatim: .localized("Stable")).tag(Filter.stable)
+						Text(verbatim: .localized("Beta")).tag(Filter.beta)
 					}
 				} label: {
 					Image(systemName: "line.3.horizontal.decrease")
@@ -90,10 +90,10 @@ struct AllVersionsView: View {
 			if _isLoadingPage {
 				ProgressView()
 			} else if let error = _loadError {
-				NBContentUnavailable(.localized("Couldn't Load Versions"), systemImage: "wifi.slash", description: error)
+				NBContentUnavailable(String.localized("Couldn't Load Versions"), systemImage: "wifi.slash", description: error)
 			}
 		} else if _filtered.isEmpty {
-			NBContentUnavailable(.localized("No Results"), systemImage: "magnifyingglass", description: .localized("No versions match your filters."))
+			NBContentUnavailable(String.localized("No Results"), systemImage: "magnifyingglass", description: .localized("No versions match your filters."))
 		}
 	}
 
@@ -101,17 +101,17 @@ struct AllVersionsView: View {
 		HStack(spacing: 12) {
 			VStack(alignment: .leading, spacing: 2) {
 				HStack(spacing: 6) {
-					Text(release.version).font(.body.weight(.medium))
+					Text(release.version).font(.wasm(.body).weight(.medium))
 					if release.id == _manager.latest?.id {
-						_pill(.localized("Latest"), color: .accentColor)
+						_pill(String.localized("Latest"), color: .accentColor)
 					}
 					if release.isPrerelease {
-						_pill(.localized("Beta"), color: .orange)
+						_pill(String.localized("Beta"), color: .orange)
 					}
 				}
 				if let date = release.publishedAt {
 					Text(date.formatted(date: .abbreviated, time: .omitted))
-						.font(.caption).foregroundStyle(.secondary)
+						.font(.wasm(.caption)).foregroundStyle(.secondary)
 				}
 			}
 			Spacer()
@@ -121,7 +121,7 @@ struct AllVersionsView: View {
 
 	private func _pill(_ text: String, color: Color) -> some View {
 		Text(text)
-			.font(.caption2.bold())
+			.font(.wasm(.caption2).bold())
 			.foregroundStyle(color)
 			.padding(.horizontal, 5).padding(.vertical, 1)
 			.background(color.opacity(0.15)).clipShape(Capsule())
@@ -131,9 +131,9 @@ struct AllVersionsView: View {
 	private func _badge(_ release: SelfUpdateRelease) -> some View {
 		switch release.change {
 		case .reinstall:
-			Label(.localized("Installed"), systemImage: "checkmark.circle.fill")
+			Label(String.localized("Installed"), systemImage: "checkmark.circle.fill")
 				.labelStyle(.titleAndIcon)
-				.font(.caption.bold())
+				.font(.wasm(.caption).bold())
 				.foregroundStyle(Color.accentColor)
 		case .update:
 			Image(systemName: "arrow.up.circle.fill").foregroundStyle(Color.accentColor)

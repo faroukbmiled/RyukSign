@@ -23,7 +23,7 @@ struct SigningDylibView: View {
 	}
 
 	var body: some View {
-		NBList(.localized("Dylibs"), type: .list) {
+		NBList(String.localized("Dylibs"), type: .list) {
 			Section {
 				ForEach(_filteredDylibs, id: \.self) { dylib in
 					SigningToggleCellView(
@@ -36,16 +36,16 @@ struct SigningDylibView: View {
 			}
 			.disabled(options == nil)
 
-			NBSection(.localized("Hidden")) {
+			NBSection(String.localized("Hidden")) {
 				Text(verbatim: .localized("%lld required system dylibs not shown.", arguments: _hiddenDylibCount))
-					.font(.footnote)
+					.font(.wasm(.footnote))
 					.foregroundColor(.disabled())
 			}
 		}
 		.searchable(
 			text: $_query,
 			placement: .navigationBarDrawer(displayMode: .automatic),
-			prompt: Text(.localized("Search Dylibs"))
+			prompt: Text(verbatim: .localized("Search Dylibs"))
 		)
 		.onAppear(perform: _loadDylibs)
 	}

@@ -79,6 +79,7 @@ public struct NBToolbarButton: ToolbarContent {
 					Label(_title, systemImage: _icon).labelStyle(.titleOnly)
 				}
 			}
+			.tint(.primary)
 			.disabled(_isDisabled)
 		}
 	}

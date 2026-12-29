@@ -85,7 +85,7 @@ struct AppIconView: View {
 
 	private func _select(_ icon: AltIcon) {
 		guard UIApplication.shared.supportsAlternateIcons else {
-			Toast.error(.localized("Alternate icons are not supported on this device"))
+			Toast.error(String.localized("Alternate icons are not supported on this device"))
 			return
 		}
 		// Re-tapping the checked row re-applies it when the system
@@ -142,7 +142,7 @@ struct AppIconView: View {
 						return
 					}
 					_pendingIcon = nil
-					Toast.error(.localized("The icon did not change. Try again"))
+					Toast.error(String.localized("The icon did not change. Try again"))
 					withAnimation(.easeInOut(duration: 0.2)) {
 						_currentIcon = Self._normalized(UIApplication.shared.alternateIconName) ?? previous
 					}
@@ -164,7 +164,7 @@ struct AppIconView: View {
 						_apply(icon, previous: previous, attempt: 1)
 					} else {
 						_pendingIcon = nil
-						Toast.error(.localized("The icon did not change. Try again"))
+						Toast.error(String.localized("The icon did not change. Try again"))
 						withAnimation(.easeInOut(duration: 0.2)) {
 							_currentIcon = Self._normalized(UIApplication.shared.alternateIconName) ?? previous
 						}
@@ -214,7 +214,7 @@ struct AppIconView: View {
 
 	// MARK: Body
 	var body: some View {
-		NBList(.localized("App Icon")) {
+		NBList(String.localized("App Icon")) {
 			ForEach(sections, id: \.title) { section in
 				NBSection(section.title) {
 					ForEach(section.icons) { icon in
@@ -269,7 +269,7 @@ extension AppIconView {
 						ProgressView()
 					} else {
 						Image(systemName: "checkmark.circle.fill")
-							.font(.title3)
+							.font(.wasm(.title3))
 							.foregroundStyle(Color.accentColor)
 							.opacity(_currentIcon == icon.key ? 1 : 0)
 							.scaleEffect(_currentIcon == icon.key ? 1 : 0.6)

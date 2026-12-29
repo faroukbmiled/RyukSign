@@ -55,7 +55,7 @@ struct StorageDetailView: View {
 			if let explanation = _explanation, !_isEditing {
 				Section {
 					Text(explanation)
-						.font(.footnote)
+						.font(.wasm(.footnote))
 						.foregroundStyle(.secondary)
 				}
 			}
@@ -67,8 +67,8 @@ struct StorageDetailView: View {
 			} header: {
 				if !_all.isEmpty {
 					Text(verbatim: _all.allSatisfy(\.isMeasured)
-						? .localized("%lld items · %@", arguments: _all.count, _total.formattedFileSize)
-						: .localized("%lld items", arguments: _all.count))
+						? String.localized("%lld items · %@", arguments: _all.count, _total.formattedFileSize)
+						: String.localized("%lld items", arguments: _all.count))
 				}
 			}
 		}
@@ -107,7 +107,7 @@ private extension StorageDetailView {
 				NBSkeletonList()
 			} else {
 				NBContentUnavailable(
-					_query.isEmpty ? .localized("Empty") : .localized("No Results"),
+					_query.isEmpty ? String.localized("Empty") : String.localized("No Results"),
 					systemImage: "checkmark.circle",
 					description: .localized("Nothing to clean up here.")
 				)
@@ -144,7 +144,7 @@ private extension StorageDetailView {
 	@ViewBuilder
 	func _deleteAction(_ entry: StorageEntry) -> some View {
 		if !entry.isProtected {
-			Button(.localized("Delete"), systemImage: "trash", role: .destructive) {
+			Button(String.localized("Delete"), systemImage: "trash", role: .destructive) {
 				_delete([entry])
 			}
 		}
@@ -154,21 +154,21 @@ private extension StorageDetailView {
 	var _toolbar: some ToolbarContent {
 		if _isEditing {
 			ToolbarItem(placement: .topBarLeading) {
-				Button(_selection == _selectableIds ? .localized("Deselect All") : .localized("Select All")) {
+				Button(_selection == _selectableIds ? String.localized("Deselect All") : String.localized("Select All")) {
 					_selection = (_selection == _selectableIds) ? [] : _selectableIds
 				}
 			}
 			ToolbarItem(placement: .topBarTrailing) {
-				Button(.localized("Done")) { _isEditing = false; _selection.removeAll() }
+				Button(String.localized("Done")) { _isEditing = false; _selection.removeAll() }
 					.fontWeight(.semibold)
 			}
 		} else {
 			ToolbarItem(placement: .topBarTrailing) {
 				Menu {
 					if !_selectableIds.isEmpty {
-						Button(.localized("Select")) { _isEditing = true }
+						Button(String.localized("Select")) { _isEditing = true }
 					}
-					Picker(.localized("Sort By"), selection: $_sortRaw) {
+					Picker(String.localized("Sort By"), selection: $_sortRaw) {
 						ForEach(ItemSortOption.allCases) { option in
 							Label(option.label, systemImage: option.systemImage).tag(option.rawValue)
 						}
@@ -187,7 +187,7 @@ private extension StorageDetailView {
 			Button(role: .destructive) {
 				let picked = _all.filter { _selection.contains($0.id) }
 				Confirmation.deleteFiles.ask(
-					.localized("Delete %lld", arguments: picked.count),
+					String.localized("Delete %lld", arguments: picked.count),
 					message: picked.allSatisfy(\.isMeasured) ? picked.reduce(0) { $0 + $1.size }.formattedFileSize : ""
 				) {
 					_delete(picked)
@@ -227,7 +227,7 @@ struct StorageEntryLabel: View {
 					.truncationMode(.middle)
 				if let subtitle = _subtitle {
 					Text(subtitle)
-						.font(.caption)
+						.font(.wasm(.caption))
 						.foregroundStyle(.secondary)
 				}
 			}
@@ -236,12 +236,12 @@ struct StorageEntryLabel: View {
 
 			if entry.isProtected {
 				Image(systemName: "lock.fill")
-					.font(.caption)
+					.font(.wasm(.caption))
 					.foregroundStyle(.secondary)
 			}
 
 			Text(entry.isMeasured ? entry.size.formattedFileSize : "000 KB")
-				.font(.subheadline)
+				.font(.wasm(.subheadline))
 				.foregroundStyle(.secondary)
 				.redacted(reason: entry.isMeasured ? [] : .placeholder)
 				.animation(.easeOut(duration: 0.2), value: entry.isMeasured)
@@ -252,7 +252,7 @@ struct StorageEntryLabel: View {
 		var parts: [String] = []
 		if let version = entry.version { parts.append(version) }
 		if entry.isDirectory, entry.childCount > 0 {
-			parts.append(.localized("%lld items", arguments: entry.childCount))
+			parts.append(String.localized("%lld items", arguments: entry.childCount))
 		}
 		if entry.date != .distantPast {
 			parts.append(DateFormatter.localizedString(from: entry.date, dateStyle: .medium, timeStyle: .none))

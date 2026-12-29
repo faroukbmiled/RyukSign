@@ -19,55 +19,55 @@ struct OnDevicePairingSection: View {
 			case .waiting:
 				HStack(spacing: 12) {
 					ProgressView()
-					Text(.localized("Waiting for Settings"))
+					Text(verbatim: .localized("Waiting for Settings"))
 				}
 				_cancelButton
 			case .pin(let pin):
-				LabeledContent(.localized("PIN")) {
+				LabeledContent(String.localized("PIN")) {
 					Text(pin)
-						.font(.title2.monospaced().weight(.semibold))
+						.font(.wasm(.title2).monospaced().weight(.semibold))
 						.textSelection(.enabled)
 				}
 				_cancelButton
 			default:
 				if hasPairingFile {
 					Label {
-						Text(.localized("Paired"))
+						Text(verbatim: .localized("Paired"))
 					} icon: {
 						Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
 					}
-					Button(.localized("Reset Pairing"), systemImage: "arrow.counterclockwise", role: .destructive) {
+					Button(String.localized("Reset Pairing"), systemImage: "arrow.counterclockwise", role: .destructive) {
 						_isResetPresenting = true
 					}
 				} else {
-					Button(.localized("Pair This Device"), systemImage: "link.badge.plus") {
+					Button(String.localized("Pair This Device"), systemImage: "link.badge.plus") {
 						_pairing.start()
 					}
 				}
 			}
 		} header: {
-			Text(.localized("On-Device Pairing"))
+			Text(verbatim: .localized("On-Device Pairing"))
 		} footer: {
 			switch _pairing.state {
 			case .failed(let message):
 				Text(message)
 			case .pin:
-				Text(.localized("Enter this PIN in Settings."))
+				Text(verbatim: .localized("Enter this PIN in Settings."))
 			case .waiting:
-				Text(.localized("Open Settings › Privacy & Security › Developer Mode and tap Pair with RyukSign."))
+				Text(verbatim: .localized("Open Settings › Privacy & Security › Developer Mode and tap Pair with WasmSign."))
 			default:
 				if !hasPairingFile {
-					Text(.localized("Needs Developer Mode. Pairs this device without a computer."))
+					Text(verbatim: .localized("Needs Developer Mode. Pairs this device without a computer."))
 				}
 			}
 		}
-		.confirmationDialog(.localized("Reset Pairing"), isPresented: $_isResetPresenting, titleVisibility: .visible) {
-			Button(.localized("Reset"), role: .destructive) {
+		.confirmationDialog(String.localized("Reset Pairing"), isPresented: $_isResetPresenting, titleVisibility: .visible) {
+			Button(String.localized("Reset"), role: .destructive) {
 				_pairing.reset()
 				hasPairingFile = false
 			}
 		} message: {
-			Text(.localized("You'll need to pair again to install with idevice."))
+			Text(verbatim: .localized("You'll need to pair again to install with idevice."))
 		}
 		.onChange(of: _pairing.state) { _, state in
 			if state == .paired { hasPairingFile = true }
@@ -75,7 +75,7 @@ struct OnDevicePairingSection: View {
 	}
 
 	private var _cancelButton: some View {
-		Button(.localized("Cancel"), role: .destructive) {
+		Button(String.localized("Cancel"), role: .destructive) {
 			_pairing.cancel()
 		}
 	}

@@ -51,24 +51,24 @@ struct TunnelView: View {
 				Toggle(isOn: $_serverOnMobileData) {
 					Label {
 						HStack(spacing: 8) {
-							Text(.localized("Use Server on Mobile Data"))
+							Text(verbatim: String.localized("Use Server on Mobile Data"))
 							NewTag(setting: "serverOnMobileData")
 						}
 					} icon: {
 						Image(systemName: "antenna.radiowaves.left.and.right")
 					}
 				}
-				.settingsAnchor(.localized("Use Server on Mobile Data"))
+				.settingsAnchor(String.localized("Use Server on Mobile Data"))
 			} footer: {
 				if _connection != .direct {
-					Text(.localized("iOS only allows IDevice installs on Wi-Fi."))
+					Text(verbatim: String.localized("iOS only allows IDevice installs on Wi-Fi."))
 				}
 			}
 
 			if _connection != .direct {
 				Section {
 					NavigationLink(destination: TunnelAdvancedView()) {
-						Label(.localized("Advanced"), systemImage: "slider.horizontal.3")
+						Label(String.localized("Advanced"), systemImage: "slider.horizontal.3")
 					}
 				}
 			}
@@ -86,17 +86,17 @@ struct TunnelView: View {
 			} label: {
 				Label {
 					HStack(spacing: 8) {
-						Text(.localized("Connect With"))
+						Text(verbatim: String.localized("Connect With"))
 						NewTag(setting: "connection")
 					}
 				} icon: {
 					Image(systemName: "point.3.connected.trianglepath.dotted")
 				}
 			}
-			.settingsAnchor(.localized("Connect With"))
+			.settingsAnchor(String.localized("Connect With"))
 		} footer: {
 			if _connection == .direct {
-				Text(.localized("Works on Wi-Fi or Personal Hotspot."))
+				Text(verbatim: String.localized("Works on Wi-Fi or Personal Hotspot."))
 			}
 		}
 	}
@@ -105,12 +105,12 @@ struct TunnelView: View {
 		Section {
 			if _isPaired {
 				Label {
-					Text(.localized("Paired"))
+					Text(verbatim: String.localized("Paired"))
 				} icon: {
 					Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
 				}
 			}
-			Button(.localized("Import Pairing File"), systemImage: "square.and.arrow.down") {
+			Button(String.localized("Import Pairing File"), systemImage: "square.and.arrow.down") {
 				DocumentPicker.open([.xmlPropertyList, .plist, .mobiledevicepairing], folder: .pairing) { urls in
 					guard let url = urls.first else { return }
 					FR.importPairing(url)
@@ -118,14 +118,14 @@ struct TunnelView: View {
 				}
 			}
 			if !_isPaired {
-				RowButton(.localized("Pairing File Guide"), systemImage: "questionmark.circle") {
+				RowButton(String.localized("Pairing File Guide"), systemImage: "questionmark.circle") {
 					UIApplication.open("https://github.com/claration/Impactor#pairing-file")
 				}
 			}
 			if #unavailable(iOS 17.4) { _restartButton }
 		} footer: {
 			if !_isPaired, _connection == .direct {
-				Text(.localized("Needs a lockdown pairing file made on a computer."))
+				Text(verbatim: String.localized("Needs a lockdown pairing file made on a computer."))
 			}
 		}
 	}
@@ -133,7 +133,7 @@ struct TunnelView: View {
 	private var _builtInSection: some View {
 		Section {
 			_statusRow
-			Picker(.localized("Disconnect When Idle"), systemImage: "timer", selection: $_idleTimeout) {
+			Picker(String.localized("Disconnect When Idle"), systemImage: "timer", selection: $_idleTimeout) {
 				ForEach(BuiltInTunnel.idleTimeouts, id: \.self) { timeout in
 					Text(_idleTitle(timeout)).tag(timeout)
 				}
@@ -144,25 +144,25 @@ struct TunnelView: View {
 
 	private var _localDevVPNSection: some View {
 		Section {
-			Toggle(.localized("Auto-Connect LocalDevVPN"), systemImage: "network", isOn: $_autoConnectVPN)
+			Toggle(String.localized("Auto-Connect LocalDevVPN"), systemImage: "network", isOn: $_autoConnectVPN)
 			LocalDevVPNRows()
 		} footer: {
-			Text(LoopbackVPN.isAppInstalled
-				? .localized("Opens LocalDevVPN when installing if it's off, and waits for it to connect.")
-				: .localized("The App Store only offers it to people who already had it."))
+			Text(verbatim: LoopbackVPN.isAppInstalled
+				? String.localized("Opens LocalDevVPN when installing if it's off, and waits for it to connect.")
+				: String.localized("The App Store only offers it to people who already had it."))
 		}
 	}
 
 	private var _restartButton: some View {
-		Button(.localized("Restart Heartbeat"), systemImage: "arrow.counterclockwise") {
+		Button(String.localized("Restart Heartbeat"), systemImage: "arrow.counterclockwise") {
 			HeartbeatManager.shared.start(true)
 
 			DispatchQueue.global(qos: .userInitiated).async {
 				if !HeartbeatManager.shared.checkSocketConnection().isConnected {
 					DispatchQueue.main.async {
 						UIAlertController.showAlertWithOk(
-							title: .localized("Socket"),
-							message: .localized("Unable to connect to TCP. Make sure you have loopback VPN enabled and you are on WiFi or Airplane mode.")
+							title: String.localized("Socket"),
+							message: String.localized("Unable to connect to TCP. Make sure you have loopback VPN enabled and you are on WiFi or Airplane mode.")
 						)
 					}
 				}
@@ -194,14 +194,14 @@ struct TunnelView: View {
 				Text(_tunnel.status.title)
 			} icon: {
 				Image(systemName: "circle.fill")
-					.font(.caption2)
+					.font(.wasm(.caption2))
 					.foregroundStyle(_tunnel.status == .connected ? AnyShapeStyle(.green) : AnyShapeStyle(.tertiary))
 			}
 			Spacer()
 			if _isConnecting {
 				ProgressView()
 			} else {
-				Button(_tunnel.status == .connected ? .localized("Disconnect") : .localized("Connect"), action: _toggleConnection)
+				Button(_tunnel.status == .connected ? String.localized("Disconnect") : String.localized("Connect"), action: _toggleConnection)
 					.buttonStyle(.borderless)
 			}
 		}
@@ -218,17 +218,17 @@ struct TunnelView: View {
 	}
 
 	private func _idleTitle(_ timeout: TimeInterval) -> String {
-		timeout == 0 ? .localized("Never") : .localized("After %lld min", arguments: Int(timeout / 60))
+		timeout == 0 ? String.localized("Never") : String.localized("After %lld min", arguments: Int(timeout / 60))
 	}
 
 	@ViewBuilder
 	private func _tunnelInfo() -> some View {
 		HStack {
 			VStack(alignment: .leading, spacing: 6) {
-				Text(.localized("Heartbeat"))
-					.font(.headline)
-				Text(.localized("The heartbeat is activated in the background, it will restart when the app is re-opened or prompted. If the status below is pulsing, that means its healthy."))
-					.font(.subheadline)
+				Text(verbatim: String.localized("Heartbeat"))
+					.font(.wasm(.headline))
+				Text(verbatim: String.localized("The heartbeat is activated in the background, it will restart when the app is re-opened or prompted. If the status below is pulsing, that means its healthy."))
+					.font(.wasm(.subheadline))
 					.foregroundStyle(.secondary)
 			}
 			.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -239,10 +239,10 @@ struct TunnelView: View {
 extension NEVPNStatus {
 	var title: String {
 		switch self {
-		case .connected: .localized("Connected")
-		case .connecting, .reasserting: .localized("Connecting…")
-		case .disconnecting: .localized("Disconnecting…")
-		default: .localized("Not Connected")
+		case .connected: String.localized("Connected")
+		case .connecting, .reasserting: String.localized("Connecting…")
+		case .disconnecting: String.localized("Disconnecting…")
+		default: String.localized("Not Connected")
 		}
 	}
 }

@@ -11,7 +11,7 @@ struct StatusPill: View {
 	let app: AppInfoPresentable
 	let title: String
 	let subtitle: String
-	var tint = Color.secondary
+	var tint = Color.wasmAction.opacity(0.6)
 	let action: () -> Void
 
 	var body: some View {
@@ -21,26 +21,22 @@ struct StatusPill: View {
 
 				VStack(alignment: .leading, spacing: 1) {
 					Text(title)
-						.font(.footnote.weight(.semibold))
-						.foregroundStyle(.primary)
+						.font(.wasm(.footnote).weight(.semibold))
+						.foregroundStyle(Color.wasmAction)
 						.lineLimit(1)
 
 					Text(subtitle)
-						.font(.caption2)
+						.font(.wasm(.caption2))
 						.foregroundStyle(tint)
 				}
 
 				Image(systemName: "chevron.up")
-					.font(.caption.weight(.bold))
-					.foregroundStyle(.secondary)
+					.font(.wasm(.caption).weight(.bold))
+					.foregroundStyle(Color.wasmAction.opacity(0.55))
 			}
 			.padding(.horizontal, 14)
 			.padding(.vertical, 10)
-			.background(
-				Capsule(style: .continuous)
-					.fill(.ultraThinMaterial)
-					.overlay(Capsule(style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 0.5))
-			)
+.wasmGlassButton(corner: 24)
 			.shadow(color: .black.opacity(0.22), radius: 16, y: 6)
 		}
 		.buttonStyle(.plain)

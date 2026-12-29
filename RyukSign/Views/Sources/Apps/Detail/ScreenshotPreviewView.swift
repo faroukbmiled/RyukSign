@@ -209,13 +209,12 @@ struct ScreenshotPreviewView: View {
         VStack {
             HStack {
                 Text(verbatim: "\(_currentIndex + 1) / \(screenshotURLs.count)")
-                    .font(.subheadline.weight(.semibold))
+                    .font(.wasm(.subheadline).weight(.semibold))
                     .foregroundStyle(.white)
                     .monospacedDigit()
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
-                    .background(.ultraThinMaterial, in: Capsule())
-                    .environment(\.colorScheme, .dark)
+                    .wasmGlassSurface(corner: 15, tone: .onDarkSurface)
 
                 Spacer()
 
@@ -223,11 +222,10 @@ struct ScreenshotPreviewView: View {
                     dismiss()
                 } label: {
                     Image(systemName: "xmark")
-                        .font(.body.weight(.bold))
-                        .foregroundStyle(.white)
+                        .font(.wasm(.body).weight(.bold))
+                        .foregroundStyle(.black)
                         .frame(width: 36, height: 36)
-                        .modifier(ClearGlassCircle())
-                        .environment(\.colorScheme, .dark)
+                        .modifier(ClearGlassCircle(tone: .onDark))
                 }
                 .accessibilityLabel(String.localized("Close"))
             }
@@ -244,8 +242,7 @@ struct ScreenshotPreviewView: View {
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
-                .background(.ultraThinMaterial, in: Capsule())
-                .environment(\.colorScheme, .dark)
+                .wasmGlassSurface(corner: 15, tone: .onDarkSurface)
                 .accessibilityHidden(true)
             }
         }

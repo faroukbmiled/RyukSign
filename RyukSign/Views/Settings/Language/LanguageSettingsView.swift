@@ -20,7 +20,7 @@ struct LanguageSettingsView: View {
 	}
 
 	var body: some View {
-		NBList(.localized("Language")) {
+		NBList(String.localized("Language")) {
 			Section {
 				ForEach(_choices, id: \.rawValue) { language in
 					Button {
@@ -42,7 +42,7 @@ struct LanguageSettingsView: View {
 					.accessibilityAddTraits(language == _current ? [.isSelected] : [])
 				}
 			} footer: {
-				Text(.localized("WasmSign switches right away and refreshes the screen, so you will land back on the Settings list. Arabic is Egyptian dialect, right-to-left."))
+				Text(verbatim: .localized("WasmSign switches right away and refreshes the screen, so you will land back on the Settings list. Arabic is Egyptian dialect, right-to-left."))
 			}
 		}
 	}

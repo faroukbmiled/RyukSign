@@ -33,17 +33,17 @@ struct ToastSettingsView: View {
 	}
 
 	var body: some View {
-		NBList(.localized("Notifications")) {
-			NBSection(.localized("In the Background")) {
+		NBList(String.localized("Notifications")) {
+			NBSection(String.localized("In the Background")) {
 				ForEach(DownloadAlert.allCases, id: \.self) { alert in
 					DownloadAlertToggle(alert: alert)
 						.settingsAnchor(alert.title)
 				}
 			} footer: {
-				Text(.localized("Notifications about downloads, imports and signing while WasmSign isn't open. Live Activities stay on."))
+				Text(verbatim: .localized("Notifications about downloads, imports and signing while WasmSign isn't open. Live Activities stay on."))
 			}
 
-			NBSection(.localized("In the App")) {
+			NBSection(String.localized("In the App")) {
 				VStack(spacing: 14) {
 					ToastBanner(
 						item: _sample,
@@ -63,7 +63,7 @@ struct ToastSettingsView: View {
 						.frame(maxWidth: .infinity, minHeight: 52)
 
 					HStack(spacing: 10) {
-						Picker(.localized("Preview"), selection: $_sampleKind) {
+						Picker(String.localized("Preview"), selection: $_sampleKind) {
 							ForEach(ToastKind.allCases, id: \.self) { kind in
 								Image(systemName: kind.systemImage)
 									.accessibilityLabel(kind.title)
@@ -77,62 +77,61 @@ struct ToastSettingsView: View {
 						} label: {
 							Image(systemName: "play.fill")
 								.accessibilityLabel(String.localized("Preview"))
-								.font(.footnote.weight(.bold))
+								.font(.wasm(.footnote).weight(.bold))
 								.frame(width: 28, height: 22)
 						}
-						.buttonStyle(.borderedProminent)
-						.buttonBorderShape(.capsule)
+						.buttonStyle(.wasmGlass(corner: 11, padded: false))
 					}
 				}
 				.padding(.vertical, 10)
 			}
 
-			NBSection(.localized("Show")) {
+			NBSection(String.localized("Show")) {
 				ForEach(ToastKind.allCases, id: \.self) { kind in
 					ToastKindToggle(kind: kind)
 						.settingsAnchor(kind.title)
 				}
 			} footer: {
-				Text(.localized("Hidden toasts still go to History. With Undo off, deletes are instant."))
+				Text(verbatim: .localized("Hidden toasts still go to History. With Undo off, deletes are instant."))
 			}
 
-			NBSection(.localized("Look")) {
-				_picker(.localized("Color"), systemImage: "paintbrush", selection: $_color, values: ToastColor.allCases, title: \.title, newTag: "toastColor")
+			NBSection(String.localized("Look")) {
+				_picker(String.localized("Color"), systemImage: "paintbrush", selection: $_color, values: ToastColor.allCases, title: \.title, newTag: "toastColor")
 				if _color == .custom {
 					ColorPicker(
 						selection: Binding(get: { Color(hex: _customColor) }, set: { _customColor = $0.toHex() }),
 						supportsOpacity: false
 					) {
-						Label(.localized("Custom Color"), systemImage: "eyedropper")
+						Label(String.localized("Custom Color"), systemImage: "eyedropper")
 					}
 				}
-				_picker(.localized("Shape"), systemImage: "capsule", selection: $_shape, values: ToastShape.allCases, title: \.title, newTag: "toastShape")
-				_picker(.localized("Size"), systemImage: "textformat.size", selection: $_size, values: ToastSize.allCases, title: \.title)
-				_picker(.localized("Position"), systemImage: "arrow.up.and.down", selection: $_position, values: ToastPosition.allCases, title: \.title)
+				_picker(String.localized("Shape"), systemImage: "capsule", selection: $_shape, values: ToastShape.allCases, title: \.title, newTag: "toastShape")
+				_picker(String.localized("Size"), systemImage: "textformat.size", selection: $_size, values: ToastSize.allCases, title: \.title)
+				_picker(String.localized("Position"), systemImage: "arrow.up.and.down", selection: $_position, values: ToastPosition.allCases, title: \.title)
 				Toggle(isOn: $_showsIcon) {
-					_label(.localized("Icon"), systemImage: "checkmark.circle", newTag: "toastIcon")
+					_label(String.localized("Icon"), systemImage: "checkmark.circle", newTag: "toastIcon")
 				}
-					.settingsAnchor(.localized("Icon"))
-				Toggle(.localized("Countdown"), systemImage: "timer", isOn: $_timerBar)
-					.settingsAnchor(.localized("Countdown"))
+					.settingsAnchor(String.localized("Icon"))
+				Toggle(String.localized("Countdown"), systemImage: "timer", isOn: $_timerBar)
+					.settingsAnchor(String.localized("Countdown"))
 			}
 
-			NBSection(.localized("Behavior")) {
-				_picker(.localized("Duration"), systemImage: "clock", selection: $_pace, values: ToastPace.allCases, title: \.title)
-				_picker(.localized("When Busy"), systemImage: "square.stack", selection: $_stacking, values: ToastStacking.allCases, title: \.title)
-				Toggle(.localized("Haptics"), systemImage: "waveform", isOn: $_haptics)
-					.settingsAnchor(.localized("Haptics"))
+			NBSection(String.localized("Behavior")) {
+				_picker(String.localized("Duration"), systemImage: "clock", selection: $_pace, values: ToastPace.allCases, title: \.title)
+				_picker(String.localized("When Busy"), systemImage: "square.stack", selection: $_stacking, values: ToastStacking.allCases, title: \.title)
+				Toggle(String.localized("Haptics"), systemImage: "waveform", isOn: $_haptics)
+					.settingsAnchor(String.localized("Haptics"))
 			} footer: {
-				Text(.localized("Replace swaps the current toast for the newest one."))
+				Text(verbatim: .localized("Replace swaps the current toast for the newest one."))
 			}
 
 			Section {
 				NavigationLink(destination: ToastHistoryView()) {
-					Label(.localized("History"), systemImage: "clock.arrow.circlepath")
+					Label(String.localized("History"), systemImage: "clock.arrow.circlepath")
 				}
 				.badge(_manager.history.count)
-				.settingsAnchor(.localized("History"))
-				Button(.localized("Reset to Default"), systemImage: "arrow.counterclockwise") {
+				.settingsAnchor(String.localized("History"))
+				Button(String.localized("Reset to Default"), systemImage: "arrow.counterclockwise") {
 					withAnimation(.smooth) { ToastPreferences.reset() }
 				}
 			}
@@ -234,16 +233,16 @@ private struct ToastHistoryView: View {
 	@ObservedObject private var _manager = ToastManager.shared
 
 	var body: some View {
-		NBList(.localized("History")) {
+		NBList(String.localized("History")) {
 			ForEach(_manager.history) { record in
 				HStack(spacing: 12) {
 					Image(systemName: record.kind.systemImage)
 						.foregroundStyle(record.kind.tint)
 					VStack(alignment: .leading, spacing: 2) {
 						Text(record.message)
-							.font(.subheadline)
+							.font(.wasm(.subheadline))
 						Text(record.date.formatted(.relative(presentation: .named)))
-							.font(.caption)
+							.font(.wasm(.caption))
 							.foregroundStyle(.secondary)
 					}
 				}
@@ -253,7 +252,7 @@ private struct ToastHistoryView: View {
 		.overlay {
 			if _manager.history.isEmpty {
 				NBContentUnavailable(
-					.localized("No History"),
+					String.localized("No History"),
 					systemImage: "bell.slash",
 					description: .localized("Toasts from this session show up here.")
 				)
@@ -261,8 +260,8 @@ private struct ToastHistoryView: View {
 		}
 		.toolbar {
 			if !_manager.history.isEmpty {
-				NBToolbarButton(.localized("Clear"), style: .text, placement: .topBarTrailing) {
-					Confirmation.clearHistory.ask(.localized("Clear History"), button: .localized("Clear"), then: _manager.clearHistory)
+				NBToolbarButton(String.localized("Clear"), style: .text, placement: .topBarTrailing) {
+					Confirmation.clearHistory.ask(String.localized("Clear History"), button: .localized("Clear"), then: _manager.clearHistory)
 				}
 			}
 		}

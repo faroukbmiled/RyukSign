@@ -73,7 +73,7 @@ struct MinimizedDownloadHeader: View {
             DownloadPhaseRing(phase: model.summary.phase, progress: model.summary.progress, size: 20, lineWidth: 2)
 
             Text("\(downloads.count)")
-                .font(.caption2.weight(.bold))
+                .font(.wasm(.caption2).weight(.bold))
                 .foregroundColor(.white)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
@@ -81,7 +81,7 @@ struct MinimizedDownloadHeader: View {
                 .clipShape(Capsule())
 
             Text(verbatim: "\(Int(model.summary.progress * 100))%")
-                .font(.caption.weight(.medium))
+                .font(.wasm(.caption).weight(.medium))
 
             Spacer()
 
@@ -93,7 +93,7 @@ struct MinimizedDownloadHeader: View {
             } label: {
                 Image(systemName: "chevron.down")
                     .accessibilityLabel(String.localized("Hide Details"))
-                    .font(.caption)
+                    .font(.wasm(.caption))
                     .foregroundStyle(.secondary)
             }
             .buttonStyle(.borderless)
@@ -146,23 +146,23 @@ struct CollapsedDownloadHeader: View {
 
                 if model.summary.phase == .paused {
                     Image(systemName: "pause.fill")
-                        .font(.system(size: 10))
+                        .font(.wasm(size: 10))
                         .foregroundColor(.orange)
                 } else {
                     Text(verbatim: "\(Int(model.summary.progress * 100))")
-                        .font(.system(size: 10, weight: .semibold))
+                        .font(.wasm(size: 10, weight: .semibold))
                 }
             }
             .contentShape(Circle())
             .onTapGesture { DownloadsNavigator.shared.open() }
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(downloads.count == 1 ? downloads[0].fileName : .localized("%lld items", arguments: downloads.count))
-                    .font(.caption.weight(.medium))
+                Text(verbatim: downloads.count == 1 ? downloads[0].fileName : String.localized("%lld items", arguments: downloads.count))
+                    .font(.wasm(.caption).weight(.medium))
                     .lineLimit(1)
 
                 Text(model.summary.detail)
-                    .font(.caption2)
+                    .font(.wasm(.caption2))
                     .foregroundColor(model.summary.phase.tint)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
@@ -179,7 +179,7 @@ struct CollapsedDownloadHeader: View {
                 } label: {
                     Image(systemName: "chevron.up.circle.fill")
                         .accessibilityLabel(String.localized("Hide Details"))
-                        .font(.title3)
+                        .font(.wasm(.title3))
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.borderless)
@@ -192,7 +192,7 @@ struct CollapsedDownloadHeader: View {
                 } label: {
                     Image(systemName: "chevron.down.circle.fill")
                         .accessibilityLabel(String.localized("Show Details"))
-                        .font(.title3)
+                        .font(.wasm(.title3))
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.borderless)
@@ -246,7 +246,7 @@ struct ExpandedDownloadHeader: View {
 		VStack(spacing: 0) {
 			VStack(spacing: 12) {
 				HStack {
-					DownloadsPageLink(title: downloads.count == 1 ? .localized("Downloads") : .localized("Downloads (%lld)", arguments: downloads.count))
+					DownloadsPageLink(title: downloads.count == 1 ? String.localized("Downloads") : String.localized("Downloads (%lld)", arguments: downloads.count))
 
 					Spacer()
 
@@ -259,7 +259,7 @@ struct ExpandedDownloadHeader: View {
 					} label: {
 						Image(systemName: isPaused ? "play.circle.fill" : "pause.circle.fill")
 							.accessibilityLabel(String.localized(isPaused ? "Resume" : "Pause"))
-							.font(.title3)
+							.font(.wasm(.title3))
 							.foregroundStyle(isPaused ? .green : .orange)
 					}
 					.buttonStyle(.borderless)
@@ -270,7 +270,7 @@ struct ExpandedDownloadHeader: View {
 					} label: {
 						Image(systemName: "chevron.up.circle.fill")
 							.accessibilityLabel(String.localized("Hide Details"))
-							.font(.title3)
+							.font(.wasm(.title3))
 							.foregroundStyle(.secondary)
 					}
 					.buttonStyle(.borderless)
@@ -290,21 +290,20 @@ struct ExpandedDownloadHeader: View {
 						} label: {
 							HStack {
 								Image(systemName: "chevron.down")
-									.font(.caption2)
+									.font(.wasm(.caption2))
 								Text(verbatim: .localized("Show %lld more", arguments: downloads.count - 1))
-									.font(.caption)
+									.font(.wasm(.caption))
 								Spacer()
 								
 								let others = DownloadProgressSummary(Array(downloads.dropFirst()))
 								Text(verbatim: "\(others.title) \(Int(others.progress * 100))%")
-									.font(.caption2)
-									.foregroundColor(.secondary)
+									.font(.wasm(.caption2))
+									.foregroundColor(Color.wasmAction.opacity(0.6))
 							}
-							.foregroundColor(.accentColor)
+							.foregroundColor(Color.wasmAction)
 							.padding(.vertical, 6)
 							.padding(.horizontal, 8)
-							.background(Color.accentColor.opacity(0.1))
-							.clipShape(RoundedRectangle(cornerRadius: 6))
+							.wasmGlassButton(corner: 10)
 						}
 						.buttonStyle(.plain)
 					} else {
@@ -324,9 +323,9 @@ struct ExpandedDownloadHeader: View {
 							} label: {
 								HStack {
 									Image(systemName: "chevron.up")
-										.font(.caption2)
-									Text(.localized("Show less"))
-										.font(.caption)
+										.font(.wasm(.caption2))
+									Text(verbatim: .localized("Show less"))
+										.font(.wasm(.caption))
 									Spacer()
 								}
 								.foregroundColor(.secondary)

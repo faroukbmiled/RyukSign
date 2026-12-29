@@ -16,7 +16,7 @@ struct CertificatesInfoEntitlementView: View {
 
 	// MARK: Body
 	var body: some View {
-		NBList(.localized("Entitlements")) {
+		NBList(String.localized("Entitlements")) {
 			ForEach(entitlements.keys.sorted(), id: \.self) { key in
 				if let value = entitlements[key]?.value {
 					CertificatesInfoEntitlementCellView(key: key, value: value)
@@ -27,34 +27,34 @@ struct CertificatesInfoEntitlementView: View {
 		.toolbar {
 			ToolbarItem(placement: .topBarTrailing) {
 				Menu {
-					Section(.localized("Copy")) {
+					Section(String.localized("Copy")) {
 						Button {
 							_copy(_readableString)
 						} label: {
-							Label(.localized("Copy as Text"), systemImage: "doc.on.doc")
+							Label(String.localized("Copy as Text"), systemImage: "doc.on.doc")
 						}
 						Button {
 							_copy(_plistString)
 						} label: {
-							Label(.localized("Copy as Property List"), systemImage: "chevron.left.forwardslash.chevron.right")
+							Label(String.localized("Copy as Property List"), systemImage: "chevron.left.forwardslash.chevron.right")
 						}
 					}
 
-					Section(.localized("Export File")) {
+					Section(String.localized("Export File")) {
 						Button {
 							_export(_readableString, fileName: "entitlements.txt")
 						} label: {
-							Label(.localized("Readable Text (.txt)"), systemImage: "doc.text")
+							Label(String.localized("Readable Text (.txt)"), systemImage: "doc.text")
 						}
 						Button {
 							_export(_jsonString, fileName: "entitlements.json")
 						} label: {
-							Label(.localized("JSON (.json)"), systemImage: "curlybraces")
+							Label(String.localized("JSON (.json)"), systemImage: "curlybraces")
 						}
 						Button {
 							_export(_plistString, fileName: "entitlements.plist")
 						} label: {
-							Label(.localized("Property List (.plist)"), systemImage: "doc.badge.gearshape")
+							Label(String.localized("Property List (.plist)"), systemImage: "doc.badge.gearshape")
 						}
 					}
 				} label: {
@@ -156,7 +156,7 @@ struct CertificatesInfoEntitlementView: View {
 
 	private func _copy(_ text: String) {
 		UIPasteboard.general.string = text
-		Toast.info(.localized("Copied"), systemImage: "doc.on.doc.fill")
+		Toast.info(String.localized("Copied"), systemImage: "doc.on.doc.fill")
 	}
 
 	private func _export(_ text: String, fileName: String) {

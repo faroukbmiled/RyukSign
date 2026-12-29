@@ -29,22 +29,22 @@ struct InstallRecordView: View {
 				Section { _actions }
 			}
 
-			NBSection(.localized("Details")) {
-				_cell(.localized("Status"), record.event.title)
-				_cell(.localized("Date"), record.date.formatted(date: .abbreviated, time: .shortened))
-				_cell(.localized("Version"), record.version)
-				_cell(.localized("Identifier"), record.identifier)
+			NBSection(String.localized("Details")) {
+				_cell(String.localized("Status"), record.event.title)
+				_cell(String.localized("Date"), record.date.formatted(date: .abbreviated, time: .shortened))
+				_cell(String.localized("Version"), record.version)
+				_cell(String.localized("Identifier"), record.identifier)
 				if record.originalIdentifier != record.identifier {
-					_cell(.localized("Original Identifier"), record.originalIdentifier)
+					_cell(String.localized("Original Identifier"), record.originalIdentifier)
 				}
-				_cell(.localized("Certificate"), record.certificate)
+				_cell(String.localized("Certificate"), record.certificate)
 			}
 
 			if record.sourceName != nil || record.downloadURL != nil {
-				NBSection(.localized("Source")) {
-					_cell(.localized("Name"), record.sourceName)
-					_cell(.localized("URL"), record.sourceURL?.absoluteString)
-					_cell(.localized("Download URL"), record.downloadURL?.absoluteString)
+				NBSection(String.localized("Source")) {
+					_cell(String.localized("Name"), record.sourceName)
+					_cell(String.localized("URL"), record.sourceURL?.absoluteString)
+					_cell(String.localized("Download URL"), record.downloadURL?.absoluteString)
 				}
 			}
 
@@ -53,7 +53,7 @@ struct InstallRecordView: View {
 					InstallHistory.shared.remove([record.id])
 					_dismiss()
 				} label: {
-					Label(.localized("Delete"), systemImage: "trash")
+					Label(String.localized("Delete"), systemImage: "trash")
 						.foregroundStyle(.red)
 				}
 			}
@@ -68,11 +68,11 @@ struct InstallRecordView: View {
 			InstallRecordIcon(record: record, size: 80)
 			VStack(spacing: 3) {
 				Text(record.name)
-					.font(.title3.weight(.semibold))
+					.font(.wasm(.title3).weight(.semibold))
 					.foregroundStyle(.primary)
 				if !record.subtitle.isEmpty {
 					Text(record.subtitle)
-						.font(.subheadline)
+						.font(.wasm(.subheadline))
 						.foregroundStyle(.secondary)
 				}
 			}
@@ -84,15 +84,15 @@ struct InstallRecordView: View {
 	@ViewBuilder
 	private var _actions: some View {
 		if let url = record.downloadURL {
-			Button(.localized("Download Again"), systemImage: "arrow.down.circle") {
+			Button(String.localized("Download Again"), systemImage: "arrow.down.circle") {
 				InstallHistory.shared.redownload(record)
 			}
 			ShareLink(item: url) {
-				Label(.localized("Share"), systemImage: "square.and.arrow.up")
+				Label(String.localized("Share"), systemImage: "square.and.arrow.up")
 			}
 		}
 		if _isInLibrary {
-			Button(.localized("Show in Library"), systemImage: "square.grid.2x2") {
+			Button(String.localized("Show in Library"), systemImage: "square.grid.2x2") {
 				onReveal(record.id)
 			}
 		}

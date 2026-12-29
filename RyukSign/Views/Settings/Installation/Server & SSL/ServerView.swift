@@ -22,13 +22,13 @@ struct ServerView: View {
 	var body: some View {
 		Group {
 			Section {
-				Picker(.localized("Server Type"), systemImage: "server.rack", selection: $_serverMethod) {
+				Picker(String.localized("Server Type"), systemImage: "server.rack", selection: $_serverMethod) {
 					ForEach(_serverMethods.indices, id: \.description) { index in
 						Text(_serverMethods[index]).tag(index)
 					}
 				}
 				if _serverMethod == 1 {
-					Toggle(.localized("Only use localhost address"), systemImage: "lifepreserver", isOn: $_ipFix)
+					Toggle(String.localized("Only use localhost address"), systemImage: "lifepreserver", isOn: $_ipFix)
 				}
 			}
 			
@@ -37,9 +37,9 @@ struct ServerView: View {
 			}
 
 			Section {
-				Toggle(.localized("Detect Failed Installs"), systemImage: "exclamationmark.shield", isOn: $_detectsRejection)
+				Toggle(String.localized("Detect Failed Installs"), systemImage: "exclamationmark.shield", isOn: $_detectsRejection)
 			} footer: {
-				Text(.localized("Shows an error when iOS rejects an app, like an update signed with a different certificate. Turn it off if installs that worked show as failed."))
+				Text(verbatim: .localized("Shows an error when iOS rejects an app, like an update signed with a different certificate. Turn it off if installs that worked show as failed."))
 			}
 		}
 		.task(id: _useLocalCertificate) { _refreshTrust() }
@@ -56,18 +56,18 @@ private extension ServerView {
 	var _certificateSection: some View {
 		Section {
 			if InstallService.isAvailable {
-				Picker(.localized("Certificate"), systemImage: "lock.shield", selection: $_useLocalCertificate) {
+				Picker(String.localized("Certificate"), systemImage: "lock.shield", selection: $_useLocalCertificate) {
 					Text(verbatim: "WasmSign").tag(false)
-					Text(.localized("On Device")).tag(true)
+					Text(verbatim: .localized("On Device")).tag(true)
 				}
 			}
 
 			if _usesLocalCertificate {
-				LabeledContent(.localized("Status")) {
-					Text(_isTrusted ? .localized("Trusted") : .localized("Not Trusted"))
+				LabeledContent(String.localized("Status")) {
+					Text(verbatim: _isTrusted ? String.localized("Trusted") : String.localized("Not Trusted"))
 						.foregroundStyle(_isTrusted ? .green : .orange)
 				}
-				Button(.localized("Install Profile"), systemImage: "arrow.down.doc") {
+				Button(String.localized("Install Profile"), systemImage: "arrow.down.doc") {
 					do {
 						try LocalCertificateProfileServer.open()
 					} catch {
@@ -75,22 +75,22 @@ private extension ServerView {
 					}
 				}
 			} else {
-				Button(.localized("Update SSL Certificates"), systemImage: "arrow.down.doc") {
+				Button(String.localized("Update SSL Certificates"), systemImage: "arrow.down.doc") {
 					Task {
 						let success = await InstallService.refresh()
 						if success { UINotificationFeedbackGenerator().notificationOccurred(.success) }
 						UIAlertController.showAlertWithOk(
 							title: .localized("SSL Certificates"),
 							message: success
-								? .localized("Certificates updated successfully.")
-								: .localized("Failed to download, check your internet connection and try again.")
+								? String.localized("Certificates updated successfully.")
+								: String.localized("Failed to download, check your internet connection and try again.")
 						)
 					}
 				}
 			}
 		} footer: {
 			if _usesLocalCertificate {
-				Text(.localized("After installing the profile, turn on full trust for it in Settings › General › About › Certificate Trust Settings."))
+				Text(verbatim: .localized("After installing the profile, turn on full trust for it in Settings › General › About › Certificate Trust Settings."))
 			}
 		}
 	}

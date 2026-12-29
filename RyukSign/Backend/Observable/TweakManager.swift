@@ -247,8 +247,8 @@ final class TweakManager: ObservableObject {
 
 		let trash = Trash(removed.map { _fm.tweaksLibrary($0.element.id.uuidString) })
 		let message: String = removed.count == 1
-			? .localized("Deleted %@", arguments: removed[0].element.name)
-			: .localized("Deleted %lld tweaks", arguments: removed.count)
+			? String.localized("Deleted %@", arguments: removed[0].element.name)
+			: String.localized("Deleted %lld tweaks", arguments: removed.count)
 
 		Toast.undo(message, restore: { [self] in
 			trash.restore()

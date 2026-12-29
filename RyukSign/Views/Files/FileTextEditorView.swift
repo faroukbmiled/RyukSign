@@ -33,7 +33,7 @@ struct FileTextEditorView: View {
 						.padding(.horizontal, 8)
 						.dismissableKeyboard()
 				} else {
-					NBContentUnavailable(.localized("Can't Open"), systemImage: "exclamationmark.triangle", description: _error ?? "")
+					NBContentUnavailable(String.localized("Can't Open"), systemImage: "exclamationmark.triangle", description: _error ?? "")
 						.opacity(_error == nil ? 0 : 1)
 				}
 			}
@@ -44,7 +44,7 @@ struct FileTextEditorView: View {
 					EditorCancelButton(isDirty: _isDirty)
 				}
 				ToolbarItem(placement: .confirmationAction) {
-					Button(.localized("Save")) { _save() }
+					Button(String.localized("Save")) { _save() }
 						.fontWeight(.semibold)
 						.disabled(!_isDirty)
 				}
@@ -71,7 +71,7 @@ struct FileTextEditorView: View {
 	private func _save() {
 		do {
 			try Data(_text.utf8).write(to: url, options: .atomic)
-			Toast.success(.localized("Saved %@", arguments: url.lastPathComponent))
+			Toast.success(String.localized("Saved %@", arguments: url.lastPathComponent))
 			dismiss()
 		} catch {
 			Toast.error(error.localizedDescription)

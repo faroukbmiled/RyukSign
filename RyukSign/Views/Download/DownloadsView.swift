@@ -23,7 +23,7 @@ struct DownloadsView: View {
 	private var _isEmpty: Bool { _manager.downloads.isEmpty && _history.records.isEmpty }
 
 	var body: some View {
-		NBNavigationView(.localized("Downloads")) {
+		NBNavigationView(String.localized("Downloads")) {
 			NBFlatList(selection: _isEditing ? $_selection : nil) {
 				_active
 				_failures
@@ -116,7 +116,7 @@ private extension DownloadsView {
 	var _failures: some View {
 		let records = _failedRecords
 		if !records.isEmpty {
-			NBSection(.localized("Failed"), secondary: records.count.description) {
+			NBSection(String.localized("Failed"), secondary: records.count.description) {
 				_rows(records)
 			}
 		}
@@ -145,7 +145,7 @@ private extension DownloadsView {
 	var _empty: some View {
 		if _isEmpty {
 			NBContentUnavailable(
-				.localized("No Downloads"),
+				String.localized("No Downloads"),
 				systemImage: "arrow.down.circle",
 				description: .localized("Apps you download or import show up here.")
 			) {
@@ -154,7 +154,7 @@ private extension DownloadsView {
 			}
 		} else if _downloads.isEmpty && _failedRecords.isEmpty && _finishedRecords.isEmpty {
 			NBContentUnavailable(
-				_search.isEmpty ? .localized("Nothing Here") : .localized("No Results"),
+				_search.isEmpty ? String.localized("Nothing Here") : String.localized("No Results"),
 				systemImage: _search.isEmpty ? "tray" : "magnifyingglass",
 				description: ""
 			)
@@ -176,21 +176,21 @@ private extension DownloadsView {
 		ToolbarItem(placement: .topBarLeading) {
 			if _isEditing {
 				HStack(spacing: 12) {
-					Button(.localized("Done"), action: _endEditing)
-					Button(_isAllSelected ? .localized("Deselect All") : .localized("Select All")) {
+					Button(String.localized("Done"), action: _endEditing)
+					Button(_isAllSelected ? String.localized("Deselect All") : String.localized("Select All")) {
 						_selection = _isAllSelected ? [] : _visibleIDs
 					}
 				}
 			} else if !_isEmpty {
-				Button(.localized("Edit")) { _editMode = .active }
+				Button(String.localized("Edit")) { _editMode = .active }
 			}
 		}
 
 		ToolbarItem(placement: .topBarTrailing) {
 			if !_isEditing {
 				Menu {
-					Button(.localized("Import from Files"), systemImage: "folder") { FR.importAppsFromFiles() }
-					Button(.localized("Import from URL"), systemImage: "globe") { _isAddingURL = true }
+					Button(String.localized("Import from Files"), systemImage: "folder") { FR.importAppsFromFiles() }
+					Button(String.localized("Import from URL"), systemImage: "globe") { _isAddingURL = true }
 				} label: {
 					Image(systemName: "plus").accessibilityLabel(String.localized("Add"))
 				}
@@ -213,26 +213,26 @@ private extension DownloadsView {
 
 		Section {
 			if failed.contains(where: \.canRetry) {
-				Button(.localized("Retry All Failed"), systemImage: "arrow.clockwise") {
+				Button(String.localized("Retry All Failed"), systemImage: "arrow.clockwise") {
 					failed.filter(\.canRetry).forEach(_manager.restart)
 				}
 			}
 		}
 		Section {
 			if !finished.isEmpty {
-				Button(.localized("Clear Completed"), systemImage: "checkmark.circle") { _remove(finished) }
+				Button(String.localized("Clear Completed"), systemImage: "checkmark.circle") { _remove(finished) }
 			}
 			if !failed.isEmpty {
-				Button(.localized("Clear Failed"), systemImage: "exclamationmark.circle") { _remove(failed) }
+				Button(String.localized("Clear Failed"), systemImage: "exclamationmark.circle") { _remove(failed) }
 			}
 			if !finished.isEmpty, !failed.isEmpty {
-				Button(.localized("Clear History"), systemImage: "trash", role: .destructive) {
-					Confirmation.clearHistory.ask(.localized("Clear History"), button: .localized("Clear")) { _remove(_history.records) }
+				Button(String.localized("Clear History"), systemImage: "trash", role: .destructive) {
+					Confirmation.clearHistory.ask(String.localized("Clear History"), button: .localized("Clear")) { _remove(_history.records) }
 				}
 			}
 		}
 		Section {
-			Button(.localized("Settings"), systemImage: "gearshape") {
+			Button(String.localized("Settings"), systemImage: "gearshape") {
 				Presentation.afterDismiss { AppNavigationManager.shared.open(.downloadSettings, in: .settings) }
 			}
 		}
@@ -265,7 +265,7 @@ private extension DownloadsView {
 			})
 		}
 		actions.append(.init(
-			title: records.allSatisfy(\.failed) ? .localized("Retry") : .localized("Download Again"),
+			title: records.allSatisfy(\.failed) ? String.localized("Retry") : String.localized("Download Again"),
 			systemImage: "arrow.clockwise",
 			enabled: !restartable.isEmpty
 		) {
@@ -274,7 +274,7 @@ private extension DownloadsView {
 		let canCancel = downloads.contains(where: \.canCancel)
 		actions.append(.init(title: .localized("Remove"), systemImage: "trash", role: .destructive, enabled: canCancel || !records.isEmpty) {
 			let confirmation: Confirmation = canCancel ? .cancelDownloads : .clearHistory
-			confirmation.ask(.localized("Remove %lld Downloads?", arguments: _selection.count), button: .localized("Remove")) {
+			confirmation.ask(String.localized("Remove %lld Downloads?", arguments: _selection.count), button: .localized("Remove")) {
 				_finish {
 					downloads.filter(\.canCancel).forEach(_manager.cancelDownload)
 					if !records.isEmpty { _remove(records) }
@@ -320,13 +320,13 @@ private struct DownloadFilterBar: View {
 							Text(filter.title)
 							Text(verbatim: "\(count(filter))")
 								.monospacedDigit()
-								.foregroundStyle(isSelected ? AnyShapeStyle(.white.opacity(0.75)) : AnyShapeStyle(.secondary))
+								.foregroundStyle(Color.wasmAction.opacity(isSelected ? 0.65 : 0.55))
 						}
-						.font(.subheadline.weight(.semibold))
-						.foregroundStyle(isSelected ? .white : .primary)
+						.font(.wasm(.subheadline).weight(.semibold))
+						.foregroundStyle(Color.wasmAction)
 						.padding(.horizontal, 14)
 						.frame(height: 34)
-						.background(isSelected ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Color(.secondarySystemFill)), in: Capsule())
+						.wasmGlassButton(corner: 17, emphasized: isSelected)
 						.contentShape(Capsule())
 					}
 					.buttonStyle(.plain)

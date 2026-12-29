@@ -17,13 +17,13 @@ enum LoopbackVPN {
 	private static var lastFailure: String?
 
 	static var notConnectedMessage: String {
-		lastFailure ?? .localized("LocalDevVPN isn't connected. Connect it and try again.")
+		lastFailure ?? String.localized("LocalDevVPN isn't connected. Connect it and try again.")
 	}
 
 	static var mobileDataMessage: String {
 		InstallConnection.current == .direct
-			? .localized("Join Wi-Fi, turn on Personal Hotspot, or use Server.")
-			: .localized("iOS blocks IDevice installs on mobile data. Join Wi-Fi, turn mobile data off, or use Server.")
+			? String.localized("Join Wi-Fi, turn on Personal Hotspot, or use Server.")
+			: String.localized("iOS blocks IDevice installs on mobile data. Join Wi-Fi, turn mobile data off, or use Server.")
 	}
 
 	static var usesServerOnMobileData: Bool {
@@ -36,7 +36,7 @@ enum LoopbackVPN {
 	}
 
 	static var connectingTitle: String {
-		BuiltInTunnel.isEnabled ? .localized("Connecting to VPN") : .localized("Connecting to LocalDevVPN")
+		BuiltInTunnel.isEnabled ? String.localized("Connecting to VPN") : String.localized("Connecting to LocalDevVPN")
 	}
 
 	static var isAutoConnectEnabled: Bool {

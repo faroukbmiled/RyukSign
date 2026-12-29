@@ -96,11 +96,3 @@ extension String {
 	}
 }
 
-extension LocalizedStringKey {
-	/// SwiftUI resolves this against the environment locale, which the app
-	/// root sets from the same in-app language choice, so it switches live
-	/// together with `String.localized`.
-	static public func localized(_ key: String) -> LocalizedStringKey {
-		LocalizedStringKey(key)
-	}
-}

@@ -477,6 +477,14 @@ extension ASRepository {
 			return result
 		}
 		
+		/// First screenshot only, without building the full
+		/// de-duplicated list: Home rows/hero ask this on every
+		/// render and for every catalog app on every rebuild,
+		/// where allocating a Set + array per app was pure churn.
+		public var firstScreenshotURL: URL? {
+			screenshotURLs?.first ?? screenshots?.iPhone?.first ?? screenshots?.iPad?.first
+		}
+
 		// "UNIQUE" hahaha
 		public var currentUniqueId: String {
 			"\(id ?? uuid.uuidString).\(downloadURL?.absoluteString ?? uuid.uuidString)"

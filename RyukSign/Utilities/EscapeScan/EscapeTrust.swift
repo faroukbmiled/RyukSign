@@ -45,6 +45,49 @@ final class EscapeAllowList: ObservableObject {
 	}
 }
 
+/// Apps the user chose to trust: future signs/installs of the same
+/// original bundle ID skip the escape-scan warning entirely.
+final class EscapeTrustedApps: ObservableObject {
+	struct Entry: Codable, Identifiable, Hashable {
+		var id: String { bundleIdentifier }
+		let name: String
+		let bundleIdentifier: String
+	}
+
+	static let shared = EscapeTrustedApps()
+	private static let _key = "Feather.escapeScanTrustedApps"
+
+	@Published private(set) var entries: [Entry]
+
+	private init() { entries = Self.stored() }
+
+	static func stored() -> [Entry] {
+		UserDefaults.standard.data(forKey: _key).flatMap { try? JSONDecoder().decode([Entry].self, from: $0) } ?? []
+	}
+
+	static func isTrusted(bundleIdentifier: String?) -> Bool {
+		guard let bundleIdentifier, !bundleIdentifier.isEmpty else { return false }
+		return stored().contains { $0.bundleIdentifier == bundleIdentifier }
+	}
+
+	func trust(name: String, bundleIdentifier: String) {
+		guard !bundleIdentifier.isEmpty else { return }
+		entries.removeAll { $0.bundleIdentifier == bundleIdentifier }
+		entries.append(Entry(name: name, bundleIdentifier: bundleIdentifier))
+		entries.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+		_save()
+	}
+
+	func remove(atOffsets offsets: IndexSet) {
+		entries.remove(atOffsets: offsets)
+		_save()
+	}
+
+	private func _save() {
+		UserDefaults.standard.set(try? JSONEncoder().encode(entries), forKey: Self._key)
+	}
+}
+
 enum EscapeTrust {
 	/// Guards from earlier releases, still inside apps signed back then: 4.0 to 4.4, then 4.5
 	static let pastGuards: Set<EscapeFingerprint> = [

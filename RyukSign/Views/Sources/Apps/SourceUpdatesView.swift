@@ -77,13 +77,13 @@ struct SourceUpdatesView: View {
 	private var _updateAllHeader: some View {
 		HStack {
 			Text(verbatim: .localized("%lld Updates", arguments: updates.count))
-				.font(.headline)
+				.font(.wasm(.headline))
 			Spacer()
-			Button(.localized("Update All")) {
+			Button(String.localized("Update All")) {
 				NBHaptic.tap()
 				_isUpdatingAll = true
 			}
-			.font(.headline)
+			.font(.wasm(.headline))
 			.buttonStyle(.borderless)
 		}
 		.listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 0, trailing: 16))
@@ -105,7 +105,7 @@ struct SourceUpdatesView: View {
 			} header: {
 				if let title = section.title {
 					Text(title)
-						.font(.headline)
+						.font(.wasm(.headline))
 				}
 			}
 		}
@@ -129,7 +129,7 @@ struct OtherSourcesButton: View {
 
 	var body: some View {
 		if update.candidates.count > 1 {
-			Button(.localized("Other Sources"), systemImage: "square.stack", action: onChooseSource)
+			Button(String.localized("Other Sources"), systemImage: "square.stack", action: onChooseSource)
 		}
 	}
 }
@@ -156,6 +156,7 @@ struct UpdateIcon: View {
 			LazyImage(url: update.best.app.iconURL) { state in
 				(state.image ?? Image("App_Unknown")).appIconStyle(size: size)
 			}
+			.processors([.resize(width: size * 3)])
 		}
 	}
 }
@@ -250,7 +251,7 @@ struct PinSourceButton: View {
 		let isPinned = _checker.isPinned(candidate, for: key)
 
 		Button(
-			.localized(isPinned ? "Unpin Source" : "Pin Source"),
+			String.localized(isPinned ? "Unpin Source" : "Pin Source"),
 			systemImage: isPinned ? "pin.slash" : "pin"
 		) {
 			NBHaptic.selection()
@@ -285,13 +286,13 @@ struct UpdatePickerView: View {
 					}
 			} else {
 				NBContentUnavailable(
-					.localized("Up to Date"),
+					String.localized("Up to Date"),
 					systemImage: "checkmark.circle",
 					description: .localized("No newer version in your sources.")
 				) {}
 			}
 		}
-		.navigationTitle(.localized(selection == nil ? "Update" : "Choose Source"))
+		.navigationTitle(String.localized(selection == nil ? "Update" : "Choose Source"))
 		.navigationBarTitleDisplayMode(.inline)
 		.toolbar {
 			ToolbarItem(placement: .primaryAction) {
@@ -345,7 +346,7 @@ struct UpdatePickerView: View {
 			.listRowSeparator(.hidden, edges: .top)
 
 			if !pinned.isEmpty {
-				Section(.localized("Pinned")) {
+				Section(String.localized("Pinned")) {
 					ForEach(pinned) { _row($0, key: update.id) }
 				}
 			}
@@ -354,12 +355,12 @@ struct UpdatePickerView: View {
 				Section {
 					ForEach(section.items) { _row($0, key: update.id) }
 				} header: {
-					Text(section.title ?? .localized("Available"))
-						.font(.headline)
+					Text(verbatim: section.title ?? String.localized("Available"))
+						.font(.wasm(.headline))
 				} footer: {
 					if pinned.isEmpty, section.id == sections.last?.id {
-						Text(.localized("Pin a source to update from it automatically."))
-							.font(.footnote)
+						Text(verbatim: .localized("Pin a source to update from it automatically."))
+							.font(.wasm(.footnote))
 							.foregroundStyle(.secondary)
 					}
 				}
@@ -395,7 +396,7 @@ struct UpdatePickerView: View {
 		.contextMenu {
 			PinSourceButton(candidate: candidate, key: key)
 			if !route.isInSources {
-				Button(.localized("View in Sources"), systemImage: TabEnum.sources.icon) {
+				Button(String.localized("View in Sources"), systemImage: TabEnum.sources.icon) {
 					_dismiss()
 					ViewInSources.open(candidate)
 				}

@@ -58,7 +58,16 @@ extension Storage {
 	var libraryUUIDs: Set<String> { Set(getAllApps().compactMap(\.uuid)) }
 
 	func app(withUuid uuid: String) -> AppInfoPresentable? {
-		getAllApps().first { $0.uuid == uuid }
+		// Predicate fetch, not a full Library scan: this runs
+		// inside update-row bodies on every render.
+		let signed = Signed.fetchRequest()
+		signed.predicate = NSPredicate(format: "uuid == %@", uuid)
+		signed.fetchLimit = 1
+		if let hit = try? context.fetch(signed).first { return hit }
+		let imported = Imported.fetchRequest()
+		imported.predicate = NSPredicate(format: "uuid == %@", uuid)
+		imported.fetchLimit = 1
+		return try? context.fetch(imported).first
 	}
 
 	func updateDescription(for app: AppInfoPresentable, description: String?) {

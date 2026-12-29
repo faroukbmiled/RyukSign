@@ -9,7 +9,6 @@ import SwiftUI
 import NimbleViews
 
 struct SourcesSettingsView: View {
-	@AppStorage(SourceCache.enabledKey) private var _cacheEnabled = true
 	@AppStorage(SourceCache.refreshKey) private var _refresh = SourceCache.Refresh.halfHour.rawValue
 
 	@AppStorage("Feather.storeCellAppearance") private var _storeCellAppearance = 0
@@ -20,9 +19,9 @@ struct SourcesSettingsView: View {
 	@State private var _cacheSize: Int64 = 0
 
 	var body: some View {
-		NBList(.localized("Sources")) {
-			NBSection(.localized("Store Cell Appearance")) {
-				Picker(.localized("Store Cell Appearance"), selection: $_storeCellAppearance) {
+		NBList(String.localized("Sources")) {
+			NBSection(String.localized("Store Cell Appearance")) {
+				Picker(String.localized("Store Cell Appearance"), selection: $_storeCellAppearance) {
 					NBTitleWithSubtitleView(
 						title: .localized("Standard"),
 						subtitle: .localized("Default style for the app, only includes subtitle.")
@@ -34,16 +33,16 @@ struct SourcesSettingsView: View {
 					)
 					.tag(1)
 				}
-				.settingsAnchor(.localized("Store Cell Appearance"))
+				.settingsAnchor(String.localized("Store Cell Appearance"))
 				.labelsHidden()
 				.pickerStyle(.inline)
 			}
 
-			NBSection(.localized("Display")) {
+			NBSection(String.localized("Display")) {
 				SourcesLayoutPicker()
-					.settingsAnchor(.localized("Layout"))
+					.settingsAnchor(String.localized("Layout"))
 				SourcesHomePicker()
-					.settingsAnchor(.localized("Default View"))
+					.settingsAnchor(String.localized("Default View"))
 				NavigationLink {
 					HiddenAppsView()
 				} label: {
@@ -51,72 +50,68 @@ struct SourcesSettingsView: View {
 						Text(verbatim: "\(_collections.hiddenApps.count)")
 					} label: {
 						HStack(spacing: 8) {
-							Text(.localized("Hidden Apps"))
+							Text(verbatim: .localized("Hidden Apps"))
 							NewTag(setting: "hiddenApps")
 						}
 					}
 				}
-				.settingsAnchor(.localized("Hidden Apps"))
-				Toggle(.localized("Show App Counts"), isOn: $_showsAppCount)
-					.settingsAnchor(.localized("Show App Counts"))
-				Toggle(.localized("News in All Repositories"), isOn: $_combinedNews)
-					.settingsAnchor(.localized("News in All Repositories"))
+				.settingsAnchor(String.localized("Hidden Apps"))
+				Toggle(String.localized("Show App Counts"), isOn: $_showsAppCount)
+					.settingsAnchor(String.localized("Show App Counts"))
+				Toggle(String.localized("News in All Repositories"), isOn: $_combinedNews)
+					.settingsAnchor(String.localized("News in All Repositories"))
 			} footer: {
-				Text(.localized("Default View is what the Sources tab opens to."))
+				Text(verbatim: .localized("Default View is what the Sources tab opens to."))
 			}
 
-			NBSection(.localized("Network")) {
+			NBSection(String.localized("Network")) {
 				NavigationLink {
 					SourceHealthView()
 				} label: {
 					HStack(spacing: 8) {
-						Text(.localized("Source Health"))
+						Text(verbatim: .localized("Source Health"))
 						NewTag(setting: "sourceHealth")
 					}
 				}
-				.settingsAnchor(.localized("Source Health"))
+				.settingsAnchor(String.localized("Source Health"))
 				NavigationLink {
 					GitHubTokenView()
 				} label: {
 					LabeledContent {
 						Text(GitHubTokenStore.isConfigured
-							? .localized("Saved") : .localized("Optional"))
+							? String.localized("Saved") : String.localized("Optional"))
 							.foregroundColor(.secondary)
 					} label: {
-						Text(.localized("GitHub Token"))
+						Text(verbatim: .localized("GitHub Token"))
 					}
 				}
-				.settingsAnchor(.localized("GitHub Token"))
-				NavigationLink(.localized("User-Agent")) {
+				.settingsAnchor(String.localized("GitHub Token"))
+				NavigationLink(String.localized("User-Agent")) {
 					UserAgentView()
 				}
-				.settingsAnchor(.localized("User-Agent"))
+				.settingsAnchor(String.localized("User-Agent"))
 			}
 
-			NBSection(.localized("Cache")) {
-				Toggle(isOn: $_cacheEnabled) {
-					HStack(spacing: 8) {
-						Text(.localized("Keep Sources Offline"))
-						NewTag(setting: "sources.cache")
-					}
-				}
-					.settingsAnchor(.localized("Keep Sources Offline"))
-
-				if _cacheEnabled {
-					Picker(.localized("Refresh"), selection: $_refresh) {
+			NBSection(String.localized("Cache")) {
+				// Sources are tied directly to the cache and
+				// catalogs are never wiped automatically —
+				// only the explicit Clear Cache below does.
+				HStack(spacing: 8) {
+					Picker(String.localized("Refresh"), selection: $_refresh) {
 						ForEach(SourceCache.Refresh.allCases, id: \.rawValue) { option in
 							Text(option.title).tag(option.rawValue)
 						}
 					}
-					.settingsAnchor(.localized("Refresh"))
+					NewTag(setting: "sources.directCache")
 				}
+				.settingsAnchor(String.localized("Refresh"))
 
 				Button(role: .destructive) {
 					SourceCache.clear()
 					_cacheSize = 0
 				} label: {
 					HStack {
-						Text(.localized("Clear Cache"))
+						Text(verbatim: .localized("Clear Cache"))
 						Spacer()
 						Text(_cacheSize.formattedFileSize)
 							.foregroundColor(.secondary)
@@ -124,11 +119,10 @@ struct SourcesSettingsView: View {
 				}
 				.disabled(_cacheSize == 0)
 			} footer: {
-				Text(.localized("Sources open instantly from the last copy and refresh in the background."))
+				Text(verbatim: .localized("Sources open instantly from the last copy and refresh in the background."))
 			}
 		}
-		.task(id: _cacheEnabled) {
-			if !_cacheEnabled { SourceCache.clear() }
+		.task {
 			_cacheSize = await Task.detached { SourceCache.size() }.value
 		}
 	}

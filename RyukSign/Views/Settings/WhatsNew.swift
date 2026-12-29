@@ -27,9 +27,19 @@ extension WhatsNewItem {
 		WhatsNewItem(page: .tabBar, setting: "tab.separateChoice", release: "5.8"),
 		WhatsNewItem(page: .installation, setting: "installation.fixedOptions", release: "5.8"),
 		WhatsNewItem(page: .sources, setting: "sources.cache", release: "5.8"),
+		WhatsNewItem(page: .sources, setting: "sources.directCache", release: "6.1"),
 		WhatsNewItem(page: .selfUpdates, setting: "selfUpdate.closeOnInstall", release: "5.8"),
 		WhatsNewItem(page: .appearance, setting: "appFont", release: "5.8"),
 		WhatsNewItem(page: .appearance, setting: "library.rowStyle", release: "5.8"),
+		// v6.0
+		WhatsNewItem(page: .appearance, setting: "heroArtworkStyle", release: "6.0"),
+		WhatsNewItem(page: .appearance, setting: "fonts.page", release: "6.0"),
+		WhatsNewItem(page: .appearance, setting: "library.clean", release: "6.0"),
+		WhatsNewItem(page: .appIcon, setting: "appIcon.aquaIcons", release: "6.0"),
+		WhatsNewItem(page: .appIcon, release: "6.0"),
+		WhatsNewItem(page: .selfUpdates, release: "6.0"),
+		WhatsNewItem(page: .downloads, setting: "downloads.glassSheet", release: "6.0"),
+		WhatsNewItem(page: .signingOptions, setting: "escape.trustedApps", release: "6.0"),
 		WhatsNewItem(page: .appearance, setting: "library.native", release: "5.9"),
 		WhatsNewItem(page: .certificates, setting: "certificates.revocationAlerts", release: "5.9"),
 		WhatsNewItem(page: .appUpdates, setting: "notifications.essentialOnly", release: "5.9"),
@@ -136,8 +146,8 @@ struct NewTag: View {
 
 	var body: some View {
 		if _isNew {
-			Text(.localized("NEW"))
-				.font(.caption2.weight(.heavy))
+			Text(verbatim: .localized("NEW"))
+				.font(.wasm(.caption2).weight(.heavy))
 				.foregroundStyle(.white)
 				.padding(.horizontal, 6)
 				.padding(.vertical, 2)

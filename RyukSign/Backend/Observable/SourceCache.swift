@@ -68,9 +68,26 @@ enum SourceCache {
 	/// store() no longer scans the whole directory — under the
 	/// lock — on every single catalog refresh.
 	private static var _approxTotal: Int64 = 0
+	/// Catalog files belonging to sources the user currently
+	/// has. Pruning never evicts these — wiping an active
+	/// source's catalog is exactly what made it open empty
+	/// and slow; only orphaned catalogs (removed sources)
+	/// are ever reclaimed, and only over the size ceiling.
+	private static var _protectedFiles: Set<String> = []
 
-	static var isEnabled: Bool {
-		UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true
+	/// Sources are tied directly to the cache, always: paint
+	/// from the last copy instantly, refresh behind it, and
+	/// never wipe catalogs automatically. The only wipe left
+	/// is the user's own Clear Cache button. (enabledKey is
+	/// kept so old defaults/anchors don't break.)
+	static var isEnabled: Bool { true }
+
+	/// Mark the catalogs of the current source set as
+	/// untouchable for pruning. Called on every load.
+	static func protect(_ urls: [URL]) {
+		_lock.lock()
+		defer { _lock.unlock() }
+		_protectedFiles = Set(urls.map { _hash(for: $0) + ".json" })
 	}
 
 	static var refresh: Refresh {
@@ -145,20 +162,29 @@ enum SourceCache {
 		// replaces re-reading the whole cached catalog from disk
 		// on every refresh just to learn it didn't change.
 		let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-		_lock.lock()
-		defer { _lock.unlock() }
-		_prepareLocked()
 		let file = _file(for: url)
+		_lock.lock()
+		_prepareLocked()
 		let oldSize = Int64((try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
-		// Unchanged catalog: refresh the timestamp/validators only.
-		// Rewriting identical megabytes on every refresh is disk
-		// churn (and a new mtime the health screen would read as a
-		// fresh download that never happened).
-		if oldSize == Int64(data.count), _metadataLocked(for: url)?.contentHash == hash {
+		let unchanged = oldSize == Int64(data.count)
+			&& _metadataLocked(for: url)?.contentHash == hash
+		_lock.unlock()
+		// Write outside the lock: catalogs landing together
+		// used to queue behind each other's multi-megabyte
+		// atomic writes, delaying every publish behind them.
+		// Unchanged catalog: refresh the timestamp/validators
+		// only — rewriting identical megabytes on every
+		// refresh is disk churn (and a new mtime the health
+		// screen would read as a fresh download).
+		if unchanged {
 			_touchLocked(file)
 		} else {
 			try? data.write(to: file, options: .atomic)
-			_approxTotal += Int64(data.count) - oldSize
+		}
+		_lock.lock()
+		defer { _lock.unlock() }
+		if !unchanged {
+			_approxTotal = max(0, _approxTotal + Int64(data.count) - oldSize)
 		}
 		_storeMetadataLocked(etag: etag, lastModified: lastModified, contentHash: hash, for: url)
 		if _approxTotal > _sizeLimit {
@@ -297,7 +323,13 @@ enum SourceCache {
 
 		for catalog in catalogs.sorted(by: { $0.date < $1.date }) {
 			guard total > _pruneTarget else { break }
-			guard catalog.url != kept else { continue }
+			// Never wipe a catalog of a source the user still
+			// has: it is what makes that source open instantly.
+			// Only orphans from removed sources are reclaimed;
+			// if everything is protected, everything stays.
+			guard catalog.url != kept,
+				  !_protectedFiles.contains(catalog.url.lastPathComponent)
+			else { continue }
 			try? fm.removeItem(at: catalog.url)
 			try? fm.removeItem(at: _metadataFile(forCatalog: catalog.url))
 			total -= catalog.size

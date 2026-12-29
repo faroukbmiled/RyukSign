@@ -14,7 +14,7 @@ import CoreData
 struct ResetView: View {
 	// MARK: Body
     var body: some View {
-		NBList(.localized("Reset")) {
+		NBList(String.localized("Reset")) {
 			_cache()
 			_coredata()
 			_all()
@@ -46,14 +46,14 @@ extension ResetView {
 	@ViewBuilder
 	private func _cache() -> some View {
 		Section {
-			Button(.localized("Reset Work Cache"), systemImage: "xmark.rectangle.portrait") {
+			Button(String.localized("Reset Work Cache"), systemImage: "xmark.rectangle.portrait") {
 				Self.resetAlert(title: .localized("Reset Work Cache")) {
 					Self.clearWorkCache()
 				}
 			}
-			.settingsAnchor(.localized("Reset Work Cache"))
+			.settingsAnchor(String.localized("Reset Work Cache"))
 			
-			Button(.localized("Reset Network Cache"), systemImage: "xmark.rectangle.portrait") {
+			Button(String.localized("Reset Network Cache"), systemImage: "xmark.rectangle.portrait") {
 				Self.resetAlert(
 					title: .localized("Reset Network Cache"),
 					message: _cacheSize()
@@ -61,14 +61,14 @@ extension ResetView {
 					Self.clearNetworkCache()
 				}
 			}
-			.settingsAnchor(.localized("Reset Network Cache"))
+			.settingsAnchor(String.localized("Reset Network Cache"))
 		}
 	}
 	
 	@ViewBuilder
 	private func _coredata() -> some View {
 		Section {
-			Button(.localized("Reset Sources"), systemImage: "xmark.circle") {
+			Button(String.localized("Reset Sources"), systemImage: "xmark.circle") {
 				Self.resetAlert(
 					title: .localized("Reset Sources"),
 					message: Storage.shared.countContent(for: AltSource.self)
@@ -76,9 +76,9 @@ extension ResetView {
 					Self.resetSources()
 				}
 			}
-			.settingsAnchor(.localized("Reset Sources"))
+			.settingsAnchor(String.localized("Reset Sources"))
 			
-			Button(.localized("Reset Signed Apps"), systemImage: "xmark.circle") {
+			Button(String.localized("Reset Signed Apps"), systemImage: "xmark.circle") {
 				Self.resetAlert(
 					title: .localized("Reset Signed Apps"),
 					message: Storage.shared.countContent(for: Signed.self)
@@ -86,9 +86,9 @@ extension ResetView {
 					Self.deleteSignedApps()
 				}
 			}
-			.settingsAnchor(.localized("Reset Signed Apps"))
+			.settingsAnchor(String.localized("Reset Signed Apps"))
 			
-			Button(.localized("Reset Imported Apps"), systemImage: "xmark.circle") {
+			Button(String.localized("Reset Imported Apps"), systemImage: "xmark.circle") {
 				Self.resetAlert(
 					title: .localized("Reset Imported Apps"),
 					message: Storage.shared.countContent(for: Imported.self)
@@ -96,9 +96,9 @@ extension ResetView {
 					Self.deleteImportedApps()
 				}
 			}
-			.settingsAnchor(.localized("Reset Imported Apps"))
+			.settingsAnchor(String.localized("Reset Imported Apps"))
 
-			Button(.localized("Reset Tweaks"), systemImage: "xmark.circle") {
+			Button(String.localized("Reset Tweaks"), systemImage: "xmark.circle") {
 				Self.resetAlert(
 					title: .localized("Reset Tweaks"),
 					message: .localized("%lld tweaks", arguments: TweakManager.shared.tweaks.count)
@@ -106,9 +106,9 @@ extension ResetView {
 					Self.resetTweaks()
 				}
 			}
-			.settingsAnchor(.localized("Reset Tweaks"))
+			.settingsAnchor(String.localized("Reset Tweaks"))
 
-			Button(.localized("Reset Certificates"), systemImage: "xmark.circle") {
+			Button(String.localized("Reset Certificates"), systemImage: "xmark.circle") {
 				Self.resetAlert(
 					title: .localized("Reset Certificates"),
 					message: Storage.shared.countContent(for: CertificatePair.self)
@@ -116,14 +116,14 @@ extension ResetView {
 					Self.resetCertificates()
 				}
 			}
-			.settingsAnchor(.localized("Reset Certificates"))
+			.settingsAnchor(String.localized("Reset Certificates"))
 		}
 	}
 	
 	@ViewBuilder
 	private func _all() -> some View {
 		Section {
-			Button(.localized("Reset Settings"), systemImage: "xmark.octagon") {
+			Button(String.localized("Reset Settings"), systemImage: "xmark.octagon") {
 				Self.resetAlert(title: .localized("Reset Settings")) {
 					// The library stays, so it still has to know which apps are empty
 					let offloaded = UserDefaults.standard.stringArray(forKey: AppOffload.key)
@@ -131,14 +131,14 @@ extension ResetView {
 					UserDefaults.standard.set(offloaded, forKey: AppOffload.key)
 				}
 			}
-			.settingsAnchor(.localized("Reset Settings"))
+			.settingsAnchor(String.localized("Reset Settings"))
 			
-			Button(.localized("Reset All"), systemImage: "xmark.octagon") {
+			Button(String.localized("Reset All"), systemImage: "xmark.octagon") {
 				Self.resetAlert(title: .localized("Reset All")) {
 					Self.resetAll()
 				}
 			}
-			.settingsAnchor(.localized("Reset All"))
+			.settingsAnchor(String.localized("Reset All"))
 		}
 		.foregroundStyle(.red)
 	}

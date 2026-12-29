@@ -84,14 +84,14 @@ final class FilesModel: ObservableObject {
 			_ask(.archivePassword(entry))
 			return
 		}
-		_run(.localized("Extracting…")) { progress in
+		_run(String.localized("Extracting…")) { progress in
 			let url = try await FileOperations.extract(entry.url, into: self._output, password: password, progress: progress)
 			return .localized("Extracted to %@", arguments: url.lastPathComponent)
 		}
 	}
 
 	func package(_ entry: StorageEntry) {
-		_run(.localized("Packaging…")) { _ in
+		_run(String.localized("Packaging…")) { _ in
 			let url = try await FileOperations.packageIPA(appDirectory: entry.url, into: self._output)
 			return .localized("Created %@", arguments: url.lastPathComponent)
 		}
@@ -102,7 +102,7 @@ final class FilesModel: ObservableObject {
 	}
 
 	func compress(_ request: FileCompression) {
-		_run(.localized("Compressing…")) { progress in
+		_run(String.localized("Compressing…")) { progress in
 			let url = try await FileOperations.compress(request, into: self._output, progress: progress)
 			return .localized("Created %@", arguments: url.lastPathComponent)
 		}
@@ -112,15 +112,15 @@ final class FilesModel: ObservableObject {
 
 	func importToLibrary(_ entry: StorageEntry) {
 		DownloadManager.shared.startArchive(from: entry.url, appName: entry.name)
-		Toast.info(.localized("Importing %@", arguments: entry.name), systemImage: "square.and.arrow.down")
+		Toast.info(String.localized("Importing %@", arguments: entry.name), systemImage: "square.and.arrow.down")
 	}
 
 	func addToTweaks(_ entry: StorageEntry) {
 		let name = entry.url.deletingPathExtension().lastPathComponent
 		if TweakManager.shared.addTweak(name: name, from: entry.url) != nil {
-			Toast.success(.localized("Added to Tweak Manager"), systemImage: "wrench.and.screwdriver.fill")
+			Toast.success(String.localized("Added to Tweak Manager"), systemImage: "wrench.and.screwdriver.fill")
 		} else {
-			Toast.error(.localized("Couldn't import tweak"))
+			Toast.error(String.localized("Couldn't import tweak"))
 		}
 	}
 
@@ -144,7 +144,7 @@ final class FilesModel: ObservableObject {
 
 	func importFiles() {
 		DocumentPicker.open([.item], multiple: true) { urls in
-			self._run(.localized("Working…")) { _ in
+			self._run(String.localized("Working…")) { _ in
 				try await FileOperations.copyIn(urls, to: self.directory)
 				return nil
 			}
@@ -158,7 +158,7 @@ final class FilesModel: ObservableObject {
 	func newTextFile() { _ask(.newTextFile) }
 
 	func duplicate(_ entry: StorageEntry) {
-		_run(.localized("Working…")) { _ in
+		_run(String.localized("Working…")) { _ in
 			try await FileOperations.duplicate(entry.url)
 			return nil
 		}
@@ -169,14 +169,14 @@ final class FilesModel: ObservableObject {
 	}
 
 	func finish(_ transfer: FileTransfer, to destination: URL) {
-		_run(.localized("Working…")) { _ in
+		_run(String.localized("Working…")) { _ in
 			try await FileOperations.transfer(transfer.urls, to: destination, copying: transfer.copying)
 			return nil
 		}
 	}
 
 	func share(_ entries: [StorageEntry]) {
-		_run(.localized("Compressing…")) { _ in
+		_run(String.localized("Compressing…")) { _ in
 			let urls = await Task.detached(priority: .userInitiated) { entries.compactMap { FileExporter.shareableURL(for: $0.url) } }.value
 			guard !urls.isEmpty else { throw FileOperationError.cantShare }
 			Presentation.afterDismiss { UIActivityViewController.show(activityItems: urls) }
@@ -189,13 +189,13 @@ final class FilesModel: ObservableObject {
 		guard !deletable.isEmpty else { return }
 
 		Confirmation.deleteFiles.ask(
-			.localized("Delete %lld", arguments: deletable.count),
+			String.localized("Delete %lld", arguments: deletable.count),
 			message: deletable.allSatisfy(\.isMeasured) ? deletable.reduce(0) { $0 + $1.size }.formattedFileSize : ""
 		) {
 			let trash = Trash(deletable.map(\.url))
 			let message: String = deletable.count == 1
-				? .localized("Deleted %@", arguments: deletable[0].name)
-				: .localized("Deleted %lld items", arguments: deletable.count)
+				? String.localized("Deleted %@", arguments: deletable[0].name)
+				: String.localized("Deleted %lld items", arguments: deletable.count)
 			Toast.undo(message, restore: {
 				trash.restore()
 				Task { await self.reload() }
@@ -227,14 +227,14 @@ final class FilesModel: ObservableObject {
 
 	private func _addCertificate(p12: URL, provision: URL, password: String) {
 		guard FR.checkPasswordForCertificate(for: p12, with: password, using: provision) else {
-			Toast.error(.localized("Please check the password and try again."))
+			Toast.error(String.localized("Please check the password and try again."))
 			return
 		}
 		FR.handleCertificateFiles(p12URL: p12, provisionURL: provision, p12Password: password) { error in
 			if let error {
 				Toast.error(error.localizedDescription)
 			} else {
-				Toast.success(.localized("Certificate added"), systemImage: "checkmark.seal.fill")
+				Toast.success(String.localized("Certificate added"), systemImage: "checkmark.seal.fill")
 			}
 		}
 	}

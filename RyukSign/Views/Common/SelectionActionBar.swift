@@ -34,13 +34,13 @@ struct SelectionActionBar: View {
 				} label: {
 					VStack(spacing: 3) {
 						Image(systemName: action.systemImage)
-							.font(.system(size: 18))
+							.font(.wasm(size: 18))
 						Text(action.title)
-							.font(.caption2)
+							.font(.wasm(.caption2))
 							.lineLimit(1)
 					}
 					.frame(maxWidth: .infinity)
-					.foregroundStyle(action.role == .destructive ? AnyShapeStyle(.red) : AnyShapeStyle(.tint))
+					.foregroundStyle(action.role == .destructive ? AnyShapeStyle(.red) : AnyShapeStyle(Color.primary))
 					.opacity(action.enabled ? 1 : 0.35)
 					.contentShape(Rectangle())
 				}

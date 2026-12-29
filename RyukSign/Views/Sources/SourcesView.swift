@@ -54,13 +54,12 @@ struct SourcesView: View {
 
 	@FetchRequest(
 		entity: AltSource.entity(),
-		sortDescriptors: [NSSortDescriptor(keyPath: \AltSource.name, ascending: true)],
-		animation: .snappy
+		sortDescriptors: [NSSortDescriptor(keyPath: \AltSource.name, ascending: true)]
 	) private var _sources: FetchedResults<AltSource>
 
 	// MARK: Body
 	var body: some View {
-		NBNavigationView(.localized("Sources")) {
+		NBNavigationView(String.localized("Sources")) {
 			mainContent
 				.background { SourcesReselectSetup() }
 				.navigationDestination(isPresented: $_shouldNavigateToAllRepos) {
@@ -168,7 +167,7 @@ struct SourcesView: View {
 			.tabPage()
 			.toolbar {
 				NBToolbarButton(
-					.localized("Add"),
+					String.localized("Add"),
 					systemImage: "plus",
 					style: .icon,
 					placement: .topBarTrailing
@@ -292,7 +291,7 @@ struct SourcesView: View {
 
 	private func _allRepositoriesItem(isWide: Bool = false) -> some View {
 		_collectionItem(
-			.localized("All Repositories"),
+			String.localized("All Repositories"),
 			subtitle: .localized("See all apps from your sources"),
 			count: _appCount(_nonExcludedSources),
 			previews: Array(_nonExcludedSources.filter { viewModel.sources[$0] != nil }.compactMap(\.iconURL).prefix(3)),
@@ -309,10 +308,10 @@ struct SourcesView: View {
 	private var _collectionItems: some View {
 		if !_collections.favoriteApps.isEmpty {
 			_collectionItem(
-				.localized("Favorite Apps"),
+				String.localized("Favorite Apps"),
 				subtitle: _collections.favoriteScope == nil
-					? .localized("From all sources")
-					: .localized("From %lld sources", arguments: _collections.favoriteSources(_sources).count),
+					? String.localized("From all sources")
+					: String.localized("From %lld sources", arguments: _collections.favoriteSources(_sources).count),
 				count: _favorites.count
 			) {
 				_collection = .favorites
@@ -335,11 +334,11 @@ struct SourcesView: View {
 			}
 			.contextMenu { _groupMenu(group) }
 			.swipeActions {
-				Button(.localized("Delete"), systemImage: "trash", role: Confirmation.deleteSourceGroups.swipeRole()) {
+				Button(String.localized("Delete"), systemImage: "trash", role: Confirmation.deleteSourceGroups.swipeRole()) {
 					Confirmation.delete(group)
 				}
 				.tint(.red)
-				Button(.localized("Edit"), systemImage: "pencil") {
+				Button(String.localized("Edit"), systemImage: "pencil") {
 					_groupEditor = GroupEditor(group: group)
 				}
 			}
@@ -384,24 +383,24 @@ struct SourcesView: View {
 
 	@ViewBuilder
 	private var _favoritesMenu: some View {
-		Button(.localized("Choose Sources"), systemImage: "line.3.horizontal.decrease") {
+		Button(String.localized("Choose Sources"), systemImage: "line.3.horizontal.decrease") {
 			_isChoosingFavoriteSources = true
 		}
 		_homeToggle(.favorites)
 		Divider()
-		Button(.localized("Clear Favorites"), systemImage: "star.slash", role: .destructive) {
-			Confirmation.clearFavorites.ask(.localized("Clear Favorites"), button: .localized("Clear"), then: _collections.clearFavoriteApps)
+		Button(String.localized("Clear Favorites"), systemImage: "star.slash", role: .destructive) {
+			Confirmation.clearFavorites.ask(String.localized("Clear Favorites"), button: .localized("Clear"), then: _collections.clearFavoriteApps)
 		}
 	}
 
 	@ViewBuilder
 	private func _groupMenu(_ group: SourceGroup) -> some View {
-		Button(.localized("Edit"), systemImage: "pencil") {
+		Button(String.localized("Edit"), systemImage: "pencil") {
 			_groupEditor = GroupEditor(group: group)
 		}
 		_homeToggle(.group(group.id))
 		Divider()
-		Button(.localized("Delete"), systemImage: "trash", role: .destructive) {
+		Button(String.localized("Delete"), systemImage: "trash", role: .destructive) {
 			Confirmation.delete(group)
 		}
 	}
@@ -411,7 +410,7 @@ struct SourcesView: View {
 			get: { _collections.home == home },
 			set: { _collections.home = $0 ? home : .list }
 		)) {
-			Label(.localized("Open by Default"), systemImage: "house")
+			Label(String.localized("Open by Default"), systemImage: "house")
 		}
 	}
 
@@ -436,15 +435,15 @@ struct SourcesView: View {
 		let others = sources.filter { !_collections.isFavorite($0) }
 
 		if !favorites.isEmpty {
-			NBSection(.localized("Favorites"), secondary: "\(favorites.count)") {
+			NBSection(String.localized("Favorites"), secondary: "\(favorites.count)") {
 				_rows(favorites)
 			}
 		}
 
 		if !others.isEmpty {
-			let sectionTitle = _isEditMode ? .localized("%lld selected", arguments: _selectedSources.count) : "\(others.count)"
+			let sectionTitle = _isEditMode ? String.localized("%lld selected", arguments: _selectedSources.count) : "\(others.count)"
 			NBSection(
-				.localized("Repositories"),
+				String.localized("Repositories"),
 				secondary: sectionTitle
 			) {
 				_rows(others)
@@ -504,11 +503,11 @@ struct SourcesView: View {
 			let isSelected = _selectedSources.contains(source)
 			if isPremium {
 				Image(systemName: "lock.fill")
-					.font(.title3)
+					.font(.wasm(.title3))
 					.foregroundColor(.secondary.opacity(0.5))
 			} else {
 				Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-					.font(.title3)
+					.font(.wasm(.title3))
 					.foregroundColor(isSelected ? .accentColor : .secondary)
 			}
 		}
@@ -550,7 +549,7 @@ struct SourcesView: View {
 			// A search with no matches is not "no repositories":
 			// say so, and do not offer Add Source for it.
 			NBContentUnavailable(
-				.localized("No Results"),
+				String.localized("No Results"),
 				systemImage: "magnifyingglass",
 				description: .localized("No sources match your search.")
 			)
@@ -630,8 +629,8 @@ struct SourcesView: View {
 			SourcesLayoutPicker()
 				.pickerStyle(.inline)
 
-			Menu(.localized("Sort By"), systemImage: "arrow.up.arrow.down") {
-				Picker(.localized("Sort By"), selection: $_sort) {
+			Menu(String.localized("Sort By"), systemImage: "arrow.up.arrow.down") {
+				Picker(String.localized("Sort By"), selection: $_sort) {
 					ForEach(SourceSort.allCases, id: \.self) { option in
 						Label(option.title, systemImage: option.systemImage).tag(option)
 					}
@@ -642,11 +641,11 @@ struct SourcesView: View {
 			Section {
 				SourcesHomePicker(isInMenu: true)
 					.pickerStyle(.menu)
-				Button(.localized("New Group"), systemImage: "rectangle.stack.badge.plus") {
+				Button(String.localized("New Group"), systemImage: "rectangle.stack.badge.plus") {
 					_groupEditor = GroupEditor()
 				}
 				if !_collections.hiddenApps.isEmpty {
-					Button(.localized("Hidden Apps"), systemImage: "eye.slash") {
+					Button(String.localized("Hidden Apps"), systemImage: "eye.slash") {
 						_isShowingHiddenApps = true
 					}
 				}
@@ -766,12 +765,12 @@ struct NoRepositoriesView: View {
 
 	var body: some View {
 		NBContentUnavailable(
-			.localized("No Repositories"),
+			String.localized("No Repositories"),
 			systemImage: TabEnum.sources.icon,
 			description: .localized("Get started by adding your first repository.")
 		) {
 			Button(action: onAdd) {
-				NBButton(.localized("Add Source"), style: .text)
+				NBButton(String.localized("Add Source"), style: .text)
 			}
 		}
 	}
@@ -830,19 +829,21 @@ struct TelegramChannelsShelf: View {
 	@ViewBuilder
 	private func _link<Label: View>(
 		chat: TelegramChatSummary?,
-		@ViewBuilder label: () -> Label
+		@ViewBuilder content: () -> Label
 	) -> some View {
 		if let chat, let onOpenChannel {
-			Button { onOpenChannel(chat) } label: { label() }
+			Button { onOpenChannel(chat) } label: { content() }
 		} else if chat == nil, let onSeeAll {
-			Button { onSeeAll() } label: { label() 		}}  else {
+			Button { onSeeAll() } label: { content() }
+		} else {
 			NavigationLink {
 				if let chat {
 					TelegramChatFilesView(chat: chat)
 				} else {
 					TelegramFilesView()
 				}
-			} label: { label() }		}
+			} label: { content() }
+		}
 	}
 
 	private var _pinnedIds: [Int64] {
@@ -862,16 +863,16 @@ struct TelegramChannelsShelf: View {
 		VStack(alignment: .leading, spacing: 12) {
 			HStack(alignment: .firstTextBaseline) {
 				VStack(alignment: .leading, spacing: 2) {
-					Text(.localized("Telegram"))
-						.font(.title2.weight(.bold))
-					Text(.localized("Important channels — pinned first"))
-						.font(.subheadline)
+					Text(verbatim: .localized("Telegram"))
+						.font(.wasm(.title2).weight(.bold))
+					Text(verbatim: .localized("Important channels — pinned first"))
+						.font(.wasm(.subheadline))
 						.foregroundStyle(.secondary)
 				}
 				Spacer()
 				_link(chat: nil) {
-					Text(.localized("See All"))
-						.font(.subheadline.weight(.semibold))
+					Text(verbatim: .localized("See All"))
+						.font(.wasm(.subheadline).weight(.semibold))
 				}
 			}
 			.padding(.horizontal, 20)
@@ -887,16 +888,16 @@ struct TelegramChannelsShelf: View {
 								.frame(width: 40, height: 40)
 						} else {
 							Image(systemName: "paperplane.circle.fill")
-								.font(.largeTitle).foregroundStyle(.blue)
+								.font(.wasm(.largeTitle)).foregroundStyle(.blue)
 						}
 						VStack(alignment: .leading, spacing: 2) {
-							Text(.localized("IPAs from Telegram")).font(.headline)
+							Text(verbatim: .localized("IPAs from Telegram")).font(.wasm(.headline))
 							Text(_telegram.isRestoring
-							     ? .localized("Loading channels…")
+							     ? String.localized("Loading channels…")
 							     : _telegram.isConnected
-							     ? .localized("Pin channels to see them here")
-							     : .localized("Connect to browse channel files"))
-								.font(.subheadline).foregroundStyle(.secondary)
+							     ? String.localized("Pin channels to see them here")
+							     : String.localized("Connect to browse channel files"))
+								.font(.wasm(.subheadline)).foregroundStyle(.secondary)
 						}
 						Spacer()
 						Image(systemName: "chevron.right").foregroundStyle(.secondary)
@@ -916,7 +917,7 @@ struct TelegramChannelsShelf: View {
 										ChannelAvatar(chat: chat, size: 92)
 										if _pinnedIds.contains(chat.id) {
 											Image(systemName: "pin.fill")
-												.font(.footnote.weight(.bold))
+												.font(.wasm(.footnote).weight(.bold))
 												.foregroundStyle(.white)
 												.padding(7)
 												.background(Color.orange, in: Circle())
@@ -924,11 +925,11 @@ struct TelegramChannelsShelf: View {
 										}
 									}
 									Text(chat.title)
-										.font(.subheadline.weight(.semibold))
+										.font(.wasm(.subheadline).weight(.semibold))
 										.foregroundStyle(.primary)
 										.lineLimit(1)
 									Text(String(format: .localized("%d files"), chat.fileCount))
-										.font(.subheadline)
+										.font(.wasm(.subheadline))
 										.foregroundStyle(.secondary)
 								}
 								.frame(width: 148)
@@ -955,7 +956,7 @@ private struct SymbolTile: View {
 	var body: some View {
 		Image(systemName: systemImage)
 			.symbolVariant(.fill)
-			.font(.system(size: size * 0.44, weight: .medium))
+			.font(.wasm(size: size * 0.44, weight: .medium))
 			.foregroundStyle(.white)
 			.frame(width: size, height: size)
 			.background(Color.accentColor.gradient, in: RoundedRectangle(cornerRadius: Image.appIconCornerRadius(size), style: .continuous))

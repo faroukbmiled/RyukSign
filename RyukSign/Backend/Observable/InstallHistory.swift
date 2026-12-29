@@ -65,7 +65,7 @@ final class InstallHistory: ObservableObject {
 				id: uuid,
 				event: event,
 				date: Date(),
-				name: app.name ?? origin?.name ?? .localized("Unknown"),
+				name: app.name ?? origin?.name ?? String.localized("Unknown"),
 				identifier: app.identifier,
 				originalIdentifier: app.originalIdentifier,
 				version: app.version,

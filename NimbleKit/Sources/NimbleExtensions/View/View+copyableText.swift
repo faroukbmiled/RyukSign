@@ -13,7 +13,7 @@ extension View {
 			Button(action: {
 				UIPasteboard.general.string = textToCopy
 			}) {
-				Label(.localized("Copy"), systemImage: "doc.on.doc")
+				Label(String.localized("Copy"), systemImage: "doc.on.doc")
 			}
 		}
 	}

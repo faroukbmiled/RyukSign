@@ -18,14 +18,73 @@ import NimbleExtensions
 // MARK: - Odysseus midnight theme (adapted, GPL-3.0; see README credits)
 /// Pure black page, very dark navy cards, hairline borders — the
 /// Odysseus Discover look, adapted to iOS 16 and WasmSign features.
-/// Install / OPEN / GET / UPDATE label colour: pure black on
-/// light pages, pure white on dark pages (Color.primary is
-/// exactly that pair), so the clear-glass pill always sits
-/// harmoniously on the page behind it in either mode. Over
-/// hero artwork the pill stays white — the hero scrim is
-/// dark in both modes.
+/// Install / OPEN / GET / UPDATE label colour, inverted
+/// against the page: pure black text on the light glass in
+/// dark mode, pure white text on the dark glass in light
+/// mode. Over hero artwork the pill is light glass with
+/// black text — the hero scrim is dark in both modes.
 extension Color {
-    static let wasmAction = Color.primary
+    static let wasmAction = Color(UIColor {
+        $0.userInterfaceStyle == .dark ? .black : .white
+    })
+    /// The button glass itself, inverted against the page:
+    /// white in dark mode, black in light mode. Clear glass
+    /// alone took on whatever grey/colour sat behind it, so
+    /// the pill never actually read as the agreed
+    /// white/black glass.
+    static let wasmGlassSurface = Color(UIColor {
+        $0.userInterfaceStyle == .dark
+            ? UIColor(white: 1, alpha: 1)
+            : UIColor(white: 0.04, alpha: 1)
+    })
+    /// Static containers (cards, bars, info surfaces) are
+    /// not buttons: they keep matching the page — black in
+    /// dark mode, white in light — with primary text, so
+    /// only the buttons on them invert.
+    static let wasmGlassContainerSurface = Color(UIColor {
+        $0.userInterfaceStyle == .dark
+            ? UIColor(white: 0.04, alpha: 1)
+            : UIColor(white: 1, alpha: 1)
+    })
+}
+
+/// Which page a glass button sits on. `adaptive` is the
+/// button pair, inverted against the system mode (black
+/// glass + white text in light, white glass + black text
+/// in dark); `adaptiveSurface` is the container pair that
+/// matches the page; `onDark` pins a button over dark
+/// artwork to light glass + black text, while
+/// `onDarkSurface` keeps a container over dark artwork
+/// black with white content.
+enum WasmGlassTone {
+    case adaptive, adaptiveSurface, onDark, onDarkSurface
+
+    var surface: Color {
+        switch self {
+        case .adaptive: .wasmGlassSurface
+        case .adaptiveSurface: .wasmGlassContainerSurface
+        case .onDark: .white
+        case .onDarkSurface: .black
+        }
+    }
+
+    var foreground: Color {
+        switch self {
+        case .adaptive: .wasmAction
+        case .adaptiveSurface: .primary
+        case .onDark: .black
+        case .onDarkSurface: .white
+        }
+    }
+
+    var edge: Color {
+        switch self {
+        case .adaptive: Color.wasmAction.opacity(0.14)
+        case .adaptiveSurface: Color.primary.opacity(0.14)
+        case .onDark: Color.black.opacity(0.14)
+        case .onDarkSurface: Color.white.opacity(0.30)
+        }
+    }
 }
 
 enum WasmHomeTheme {
@@ -65,8 +124,13 @@ struct HomeGetButton: View {
 	@State private var _isInstalled = false
 
 	private var _update: AppUpdate? {
-		guard let bundleID = app.id else { return nil }
-		return _checker.updates.first { $0.id == bundleID }
+		// Cheap gate: an update can only exist for a Library
+		// app, so almost every pill exits here without
+		// touching the updates list at all.
+		guard let bundleID = app.id,
+		      _checker.libraryKeys.contains(bundleID)
+		else { return nil }
+		return _checker.update(forBundleID: bundleID)
 			?? _checker.updates.first { update in
 				update.candidates.contains { $0.app.currentUniqueId == app.currentUniqueId }
 			}
@@ -108,7 +172,7 @@ struct HomeGetButton: View {
 				NavigationLink {
 					UpdatePickerView(route: UpdateRoute(key: update.id, sourceIDs: nil))
 				} label: {
-					_pill(.localized("UPDATE"))
+					_pill(String.localized("UPDATE"))
 				}
 				.buttonStyle(PressableStyle(scale: 0.94))
 			} else {
@@ -125,8 +189,8 @@ struct HomeGetButton: View {
 		.onChange(of: _checker.libraryKeys) { _ in _refreshInstalled() }
 		.onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in _refreshInstalled() }
 		.contextMenu { _quickActions }
-		.alert(.localized("Couldn't open that app"), isPresented: Binding(get: { _openFailure != nil }, set: { if !$0 { _openFailure = nil } })) {
-			Button(.localized("OK"), role: .cancel) {}
+		.alert(String.localized("Couldn't open that app"), isPresented: Binding(get: { _openFailure != nil }, set: { if !$0 { _openFailure = nil } })) {
+			Button(String.localized("OK"), role: .cancel) {}
 		} message: {
 			Text(_openFailure ?? "")
 		}
@@ -146,15 +210,14 @@ struct HomeGetButton: View {
 		// column until rows overflowed the screen edge. Hero
 		// (onImage) keeps a slightly larger target.
 		Text(title)
-			.font(.system(style == .onImage ? .subheadline : .footnote,
-						  design: .rounded).weight(.bold))
+			.font(.wasm(style == .onImage ? .subheadline : .footnote).weight(.bold))
 			.lineLimit(1)
 			.fixedSize(horizontal: true, vertical: false)
-			.foregroundStyle(style == .onImage ? Color.white : Color.wasmAction)
+			.foregroundStyle(style == .onImage ? Color.black : Color.wasmAction)
 			.padding(.horizontal, style == .onImage ? 20 : 14)
 			.frame(minWidth: style == .onImage ? 88 : 72,
 				   minHeight: style == .onImage ? 42 : 34)
-			.wasmGlassButton()
+			.wasmGlassButton(tone: style == .onImage ? .onDark : .adaptive)
 	}
 
 	private func _primaryAction() {
@@ -197,10 +260,10 @@ struct HomeGetButton: View {
 		if onHideFromHome != nil || onHideSourceFromHome != nil {
 			Divider()
 			if let onHideFromHome {
-				Button(.localized("Hide from Home"), systemImage: "eye.slash") { onHideFromHome() }
+				Button(String.localized("Hide from Home"), systemImage: "eye.slash") { onHideFromHome() }
 			}
 			if let onHideSourceFromHome {
-				Button(.localized("Hide Source from Home"), systemImage: "eye.slash.circle") {
+				Button(String.localized("Hide Source from Home"), systemImage: "eye.slash.circle") {
 					onHideSourceFromHome()
 				}
 			}
@@ -247,24 +310,15 @@ struct HomeAppIcon: View {
 	}
 }
 
-/// Same glass look as telegramGlass, minus the per-card shadow: Home has
-/// dozens of cards on screen and shadow rendering was a scroll cost.
+/// Home cards are containers, not buttons: page-matching
+/// white/black clear glass (surface only: cards contain
+/// real buttons, so the glass itself must not react to
+/// touches), while the buttons on them invert.
 struct HomeGlass: ViewModifier {
 	let corner: CGFloat
 	func body(content: Content) -> some View {
-		#if compiler(>=6.2)
-		if #available(iOS 26.0, *) {
-			content.glassEffect(.regular, in: .rect(cornerRadius: corner))
-		} else { _material(content) }
-		#else
-		_material(content)
-		#endif
-	}
-	private func _material(_ content: Content) -> some View {
-		content
-			.background(WasmHomeTheme.navy, in: RoundedRectangle(cornerRadius: corner, style: .continuous))
-			.overlay(RoundedRectangle(cornerRadius: corner, style: .continuous)
-				.strokeBorder(WasmHomeTheme.hairline, lineWidth: 1))
+		content.modifier(WasmGlassButton(corner: corner, interactive: false,
+										 tone: .adaptiveSurface))
 	}
 }
 
@@ -272,31 +326,36 @@ extension View {
 	func homeGlass(corner: CGFloat) -> some View { modifier(HomeGlass(corner: corner)) }
 }
 
-/// Real clear Liquid Glass button: `.clear.interactive()` on
-/// iOS 26, clear ultra-thin material before that. No tint, no
-/// gradient, no fake highlight — the system glass does the work.
-/// `interactive: false` is for static containers (selection bars,
-/// chip groups, info pills): clear glass that must not react to
-/// touches meant for the real buttons inside it. `emphasized`
-/// adds a monochrome ring (black in light mode, white in
-/// dark) — with clear glass and no tint fill, ring + adaptive
-/// black/white text is the selected/prominent state.
+/// White/black clear Liquid Glass button — the standing
+/// button style for the whole app, inverted against the
+/// page. `.clear.interactive()` on iOS 26, clear
+/// ultra-thin material before that, over a translucent
+/// black (light mode) / white (dark mode) ground so the
+/// button itself is black/white glass on any page instead
+/// of borrowing the grey/colour behind it. Text is the
+/// opposite monochrome: white on the black glass, black
+/// on the white glass. `interactive: false` is for static
+/// containers (selection bars, chip groups, info pills),
+/// which use the page-matching surface tone instead.
+/// `emphasized` adds a monochrome ring — with no tint fill,
+/// ring + black/white text is the selected/prominent state.
 struct WasmGlassButton: ViewModifier {
 	var corner: CGFloat = 16
 	var interactive: Bool = true
 	var emphasized: Bool = false
+	var tone: WasmGlassTone = .adaptive
 
 	func body(content: Content) -> some View {
 		#if compiler(>=6.2)
 		if #available(iOS 26.0, *) {
 			content
+				.foregroundStyle(tone.foreground)
+				.background(tone.surface.opacity(0.55),
+							in: RoundedRectangle(cornerRadius: corner, style: .continuous))
 				.glassEffect(interactive ? Glass.clear.interactive() : Glass.clear,
 							 in: .rect(cornerRadius: corner))
-				// Adaptive hairline: black edge on light pages,
-				// white edge on dark — clear glass alone can
-				// vanish into a same-tone page.
 				.overlay(RoundedRectangle(cornerRadius: corner, style: .continuous)
-					.strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.7))
+					.strokeBorder(tone.edge, lineWidth: 0.7))
 				.overlay(_ring)
 				.contentShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
 		} else { _material(content) }
@@ -309,44 +368,94 @@ struct WasmGlassButton: ViewModifier {
 	private var _ring: some View {
 		if emphasized {
 			RoundedRectangle(cornerRadius: corner, style: .continuous)
-				.strokeBorder(Color.wasmAction.opacity(0.55), lineWidth: 1.5)
+				.strokeBorder(tone.foreground.opacity(0.55), lineWidth: 1.5)
 		}
 	}
 
 	private func _material(_ content: Content) -> some View {
 		content
-			.background(.ultraThinMaterial,
-						in: RoundedRectangle(cornerRadius: corner, style: .continuous))
-			// Primary hairline, not white: a white edge is invisible
-			// on the light-mode surfaces these buttons mostly sit on.
+			.foregroundStyle(tone.foreground)
+			.background {
+				ZStack {
+					RoundedRectangle(cornerRadius: corner, style: .continuous)
+						.fill(.ultraThinMaterial)
+					RoundedRectangle(cornerRadius: corner, style: .continuous)
+						.fill(tone.surface.opacity(0.55))
+				}
+			}
 			.overlay(RoundedRectangle(cornerRadius: corner, style: .continuous)
-				.strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.7))
+				.strokeBorder(tone.edge, lineWidth: 0.7))
 			.overlay(_ring)
 			.contentShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
 	}
 }
 
 extension View {
-	func wasmGlassButton(corner: CGFloat = 16, emphasized: Bool = false) -> some View {
-		modifier(WasmGlassButton(corner: corner, emphasized: emphasized))
+	func wasmGlassButton(corner: CGFloat = 16, emphasized: Bool = false,
+						 tone: WasmGlassTone = .adaptive) -> some View {
+		modifier(WasmGlassButton(corner: corner, emphasized: emphasized, tone: tone))
 	}
 
-	/// Clear glass surface for non-button containers.
-	func wasmGlassSurface(corner: CGFloat = 16) -> some View {
-		modifier(WasmGlassButton(corner: corner, interactive: false))
+	/// Page-matching clear glass surface for non-button
+	/// containers; only the buttons inside them invert.
+	func wasmGlassSurface(corner: CGFloat = 16, tone: WasmGlassTone = .adaptiveSurface) -> some View {
+		modifier(WasmGlassButton(corner: corner, interactive: false, tone: tone))
 	}
 }
 
-/// Clear Liquid Glass circle, like the App Store profile button.
-/// Pass `interactive: false` when the circle is decoration inside
-/// another button (glass-on-glass must not both react).
+/// The same white/black glass as a ButtonStyle, replacing
+/// `.bordered` / `.borderedProminent` (accent/grey fills)
+/// everywhere. `padded: false` for labels that already carry
+/// their own frame/padding (full-width sheet actions).
+struct WasmGlassActionStyle: ButtonStyle {
+	var corner: CGFloat = 14
+	var padded: Bool = true
+	var emphasized: Bool = false
+	var tone: WasmGlassTone = .adaptive
+
+	@Environment(\.isEnabled) private var _isEnabled
+
+	func makeBody(configuration: Configuration) -> some View {
+		configuration.label
+			.foregroundStyle(tone.foreground)
+			.padding(.horizontal, padded ? 16 : 0)
+			.padding(.vertical, padded ? 10 : 0)
+			.wasmGlassButton(corner: corner, emphasized: emphasized, tone: tone)
+			.opacity(_isEnabled ? 1 : 0.35)
+			.scaleEffect(configuration.isPressed ? 0.97 : 1)
+			.animation(.spring(response: 0.28, dampingFraction: 0.7),
+					   value: configuration.isPressed)
+	}
+}
+
+extension ButtonStyle where Self == WasmGlassActionStyle {
+	/// White/black glass action button with standard padding.
+	static var wasmGlass: WasmGlassActionStyle { WasmGlassActionStyle() }
+
+	static func wasmGlass(corner: CGFloat = 14, padded: Bool = true,
+						  emphasized: Bool = false,
+						  tone: WasmGlassTone = .adaptive) -> WasmGlassActionStyle {
+		WasmGlassActionStyle(corner: corner, padded: padded,
+							 emphasized: emphasized, tone: tone)
+	}
+}
+
+/// White/black clear Liquid Glass circle, like the App Store
+/// profile button. Pass `interactive: false` when the circle
+/// is decoration inside another button (glass-on-glass must
+/// not both react), and `tone: .onDark` over hero artwork.
 struct ClearGlassCircle: ViewModifier {
 	var interactive: Bool = true
+	var tone: WasmGlassTone = .adaptive
 
 	func body(content: Content) -> some View {
 		#if compiler(>=6.2)
 		if #available(iOS 26.0, *) {
-			content.glassEffect(interactive ? Glass.clear.interactive() : Glass.clear, in: .circle)
+			content
+				.foregroundStyle(tone.foreground)
+				.background(tone.surface.opacity(0.55), in: Circle())
+				.glassEffect(interactive ? Glass.clear.interactive() : Glass.clear, in: .circle)
+				.overlay(Circle().strokeBorder(tone.edge, lineWidth: 0.7))
 		} else { _material(content) }
 		#else
 		_material(content)
@@ -354,8 +463,14 @@ struct ClearGlassCircle: ViewModifier {
 	}
 	private func _material(_ content: Content) -> some View {
 		content
-			.background(.ultraThinMaterial, in: Circle())
-			.overlay(Circle().strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.7))
+			.foregroundStyle(tone.foreground)
+			.background {
+				ZStack {
+					Circle().fill(.ultraThinMaterial)
+					Circle().fill(tone.surface.opacity(0.55))
+				}
+			}
+			.overlay(Circle().strokeBorder(tone.edge, lineWidth: 0.7))
 			.shadow(color: .black.opacity(0.12), radius: 8, y: 4)
 	}
 }

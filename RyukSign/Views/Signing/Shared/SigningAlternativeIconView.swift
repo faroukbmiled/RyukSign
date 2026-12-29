@@ -22,12 +22,12 @@ struct SigningAlternativeIconView: View {
 
 	// MARK: Body
 	var body: some View {
-		NBList(.localized("Alternative Icons"), displayMode: .inline, type: .list) {
+		NBList(String.localized("Alternative Icons"), displayMode: .inline, type: .list) {
 			Section {
 				if let icons = _icons {
 					if icons.isEmpty {
-						Text(.localized("No Icons Found."))
-							.font(.footnote)
+						Text(verbatim: .localized("No Icons Found."))
+							.font(.wasm(.footnote))
 							.foregroundColor(.disabled())
 					} else {
 						ForEach(icons) { icon in
@@ -37,7 +37,7 @@ struct SigningAlternativeIconView: View {
 								HStack(spacing: 12) {
 									Image(uiImage: icon.thumbnail).appIconStyle(size: 32)
 									Text(icon.name)
-										.font(.headline)
+										.font(.wasm(.headline))
 										.foregroundColor(.primary)
 								}
 								.padding(.vertical, 4)
@@ -49,21 +49,21 @@ struct SigningAlternativeIconView: View {
 			}
 
 			if isModifing {
-				NBSection(.localized("Library")) {
+				NBSection(String.localized("Library")) {
 					if let library = _library {
 						ForEach(library) { other in
 							_AppIconStrip(app: other, onPick: _pick)
 						}
 						if library.isEmpty {
-							Text(.localized("No Icons Found."))
-								.font(.footnote)
+							Text(verbatim: .localized("No Icons Found."))
+								.font(.wasm(.footnote))
 								.foregroundColor(.disabled())
 						}
 					} else if _isLoadingLibrary {
 						ProgressView()
 							.frame(maxWidth: .infinity)
 					} else {
-						Button(.localized("Show Icons from Other Apps"), systemImage: "square.grid.2x2") {
+						Button(String.localized("Show Icons from Other Apps"), systemImage: "square.grid.2x2") {
 							_loadLibrary()
 						}
 					}
@@ -92,7 +92,7 @@ struct SigningAlternativeIconView: View {
 		let apps = Storage.shared.getAllApps()
 			.filter { !AppOffload.shared.contains($0) && seen.insert($0.identifier ?? $0.uuid ?? "").inserted }
 			.sorted { ($0.name ?? "").localizedCaseInsensitiveCompare($1.name ?? "") == .orderedAscending }
-			.compactMap { app in Storage.shared.getAppDirectory(for: app).map { LibraryApp(name: app.name ?? .localized("Unknown"), directory: $0) } }
+			.compactMap { app in Storage.shared.getAppDirectory(for: app).map { LibraryApp(name: app.name ?? String.localized("Unknown"), directory: $0) } }
 
 		Task {
 			_library = await Task.detached(priority: .userInitiated) {
@@ -119,7 +119,7 @@ private struct _AppIconStrip: View {
 	var body: some View {
 		VStack(alignment: .leading, spacing: 8) {
 			Text(app.name)
-				.font(.subheadline.weight(.semibold))
+				.font(.wasm(.subheadline).weight(.semibold))
 
 			ScrollView(.horizontal, showsIndicators: false) {
 				HStack(alignment: .top, spacing: 14) {
@@ -131,7 +131,7 @@ private struct _AppIconStrip: View {
 								VStack(spacing: 4) {
 									Image(uiImage: icon.thumbnail).appIconStyle(size: 52)
 									Text(icon.name)
-										.font(.caption2)
+										.font(.wasm(.caption2))
 										.foregroundStyle(.secondary)
 										.lineLimit(1)
 								}
@@ -199,7 +199,7 @@ struct AppIconVariant: Identifiable {
 		let icons = (info["CFBundleIcons"] as? [String: Any]) ?? (info["CFBundleIcons~ipad"] as? [String: Any]) ?? [:]
 		var entries: [(String, [String: Any])] = []
 		if let primary = icons["CFBundlePrimaryIcon"] as? [String: Any] {
-			entries.append((.localized("Default"), primary))
+			entries.append((String.localized("Default"), primary))
 		}
 		let alternates = (icons["CFBundleAlternateIcons"] as? [String: [String: Any]]) ?? [:]
 		entries += alternates.sorted { $0.key.localizedStandardCompare($1.key) == .orderedAscending }.map { ($0.key, $0.value) }

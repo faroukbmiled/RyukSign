@@ -74,7 +74,7 @@ final class AppInstaller: ObservableObject {
 			.sink { [weak self] in self?._handle($0) }
 
 		if !_isSharing {
-			JobActivity.shared.begin(.installing, app.name ?? .localized("Unknown"), remaining: remaining)
+			JobActivity.shared.begin(.installing, app.name ?? String.localized("Unknown"), remaining: remaining)
 			_progressObserver = viewModel.objectWillChange
 				.throttle(for: 1, scheduler: RunLoop.main, latest: true)
 				.sink { [viewModel] in JobActivity.shared.updateInstall(viewModel.overallProgress) }
@@ -146,7 +146,7 @@ final class AppInstaller: ObservableObject {
 			throw Self.error(LoopbackVPN.mobileDataMessage)
 		}
 		FileLogger.log("blocked on mobile data, using the server method", category: "install")
-		Toast.info(.localized("IDevice installs need Wi-Fi, using Server instead"), systemImage: "antenna.radiowaves.left.and.right")
+		Toast.info(String.localized("IDevice installs need Wi-Fi, using Server instead"), systemImage: "antenna.radiowaves.left.and.right")
 		_installationMethod = 0
 		viewModel.isIDevice = false
 		_server = try ServerInstaller(app: app, viewModel: viewModel)
@@ -194,7 +194,7 @@ final class AppInstaller: ObservableObject {
 
 	private func _serveForOTA(_ packageUrl: URL) async {
 		guard let server = _server else {
-			_finish(.failure(Self.error(.localized("Could not build the installation link, check your connection and try again."))))
+			_finish(.failure(Self.error(String.localized("Could not build the installation link, check your connection and try again."))))
 			return
 		}
 
@@ -256,7 +256,7 @@ final class AppInstaller: ObservableObject {
 
 	private func _openInstall(_ link: String?) {
 		guard let link, let url = URL(string: link) else {
-			_finish(.failure(Self.error(.localized("Could not build the installation link, check your connection and try again."))))
+			_finish(.failure(Self.error(String.localized("Could not build the installation link, check your connection and try again."))))
 			return
 		}
 
@@ -440,10 +440,10 @@ final class AppInstaller: ObservableObject {
 			let signedTeam = (app as? Signed).flatMap { CertTransfer.teamID(for: $0.certificate) }
 			let teamMismatch = before?.teamID != nil && signedTeam != nil && before?.teamID != signedTeam
 			let message: String = teamMismatch
-				? .localized("iOS refused: this app is installed under a different team, so it can't be replaced by this certificate. Use Re-sign Apps and install it as a copy, or delete the old app first (its data will be lost).")
+				? String.localized("iOS refused: this app is installed under a different team, so it can't be replaced by this certificate. Use Re-sign Apps and install it as a copy, or delete the old app first (its data will be lost).")
 				: started || after != nil
-					? .localized("iOS couldn't install the app. If a copy is already installed, delete it and try again.")
-					: .localized("iOS never started installing the app. Try again.")
+					? String.localized("iOS couldn't install the app. If a copy is already installed, delete it and try again.")
+					: String.localized("iOS never started installing the app. Try again.")
 			viewModel.status = .broken(Self.error(message))
 			return
 		}
