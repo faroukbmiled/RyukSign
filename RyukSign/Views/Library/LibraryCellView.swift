@@ -117,11 +117,14 @@ struct LibraryCellView: View {
 			// every visible cell while scrolling.
 			FRAppIconView(app: app, size: 52)
 				.id(_offload.contains(app))
+				.fixedSize()
+				.layoutPriority(1)
 			
 			VStack(alignment: .leading, spacing: 3) {
 				Text(verbatim: app.name ?? String.localized("Unknown"))
 					.font(.wasm(.body).weight(.semibold))
 					.lineLimit(1)
+					.truncationMode(.tail)
 					.minimumScaleFactor(0.8)
 
 				// Meta in the chosen shape; no empty row while
@@ -135,6 +138,7 @@ struct LibraryCellView: View {
 						.font(.wasm(.caption2))
 						.foregroundStyle(.secondary)
 						.lineLimit(1)
+						.minimumScaleFactor(0.75)
 						.truncationMode(.middle)
 						.environment(\.layoutDirection, .leftToRight)
 						.accessibilityLabel("\(String.localized("Bundle ID")): \(bundleID)")
@@ -145,17 +149,26 @@ struct LibraryCellView: View {
 			// action pill is pinned to the same right
 			// edge in every row, whatever the name/meta
 			// length (it used to drift with the text).
-			.frame(maxWidth: .infinity, alignment: .leading)
+			// minWidth 0 + no fixed-size children: the
+			// column yields and its text truncates/shrinks
+			// instead of widening the row past the screen
+			// edge (v6.4 Updates rows clipped icon+button).
+			.frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+			.layoutPriority(0)
 
 			if !isEditing {
 				_buttonActions(for: app)
 					.fixedSize(horizontal: true, vertical: false)
-					// Eased off the right edge: still one
-					// aligned column, but with a comfortable
-					// inset instead of hugging the edge.
-					// Cards already pad 12 inside, so they
-					// need less extra to land in the same place.
-					.padding(.trailing, _rowStyle == .cards ? 10 : 18)
+					// Button wins its width first, always
+					// fully on screen; the text column
+					// absorbs the squeeze.
+					.layoutPriority(1)
+					// Slightly eased off the right edge,
+					// still one aligned column. The list
+					// row inset already pads the edge, so
+					// only a few points extra — the old 18
+					// starved the text column.
+					.padding(.trailing, _rowStyle == .cards ? 4 : 6)
 			}
 		}
 		.padding(_rowStyle == .cards ? 12 : (isRegular ? NBSpacing.cellPadding : 0))
@@ -231,41 +244,59 @@ struct LibraryCellView: View {
 		switch _rowStyle {
 		case .clean, .cards:
 			// A/B: one quiet meta line, certificate state as a
-			// coloured dot + text — no chip boxes.
+			// coloured dot + text — no chip boxes. Nothing is
+			// fixed-size: the version old -> new stays complete
+			// (highest priority, shrinks a little if it must),
+			// the size truncates first, certificate text
+			// shrinks next — the row never exceeds its width.
 			HStack(spacing: 5) {
-				if !_metaLine.isEmpty {
-					Text(_metaLine)
+				if let version = app.version {
+					Text(update.map { "v\(version) \u{2192} v\($0.best.version)" } ?? "v\(version)")
 						.font(.wasm(.footnote)).foregroundStyle(.secondary)
 						.lineLimit(1)
+						.minimumScaleFactor(0.7)
+						.layoutPriority(2)
+						.environment(\.layoutDirection, .leftToRight)
+				}
+				if let size, size > 0 {
+					Text((app.version == nil ? "" : "\u{00B7} ") + size.formattedFileSize)
+						.font(.wasm(.footnote)).foregroundStyle(.secondary)
+						.lineLimit(1)
+						.truncationMode(.tail)
 						.minimumScaleFactor(0.75)
-						.fixedSize(horizontal: true, vertical: false)
+						.layoutPriority(0)
 						.environment(\.layoutDirection, .leftToRight)
 				}
 				if let certificate {
 					_certStatus(certificate)
+						.layoutPriority(1)
 				}
 			}
+			.frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
 		case .chips:
 			// C: flat-filled equatable chips (version / size /
 			// certificate), kept cheap to scroll.
 			HStack(spacing: 5) {
 				if let version = app.version {
-					// Version truncates first; size and
-					// certificate state stay whole.
-					AppMetaChip(text: update.map { "v\(version) → v\($0.best.version)" } ?? "v\(version)")
+					// Version old -> new stays complete:
+					// highest priority, chip text shrinks
+					// before anything truncates it. Size
+					// chip gives way first.
+					AppMetaChip(text: update.map { "v\(version) \u{2192} v\($0.best.version)" } ?? "v\(version)")
 						.equatable()
-						.fixedSize(horizontal: true, vertical: false)
+						.layoutPriority(2)
 				}
 				if let size, size > 0 {
 					AppMetaChip(text: size.formattedFileSize)
 						.equatable()
-						.fixedSize(horizontal: true, vertical: false)
+						.layoutPriority(0)
 				}
 				if let certificate {
 					_certChip(certificate)
-						.fixedSize(horizontal: true, vertical: false)
+						.layoutPriority(1)
 				}
 			}
+			.frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
 			.environment(\.layoutDirection, .leftToRight)
 		}
 	}
@@ -281,16 +312,6 @@ struct LibraryCellView: View {
 			}
 		}
 		return nil
-	}
-
-	private var _metaLine: String {
-		var parts: [String] = []
-		if let version = app.version {
-			if let update { parts.append("v\(version) → v\(update.best.version)") }
-			else { parts.append("v\(version)") }
-		}
-		if let size, size > 0 { parts.append(size.formattedFileSize) }
-		return parts.joined(separator: " · ")
 	}
 
 	/// Certificate time left as a quiet inline status, the
@@ -323,8 +344,9 @@ struct LibraryCellView: View {
 				.monospacedDigit()
 				.foregroundStyle(emphasized ? color : .secondary)
 				.lineLimit(1)
+				.minimumScaleFactor(0.75)
+				.truncationMode(.tail)
 		}
-		.fixedSize()
 		.accessibilityElement(children: .combine)
 	}
 
@@ -376,7 +398,7 @@ extension LibraryCellView {
 	
 	/// One compact clear-glass pill, fixed size, for
 	/// every trailing Library action.
-	private func _pill(_ title: String, color: Color = .wasmAction, tone: WasmGlassTone = .adaptive,
+	private func _pill(_ title: String, color: Color = .primary, tone: WasmGlassTone = .adaptive,
 					   systemImage: String? = nil,
 					   action: @escaping () -> Void) -> some View {
 		Button {
