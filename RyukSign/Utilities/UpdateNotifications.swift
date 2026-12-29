@@ -122,19 +122,38 @@ enum UpdateNotifications {
 		await check()
 	}
 
+	struct CheckSummary {
+		let ran: Bool
+		let authorized: Bool
+		let libraryUpdates: Int
+	}
+
+	/// Manual "Check Now": never silently dropped. If a launch or
+	/// background check is already running, wait for it to finish,
+	/// then run a fresh forced check and report what was found.
+	static func checkNow() async -> CheckSummary {
+		while _isChecking {
+			try? await Task.sleep(nanoseconds: 300_000_000)
+		}
+		return await check(forceRefresh: true)
+	}
+
 	/// Full check: refresh sources, then diff library updates, source
 	/// releases (GitHub included) and certificate revocation.
 	/// Background wakes get ~30s (refresh) to a few minutes (processing),
 	/// so they only refetch stale sources instead of forcing every catalog.
-	static func check(background: Bool = false) async {
-		guard isEnabled, !_isChecking else { return }
+	@discardableResult
+	static func check(background: Bool = false, forceRefresh: Bool = false) async -> CheckSummary {
+		guard isEnabled, !_isChecking else {
+			return CheckSummary(ran: false, authorized: false, libraryUpdates: AppUpdateChecker.shared.updates.count)
+		}
 		_isChecking = true
 		defer { _isChecking = false }
 		UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: _lastCheckKey)
 
 		let authorized = await ensureAuthorization()
 
-		if background || !(UserDefaults.standard.object(forKey: AppUpdateChecker.launchCheckKey) as? Bool ?? true) {
+		if !forceRefresh, background || !(UserDefaults.standard.object(forKey: AppUpdateChecker.launchCheckKey) as? Bool ?? true) {
 			await SourcesViewModel.shared.refreshStale(Storage.shared.getSources())
 		} else {
 			await SourcesViewModel.shared.fetchSources(Storage.shared.getSources(), refresh: true)
@@ -155,6 +174,7 @@ enum UpdateNotifications {
 		_checkCertificates()
 		await WatchlistManager.shared.checkNow()
 		await TelegramFilesModel.shared.checkPinnedChannelsForNewFiles()
+		return CheckSummary(ran: true, authorized: authorized, libraryUpdates: AppUpdateChecker.shared.updates.count)
 	}
 
 	// MARK: - Library updates
