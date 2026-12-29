@@ -19,10 +19,16 @@ enum FileLogger {
 		logFileURL.deletingPathExtension().appendingPathExtension("1.log")
 	}
 
-	static func log(_ message: String, category: String = "general") {
+	static func log(_ message: String, category: String = "general", synchronous: Bool = false) {
 		Logger.misc.info("[\(category, privacy: .public)] \(message, privacy: .public)")
-		let line = "\(_timestamp()) [\(category)] \(message)\n"
-		_queue.async {
+		// One physical line per entry: embedded newlines/brackets scramble parsing.
+		let flatMessage = message.replacingOccurrences(of: "\r\n", with: " ⏎ ")
+			.replacingOccurrences(of: "\n", with: " ⏎ ")
+			.replacingOccurrences(of: "\r", with: " ⏎ ")
+		let flatCategory = category.replacingOccurrences(of: "]", with: "")
+			.replacingOccurrences(of: "\n", with: " ")
+		let line = "\(_timestamp()) [\(flatCategory)] \(flatMessage)\n"
+		let work = {
 			let url = logFileURL
 			do {
 				try _fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -30,7 +36,7 @@ enum FileLogger {
 				if let handle = try? FileHandle(forWritingTo: url) {
 					defer { try? handle.close() }
 					try handle.seekToEnd()
-					handle.write(Data(line.utf8))
+					try handle.write(contentsOf: Data(line.utf8))
 				} else {
 					try Data(line.utf8).write(to: url, options: .atomic)
 				}
@@ -38,27 +44,46 @@ enum FileLogger {
 				Logger.misc.error("FileLogger write failed: \(error.localizedDescription)")
 			}
 		}
+		if synchronous { _queue.sync(execute: work) } else { _queue.async(execute: work) }
 	}
 
 	static func error(_ message: String, category: String = "general") {
-		log("ERROR: \(message)", category: category)
+		log("ERROR: \(message)", category: category, synchronous: true)
+	}
+
+	private static func _readLossy(_ url: URL) -> String {
+		guard let data = try? Data(contentsOf: url) else { return "" }
+		return String(decoding: data, as: UTF8.self)
 	}
 
 	static func read() -> String {
-		(try? String(contentsOf: logFileURL, encoding: .utf8)) ?? ""
+		_queue.sync { _readLossy(logFileURL) }
 	}
 
 	/// Full history including the rotated file, oldest first.
+	/// Serialized with writes/rotation/clear so a mid-append or
+	/// mid-rotation read can never blank or drop the history.
 	static func readAll() -> String {
-		let rotated = (try? String(contentsOf: _rotatedFileURL, encoding: .utf8)) ?? ""
-		return rotated + read()
+		_queue.sync { _readLossy(_rotatedFileURL) + _readLossy(logFileURL) }
 	}
 
-	static func clear() {
+	static func clear(completion: (() -> Void)? = nil) {
 		_queue.async {
 			try? _fm.removeItem(at: logFileURL)
 			try? _fm.removeItem(at: _rotatedFileURL)
+			if let completion { DispatchQueue.main.async(execute: completion) }
 		}
+	}
+
+	/// Stable snapshot of rotated + current history for sharing.
+	static func exportSnapshotURL() -> URL? {
+		let text = readAll()
+		guard !text.isEmpty else { return nil }
+		let url = _fm.temporaryDirectory.appendingPathComponent("WasmSign-Activity-Logs.log")
+		do {
+			try Data(text.utf8).write(to: url, options: .atomic)
+			return url
+		} catch { return nil }
 	}
 
 	// MARK: Internal
