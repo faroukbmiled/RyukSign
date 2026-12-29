@@ -195,6 +195,10 @@ struct AppUpdateRow: View {
 struct UpdateCapsuleButton: View {
 	var title: String = .localized("Update")
 	var isProminent = true
+	/// Real UPDATE actions are green glass; the source
+	/// picker's Select/Selected reuse is not an update, so
+	/// it stays clear adaptive glass.
+	var isUpdate = true
 	var action: () -> Void
 
 	var body: some View {
@@ -202,7 +206,8 @@ struct UpdateCapsuleButton: View {
 			NBHaptic.tap()
 			action()
 		} label: {
-			RowPill(title: title, style: isProminent ? .prominent : .plain)
+			RowPill(title: title,
+					style: isUpdate ? .update : (isProminent ? .prominent : .plain))
 		}
 		.buttonStyle(.borderless)
 	}
@@ -236,6 +241,7 @@ struct SelectSourceButton: View {
 		UpdateCapsuleButton(
 			title: .localized(choice.isSelected ? "Selected" : "Select"),
 			isProminent: !choice.isSelected,
+			isUpdate: false,
 			action: choice.select
 		)
 	}
