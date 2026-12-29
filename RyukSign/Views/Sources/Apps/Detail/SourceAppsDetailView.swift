@@ -10,6 +10,7 @@ import Combine
 import AltSourceKit
 import NimbleViews
 import NimbleExtensions
+import Nuke
 import NukeUI
 
 // MARK: - SourceAppsDetailView
@@ -30,6 +31,9 @@ struct SourceAppsDetailView: View {
 	@State private var _moreFromDeveloper: [RelatedApp] = []
 	@State private var _watchNotificationsDenied = false
 	@State private var _watchSettingsOff = false
+	/// Colours sampled from this app's own icon (dominant,
+	/// vibrant accent, secondary) — the page ambience.
+	@State private var _iconPalette: [Color] = []
 	private var _currentVer: String? { app.currentVersion ?? _metadata.version }
 	private var _whatsNewDesc: String? { app.currentAppVersion?.localizedDescription ?? _metadata.releaseNotes }
 	private var _appDescription: String? { app.cleanedLocalizedDescription ?? _metadata.appDescription }
@@ -143,6 +147,9 @@ struct SourceAppsDetailView: View {
 		.task(id: app.currentUniqueId) {
 			await _loadRelatedAndMetadata()
 		}
+		.task(id: app.iconURL) {
+			await _loadIconPalette()
+		}
 		.onChange(of: appNavigationManager.pendingAppNavigation) { pending in
             // if a new navigation is waiting, pop back so SourceAppsView can handle it
             if pending != nil {
@@ -151,25 +158,31 @@ struct SourceAppsDetailView: View {
         }
     }
 
-	/// Whole-page background taken from the banner itself: the
-	/// same artwork, decoded tiny and heavily blurred, under a
-	/// wash of the app's tint and a readability scrim, so the
-	/// banner melts into the page and every section below sits
-	/// on the app's own colours (the movie-page look). Falls
-	/// back to the blurred icon, then the tint alone — never a
-	/// plain system background while artwork exists. Dark mode
-	/// scrims toward black, light mode toward white, so primary
-	/// and secondary text stay readable over any artwork.
+	/// Whole-page background in the colours of THIS app's
+	/// icon — same ambience as before (blurred artwork wash,
+	/// tint gradient, readability scrim, banner melting into
+	/// the page), but the palette is sampled from the icon
+	/// itself: its dominant colour forms the base, its most
+	/// vibrant colour glows from the top, a secondary colour
+	/// answers from the bottom, and the blurred icon fills
+	/// the page behind everything. Falls back to the source
+	/// tint while the icon loads / when there is no icon.
+	/// Dark scrims toward black, light toward white, so text
+	/// stays readable over any icon.
 	@ViewBuilder
 	private func _pageBackground(width: CGFloat, height: CGFloat) -> some View {
 		let light = _colorScheme != .dark
 		let tint = app.tintColor ?? Color.indigo
+		let dominant = _iconPalette.first ?? tint
+		let accent = _iconPalette.count > 1 ? _iconPalette[1] : tint
+		let secondary = _iconPalette.count > 2 ? _iconPalette[2] : dominant
 		ZStack {
 			LinearGradient(
-				colors: [tint.opacity(light ? 0.55 : 0.95),
-						 tint.opacity(light ? 0.28 : 0.55)],
+				colors: [dominant.opacity(light ? 0.55 : 0.95),
+						 secondary.opacity(light ? 0.35 : 0.70),
+						 dominant.opacity(light ? 0.25 : 0.55)],
 				startPoint: .top, endPoint: .bottom)
-			if let url = _bannerURL ?? app.iconURL {
+			if let url = app.iconURL {
 				LazyImage(url: url) { state in
 					if let image = state.image {
 						image.resizable().scaledToFill()
@@ -179,30 +192,54 @@ struct SourceAppsDetailView: View {
 					}
 				}
 				.processors([.resize(width: 80)])
-				.blur(radius: 14)
-				.saturation(light ? 0.85 : 1.15)
-				.opacity(light ? 0.65 : 0.95)
+				.blur(radius: 18)
+				.saturation(light ? 0.9 : 1.2)
+				.opacity(light ? 0.5 : 0.8)
 				.id(url)
 			}
-			LinearGradient(
-				colors: [tint.opacity(light ? 0.18 : 0.30),
-						 tint.opacity(light ? 0.06 : 0.12), .clear],
-				startPoint: .top, endPoint: .bottom)
+			// Icon-colour glows: vibrant accent top-leading,
+			// secondary bottom-trailing — the ambience.
+			RadialGradient(
+				colors: [accent.opacity(light ? 0.35 : 0.55), .clear],
+				center: .topLeading, startRadius: 0,
+				endRadius: max(width, height) * 0.75)
+			RadialGradient(
+				colors: [secondary.opacity(light ? 0.28 : 0.45), .clear],
+				center: .bottomTrailing, startRadius: 0,
+				endRadius: max(width, height) * 0.8)
 			LinearGradient(
 				colors: light
-					? [.white.opacity(0.30), .white.opacity(0.60),
-					   .white.opacity(0.78)]
-					: [.black.opacity(0.10), .black.opacity(0.38),
-					   .black.opacity(0.66)],
+					? [.white.opacity(0.22), .white.opacity(0.52),
+					   .white.opacity(0.74)]
+					: [.black.opacity(0.06), .black.opacity(0.34),
+					   .black.opacity(0.62)],
 				startPoint: .top, endPoint: .bottom)
 		}
 		.frame(width: width, height: height)
 		.clipped()
 		.drawingGroup()
 		.ignoresSafeArea()
-		.animation(.easeInOut(duration: 0.35), value: _bannerURL)
+		.animation(.easeInOut(duration: 0.45), value: _iconPalette)
 		.allowsHitTesting(false)
 		.accessibilityHidden(true)
+	}
+
+	/// Sample the icon's colours once per app (cached by URL
+	/// across pages) and fade the ambience in.
+	@MainActor
+	private func _loadIconPalette() async {
+		guard let url = app.iconURL else { _iconPalette = []; return }
+		if let cached = IconPaletteCache.shared[url] {
+			_iconPalette = cached
+			return
+		}
+		let request = ImageRequest(url: url, processors: [.resize(width: 160)])
+		guard let image = try? await ImagePipeline.shared.image(for: request),
+			!Task.isCancelled else { return }
+		let palette = IconPaletteExtractor.palette(from: image)
+		guard !palette.isEmpty else { return }
+		IconPaletteCache.shared[url] = palette
+		withAnimation(.easeInOut(duration: 0.45)) { _iconPalette = palette }
 	}
 
 	var standardIcon: some View {
@@ -329,18 +366,24 @@ extension SourceAppsDetailView {
 	@ViewBuilder
 	private var _appTitleBlock: some View {
 		VStack(alignment: .leading, spacing: 2) {
-			// Title always complete (v6.6): wraps/shrinks to
-			// fit beside the icon, never truncated.
+			// Title always complete, never truncated: long
+			// names step down in size and wrap chicly onto
+			// two lines beside the icon.
 			Text(app.currentName)
-				.font(.wasm(size: app.currentName.count > 28 ? 20 : 24, weight: .bold))
+				.font(.wasm(size: app.currentName.count <= 18 ? 26
+					: app.currentName.count <= 28 ? 22
+					: app.currentName.count <= 42 ? 19 : 17,
+					weight: .bold))
 				.foregroundColor(.primary)
-				.lineLimit(nil)
-				.minimumScaleFactor(0.7)
+				.lineLimit(2)
+				.lineSpacing(-2)
+				.minimumScaleFactor(0.6)
 				.fixedSize(horizontal: false, vertical: true)
 			Text(verbatim: _headerDescription)
 				.font(.wasm(.subheadline))
 				.foregroundColor(.secondary)
 				.lineLimit(2)
+				.minimumScaleFactor(0.8)
 
 			Spacer()
 
@@ -791,6 +834,7 @@ extension SourceAppsDetailView {
 								.font(.wasm(.caption).weight(.semibold))
 								.foregroundColor(.primary)
 								.lineLimit(2)
+								.minimumScaleFactor(0.7)
 								.multilineTextAlignment(.center)
 							if let version = item.app.currentVersion {
 								Text("v\(version)")
@@ -869,13 +913,13 @@ extension SourceAppsDetailView {
 	private func _infoRow(title: String, value: String) -> some View {
 		HStack(alignment: .firstTextBaseline, spacing: 12) {
 			Text(title)
-				.lineLimit(1)
-				.fixedSize(horizontal: true, vertical: false)
+				.lineLimit(2)
+				.minimumScaleFactor(0.8)
 			Spacer(minLength: 12)
 			Text(value)
 				.foregroundStyle(.secondary)
-				.lineLimit(1)
-				.truncationMode(.middle)
+				.lineLimit(2)
+				.minimumScaleFactor(0.7)
 				.multilineTextAlignment(.trailing)
 		}
 			.frame(maxWidth: .infinity, alignment: .leading)
@@ -1086,11 +1130,15 @@ extension SourceAppsDetailView {
 			Text(header.uppercased())
 				.font(.wasm(.caption2).weight(.semibold))
 				.foregroundStyle(.secondary)
-				.lineLimit(1)
+				.lineLimit(2)
+				.minimumScaleFactor(0.75)
+				.multilineTextAlignment(.center)
 			if let value {
 				Text(value)
 					.font(.wasm(.title3).weight(.bold))
-					.lineLimit(1)
+					.lineLimit(2)
+					.minimumScaleFactor(0.6)
+					.multilineTextAlignment(.center)
 			} else if let symbol {
 				Image(systemName: symbol)
 					.font(.wasm(.title3))
@@ -1103,7 +1151,9 @@ extension SourceAppsDetailView {
 				Text(footer)
 					.font(.wasm(.caption))
 					.foregroundStyle(.secondary)
-					.lineLimit(1)
+					.lineLimit(2)
+					.minimumScaleFactor(0.75)
+					.multilineTextAlignment(.center)
 			} else {
 				// Reserve the footer line so cells without one
 				// (version, size) stay aligned with the rest.
@@ -1215,5 +1265,97 @@ extension ASRepository.App {
 
 	var cleanedLocalizedDescription: String? {
 		LinkTagParser.strip(from: localizedDescription)
+	}
+}
+
+// MARK: - Icon palette (app detail ambience)
+
+/// Tiny per-URL cache so revisiting an app page paints its
+/// icon colours on the first frame.
+@MainActor
+private final class IconPaletteCache {
+	static let shared = IconPaletteCache()
+	private var _store: [URL: [Color]] = [:]
+	subscript(url: URL) -> [Color]? {
+		get { _store[url] }
+		set { _store[url] = newValue }
+	}
+}
+
+/// Samples an app icon's own colours: the dominant colour,
+/// the most vibrant accent distinct from it, and a
+/// secondary colour distinct from both. Pixels are bucketed
+/// coarsely (16 steps/channel) on a 40x40 downsample, so a
+/// black icon with a teal glyph yields black + teal, and a
+/// sunset icon yields its orange/pink — the page ambience
+/// always comes from the icon the user opened.
+private enum IconPaletteExtractor {
+	private struct Bucket {
+		var count = 0
+		var r = 0.0, g = 0.0, b = 0.0
+		var color: (r: Double, g: Double, b: Double) {
+			(r / Double(count), g / Double(count), b / Double(count))
+		}
+	}
+
+	static func palette(from image: UIImage) -> [Color] {
+		let side = 40
+		var pixels = [UInt8](repeating: 0, count: side * side * 4)
+		guard let cgImage = image.cgImage,
+			let context = CGContext(
+				data: &pixels, width: side, height: side,
+				bitsPerComponent: 8, bytesPerRow: side * 4,
+				space: CGColorSpaceCreateDeviceRGB(),
+				bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+		else { return [] }
+		context.interpolationQuality = .medium
+		context.draw(cgImage, in: CGRect(x: 0, y: 0, width: side, height: side))
+
+		var buckets: [Int: Bucket] = [:]
+		for i in stride(from: 0, to: pixels.count, by: 4) {
+			let a = Double(pixels[i + 3]) / 255
+			guard a > 0.5 else { continue }
+			// Un-premultiply so translucent edges keep hue.
+			let r = min(1, Double(pixels[i]) / 255 / a)
+			let g = min(1, Double(pixels[i + 1]) / 255 / a)
+			let b = min(1, Double(pixels[i + 2]) / 255 / a)
+			let key = (Int(r * 15) << 8) | (Int(g * 15) << 4) | Int(b * 15)
+			var bucket = buckets[key] ?? Bucket()
+			bucket.count += 1
+			bucket.r += r; bucket.g += g; bucket.b += b
+			buckets[key] = bucket
+		}
+		guard !buckets.isEmpty else { return [] }
+		let all = Array(buckets.values)
+
+		func distance(_ x: (r: Double, g: Double, b: Double),
+					  _ y: (r: Double, g: Double, b: Double)) -> Double {
+			sqrt(pow(x.r - y.r, 2) + pow(x.g - y.g, 2) + pow(x.b - y.b, 2))
+		}
+		func saturation(_ c: (r: Double, g: Double, b: Double)) -> Double {
+			let hi = max(c.r, c.g, c.b), lo = min(c.r, c.g, c.b)
+			return hi == 0 ? 0 : (hi - lo) / hi
+		}
+
+		// Dominant: most pixels, full stop.
+		let dominant = all.max { $0.count < $1.count }!.color
+		// Accent: vibrant first (saturation squared), area
+		// as a gentle tiebreak, must differ from dominant.
+		let accent = all
+			.filter { distance($0.color, dominant) > 0.22 }
+			.max {
+				pow(saturation($0.color), 2) * sqrt(Double($0.count))
+					< pow(saturation($1.color), 2) * sqrt(Double($1.count))
+			}?.color
+		// Secondary: the next real colour, distinct from both.
+		let secondary = all
+			.filter { bucket in
+				distance(bucket.color, dominant) > 0.22
+					&& (accent.map { distance(bucket.color, $0) > 0.22 } ?? true)
+			}
+			.max { $0.count < $1.count }?.color
+
+		return [dominant, accent, secondary].compactMap { $0 }
+			.map { Color(red: $0.r, green: $0.g, blue: $0.b) }
 	}
 }
