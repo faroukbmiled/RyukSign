@@ -167,6 +167,13 @@ struct RyukSignApp: App {
             .overlay(alignment: .bottom) {
                 StatusPills()
             }
+            // Hidden update card: browse normally while the
+            // update runs behind this pill; tap to reopen.
+            .overlay(alignment: .bottomLeading) {
+                SelfUpdateHiddenPill()
+                    .wasmRootEnvironment()
+            }
+            .animation(.spring(response: 0.42, dampingFraction: 0.84), value: selfUpdate.hiddenRelease?.id)
             .onReceive(NotificationCenter.default.publisher(for: .heartbeatInvalidHost)) { _ in
                 DispatchQueue.main.async {
                     UIAlertController.showAlertWithOk(
@@ -223,13 +230,14 @@ struct RyukSignApp: App {
             }
             .task {
                 await selfUpdate.checkOnLaunch()
+                await selfUpdate.watchWhileOpen()
             }
             // Update cards float over the app as a small centered
             // card only — no sheet, no white full-screen page behind
             // them; the app stays visible all around the card.
             .overlay {
                 if let release = selfUpdate.prompted {
-                    SelfUpdateSheet(release: release, onClose: { selfUpdate.prompted = nil })
+                    SelfUpdateSheet(release: release, onClose: { selfUpdate.dismissPrompt() })
                         .wasmRootEnvironment()
                         .transition(.opacity)
                 } else if let info = selfUpdate.postUpdate {
@@ -539,6 +547,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
 		InstallService.refreshIfStale()
 		_registerBackgroundTasks()
 		WidgetManager.scheduleRefresh()
+		BackgroundKeepAlive.shared.startIfEnabled()
 
 		// Idempotent, no-op after first run.
 		RyukSignAPI.migrateIfNeeded()
@@ -558,6 +567,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
 		// force-quitting the app stops them until it is opened again.
 		WidgetManager.scheduleRefresh()
 		CertificateReminders.reschedule()
+		BackgroundKeepAlive.shared.startIfEnabled()
 	}
 
 	func application(
@@ -593,7 +603,11 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
         handleEventsForBackgroundURLSession identifier: String,
         completionHandler: @escaping () -> Void
     ) {
-        DownloadManager.shared.backgroundCompletionHandler = completionHandler
+        if identifier == "wasm.selfupdate.background" {
+            SelfUpdateManager.shared.backgroundCompletionHandler = completionHandler
+        } else {
+            DownloadManager.shared.backgroundCompletionHandler = completionHandler
+        }
     }
 	
 	private func _registerBackgroundTasks() {
