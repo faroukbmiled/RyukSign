@@ -96,7 +96,7 @@ struct LibraryAppMenu: View {
 	private var _appActions: some View {
 		if app.isSigned, let id = app.identifier {
 			Button(String.localized("Open"), systemImage: "app.badge.checkmark") {
-				AppOpener.open(entries: [app]) { _ in }
+				AppOpener.open(entries: [app]) { failure in if let failure { AppOpener.presentFailure(failure) } }
 			}
 		}
 		if _offload.contains(app) {
