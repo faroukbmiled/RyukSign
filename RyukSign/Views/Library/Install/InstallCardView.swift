@@ -150,7 +150,7 @@ private struct InstallCardContent: View {
 					}
 			} else if viewModel.isCompleted {
 				Button {
-					AppOpener.open(entries: [app]) { _ in }
+					AppOpener.open(entries: [app]) { failure in if let failure { AppOpener.presentFailure(failure) } }
 				} label: {
 					Label(String.localized("Open"), systemImage: "arrow.up.forward.app")
 						.font(.wasm(.subheadline).weight(.semibold))
