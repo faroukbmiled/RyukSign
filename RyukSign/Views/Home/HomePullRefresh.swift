@@ -263,7 +263,7 @@ private struct WasmPullRefreshModifier: ViewModifier {
 				model.release { await action() }
 			}
 			.overlay {
-				HomePullRefreshIndicator(model: model, topPadding: 8, onHero: false)
+				HomePullRefreshIndicator(model: model, topPadding: 2, onHero: false)
 			}
 			.accessibilityAction(named: Text(verbatim: .localized("Refresh"))) {
 				model.forceRefresh { await action() }
@@ -281,7 +281,7 @@ extension View {
 	/// model themselves (no SwiftUI scroll tracking).
 	func wasmPullRefreshIndicator(model: HomePullRefreshModel) -> some View {
 		overlay {
-			HomePullRefreshIndicator(model: model, topPadding: 8, onHero: false)
+			HomePullRefreshIndicator(model: model, topPadding: 2, onHero: false)
 		}
 	}
 }

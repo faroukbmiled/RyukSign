@@ -27,6 +27,8 @@ extension WhatsNewItem {
 		WhatsNewItem(page: .tabBar, setting: "tab.separateChoice", release: "5.8"),
 		WhatsNewItem(page: .installation, setting: "installation.fixedOptions", release: "5.8"),
 		WhatsNewItem(page: .sources, setting: "sources.cache", release: "5.8"),
+		// v6.2 batch
+		WhatsNewItem(page: .library, setting: "library.settingsPage", release: "6.2"),
 		// v6.1 stable batch
 		WhatsNewItem(page: .sources, setting: "sources.directCache", release: "6.1"),
 		WhatsNewItem(page: .selfUpdates, setting: "selfUpdate.preDownload", release: "6.1"),

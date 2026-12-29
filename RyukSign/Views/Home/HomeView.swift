@@ -209,7 +209,7 @@ struct HomeView: View {
 			guard !immediate else { return 0 }
 			lock.lock(); defer { lock.unlock() }
 			guard let lastStart else { return 0 }
-			return max(0, 0.9 - Date().timeIntervalSince(lastStart))
+			return max(0, 0.25 - Date().timeIntervalSince(lastStart))
 		}
 		func markStarted() {
 			lock.lock(); defer { lock.unlock() }
@@ -1233,7 +1233,7 @@ struct HomeView: View {
 		.overlay {
 			HomePullRefreshIndicator(
 				model: _pullRefresh,
-				topPadding: _topSafeInset + (_showsHero && _heroStyle == .card ? 28 : 8),
+				topPadding: 2,
 				onHero: _showsHero)
 			.ignoresSafeArea(edges: .top)
 		}
@@ -2103,7 +2103,9 @@ struct HomeView: View {
 		let textWidth = max(0, pageWidth - 64)
 		return VStack(alignment: .center, spacing: 10) {
 			Text(name.uppercased())
-				.font(.wasm(size: 54, weight: .heavy))
+				.font(.wasm(size: name.count <= 10 ? 48 : (name.count <= 18 ? 42 : 34), weight: .heavy))
+				.kerning(-1)
+				.lineSpacing(-4)
 				.foregroundStyle(.white)
 				.multilineTextAlignment(.center)
 				.lineLimit(2)
@@ -2838,8 +2840,8 @@ struct HomeView: View {
 	private var _categoriesSection: some View {
 		VStack(alignment: .leading, spacing: 12) {
 			HStack(alignment: .firstTextBaseline, spacing: 12) {
-				Text(HomeSectionID.categories.title)
-					.font(.wasm(.title2).weight(.bold))
+				Text(HomeSectionID.categories.title.uppercased())
+					.font(.wasm(size: 24, weight: .bold))
 					.lineLimit(1).truncationMode(.tail)
 				Spacer(minLength: 0)
 				NavigationLink {
@@ -3116,7 +3118,7 @@ struct HomeView: View {
 		VStack(alignment: .leading, spacing: 10) {
 			HStack(alignment: .firstTextBaseline, spacing: 12) {
 				VStack(alignment: .leading, spacing: 1) {
-					Text(title).font(.wasm(.title2).weight(.bold))
+					Text(title.uppercased()).font(.wasm(size: 24, weight: .bold))
 						.lineLimit(1).truncationMode(.tail)
 					if let subtitle {
 						Text(subtitle).font(.wasm(.footnote)).foregroundStyle(.secondary)

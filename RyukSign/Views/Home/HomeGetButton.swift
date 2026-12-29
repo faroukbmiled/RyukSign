@@ -57,7 +57,7 @@ extension Color {
 /// `onDarkSurface` keeps a container over dark artwork
 /// black with white content.
 enum WasmGlassTone {
-    case adaptive, adaptiveSurface, onDark, onDarkSurface
+    case adaptive, adaptiveSurface, onDark, onDarkSurface, updateGreen
 
     var surface: Color {
         switch self {
@@ -65,6 +65,7 @@ enum WasmGlassTone {
         case .adaptiveSurface: .wasmGlassContainerSurface
         case .onDark: .white
         case .onDarkSurface: .black
+        case .updateGreen: Color(red: 0.16, green: 0.78, blue: 0.42)
         }
     }
 
@@ -74,6 +75,7 @@ enum WasmGlassTone {
         case .adaptiveSurface: .primary
         case .onDark: .black
         case .onDarkSurface: .white
+        case .updateGreen: .white
         }
     }
 
@@ -83,6 +85,7 @@ enum WasmGlassTone {
         case .adaptiveSurface: Color.primary.opacity(0.14)
         case .onDark: Color.black.opacity(0.14)
         case .onDarkSurface: Color.white.opacity(0.30)
+        case .updateGreen: Color.green.opacity(0.45)
         }
     }
 }
@@ -219,15 +222,21 @@ struct HomeGetButton: View {
 		// ~110pt — a third of a row, squeezing the name/chips
 		// column until rows overflowed the screen edge. Hero
 		// (onImage) keeps a slightly larger target.
-		Text(title)
-			.font(.wasm(style == .onImage ? .subheadline : .footnote).weight(.bold))
+		HStack(spacing: 6) {
+			if _update == nil && !_isInstalled {
+				Image(systemName: "arrow.down.circle.fill")
+					.font(.wasm(style == .onImage ? .subheadline : .footnote).weight(.bold))
+			}
+			Text(title)
+				.font(.wasm(style == .onImage ? .subheadline : .footnote).weight(.bold))
+		}
 			.lineLimit(1)
 			.fixedSize(horizontal: true, vertical: false)
-			.foregroundStyle(style == .onImage ? Color.black : Color.wasmAction)
+			.foregroundStyle(_update != nil ? Color.white : (style == .onImage ? Color.black : Color.wasmAction))
 			.padding(.horizontal, style == .onImage ? 20 : 14)
 			.frame(minWidth: style == .onImage ? 88 : 72,
 				   minHeight: style == .onImage ? 42 : 34)
-			.wasmGlassButton(tone: style == .onImage ? .onDark : .adaptive)
+			.wasmGlassButton(tone: _update != nil ? .updateGreen : (style == .onImage ? .onDark : .adaptive))
 	}
 
 	private func _primaryAction() {

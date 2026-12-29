@@ -97,6 +97,7 @@ struct SourceAppsDetailView: View {
 				_bannerSection(width: geometry.size.width)
 				_bannerTaskAnchor
 				_detailContent(width: geometry.size.width)
+					.padding(.bottom, 130)
 			}
 		.flexibleHeaderScrollView()
 		.frame(width: geometry.size.width)
@@ -246,7 +247,7 @@ extension SourceAppsDetailView {
 				}
 					.processors([.resize(width: 1170)])
 			}
-			LinearGradient(colors: [.black.opacity(0.35), .clear],
+			LinearGradient(colors: [.clear, .clear],
 				startPoint: .top, endPoint: .center)
 		}
 			.frame(width: width, height: 300)
@@ -645,16 +646,6 @@ extension SourceAppsDetailView {
 				standardHeader
 			}
 
-		// Light top gradient only, so the toolbar buttons stay
-		// readable over the real banner artwork.
-			LinearGradient(
-				gradient: Gradient(colors: [
-						Color.black.opacity(0.45),
-						Color.black.opacity(0)
-					]),
-				startPoint: .top,
-				endPoint: .center
-			)
 		}
 			.frame(width: width)
 			.clipped()

@@ -36,6 +36,7 @@ enum LibraryRowStyle: String, CaseIterable {
 struct LibraryCellView: View {
 	@Environment(\.horizontalSizeClass) private var horizontalSizeClass
 	@Environment(\.editMode) private var editMode
+	@AppStorage("RyukSign.libraryShowsBundleID") private var _showsBundleID = true
 
 	/// Fetched once per render and passed to the chip: the old
 	/// certInfo/certRevoked pair hit storage twice per cell.
@@ -209,12 +210,18 @@ struct LibraryCellView: View {
 			if _isSelected && isEditing { return Color.accentColor.opacity(0.1) }
 			// B: every row its own flat boxed card (no shadow,
 			// blur or glass per row, so scrolling stays light).
-			if _rowStyle == .cards { return Color(.tertiarySystemFill) }
+			if _rowStyle == .cards { return Color.primary.opacity(0.06) }
 			return .clear // clean: no grey box behind the row, any size class
 		}()
 
 		RoundedRectangle(cornerRadius: radius, style: .continuous)
 			.fill(fill)
+			.overlay {
+				if _rowStyle == .cards {
+					RoundedRectangle(cornerRadius: radius, style: .continuous)
+						.strokeBorder(Color.primary.opacity(0.16), lineWidth: 1)
+				}
+			}
 			.animation(.easeInOut(duration: 0.3), value: isHighlighted)
 	}
 	
@@ -264,6 +271,7 @@ struct LibraryCellView: View {
 	/// Bundle ID of this Library copy (the signed ID when
 	/// signed), falling back to the original ID.
 	private var _bundleID: String? {
+		guard _showsBundleID else { return nil }
 		for candidate in [app.identifier, app.originalIdentifier] {
 			if let candidate {
 				let trimmed = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -363,7 +371,7 @@ extension LibraryCellView {
 	
 	/// One compact clear-glass pill, fixed size, for
 	/// every trailing Library action.
-	private func _pill(_ title: String, color: Color = .wasmAction,
+	private func _pill(_ title: String, color: Color = .wasmAction, tone: WasmGlassTone = .adaptive,
 					   systemImage: String? = nil,
 					   action: @escaping () -> Void) -> some View {
 		Button {
@@ -386,7 +394,7 @@ extension LibraryCellView {
 			// Fixed size: Install/OPEN/UPDATE/Sign all
 			// line up in one column on the right.
 			.frame(width: WasmActionPill.width, height: WasmActionPill.height)
-			.wasmGlassButton(corner: 16)
+			.wasmGlassButton(corner: 16, tone: tone)
 		}
 	}
 
@@ -411,7 +419,7 @@ extension LibraryCellView {
 				// UPDATE replaces OPEN/Install as the trailing
 				// pill (App Store + AltStore); the others stay
 				// in the long-press menu and swipe actions.
-				_pill(String.localized("UPDATE")) { onUpdate(update) }
+				_pill(String.localized("UPDATE"), color: .white, tone: .updateGreen) { onUpdate(update) }
 					.accessibilityLabel(String.localized("Update to %@", arguments: update.best.version))
 			} else if _isInstalled {
 				// Clear glass OPEN, App Store style; actually opens

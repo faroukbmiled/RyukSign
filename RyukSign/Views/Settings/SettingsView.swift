@@ -191,6 +191,7 @@ extension SettingsView {
                 .foregroundStyle(.primary)
                 .contentShape(Rectangle())
             }
+            _link(.library)
             _link(.notifications)
             _link(.confirmations)
         }

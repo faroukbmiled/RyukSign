@@ -58,6 +58,7 @@ private struct _WatusiLandscape: View {
 				.rotationEffect(.degrees(-4))
 				.offset(y: 8)
 		}
+		.frame(maxWidth: .infinity)
 		.frame(height: 196)
 		.clipped()
 		.accessibilityHidden(true)
@@ -261,7 +262,7 @@ private struct _WatusiCard<Footer: View>: View {
 			.padding(.top, 20)
 			.padding(.bottom, 26)
 		}
-		.frame(maxWidth: 520)
+		.frame(maxWidth: 354)
 		.background(Color(.systemBackground),
 		            in: RoundedRectangle(cornerRadius: 32, style: .continuous))
 		.clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
@@ -309,8 +310,8 @@ private struct _FloatingCard<Content: View>: View {
 					.onTapGesture { onTapOutside() }
 
 				content(geometry.size.height)
-					.frame(maxWidth: min(380, geometry.size.width - 36),
-					       maxHeight: min(560, geometry.size.height - 56))
+					.frame(width: min(354, geometry.size.width - 36))
+					.frame(maxHeight: min(560, geometry.size.height - 56))
 					.scaleEffect(_appeared ? 1 : 0.92)
 					.offset(y: _appeared ? 0 : 24)
 					.opacity(_appeared ? 1 : 0)

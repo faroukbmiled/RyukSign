@@ -24,6 +24,7 @@ enum SettingsPage: CaseIterable {
 	case downloads
 	case selfUpdates
 	case appUpdates
+	case library
 	case certificates
 	case reSignApps
 	case signingOptions
@@ -50,6 +51,7 @@ enum SettingsPage: CaseIterable {
 		case .downloads: .localized("Downloads")
 		case .selfUpdates: .localized("WasmSign Updates")
 		case .appUpdates: .localized("App Updates")
+		case .library: .localized("Library")
 		case .certificates: .localized("Certificates")
 		case .reSignApps: .localized("Re-sign Apps")
 		case .signingOptions: .localized("Signing Options")
@@ -80,6 +82,7 @@ enum SettingsPage: CaseIterable {
 		case .downloads: "arrow.down.circle.fill"
 		case .selfUpdates: "arrow.triangle.2.circlepath"
 		case .appUpdates: "app.badge.checkmark"
+		case .library: "books.vertical.fill"
 		case .certificates: "checkmark.seal.fill"
 		case .reSignApps: "arrow.triangle.2.circlepath"
 		case .signingOptions: "signature"
@@ -106,7 +109,7 @@ enum SettingsPage: CaseIterable {
 		case .notifications, .reset: .red
 		case .confirmations, .reSignApps, .tweaks, .filesCompression: .orange
 		case .sources, .webManager: .teal
-		case .appUpdates, .certificates, .backup: .green
+		case .appUpdates, .certificates, .backup, .library: .green
 		case .history: .indigo
 		}
 	}
@@ -124,6 +127,7 @@ enum SettingsPage: CaseIterable {
 		case .downloads: ["Show Progress", "Icon Size", "Menu Color", "Fit Menu to Downloads", "Starts As", "Show in Sources Tab", "Downloads Tab", "Keep Recent Downloads"]
 		case .selfUpdates: ["All Versions", "Automatic Update Checks", "Install Method", "Signing Certificate"]
 		case .appUpdates: ["Check on Launch", "Show in Library", "Show Updates as Tab", "Keep Updates Tab on Top", "Update Count Badge", "Update From", "Skip Choice for One Source", "Group by App", "Show Update All", "Update Notifications", "Library App Updates", "New Source Releases", "GitHub Source Releases", "Background Notifications", "Ignored Updates"]
+		case .library: ["Library Rows", "Show Bundle ID", "Sorted by", "Show in Library", "History"]
 		case .certificates: ["Revocation Alerts"]
 		case .reSignApps: ["Move To Certificate", "Re-sign Apps"]
 		case .signingOptions: ["Presets", "Display Names", "Identifiers", "Library Identifiers", "Show Logs While Signing", "PPQ Protection", "Merge Entitlements", "Keychain Isolation", "Block Sandbox Escape", "Remove App Groups", "Scan Before Signing", "Minimum Requirement", "Signing Type", "Injection Path", "Injection Folder", "Inject into Extensions", "Replace Existing Tweaks", "File Sharing", "iTunes File Sharing", "Pro Motion", "Game Mode", "iPad Fullscreen", "Fix File Picker", "Remove URL Scheme", "Remove Extensions", "Remove Provisioning", "Auto Sign", "Install After Signing", "Delete After Signing", "Replace Substrate with ElleKit", "Disable Liquid Glass", "Enable iPhone Duo Support"]
@@ -154,6 +158,7 @@ enum SettingsPage: CaseIterable {
 		case .downloads: DownloadsSettingsView()
 		case .selfUpdates: UpdatesSettingsView()
 		case .appUpdates: AppUpdatesSettingsView()
+		case .library: LibrarySettingsView()
 		case .certificates: CertificatesView()
 		case .reSignApps: ReSignAppsView()
 		case .signingOptions: ConfigurationView()

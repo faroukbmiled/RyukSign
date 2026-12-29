@@ -49,8 +49,9 @@ workflows:
   build:
     jobs:
       - build-unsigned-ipa:
-          # main + temporary v6.1 staging compile check (revert to main-only before merge).
+          # main only
           filters:
             branches:
               only:
                 - main
+              

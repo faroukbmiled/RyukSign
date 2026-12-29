@@ -162,7 +162,7 @@ extension CertificatesView {
 			.padding()
 			.background(
 				RoundedRectangle(cornerRadius: cornerRadius)
-					.fill(Color(uiColor: .quaternarySystemFill))
+					.fill(Color.primary.opacity(0.06))
 			)
 			.overlay(
 				RoundedRectangle(cornerRadius: cornerRadius)
@@ -202,8 +202,9 @@ extension CertificatesView {
 				}
 				.padding()
 				.background(
-					RoundedRectangle(cornerRadius: NBRadius.large)
-						.fill(Color(uiColor: .quaternarySystemFill))
+RoundedRectangle(cornerRadius: NBRadius.large)
+					.fill(Color.primary.opacity(0.06))
+					.overlay(RoundedRectangle(cornerRadius: NBRadius.large).strokeBorder(Color.primary.opacity(0.18), lineWidth: 1))
 				)
 			}
 			.buttonStyle(.plain)
@@ -227,8 +228,9 @@ extension CertificatesView {
 			.settingsAnchor(String.localized("Revocation Alerts"))
 				.padding()
 				.background(
-					RoundedRectangle(cornerRadius: NBRadius.large)
-						.fill(Color(uiColor: .quaternarySystemFill))
+RoundedRectangle(cornerRadius: NBRadius.large)
+					.fill(Color.primary.opacity(0.06))
+					.overlay(RoundedRectangle(cornerRadius: NBRadius.large).strokeBorder(Color.primary.opacity(0.18), lineWidth: 1))
 				)
 			Text(verbatim: .localized("Get notified only if a certificate is revoked. No expiry reminders."))
 				.font(.wasm(.footnote))
