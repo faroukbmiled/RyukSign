@@ -145,7 +145,7 @@ enum UpdateNotifications {
 		if background {
 			await SelfUpdateManager.shared.checkInBackground()
 		} else if SelfUpdateManager.shared.isAutoCheckEnabled {
-			await SelfUpdateManager.shared.check()
+			await SelfUpdateManager.shared.check(autoPrompt: true)
 		}
 		// Baselines advance even while a category is toggled off, so
 		// turning it back on never floods alerts for everything that

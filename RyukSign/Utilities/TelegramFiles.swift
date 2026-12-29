@@ -490,13 +490,21 @@ final class LiveTelegramClient: TelegramClientAdapter {
 				continue
 			}
 		}
-		// Real file count per channel/group: TDLib totalCount for document
-		// search (actual count, not loaded page size), fetched in parallel.
+		// Real file count per channel/group: only .ipa/.deb/.dylib
+		// documents count (not PDFs/ZIPs/etc). TDLib totalCount per
+		// extension query, summed, fetched in parallel.
 		await withTaskGroup(of: (Int64, Int).self) { group in
 			for summary in out {
 				group.addTask {
-					let page = try? await api.searchChatMessages(chatId: summary.id, filter: .searchMessagesFilterDocument, fromMessageId: 0, limit: 1, offset: 0, query: "", senderId: nil, topicId: nil)
-					return (summary.id, page?.totalCount ?? summary.fileCount)
+					var total = 0
+					var any = false
+					for ext in [".ipa", ".deb", ".dylib"] {
+						if let page = try? await api.searchChatMessages(chatId: summary.id, filter: .searchMessagesFilterDocument, fromMessageId: 0, limit: 1, offset: 0, query: ext, senderId: nil, topicId: nil) {
+							total += page.totalCount
+							any = true
+						}
+					}
+					return (summary.id, any ? total : summary.fileCount)
 				}
 			}
 			for await (chatId, count) in group {
