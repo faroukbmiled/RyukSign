@@ -32,7 +32,7 @@ struct AppearanceView: View {
 	private var _heroStyleRaw: String = WasmHeroStyle.fullBleed.rawValue
 
 	@AppStorage("wasm.hero.sources") private var _heroSourcesRaw = ""
-	@ObservedObject private var _sourcesVM = SourcesViewModel.shared
+	@AppStorage("wasm.top10.sources") private var _top10SourcesRaw = ""
 	@AppStorage(WasmHeroArtworkStyle.key)
 	private var _heroArtworkStyleRaw: String = WasmHeroArtworkStyle.fullArtwork.rawValue
 
@@ -69,6 +69,13 @@ struct AppearanceView: View {
 					}
 				}
 				.pickerStyle(.segmented)
+			}
+
+			NBSection(String.localized("Liquid Glass")) {
+				GlassTransparencySlider()
+					.settingsAnchor(String.localized("Glass Transparency"))
+			} footer: {
+				Text(verbatim: .localized("How clear the glass is across WasmSign — the tab bar, glass buttons and glass cards. Slide to Clear for fully transparent Liquid Glass, or to Frosted for a tinted, frosted look. Applies right away."))
 			}
 
 			NBSection(String.localized("Font")) {
@@ -117,7 +124,10 @@ struct AppearanceView: View {
 				.settingsAnchor(String.localized("Full Hero"))
 
 				NavigationLink {
-					_heroSourcesPicker
+					MaxThreeSourcesPicker(
+						title: .localized("Hero Sources"),
+						footerFormat: .localized("%d/3 selected. Choose up to 3 sources for the hero. None chosen means every source."),
+						raw: $_heroSourcesRaw)
 				} label: {
 					HStack(spacing: 8) {
 						Text(verbatim: .localized("Hero Sources"))
@@ -128,6 +138,22 @@ struct AppearanceView: View {
 					}
 				}
 				.settingsAnchor(String.localized("Hero Sources"))
+
+				NavigationLink {
+					MaxThreeSourcesPicker(
+						title: .localized("Top 10 Sources"),
+						footerFormat: .localized("%d/3 selected. Choose up to 3 sources for Top 10. None chosen means every source."),
+						raw: $_top10SourcesRaw)
+				} label: {
+					HStack(spacing: 8) {
+						Text(verbatim: .localized("Top 10 Sources"))
+						NewTag(setting: "top10Sources")
+						Spacer()
+						Text(_top10SourcesRaw.isEmpty ? .localized("All") : "\(min(_top10SourcesRaw.split(separator: ",").count, 3))/3")
+							.foregroundStyle(.secondary)
+					}
+				}
+				.settingsAnchor(String.localized("Top 10 Sources"))
 
 				HStack(spacing: 12) {
 					if let image = _bgPreview {
@@ -339,19 +365,41 @@ struct AppearanceView: View {
 }
 
 
-extension AppearanceView {
-	/// Pick up to 3 sources for the hero (empty = all).
-	/// At 3 chosen, every unchosen source is locked
-	/// (disabled, lock shown) until one is deselected —
-	/// never silently swapped out.
-	var _heroSourcesPicker: some View {
-		NBList(String.localized("Hero Sources")) {
-			NBSection(String.localized("Hero Sources")) {
-				ForEach(_heroSourceOptions, id: \.key) { option in
-					let isPicked = _heroPicked.contains(option.key)
-					let isLocked = !isPicked && _heroPicked.count >= 3
+
+
+/// Pick up to 3 sources (empty = all), shared by Hero
+/// Sources and Top 10 Sources. At 3 chosen, every
+/// unchosen source is locked (disabled, lock shown,
+/// faded) until one is deselected — never silently
+/// swapped out.
+struct MaxThreeSourcesPicker: View {
+	let title: String
+	let footerFormat: String
+	@Binding var raw: String
+	@ObservedObject private var _sourcesVM = SourcesViewModel.shared
+
+	private var _picked: [String] {
+		Array(raw.split(separator: ",").prefix(3).map(String.init))
+	}
+
+	private var _options: [(key: String, name: String)] {
+		var seen = Set<String>()
+		return _sourcesVM.sources.values.compactMap { repo in
+			let key = [repo.id, repo.name].compactMap { $0?.trimmingCharacters(in: .whitespaces) }
+				.first { !$0.isEmpty }
+			guard let key, seen.insert(key).inserted else { return nil }
+			return (key, repo.name ?? key)
+		}.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+	}
+
+	var body: some View {
+		NBList(title) {
+			NBSection(title) {
+				ForEach(_options, id: \.key) { option in
+					let isPicked = _picked.contains(option.key)
+					let isLocked = !isPicked && _picked.count >= 3
 					Button {
-						_toggleHeroSource(option.key)
+						_toggle(option.key)
 					} label: {
 						HStack {
 							Text(option.name)
@@ -372,28 +420,14 @@ extension AppearanceView {
 				}
 			} footer: {
 				Text(verbatim: String(
-					format: .localized("%d/3 selected. Choose up to 3 sources for the hero. None chosen means every source."),
-					min(_heroPicked.count, 3)))
+					format: footerFormat,
+					min(_picked.count, 3)))
 			}
 		}
 	}
 
-	var _heroPicked: [String] {
-		Array(_heroSourcesRaw.split(separator: ",").prefix(3).map(String.init))
-	}
-
-	var _heroSourceOptions: [(key: String, name: String)] {
-		var seen = Set<String>()
-		return _sourcesVM.sources.values.compactMap { repo in
-			let key = [repo.id, repo.name].compactMap { $0?.trimmingCharacters(in: .whitespaces) }
-				.first { !$0.isEmpty }
-			guard let key, seen.insert(key).inserted else { return nil }
-			return (key, repo.name ?? key)
-		}.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-	}
-
-	func _toggleHeroSource(_ key: String) {
-		var picked = _heroPicked
+	private func _toggle(_ key: String) {
+		var picked = _picked
 		if picked.contains(key) {
 			picked.removeAll { $0 == key }
 		} else if picked.count < 3 {
@@ -403,6 +437,6 @@ extension AppearanceView {
 			// somehow lands changes nothing.
 			return
 		}
-		_heroSourcesRaw = picked.joined(separator: ",")
+		raw = picked.joined(separator: ",")
 	}
 }
