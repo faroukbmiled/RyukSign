@@ -175,16 +175,12 @@ final class SigningHandler: NSObject {
 			try await _locateMachosAndChangeForIPhoneDuo(for: movedAppPath)
 		}
 
-		let hasTweakSpecs = !(_options.tweakInjections ?? []).filter { $0.enabled }.isEmpty
-		if _options.experiment_replaceSubstrateWithEllekit {
-			SigningLog.shared.info(String.localized("Injecting tweaks"))
-			try await _inject(for: movedAppPath, with: _options)
-		} else {
-			if !_options.injectionFiles.isEmpty || hasTweakSpecs || _options.fixFilePicker || _options.blockSandboxEscape {
-				SigningLog.shared.info(String.localized("Injecting tweaks"))
-				try await _inject(for: movedAppPath, with: _options)
-			}
-		}
+		// Always run the tweak pass, even with nothing to inject:
+		// it also removes bundled fixes (FilePickerFix, sandbox
+		// guard) an earlier sign injected when their option has
+		// since been turned off. With nothing to do it returns
+		// without touching the bundle.
+		try await _inject(for: movedAppPath, with: _options)
 		
 		if _options.escapeScan {
 			try await EscapeScanGate.review(movedAppPath, appName: _options.appName ?? _app.name ?? movedAppPath.lastPathComponent, bundleIdentifier: _originalBundleIdentifier ?? _app.originalIdentifier ?? _app.identifier, review: _escapeReview)

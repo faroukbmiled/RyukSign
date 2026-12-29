@@ -48,22 +48,26 @@ class TweakHandler {
 
 	/// Bundled document picker fix
 	private var _filePickerFixURL: URL? {
-		guard _options.fixFilePicker else { return nil }
-		guard let url = Bundle.main.url(forResource: "FilePickerFix", withExtension: "dylib") else {
-			SigningLog.shared.error(String.localized("File picker fix is unavailable"))
-			return nil
+		get throws {
+			guard _options.fixFilePicker else { return nil }
+			guard let url = Bundle.main.url(forResource: "FilePickerFix", withExtension: "dylib") else {
+				// The user explicitly turned this on: failing the sign is
+				// honest, silently signing without the fix is not.
+				throw TweakHandlerError.missingFile("FilePickerFix.dylib")
+			}
+			return url
 		}
-		return url
 	}
 
 	/// Guard against bad_query, worse_query and hotd0g
 	private var _sandboxEscapeBlockURL: URL? {
-		guard _options.blockSandboxEscape else { return nil }
-		guard let url = Bundle.main.url(forResource: "SandboxEscapeBlock", withExtension: "dylib") else {
-			SigningLog.shared.error(String.localized("Sandbox escape block is unavailable"))
-			return nil
+		get throws {
+			guard _options.blockSandboxEscape else { return nil }
+			guard let url = Bundle.main.url(forResource: "SandboxEscapeBlock", withExtension: "dylib") else {
+				throw TweakHandlerError.missingFile("SandboxEscapeBlock.dylib")
+			}
+			return url
 		}
-		return url
 	}
 
 	private func _stage(_ bundled: URL, in directory: URL) throws -> URL {
@@ -137,11 +141,23 @@ class TweakHandler {
 	public func getInputFiles() async throws {
 		Logger.misc.info("Attempting to inject")
 
-		let filePickerFix = _filePickerFixURL
-		let sandboxEscapeBlock = _sandboxEscapeBlockURL
+		let filePickerFix = try _filePickerFixURL
+		let sandboxEscapeBlock = try _sandboxEscapeBlockURL
 
-		if !_options.experiment_replaceSubstrateWithEllekit {
-			guard _hasAnyInjection || filePickerFix != nil || sandboxEscapeBlock != nil else { return }
+		if _hasAnyInjection || filePickerFix != nil || sandboxEscapeBlock != nil
+			|| _options.experiment_replaceSubstrateWithEllekit {
+			SigningLog.shared.info(String.localized("Injecting tweaks"))
+		}
+
+		// Turning a bundled fix off must actually remove the copy an
+		// earlier sign injected, otherwise it keeps running forever.
+		// A same-named tweak the user injects themselves is re-added
+		// by the legacy/spec jobs below, after this cleanup.
+		if filePickerFix == nil {
+			_ = InjectedDylibs(app: _app).remove(named: "FilePickerFix.dylib", numbered: true)
+		}
+		if sandboxEscapeBlock == nil {
+			_ = InjectedDylibs(app: _app).remove(named: "SandboxEscapeBlock.dylib", numbered: true)
 		}
 
 		try await _checkEllekit()
@@ -150,18 +166,23 @@ class TweakHandler {
 		try _fileManager.createDirectoryIfNeeded(at: baseTmpDir)
 
 		if let filePickerFix {
+			// Bundled dylibs always land in Frameworks/ under a fixed
+			// @executable_path load command (matching their install
+			// name). The user's inject path/folder settings are for
+			// their own tweaks: @rpath + root, for example, placed
+			// this file where its load command could never find it.
 			let names = try await _runJob(
 				urls: [try _stage(filePickerFix, in: baseTmpDir)],
 				baseTmpDir: baseTmpDir,
-				path: _options.injectPath,
-				folder: _options.injectFolder,
+				path: .executable_path,
+				folder: .frameworks,
 				replace: .bundled
 			)
 			_injectIntoTargets(
 				dylibNames: names,
 				targeting: _options.injectIntoExtensions ? .all : .mainOnly,
-				path: _options.injectPath,
-				folder: _options.injectFolder
+				path: .executable_path,
+				folder: .frameworks
 			)
 			SigningLog.shared.info(String.localized("Injected %@", arguments: filePickerFix.lastPathComponent), category: "inject")
 		}
@@ -191,11 +212,11 @@ class TweakHandler {
 			let names = try await _runJob(
 				urls: [try _stage(sandboxEscapeBlock, in: baseTmpDir)],
 				baseTmpDir: baseTmpDir,
-				path: _options.injectPath,
-				folder: _options.injectFolder,
+				path: .executable_path,
+				folder: .frameworks,
 				replace: .bundled
 			)
-			_injectIntoTargets(dylibNames: names, targeting: .all, path: _options.injectPath, folder: _options.injectFolder)
+			_injectIntoTargets(dylibNames: names, targeting: .all, path: .executable_path, folder: .frameworks)
 			SigningLog.shared.info(String.localized("Injected the sandbox escape guard"), category: "inject")
 		}
 
@@ -361,7 +382,7 @@ class TweakHandler {
 		try _place(url, at: destinationURL)
 
 		guard let appexe = Bundle(url: _app)?.executableURL else {
-			return nil
+			throw TweakHandlerError.missingFile(_app.lastPathComponent)
 		}
 
 		// change paths because some tweaks hardlink, which is not ideal.
@@ -370,11 +391,18 @@ class TweakHandler {
 			for: "/Library/Frameworks/CydiaSubstrate.framework/CydiaSubstrate",
 			with: "@rpath/CydiaSubstrate.framework/CydiaSubstrate"
 		)
-		// inject if there's a valid app main executable
+		let loadPath = "\(path.rawValue)\(injectFolder.rawValue)\(destinationURL.lastPathComponent)"
 		_ = Zsign.injectDyLib(
 			appExecutable: appexe.path,
-			with: "\(path.rawValue)\(injectFolder.rawValue)\(destinationURL.lastPathComponent)"
+			with: loadPath
 		)
+		// injectDyLib can fail (no header room, duplicate, unreadable
+		// Mach-O) and used to be ignored, so the sign reported success
+		// with the dylib sitting in the bundle but never loaded.
+		// The load command list is the ground truth.
+		guard Zsign.listDylibs(appExecutable: appexe.path).contains(loadPath) else {
+			throw TweakHandlerError.injectionFailed(destinationURL.lastPathComponent)
+		}
 
 		return destinationURL.lastPathComponent
 	}
@@ -393,10 +421,14 @@ class TweakHandler {
 			for: "/Library/Frameworks/CydiaSubstrate.framework/CydiaSubstrate",
 			with: "@rpath/CydiaSubstrate.framework/CydiaSubstrate"
 		)
+		let loadPath = "@executable_path/Frameworks/\(framework.lastPathComponent)/\(fexe.lastPathComponent)"
 		_ = Zsign.injectDyLib(
 			appExecutable: appexe.path,
-			with: "@executable_path/Frameworks/\(framework.lastPathComponent)/\(fexe.lastPathComponent)"
+			with: loadPath
 		)
+		guard Zsign.listDylibs(appExecutable: appexe.path).contains(loadPath) else {
+			throw TweakHandlerError.injectionFailed(framework.lastPathComponent)
+		}
 	}
 
 	// Handle extracted deb contents (dylibs, frameworks, bundles). Returns injected dylib names.
@@ -613,5 +645,23 @@ enum TweakHandlerError: Error {
 	case unsupportedFileExtension(String)
 	case decompressionFailed(String)
 	case missingFile(String)
+	case injectionFailed(String)
 	case noAccess
+}
+
+extension TweakHandlerError: LocalizedError {
+	var errorDescription: String? {
+		switch self {
+		case .unsupportedFileExtension(let name):
+			String.localized("Unsupported file type: %@", arguments: name)
+		case .decompressionFailed(let name):
+			String.localized("Failed to extract %@", arguments: name)
+		case .missingFile(let name):
+			String.localized("Missing file: %@", arguments: name)
+		case .injectionFailed(let name):
+			String.localized("Failed to inject %@", arguments: name)
+		case .noAccess:
+			String.localized("No access")
+		}
+	}
 }
