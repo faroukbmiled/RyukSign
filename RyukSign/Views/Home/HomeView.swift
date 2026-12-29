@@ -1854,7 +1854,7 @@ struct HomeView: View {
 	/// layer: it sits underneath, desaturated, and the hero
 	/// artwork + tint wash blend over it, so whatever photo the
 	/// user picked stays harmonised with the hero on screen
-	/// instead of fighting it. Artwork is decoded tiny (200pt)
+	/// instead of fighting it. Artwork is decoded tiny (160px)
 	/// before the blur, so the crossfade stays cheap on iPhone 12.
 	/// One fallback colour for hero card AND page background.
 	/// They used to disagree (card: tint ?? indigo gradient;
@@ -1924,10 +1924,17 @@ struct HomeView: View {
 					if let image = snapshot.images[index] {
 						// Already a downscaled copy: scaling it
 						// to fill is the softening, no live
-						// full-screen blur / raster group.
+						// full-screen blur / raster group. An
+						// icon snapshot (Icons style) is only a
+						// colour field here — at artwork opacity
+						// it read as a giant icon behind the
+						// sections on the first frame.
 						Image(uiImage: image).resizable().scaledToFill()
 							.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-							.opacity(light ? 0.55 : 0.95)
+							.saturation(item.isIconArtwork ? 1.25 : 1)
+							.opacity(item.isIconArtwork
+								? (light ? 0.30 : 0.38)
+								: (light ? 0.55 : 0.95))
 					}
 				}
 				.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1982,7 +1989,7 @@ struct HomeView: View {
 
 	/// Hero artwork filling the page, top-anchored like the
 	/// hero card's framing so the colours behind the page are
-	/// the colours in the hero. Decoded tiny (80px) and scaled
+	/// the colours in the hero. Decoded tiny (160px) and scaled
 	/// to fill — the upscale itself is the softening. There is
 	/// deliberately NO live blur and NO drawingGroup here: two
 	/// full-screen blur+raster passes crossfading on every
@@ -2006,7 +2013,13 @@ struct HomeView: View {
 							.transition(.opacity)
 					}
 				}
-				.processors([.resize(width: 320)])
+				// 160px stretched over a 390pt page is a ~7x
+				// upscale at @3x: a soft colour field, never a
+				// sharp giant icon/screenshot behind the page
+				// (320px read as exactly that in Icons mode).
+				// HomeHeroSnapshotStore prefetches this exact
+				// variant, so neighbours blend without popping.
+				.processors([.resize(width: 160)])
 				.saturation(_colorScheme == .dark ? 1.1 : 0.75)
 				.opacity(opacity)
 			}
@@ -2600,6 +2613,7 @@ struct HomeView: View {
 					.lineLimit(2)
 					.truncationMode(.tail)
 					.frame(width: textWidth)
+					.shadow(color: .black.opacity(0.35), radius: 4, y: 2)
 					.allowsHitTesting(false)
 			}
 			get()
@@ -2616,13 +2630,21 @@ struct HomeView: View {
 	/// so the artwork/icon reads untouched, and a bottom
 	/// shade under the title/description/GET zone only.
 	private var _heroScrim: LinearGradient {
-		LinearGradient(
+		// Full Screen: the top shade must cover the whole
+		// greeting header (date eyebrow + 32pt title + name
+		// capsule ends ~27% down the 700pt hero) even over a
+		// bright screenshot, and the bottom shade starts
+		// above the title block so white title/description/
+		// GET stay readable over any artwork. Cards keep
+		// their previous, lighter stops exactly.
+		let full = _heroStyle != .card
+		return LinearGradient(
 			stops: [
-				.init(color: .black.opacity(_heroStyle == .card ? 0.10 : 0.42), location: 0),
-				.init(color: .clear, location: 0.26),
-				.init(color: .clear, location: 0.58),
-				.init(color: .black.opacity(0.45), location: 0.82),
-				.init(color: .black.opacity(0.72), location: 1),
+				.init(color: .black.opacity(full ? 0.48 : 0.10), location: 0),
+				.init(color: .clear, location: full ? 0.32 : 0.26),
+				.init(color: .clear, location: full ? 0.52 : 0.58),
+				.init(color: .black.opacity(full ? 0.55 : 0.45), location: 0.82),
+				.init(color: .black.opacity(full ? 0.80 : 0.72), location: 1),
 			],
 			startPoint: .top, endPoint: .bottom)
 	}
@@ -2770,31 +2792,39 @@ struct HomeView: View {
 	private func _heroArtwork(_ entry: Entry, pageWidth: CGFloat) -> some View {
 		if _heroArtworkStyle == .icons {
 			_heroIconField(entry, pageWidth: pageWidth)
-		} else if let artwork = _heroArtworkURL(entry) {
-			// Smart framing: screenshots are portrait and their
-			// subject (character, headline, UI hero) sits in the
-			// top third, so anchor the fill crop there instead of
-			// centre-cropping it away. Decoded at 780px (2x the
-			// page width): the old 1170px decode of a tall
-			// screenshot, per page and neighbour, was heavy
-			// image work on the scroll path.
-			LazyImage(url: artwork, transaction: Transaction(animation: _reduceMotion ? nil : .easeOut(duration: 0.35))) { state in
-				if let image = state.image {
-					image.resizable().interpolation(.high).scaledToFill()
-						.frame(width: pageWidth, height: _heroHeight, alignment: .top)
-						.transition(.opacity)
-				} else if state.error != nil {
-					_heroIconField(entry, pageWidth: pageWidth)
-				} else {
-					_heroIconField(entry, pageWidth: pageWidth)
+		} else {
+			// Full Artwork: the real source image (screenshot /
+			// source header) filling the whole hero over the
+			// app's tint field. Smart framing: screenshots are
+			// portrait and their subject (character, headline,
+			// UI hero) sits in the top third, so anchor the
+			// fill crop there instead of centre-cropping it
+			// away. Decoded at 1170px — the full @3x width of
+			// a 390pt page; the old 900px live / 780px snapshot
+			// decodes upscaled visibly soft, and the prefetch
+			// warmed a variant the view never asked for, so
+			// pages popped in late. Loading, failure and
+			// no-artwork all show the tint field alone: the
+			// icon tile belongs to Icons style and is never
+			// blown up here.
+			ZStack {
+				_heroTintField(entry, pageWidth: pageWidth)
+				if let artwork = _heroArtworkURL(entry) {
+					LazyImage(url: artwork, transaction: Transaction(animation: _reduceMotion ? nil : .easeOut(duration: 0.45))) { state in
+						if let image = state.image {
+							image.resizable().interpolation(.high).scaledToFill()
+								.frame(width: pageWidth, height: _heroHeight, alignment: .top)
+								.transition(.opacity)
+						}
+					}
+					.processors([.resize(width: 1170)])
+					.frame(width: pageWidth, height: _heroHeight, alignment: .top)
+					.clipped()
 				}
 			}
-			.processors([.resize(width: 900)])
-			.frame(width: pageWidth, height: _heroHeight, alignment: .top)
+			.frame(width: pageWidth, height: _heroHeight)
 			.clipped()
 			.allowsHitTesting(false)
-		} else {
-			_heroIconField(entry, pageWidth: pageWidth)
 		}
 	}
 
@@ -4460,8 +4490,13 @@ private struct _HeroLetterTile: View {
 	var body: some View {
 		// Smaller tile on the shorter Cards hero, centred
 		// higher, so its bottom edge always clears the
-		// title/description/GET zone below it.
+		// title/description/GET zone below it. On the 700pt
+		// Full Screen hero the tile instead sits just above
+		// that zone (see _HeroIconTileImage): grouped with
+		// the title, clear of the greeting header, with no
+		// empty void between tile and title.
 		let tile: CGFloat = height < 560 ? 118 : 140
+		let centerOffset: CGFloat = height < 560 ? -height * 0.16 : height * 0.03
 		return Text(String(name.prefix(1)).uppercased())
 			.font(.wasm(size: tile * 0.46, weight: .heavy))
 			.foregroundStyle(.white.opacity(0.92))
@@ -4472,7 +4507,7 @@ private struct _HeroLetterTile: View {
 				.strokeBorder(.white.opacity(0.22), lineWidth: 0.7))
 			.shadow(color: .black.opacity(0.3), radius: 12, y: 6)
 			.frame(width: pageWidth, height: height)
-			.offset(y: -height * 0.16)
+			.offset(y: centerOffset)
 			.allowsHitTesting(false)
 	}
 }
@@ -4506,7 +4541,16 @@ private struct _HeroIconTileImage: View {
 				.overlay(RoundedRectangle(cornerRadius: height < 560 ? 28 : 34, style: .continuous)
 					.strokeBorder(.white.opacity(0.22), lineWidth: 0.7))
 				.shadow(color: .black.opacity(0.3), radius: 12, y: 6)
-				.offset(y: -height * 0.16)
+				// Cards (500pt): tile centred high, as before.
+				// Full Screen (700pt): tile centre ~53% down —
+				// top edge ~300pt, well clear of the greeting
+				// header (ends ~190pt; the old -16% offset put
+				// the tile UNDER it), bottom edge ~440pt, just
+				// above the title/description/GET block (top
+				// ~455-500pt), so icon + title + GET read as
+				// one group over the colour field instead of a
+				// tile stranded at the top over a huge void.
+				.offset(y: height < 560 ? -height * 0.16 : height * 0.03)
 		}
 		.frame(width: pageWidth, height: height)
 		.clipped()
