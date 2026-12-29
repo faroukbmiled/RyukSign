@@ -44,7 +44,7 @@ struct AppVersionInfo: View {
             }
             .padding(.vertical, 4)
             
-            ExpandableText(text: description, lineLimit: 3)
+            ExpandableText(text: description)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

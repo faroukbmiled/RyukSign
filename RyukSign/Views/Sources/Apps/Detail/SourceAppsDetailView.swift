@@ -83,8 +83,16 @@ struct SourceAppsDetailView: View {
     var body: some View {
 		GeometryReader { geometry in
 		ZStack(alignment: .top) {
+		// GeometryReader stops at the safe area, so a background
+		// sized to it ended above the tab bar and left a white
+		// (light) / black (dark) strip behind the floating tab
+		// buttons. Paint the full physical screen instead: safe
+		// height plus both insets, shifted up by the top inset.
 		_pageBackground(width: geometry.size.width,
-						height: geometry.size.height)
+						height: geometry.size.height
+							+ geometry.safeAreaInsets.top
+							+ geometry.safeAreaInsets.bottom)
+			.offset(y: -geometry.safeAreaInsets.top)
 			ScrollView {
 				_bannerSection(width: geometry.size.width)
 				_bannerTaskAnchor
@@ -111,7 +119,8 @@ struct SourceAppsDetailView: View {
 		// layout direction (left edge in LTR, right edge in RTL).
 		.background(InteractivePopEnabler())
 		.frame(width: geometry.size.width,
-			   height: geometry.size.height)
+			   height: geometry.size.height,
+			   alignment: .top)
 		}
 		.alert(String.localized("Notifications are off for WasmSign — turn them on in iOS Settings to get the alert."),
 			   isPresented: $_watchNotificationsDenied) {
@@ -157,7 +166,7 @@ struct SourceAppsDetailView: View {
 		ZStack {
 			LinearGradient(
 				colors: [tint.opacity(light ? 0.55 : 0.95),
-						 Color(.systemBackground)],
+						 tint.opacity(light ? 0.28 : 0.55)],
 				startPoint: .top, endPoint: .bottom)
 			if let url = _bannerURL ?? app.iconURL {
 				LazyImage(url: url) { state in
@@ -180,10 +189,10 @@ struct SourceAppsDetailView: View {
 				startPoint: .top, endPoint: .bottom)
 			LinearGradient(
 				colors: light
-					? [.white.opacity(0.30), .white.opacity(0.68),
-					   .white.opacity(0.90)]
-					: [.black.opacity(0.10), .black.opacity(0.42),
-					   .black.opacity(0.74)],
+					? [.white.opacity(0.30), .white.opacity(0.60),
+					   .white.opacity(0.78)]
+					: [.black.opacity(0.10), .black.opacity(0.38),
+					   .black.opacity(0.66)],
 				startPoint: .top, endPoint: .bottom)
 		}
 		.frame(width: width, height: height)
@@ -455,7 +464,7 @@ extension SourceAppsDetailView {
 		if let appDesc = _appDescription {
 			NBSection(String.localized("Description")) {
 				VStack(alignment: .leading, spacing: 2) {
-					ExpandableText(text: appDesc, lineLimit: 3)
+					ExpandableText(text: appDesc)
 				}
 					.frame(maxWidth: .infinity, alignment: .leading)
 			}

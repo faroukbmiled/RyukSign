@@ -45,6 +45,12 @@ private struct CardHeight: ViewModifier {
 	func body(content: Content) -> some View {
 		if let _report {
 			content
+				// Report during layout, not on appear: the
+				// presentation frame is calculated from this
+				// height, and onAppear fires too late — the
+				// card was framed for a stale height and its
+				// content overflowed past the bottom edge.
+				.onGeometryChange(for: CGFloat.self) { _ in height } action: { _report($0) }
 				.onAppear { _report(height) }
 				.onChange(of: height, perform: _report)
 		} else {
@@ -78,7 +84,12 @@ private struct BottomCardPresenter<Card: View>: UIViewControllerRepresentable {
 			card.view.backgroundColor = .clear
 			card.view.isOpaque = false
 			card.rootView = AnyView(content().wasmRootEnvironment().environment(\.reportCardHeight) { [weak card] height in
-				card?.preferredContentSize = CGSize(width: 0, height: height)
+				guard let card, abs(card.preferredContentSize.height - height) > 0.5 else { return }
+				card.preferredContentSize = CGSize(width: 0, height: height)
+				// preferredContentSizeDidChange alone does not
+				// reliably reframe a custom presentation, so
+				// move the card to its new frame explicitly.
+				(card.presentationController as? BottomCardController)?.relayout()
 			})
 			card.modalPresentationStyle = .custom
 			card.transitioningDelegate = coordinator
@@ -121,9 +132,33 @@ private final class BottomCardController: UIPresentationController, UIGestureRec
 
 	override var frameOfPresentedViewInContainerView: CGRect {
 		guard let container = containerView else { return .zero }
-		let height = min(presentedViewController.preferredContentSize.height, container.bounds.height * 0.85)
+		// Sit above the safe area (home indicator / tab bar
+		// zone), never clipped by the bottom edge, and keep
+		// a clear margin under the status bar.
+		let bottomGap = container.safeAreaInsets.bottom + Self._bottomGap
+		let maxHeight = container.bounds.height - container.safeAreaInsets.top - bottomGap - 24
+		let height = min(max(presentedViewController.preferredContentSize.height, 0), max(maxHeight, 0))
 		let width = min(container.bounds.width, 640)
-		return CGRect(x: (container.bounds.width - width) / 2, y: container.bounds.height - height - Self._bottomGap, width: width, height: height)
+		return CGRect(x: (container.bounds.width - width) / 2, y: container.bounds.height - height - bottomGap, width: width, height: height)
+	}
+
+	/// Move the card to its current frame, preserving any
+	/// in-flight presentation/drag translation. Setting
+	/// `frame` under a transform is undefined, so go
+	/// through center + bounds.
+	func relayout(animated: Bool = true) {
+		guard let card = presentedView, containerView != nil, !presentedViewController.isBeingDismissed else { return }
+		let target = frameOfPresentedViewInContainerView
+		guard target.height > 0 else { return }
+		let apply = {
+			card.bounds.size = target.size
+			card.center = CGPoint(x: target.midX, y: target.midY + card.transform.ty)
+		}
+		if animated, card.window != nil, !presentedViewController.isBeingPresented {
+			_spring(apply)
+		} else {
+			apply()
+		}
 	}
 
 	override func presentationTransitionWillBegin() {
@@ -159,16 +194,26 @@ private final class BottomCardController: UIPresentationController, UIGestureRec
 		didDismiss()
 	}
 
+	override func presentationTransitionDidEnd(_ completed: Bool) {
+		super.presentationTransitionDidEnd(completed)
+		// The height may have been reported mid-transition;
+		// settle on the real frame once presenting finishes.
+		if completed { relayout() }
+	}
+
 	override func containerViewDidLayoutSubviews() {
 		super.containerViewDidLayoutSubviews()
-		guard presentedView?.transform == .identity, !presentedViewController.isBeingPresented, !presentedViewController.isBeingDismissed else { return }
-		presentedView?.frame = frameOfPresentedViewInContainerView
+		guard !presentedViewController.isBeingDismissed, let card = presentedView else { return }
+		let target = frameOfPresentedViewInContainerView
+		guard target.height > 0,
+			abs(card.bounds.height - target.height) > 0.5 || abs(card.bounds.width - target.width) > 0.5
+		else { return }
+		relayout(animated: false)
 	}
 
 	override func preferredContentSizeDidChange(forChildContentContainer container: UIContentContainer) {
 		super.preferredContentSizeDidChange(forChildContentContainer: container)
-		guard !presentedViewController.isBeingDismissed else { return }
-		_spring { self.presentedView?.frame = self.frameOfPresentedViewInContainerView }
+		relayout()
 	}
 
 	private func _spring(velocity: CGFloat = 0, _ changes: @escaping () -> Void) {

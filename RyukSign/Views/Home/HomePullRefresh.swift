@@ -178,10 +178,11 @@ struct HomePullRefreshIndicator: View {
 struct HomePullMarker: View {
 	let model: HomePullRefreshModel
 	let mode: String
+	var space: String = "wasmHomeScroll"
 
 	var body: some View {
 		GeometryReader { proxy in
-			let minY = proxy.frame(in: .named("wasmHomeScroll")).minY
+			let minY = proxy.frame(in: .named(space)).minY
 			Color.clear
 				.onAppear { model.update(markerMinY: minY, mode: mode) }
 				.onChange(of: minY) { model.update(markerMinY: $0, mode: mode) }
@@ -226,5 +227,61 @@ extension View {
 	func wasmHomePullTracking(model: HomePullRefreshModel,
 							  onRelease: @escaping () -> Void) -> some View {
 		modifier(HomePullTracking(model: model, onRelease: onRelease))
+	}
+}
+
+/// Same glass pull-to-refresh as Home, for any page: no
+/// native spinner, no layout push — a clear-glass ring drops
+/// in at the top centre, fills as you pull, flips when armed,
+/// spins while refreshing, then ticks done. Insert
+/// `WasmPullMarker` as the first element of the scroll
+/// content (pre-iOS 18 overscroll tracking; iOS 18+ reads
+/// scroll geometry directly).
+struct WasmPullMarker: View {
+	let model: HomePullRefreshModel
+	let space: String
+
+	var body: some View {
+		if #unavailable(iOS 18.0) {
+			HomePullMarker(model: model, mode: space, space: space)
+				.listRowInsets(EdgeInsets())
+				.listRowSeparator(.hidden)
+				.listRowBackground(Color.clear)
+		}
+	}
+}
+
+private struct WasmPullRefreshModifier: ViewModifier {
+	@ObservedObject var model: HomePullRefreshModel
+	let space: String
+	let action: () async -> Void
+
+	func body(content: Content) -> some View {
+		content
+			.coordinateSpace(name: space)
+			.wasmHomePullTracking(model: model) {
+				model.release { await action() }
+			}
+			.overlay {
+				HomePullRefreshIndicator(model: model, topPadding: 8, onHero: false)
+			}
+			.accessibilityAction(named: Text(verbatim: .localized("Refresh"))) {
+				model.forceRefresh { await action() }
+			}
+	}
+}
+
+extension View {
+	func wasmPullRefresh(model: HomePullRefreshModel, space: String,
+						 action: @escaping () async -> Void) -> some View {
+		modifier(WasmPullRefreshModifier(model: model, space: space, action: action))
+	}
+
+	/// Glass ring only, for UIKit scroll views that drive the
+	/// model themselves (no SwiftUI scroll tracking).
+	func wasmPullRefreshIndicator(model: HomePullRefreshModel) -> some View {
+		overlay {
+			HomePullRefreshIndicator(model: model, topPadding: 8, onHero: false)
+		}
 	}
 }

@@ -8,6 +8,7 @@ struct TelegramFilesView: View {
 	/// Notification deep link: open this channel's files directly.
 	var initialChatID: Int64?
 	@ObservedObject private var model = TelegramFilesModel.shared
+	@State private var _pullRefresh = HomePullRefreshModel()
 	@State private var _deepLinkedChat: TelegramChatSummary?
 	@State private var apiId = ""
 	@State private var apiHash = ""
@@ -58,6 +59,7 @@ struct TelegramFilesView: View {
 
 	var body: some View {
 		List {
+			WasmPullMarker(model: _pullRefresh, space: "wasmTelegramScroll")
 			header.telegramRow()
 			// Connect card only for first login / expired session / manual toggle.
 			if model.needsLogin || (!model.hasSavedSession && !model.isConnected) || (showAccount && model.isConnected) {
@@ -128,7 +130,7 @@ struct TelegramFilesView: View {
 		}
 		.listStyle(.plain)
 		.scrollContentBackground(.hidden)
-		.refreshable { await refreshChannels() }
+		.wasmPullRefresh(model: _pullRefresh, space: "wasmTelegramScroll") { await refreshChannels() }
 		.background(TelegramBackdrop())
 		.navigationTitle("IPAs from Telegram")
 		.searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search channels")
@@ -360,7 +362,7 @@ struct ChannelAvatar: View {
 		.frame(width: size, height: size)
 		.clipShape(Circle())
 		.overlay(Circle().strokeBorder(.white.opacity(0.25), lineWidth: 1))
-		.shadow(color: .black.opacity(0.18), radius: 6, y: 3)
+		.shadow(color: .black.opacity(0.12), radius: 3, y: 1)
 	}
 	private var initials: String {
 		chat.title.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased()
@@ -378,6 +380,7 @@ struct TelegramChatFilesView: View {
 	@State private var search = ""
 	@State private var filter: TelegramFileKind?
 	@State private var sort: FileSort = .newest
+	@State private var _pullRefresh = HomePullRefreshModel()
 	@State private var downloading: Set<Int64> = []
 	@State private var done: Set<Int64> = []
 	@State private var appeared = false
@@ -398,6 +401,7 @@ struct TelegramChatFilesView: View {
 
 	var body: some View {
 		List {
+				WasmPullMarker(model: _pullRefresh, space: "wasmTelegramChatScroll")
 				HStack(spacing: 13) {
 					ChannelAvatar(chat: chat, size: 62)
 					VStack(alignment: .leading, spacing: 2) {
@@ -445,12 +449,10 @@ struct TelegramChatFilesView: View {
 		}
 		.listStyle(.plain)
 		.scrollContentBackground(.hidden)
-		.refreshable {
+		.wasmPullRefresh(model: _pullRefresh, space: "wasmTelegramChatScroll") {
 			isRefreshing = true
-			TelegramHaptics.tap()
 			await model.open(chat)
 			withAnimation { isRefreshing = false }
-			TelegramHaptics.success()
 		}
 		.background(TelegramBackdrop())
 		.navigationTitle(chat.title)
@@ -611,7 +613,7 @@ struct TelegramGlass: ViewModifier {
 		// app (surface: cards contain real buttons).
 		content
 			.wasmGlassSurface(corner: corner)
-			.shadow(color: .black.opacity(0.07), radius: 10, y: 4)
+			.shadow(color: .black.opacity(0.06), radius: 4, y: 2)
 	}
 }
 

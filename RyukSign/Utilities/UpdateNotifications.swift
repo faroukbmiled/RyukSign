@@ -26,7 +26,11 @@ enum UpdateNotifications {
 	private static let _lastCheckKey = "RyukSign.updateNotifications.lastCheck"
 	private static let _seededSourcesKey = "RyukSign.updateNotifications.seededSources"
 	private static let _claimedAppVersionsKey = "RyukSign.updateNotifications.claimedAppVersions"
-	private static let _maxIndividual = 8
+	private static let _stableBaselineKey = "RyukSign.updateNotifications.stableBaseline"
+	/// Per check at most this many individual alerts; anything beyond
+	/// collapses into ONE summary notification (and is still marked
+	/// seen, so it never re-alerts on the next refresh/relaunch).
+	private static let _maxIndividual = 3
 
 	private static var _isChecking = false
 
@@ -70,9 +74,17 @@ enum UpdateNotifications {
 	/// One notification per app version across library updates, source
 	/// releases and the watchlist: whoever claims it first posts, the
 	/// other paths stay silent instead of duplicating the same alert.
-	static func claimAppVersion(bundleID: String?, version: String) -> Bool {
-		guard let bundleID, !bundleID.isEmpty, !version.isEmpty else { return true }
-		let key = bundleID.lowercased() + "|" + version
+	static func claimAppVersion(bundleID: String?, version: String, fallbackName: String? = nil) -> Bool {
+		guard !version.isEmpty else { return true }
+		let identity: String
+		if let bundleID, !bundleID.isEmpty {
+			identity = bundleID.lowercased()
+		} else if let fallbackName, !fallbackName.isEmpty {
+			identity = "name:" + fallbackName.lowercased()
+		} else {
+			return true
+		}
+		let key = identity + "|" + version
 		var claimed = UserDefaults.standard.stringArray(forKey: _claimedAppVersionsKey) ?? []
 		guard !claimed.contains(key) else { return false }
 		claimed.append(key)
@@ -120,7 +132,7 @@ enum UpdateNotifications {
 		defer { _isChecking = false }
 		UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: _lastCheckKey)
 
-		guard await ensureAuthorization() else { return }
+		let authorized = await ensureAuthorization()
 
 		if background || !(UserDefaults.standard.object(forKey: AppUpdateChecker.launchCheckKey) as? Bool ?? true) {
 			await SourcesViewModel.shared.refreshStale(Storage.shared.getSources())
@@ -135,8 +147,11 @@ enum UpdateNotifications {
 		} else if SelfUpdateManager.shared.isAutoCheckEnabled {
 			await SelfUpdateManager.shared.check()
 		}
-		if libraryEnabled { _notifyLibraryUpdates() }
-		if releasesEnabled { _notifyNewReleases() }
+		// Baselines advance even while a category is toggled off, so
+		// turning it back on never floods alerts for everything that
+		// landed meanwhile.
+		_notifyLibraryUpdates(notify: libraryEnabled && authorized)
+		_notifyNewReleases(notify: releasesEnabled && authorized)
 		_checkCertificates()
 		await WatchlistManager.shared.checkNow()
 		await TelegramFilesModel.shared.checkPinnedChannelsForNewFiles()
@@ -144,7 +159,7 @@ enum UpdateNotifications {
 
 	// MARK: - Library updates
 
-	private static func _notifyLibraryUpdates() {
+	private static func _notifyLibraryUpdates(notify: Bool) {
 		var notified = Set(UserDefaults.standard.stringArray(forKey: _notifiedUpdatesKey) ?? [])
 		var fresh: [AppUpdate] = []
 		for update in AppUpdateChecker.shared.updates {
@@ -152,14 +167,19 @@ enum UpdateNotifications {
 			guard !notified.contains(key) else { continue }
 			fresh.append(update)
 		}
-		// Only the batch actually posted is marked notified; the rest
-		// stays pending for the next check instead of a summary alert.
-		for update in fresh.prefix(_maxIndividual) {
+		// Every fresh update is marked notified in this same check:
+		// overflow goes into one summary below instead of staying
+		// pending and flooding the next refresh/relaunch.
+		for update in fresh {
 			notified.insert(update.id + "|" + update.best.version)
 		}
 		UserDefaults.standard.set(Array(notified.suffix(500)), forKey: _notifiedUpdatesKey)
 
-		for update in fresh.prefix(_maxIndividual) where claimAppVersion(bundleID: update.id, version: update.best.version) {
+		guard notify else { return }
+		let eligible = fresh.filter {
+			claimAppVersion(bundleID: $0.id, version: $0.best.version, fallbackName: $0.name)
+		}
+		for update in eligible.prefix(_maxIndividual) {
 			_post(
 				id: "update.\(update.id).\(update.best.version)",
 				title: .localized("Update Available"),
@@ -169,6 +189,17 @@ enum UpdateNotifications {
 				),
 				kind: .appUpdate,
 				route: .app(appID: update.best.app.currentUniqueId, appName: update.name, sourceID: update.best.sourceID)
+			)
+		}
+		if eligible.count > _maxIndividual {
+			_post(
+				id: "update.summary",
+				title: .localized("Update Available"),
+				body: .localized(
+					"%lld more apps have updates waiting.",
+					arguments: eligible.count - _maxIndividual
+				),
+				kind: .appUpdate, route: .updates
 			)
 		}
 	}
@@ -183,6 +214,7 @@ enum UpdateNotifications {
 		let appName: String
 		let bundleID: String?
 		let version: String
+		let notifyEnabled: Bool
 	}
 
 	/// Pure diff, kept separate so the logic is easy to verify:
@@ -194,61 +226,111 @@ enum UpdateNotifications {
 		}
 	}
 
-	private static func _notifyNewReleases() {
+	private static func _notifyNewReleases(notify: Bool) {
 		var current: [String: String] = [:]
 		var details: [String: _Release] = [:]
 
 		for (source, repo) in SourcesViewModel.shared.sources {
-			guard let sourceID = source.identifier, isSourceEnabled(sourceID) else { continue }
+			guard let sourceID = source.identifier else { continue }
+			// Disabled sources still feed the baseline (seen = seen);
+			// they just never post. Re-enabling one stays quiet about
+			// everything that landed while it was off.
 			let isGitHub = source.sourceURL.flatMap { GitHubSource.parse($0) } != nil
-			if isGitHub, !gitHubEnabled { continue }
+			let notifyEnabled = notify && isSourceEnabled(sourceID)
+				&& !(isGitHub && !gitHubEnabled)
 			let sourceName = source.name ?? repo.name ?? sourceID
 			for app in repo.apps {
 				guard let version = app.currentVersion, !version.isEmpty else { continue }
-				let key = sourceID + "|" + app.currentUniqueId
+				// STABLE identity only: bundle ID, else normalized name.
+				// currentUniqueId embeds the download URL — or a fresh
+				// per-decode UUID for versions[] catalogs — so keying the
+				// baseline on it made every old release look unseen on
+				// every refresh and re-notify in batches.
+				let identity = app.id?.lowercased()
+					?? "name:" + app.currentName.lowercased()
+				let key = sourceID + "|" + identity
+				if let existing = current[key],
+				   !AppUpdateChecker.isNewerVersion(version, than: existing) {
+					continue
+				}
 				current[key] = version
-				details[key] = _Release(key: key, sourceID: sourceID, appID: app.currentUniqueId, sourceName: sourceName, appName: app.currentName, bundleID: app.id, version: version)
+				details[key] = _Release(key: key, sourceID: sourceID, appID: app.currentUniqueId, sourceName: sourceName, appName: app.currentName, bundleID: app.id, version: version, notifyEnabled: notifyEnabled)
 			}
 		}
 		guard !current.isEmpty else { return }
 
 		let defaults = UserDefaults.standard
-		let known = defaults.dictionary(forKey: _knownReleasesKey) as? [String: String] ?? [:]
-		let seeded = defaults.bool(forKey: _seededKey)
-		var seededSources = Set(defaults.stringArray(forKey: _seededSourcesKey) ?? [])
 		let presentSources = Set(details.values.map(\.sourceID))
+
+		// First run on the stable-key baseline (fresh install, or the
+		// upgrade from the unstable-key baseline): record everything
+		// currently in the sources SILENTLY. Only releases that appear
+		// or get newer after this point may notify.
+		guard defaults.bool(forKey: _stableBaselineKey) else {
+			defaults.set(current, forKey: _knownReleasesKey)
+			defaults.set(Array(presentSources), forKey: _seededSourcesKey)
+			defaults.set(true, forKey: _seededKey)
+			defaults.set(true, forKey: _stableBaselineKey)
+			return
+		}
+
+		let known = defaults.dictionary(forKey: _knownReleasesKey) as? [String: String] ?? [:]
+		var seededSources = Set(defaults.stringArray(forKey: _seededSourcesKey) ?? [])
 		// A source seen for the first time only records its baseline:
 		// adding a source must not flood alerts for its whole catalog.
-		let freshSources = seeded && !seededSources.isEmpty
-			? presentSources.subtracting(seededSources) : []
+		let freshSources = presentSources.subtracting(seededSources)
 		seededSources.formUnion(presentSources)
 		defaults.set(Array(seededSources), forKey: _seededSourcesKey)
 
-		var pendingKeys: Set<String> = []
-		if seeded {
-			let fresh = Self.newReleaseKeys(known: known, current: current)
-				.compactMap { details[$0] }
-				.filter { !freshSources.contains($0.sourceID) }
-				.sorted { $0.appName.localizedCaseInsensitiveCompare($1.appName) == .orderedAscending }
-			pendingKeys = Set(fresh.dropFirst(_maxIndividual).map(\.key))
-			for release in fresh.prefix(_maxIndividual) where claimAppVersion(bundleID: release.bundleID, version: release.version) {
-				_post(
-					id: "release.\(release.key).\(release.version)",
-					title: .localized("New Release"),
-					body: .localized(
-						"%@ %@ just landed in %@.",
-						arguments: release.appName, release.version, release.sourceName
-					),
-					kind: .sourceRelease,
-					route: .app(appID: release.appID, appName: release.appName, sourceID: release.sourceID)
-				)
+		// Truly new since last seen: unseen app in a known source, or a
+		// version newer than the recorded baseline. Deduped across
+		// sources by app identity + version, persistently claimed so
+		// library/watchlist alerts for the same version stay silent.
+		var seenIdentities: Set<String> = []
+		let fresh = Self.newReleaseKeys(known: known, current: current)
+			.compactMap { details[$0] }
+			.filter { $0.notifyEnabled && !freshSources.contains($0.sourceID) }
+			.sorted { $0.appName.localizedCaseInsensitiveCompare($1.appName) == .orderedAscending }
+			.filter {
+				let identity = ($0.bundleID?.lowercased() ?? "name:" + $0.appName.lowercased())
+					+ "|" + $0.version
+				return seenIdentities.insert(identity).inserted
 			}
+			.filter {
+				claimAppVersion(bundleID: $0.bundleID, version: $0.version, fallbackName: $0.appName)
+			}
+
+		for release in fresh.prefix(_maxIndividual) {
+			_post(
+				id: "release.\(release.key).\(release.version)",
+				title: .localized("New Release"),
+				body: .localized(
+					"%@ %@ just landed in %@.",
+					arguments: release.appName, release.version, release.sourceName
+				),
+				kind: .sourceRelease,
+				route: .app(appID: release.appID, appName: release.appName, sourceID: release.sourceID)
+			)
+		}
+		if fresh.count > _maxIndividual {
+			_post(
+				id: "release.summary",
+				title: .localized("New Releases"),
+				body: .localized(
+					"%lld more new releases in your sources.",
+					arguments: fresh.count - _maxIndividual
+				),
+				kind: .sourceRelease, route: .updates
+			)
 		}
 
+		// Baseline advances for EVERYTHING seen in this check —
+		// posted, summarized, or from a brand-new source — so no
+		// refresh or relaunch can ever re-notify it. Entries for
+		// sources/apps absent this check are kept, so a source that
+		// temporarily fails to load does not re-alert when it returns.
 		var merged = known
-		// Unposted overflow keeps its old baseline, so the next check
-		// re-detects and posts it instead of a summary alert.
-		for (key, version) in current where !pendingKeys.contains(key) { merged[key] = version }
+		for (key, version) in current { merged[key] = version }
 		defaults.set(merged, forKey: _knownReleasesKey)
 		defaults.set(true, forKey: _seededKey)
 	}
@@ -291,8 +373,7 @@ enum UpdateNotifications {
 		content.sound = .default
 		NotificationRouter.configure(content, kind: kind, route: route)
 		content.badge = NSNumber(value: max(1, AppUpdateChecker.shared.updateCount))
-		UNUserNotificationCenter.current().add(
-			UNNotificationRequest(identifier: id, content: content, trigger: nil)
-		)
+		Task { try? await UNUserNotificationCenter.current().add(
+			UNNotificationRequest(identifier: id, content: content, trigger: nil)) }
 	}
 }

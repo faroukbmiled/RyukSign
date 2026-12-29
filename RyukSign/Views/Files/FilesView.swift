@@ -15,6 +15,7 @@ struct FilesView: View {
 
 	@AppStorage("RyukSign.filesSort") private var _sortRaw = ItemSortOption.nameAZ.rawValue
 	@AppStorage("RyukSign.filesGrid") private var _isGrid = false
+	@State private var _pullRefresh = HomePullRefreshModel()
 	@State private var _query = ""
 	@State private var _isEditing = false
 	@State private var _selection: Set<String> = []
@@ -60,6 +61,7 @@ private extension FilesView {
 			if _isGrid {
 				ScrollView {
 					VStack(alignment: .leading, spacing: 8) {
+						WasmPullMarker(model: _pullRefresh, space: "wasmFilesScroll")
 						_summary
 							.font(.wasm(.footnote))
 							.foregroundStyle(.secondary)
@@ -75,6 +77,7 @@ private extension FilesView {
 				.navigationTitle(_title)
 			} else {
 				NBList(_title, type: .list) {
+					WasmPullMarker(model: _pullRefresh, space: "wasmFilesScroll")
 					Section {
 						ForEach(_entries) { entry in
 							_row(entry)
@@ -125,7 +128,7 @@ private extension FilesView {
 			}
 		}
 		.task { await _model.reload() }
-		.refreshable { await _model.reload() }
+		.wasmPullRefresh(model: _pullRefresh, space: "wasmFilesScroll") { await _model.reload() }
 	}
 
 	@ViewBuilder

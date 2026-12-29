@@ -28,6 +28,9 @@ struct TabbarView: View {
                 if newValue == tabSelection.selectedTab && newValue == .sources {
                     tabSelection.sourcesRetapped.toggle()
                 }
+                if newValue == tabSelection.selectedTab && newValue == .home {
+                    tabSelection.homeRetapped.toggle()
+                }
                 tabSelection.selectedTab = newValue
             }
         )

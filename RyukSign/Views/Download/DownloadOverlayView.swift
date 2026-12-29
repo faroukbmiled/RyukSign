@@ -21,7 +21,7 @@ struct DownloadMenu: View {
 	@StateObject private var _model = DownloadsSummaryModel()
 	@AppStorage("Feather.dynamicOverlaySize") private var _fitsContent = true
 
-	@State private var _headerHeight: CGFloat = 72
+	@State private var _headerHeight: CGFloat = 88
 	@ScaledMetric private var _rowHeight: CGFloat = 74
 	@ScaledMetric private var _sectionHeight: CGFloat = 40
 
@@ -31,9 +31,13 @@ struct DownloadMenu: View {
 
 	private var _height: CGFloat {
 		let screen = UIScreen.main.bounds.height
-		guard _fitsContent else { return screen * 0.8 }
+		guard _fitsContent else { return screen * 0.75 }
 		let recent = _manager.recent.isEmpty ? 0 : _sectionHeight + _rowHeight * CGFloat(_manager.recent.count)
-		return min(_headerHeight + _rowHeight * CGFloat(_manager.downloads.count) + recent, screen * 0.7)
+		let fitted = _headerHeight + _rowHeight * CGFloat(_manager.downloads.count) + recent
+		// Never shorter than header + one row, never taller
+		// than the screen leaves above the safe area; the
+		// list scrolls for anything beyond that.
+		return min(max(fitted, _headerHeight + _rowHeight), screen * 0.75)
 	}
 
 	private var _status: String {
@@ -49,6 +53,7 @@ struct DownloadMenu: View {
 			_list
 		}
 		.frame(height: _height)
+		.clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
 		.wasmGlassSurface(corner: 32)
 		.overlay {
 			// A whisper of light across the top of the
@@ -67,8 +72,11 @@ struct DownloadMenu: View {
 		.shadow(color: .black.opacity(0.22), radius: 24, y: 10)
 		.padding(.horizontal, 12)
 		.padding(.top, 10)
-		.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-		.ignoresSafeArea(edges: .bottom)
+		// Exactly the reported height, anchored to the top
+		// of the presented frame. The old maxHeight +
+		// ignoresSafeArea let the card overflow below the
+		// frame (and the screen) when the frame was stale.
+		.frame(maxWidth: .infinity, alignment: .top)
 		.modifier(DownloadSheetClearBackground())
 		.cardHeight(_height + 10)
 		.task(id: _manager.downloads.map(\.id)) { _model.bind(to: _manager.downloads) }
@@ -155,6 +163,7 @@ struct DownloadMenu: View {
 		}
 		.listStyle(.plain)
 		.scrollContentBackground(.hidden)
+		.safeAreaInset(edge: .bottom) { Color.clear.frame(height: 10) }
 		.environment(\.defaultMinListRowHeight, 0)
 		.animation(.smooth, value: _manager.downloads.map(\.id))
 		.animation(.smooth, value: _manager.recent.map(\.id))

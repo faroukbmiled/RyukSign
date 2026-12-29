@@ -97,7 +97,7 @@ struct AppUpdatesSettingsView: View {
 					}
 				}
 			} footer: {
-				Text(verbatim: .localized("Checked when you open WasmSign. With Background Notifications on, iOS also wakes WasmSign in the background to check (timing is up to iOS); off means checks only happen while you use the app. Only new releases, app updates and certificate revocation notify — never duplicates, news or summaries. Revocation follows the toggle in Certificates."))
+				Text(verbatim: .localized("Checked when you open WasmSign. With Background Notifications on, iOS also wakes WasmSign in the background to check (timing is up to iOS); off means checks only happen while you use the app. Only new releases, app updates and certificate revocation notify — never duplicates or news; a big batch collapses into one summary. Revocation follows the toggle in Certificates."))
 			}
 
 			if _notifyEnabled, _notifyReleases {

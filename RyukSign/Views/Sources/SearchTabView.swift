@@ -312,8 +312,8 @@ struct SearchTabView: View {
 			.padding(14)
 			.frame(maxWidth: .infinity, alignment: .leading)
 			.wasmGlassSurface(corner: 20)
-			.shadow(color: .black.opacity(_colorScheme == .dark ? 0.35 : 0.10),
-					radius: 14, y: 6)
+			.shadow(color: .black.opacity(_colorScheme == .dark ? 0.25 : 0.08),
+					radius: 6, y: 3)
 	}
 
 	private func _sectionHeader(_ title: String, count: Int? = nil) -> some View {

@@ -22,6 +22,7 @@ struct SourceHealthView: View {
 		sortDescriptors: [NSSortDescriptor(keyPath: \AltSource.name, ascending: true)]
 	) private var _sources: FetchedResults<AltSource>
 
+	@State private var _pullRefresh = HomePullRefreshModel()
 	@State private var _items: [SourceHealthItem] = []
 	@State private var _refreshingIDs: Set<String> = []
 	@State private var _isRefreshingAll = false
@@ -36,6 +37,7 @@ struct SourceHealthView: View {
 
 	var body: some View {
 		NBList(String.localized("Source Health")) {
+			WasmPullMarker(model: _pullRefresh, space: "wasmSourceHealthScroll")
 			NBSection(String.localized("Summary")) {
 				HStack(spacing: 16) {
 					_summaryCount(_counts.working, .localized("Working"), .green)
@@ -66,7 +68,7 @@ struct SourceHealthView: View {
 				}
 			}
 		}
-		.refreshable {
+		.wasmPullRefresh(model: _pullRefresh, space: "wasmSourceHealthScroll") {
 			await _sourcesVM.refreshStale(Array(_sources))
 			_recompute()
 		}

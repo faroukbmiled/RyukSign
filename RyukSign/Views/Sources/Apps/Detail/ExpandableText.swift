@@ -12,34 +12,25 @@ import Translation
 
 struct ExpandableText: View {
 	let text: String
-	let lineLimit: Int
 
-	@State private var expanded: Bool = false
-	@State private var truncated: Bool = false
 	@State private var languages: TextTranslator.Pair?
 	@State private var isTranslating: Bool = false
 	@State private var translated: String?
+	@State private var _expanded = false
+	private var _isLong: Bool { shown.count > 320 || shown.components(separatedBy: .newlines).count > 4 }
 
 	private var shown: String { translated ?? text }
 
 	var body: some View {
 		let attributed = Self._linkified(shown)
-		let hasLinks = attributed.runs.contains { $0.link != nil }
 
 		VStack(alignment: .leading, spacing: 4) {
-			_text(attributed, hasLinks: hasLinks)
+			_text(attributed)
 
 			HStack {
-				if truncated {
-					Button(action: {
-						withAnimation {
-							expanded.toggle()
-						}
-					}) {
-						Text(verbatim: expanded ? String.localized("Less") : String.localized("More"))
-					}
+				if _isLong {
+					Button(String.localized(_expanded ? "Less" : "More")) { withAnimation { _expanded.toggle() } }
 				}
-
 				Spacer()
 
 				if languages != nil {
@@ -63,39 +54,14 @@ struct ExpandableText: View {
 		}
 	}
 
-	// Links inside the text (description, What's New, release notes) must be
-	// tappable. A tap-to-expand gesture on the whole text would swallow link
-	// taps, so it only applies when the text contains no links; the
-	// More/Less button below always expands either way.
+	// Long text previews collapsed with More; expanding shows
+	// the full source text, nothing is ever removed.
 	@ViewBuilder
-	private func _text(_ attributed: AttributedString, hasLinks: Bool) -> some View {
-		let text = Text(attributed)
-			.lineLimit(expanded ? nil : lineLimit)
+	private func _text(_ attributed: AttributedString) -> some View {
+		Text(attributed)
+			.lineLimit(_expanded || !_isLong ? nil : 4)
 			.fixedSize(horizontal: false, vertical: true)
 			.frame(maxWidth: .infinity, alignment: .leading)
-			.background(
-				Text(shown)
-					.lineLimit(lineLimit)
-					.background(GeometryReader { proxy in
-						Color.clear
-							.onAppear {
-								let totalHeight = proxy.size.height
-								let lineHeight = UIFont.preferredFont(forTextStyle: .body).lineHeight
-								truncated = totalHeight > lineHeight * CGFloat(lineLimit)
-							}
-					})
-					.hidden()
-			)
-
-		if hasLinks {
-			text
-		} else {
-			text.onTapGesture {
-				withAnimation {
-					expanded.toggle()
-				}
-			}
-		}
 	}
 
 	// Cached like MarkdownView: descriptions can be long and this view
@@ -178,6 +144,7 @@ struct ExpandableText: View {
 			}
 		}
 
+		if _linkCache.count > 128 { _linkCache.removeAll() }
 		_linkCache[string] = result
 		return result
 	}

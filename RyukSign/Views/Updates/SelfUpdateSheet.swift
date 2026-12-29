@@ -292,23 +292,6 @@ private struct _WatusiGreenPill: View {
 	}
 }
 
-/// No sheet window at all: clear presentation background and square
-/// presentation corners, so only the card is visible over the dim.
-/// `presentationBackground` is iOS 16.4+; on 16.0–16.3 the sheet keeps
-/// its opaque background (no public API to clear it there).
-private struct _ClearPresentationBackground: ViewModifier {
-	@ViewBuilder
-	func body(content: Content) -> some View {
-		if #available(iOS 16.4, *) {
-			content
-				.presentationBackground(.clear)
-				.presentationCornerRadius(0)
-		} else {
-			content
-		}
-	}
-}
-
 /// Floating presentation: the card sits in the exact center of the
 /// screen, transparent all around it so the page behind stays fully
 /// visible. Tapping the transparent area dismisses.
@@ -326,9 +309,8 @@ private struct _FloatingCard<Content: View>: View {
 					.onTapGesture { onTapOutside() }
 
 				content(geometry.size.height)
-					.padding(.horizontal, 18)
-					.padding(.vertical, 28)
-					.frame(maxWidth: .infinity, maxHeight: .infinity)
+					.frame(maxWidth: min(380, geometry.size.width - 36),
+					       maxHeight: min(560, geometry.size.height - 56))
 					.scaleEffect(_appeared ? 1 : 0.92)
 					.offset(y: _appeared ? 0 : 24)
 					.opacity(_appeared ? 1 : 0)
@@ -349,6 +331,10 @@ private struct _FloatingCard<Content: View>: View {
 struct SelfUpdateSheet: View {
 	let release: SelfUpdateRelease
 	var offersReminders: Bool = true
+	/// Overlay presentation has no sheet to dismiss: the presenter
+	/// clears its state here. Falls back to sheet dismiss if a
+	/// legacy sheet call site ever returns.
+	var onClose: (() -> Void)? = nil
 
 	@ObservedObject private var _manager = SelfUpdateManager.shared
 	@Environment(\.dismiss) private var dismiss
@@ -398,16 +384,16 @@ struct SelfUpdateSheet: View {
 		if case .failed(let message) = _manager.phase { message } else { nil }
 	}
 
+	private func _close() {
+		if let onClose { onClose() } else { dismiss() }
+	}
+
 	var body: some View {
 		_FloatingCard(onTapOutside: {
-			if !_isCancellable { dismiss() }
+			if !_isCancellable { _close() }
 		}) { containerHeight in
 			_card(containerHeight: containerHeight)
 		}
-		.presentationDetents([.large])
-		.presentationDragIndicator(.hidden)
-		.modifier(_ClearPresentationBackground())
-		.interactiveDismissDisabled(_isCancellable)
 		.onAppear { _manager.setShown(true) }
 		.onDisappear { _manager.setShown(false) }
 	}
@@ -417,7 +403,7 @@ struct SelfUpdateSheet: View {
 		if _isWorking {
 			_WatusiCard(title: _title, subtitle: _subtitle, notes: "",
 			            notesMaxHeight: 0,
-			            onClose: _isCancellable ? nil : { dismiss() }) {
+			            onClose: _isCancellable ? nil : { _close() }) {
 				VStack(spacing: 16) {
 					SelfUpdateProgressView(release: release)
 					if _isCancellable {
@@ -430,8 +416,8 @@ struct SelfUpdateSheet: View {
 			.transition(.opacity)
 		} else {
 			_WatusiCard(title: _title, subtitle: _subtitle, notes: release.notes,
-			            notesMaxHeight: min(max(containerHeight - 660, 110), 320),
-			            onClose: { dismiss() }) {
+			            notesMaxHeight: 150,
+			            onClose: { _close() }) {
 				_footer
 			}
 		}
@@ -441,7 +427,7 @@ struct SelfUpdateSheet: View {
 		VStack(spacing: 14) {
 			if _manager.phase == .signedReady {
 				Label(
-					String.localized("Downloaded and signed with your remembered certificate. It's ready in the Library — set up pairing in Installation settings, then tap Install there. iOS doesn't allow silent self-replacement."),
+					String.localized("Downloaded and signed with your remembered certificate. Set up pairing in Installation settings, then try again. Update files are deleted after use and never stay in the Library."),
 					systemImage: "checkmark.circle.fill"
 				)
 				.font(.wasm(.footnote))
@@ -471,11 +457,11 @@ struct SelfUpdateSheet: View {
 
 			if offersReminders, _failure == nil {
 				HStack(spacing: 28) {
-					Button(String.localized("Remind Me Later")) { dismiss() }
+					Button(String.localized("Remind Me Later")) { _close() }
 						.foregroundStyle(_watusiGreen)
 					Button(String.localized("Ignore This Version"), role: .destructive) {
 						_manager.ignore(release.tag)
-						dismiss()
+						_close()
 					}
 				}
 				.font(.wasm(.subheadline).weight(.semibold))
@@ -507,6 +493,7 @@ struct SelfUpdateSheet: View {
 /// updating, with that version's What's New as feature rows.
 struct PostUpdateSheet: View {
 	let info: PostUpdateInfo
+	var onClose: (() -> Void)? = nil
 	@Environment(\.dismiss) private var dismiss
 
 	var body: some View {
@@ -515,20 +502,17 @@ struct PostUpdateSheet: View {
 				title: .localized("You're on the latest version"),
 				subtitle: "WasmSign v\(info.version)",
 				notes: info.notes,
-				notesMaxHeight: min(max(containerHeight - 660, 110), 320),
+				notesMaxHeight: 150,
 				onClose: { _close() }
 			) {
 				_WatusiGreenPill(title: .localized("Got It")) { _close() }
 			}
 		}
-		.presentationDetents([.large])
-		.presentationDragIndicator(.hidden)
-		.modifier(_ClearPresentationBackground())
 		.onDisappear { SelfUpdateManager.shared.markPostUpdateSeen() }
 	}
 
 	private func _close() {
 		SelfUpdateManager.shared.markPostUpdateSeen()
-		dismiss()
+		if let onClose { onClose() } else { dismiss() }
 	}
 }

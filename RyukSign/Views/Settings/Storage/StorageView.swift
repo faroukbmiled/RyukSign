@@ -70,11 +70,13 @@ extension StorageCategory {
 // MARK: - View
 struct StorageView: View {
 	@ObservedObject private var _manager = StorageManager.shared
+	@State private var _pullRefresh = HomePullRefreshModel()
 	@State private var _isClearing = false
 
 	// MARK: Body
 	var body: some View {
 		NBList(String.localized("Storage")) {
+			WasmPullMarker(model: _pullRefresh, space: "wasmStorageScroll")
 			Section {
 				StorageUsageBar(report: _manager.report)
 					.listRowInsets(EdgeInsets(top: 16, leading: 20, bottom: 16, trailing: 20))
@@ -93,7 +95,7 @@ struct StorageView: View {
 			_cleanup
 		}
 		.disabled(_isClearing)
-		.refreshable { _manager.refresh() }
+		.wasmPullRefresh(model: _pullRefresh, space: "wasmStorageScroll") { _manager.refresh() }
 		.task { _manager.refresh() }
 	}
 }

@@ -13,13 +13,24 @@ enum ManifestService {
 	static func resolve(for app: AppInfoPresentable, payload: URL) async -> URL? {
 		let candidates = _candidates(for: app, payload: payload)
 		
-		for candidate in candidates {
-			if await _serves(candidate) {
+		// Probe candidates together (each capped at 5s) instead
+		// of serially waiting out a dead endpoint first; the
+		// primary still wins when it serves.
+		let results = await withTaskGroup(of: (Int, Bool).self) { group in
+			for (index, candidate) in candidates.enumerated() {
+				group.addTask { (index, await _serves(candidate)) }
+			}
+			var collected: [(Int, Bool)] = []
+			for await result in group { collected.append(result) }
+			return collected
+		}
+		for (index, candidate) in candidates.enumerated() {
+			if results.first(where: { $0.0 == index })?.1 == true {
 				return candidate
 			}
 			Logger.misc.error("Manifest endpoint unusable: \(candidate.host ?? "?", privacy: .public)")
 		}
-		
+
 		return candidates.first
 	}
 	
@@ -46,7 +57,7 @@ enum ManifestService {
 	
 	private static func _serves(_ url: URL) async -> Bool {
 		guard
-			let (data, response) = try? await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 10)),
+			let (data, response) = try? await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 5)),
 			(response as? HTTPURLResponse)?.statusCode == 200
 		else {
 			return false

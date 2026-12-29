@@ -76,8 +76,10 @@ struct AllVersionsView: View {
 				}
 			}
 		}
-		.sheet(item: $_selected) { release in
-			SelfUpdateSheet(release: release, offersReminders: false)
+		.overlay {
+			if let release = _selected {
+				SelfUpdateSheet(release: release, offersReminders: false, onClose: { _selected = nil })
+			}
 		}
 		.task {
 			if _releases.isEmpty { await _loadNextPage() }

@@ -52,6 +52,7 @@ struct SourceAppsView: View {
     @AppStorage(sortAscendingKey) private var _sortAscending: Bool = true
     @AppStorage("Feather.sourcesShowUpdatesAsTab") private var _sourcesShowUpdatesAsTab: Bool = false
     @AppStorage(SourceTabBarView.pinsKey) private var _pinsTabs = false
+    @State private var _pullRefresh = HomePullRefreshModel()
     @State private var _pinnedTitle = PinnedTitle()
     @AppStorage("RyukSign.showHiddenApps") private var _showsHiddenApps = false
 
@@ -171,11 +172,14 @@ struct SourceAppsView: View {
         .navigationTitle(_navigationTitle)
         .navigationBarTitleDisplayMode(.inline)
         .legacyOpaqueNavigationBar()
-        .refreshable {
-            if let refreshCallback = onRefresh {
-                await refreshCallback()
+        .wasmPullRefreshIndicator(model: _pullRefresh)
+        .accessibilityAction(named: Text(verbatim: .localized("Refresh"))) {
+            _pullRefresh.forceRefresh {
+                if let refreshCallback = onRefresh {
+                    await refreshCallback()
+                }
+                _load()
             }
-            _load()
         }
         .toolbarTitleMenu {
             toolbarMenuContent
@@ -278,7 +282,13 @@ struct SourceAppsView: View {
                 _uiReadyForNavigation = true
                 handlePendingNavigationWhenReady()
             },
-            onRefresh: onRefresh
+            onRefresh: { [self] in
+                if let refreshCallback = onRefresh {
+                    await refreshCallback()
+                }
+                _load()
+            },
+            pullModel: _pullRefresh
         )
     }
 

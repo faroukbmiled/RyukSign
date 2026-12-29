@@ -128,10 +128,32 @@ struct LibraryCellView: View {
 					_meta(certificate)
 				}
 
+				if let bundleID = _bundleID {
+					Text(verbatim: bundleID)
+						.font(.wasm(.caption2))
+						.foregroundStyle(.secondary)
+						.lineLimit(1)
+						.truncationMode(.middle)
+						.environment(\.layoutDirection, .leftToRight)
+						.accessibilityLabel("\(String.localized("Bundle ID")): \(bundleID)")
+				}
+
 			}
-			
+			// Text column takes all spare width so the
+			// action pill is pinned to the same right
+			// edge in every row, whatever the name/meta
+			// length (it used to drift with the text).
+			.frame(maxWidth: .infinity, alignment: .leading)
+
 			if !isEditing {
 				_buttonActions(for: app)
+					.fixedSize(horizontal: true, vertical: false)
+					// Eased off the right edge: still one
+					// aligned column, but with a comfortable
+					// inset instead of hugging the edge.
+					// Cards already pad 12 inside, so they
+					// need less extra to land in the same place.
+					.padding(.trailing, _rowStyle == .cards ? 10 : 18)
 			}
 		}
 		.padding(_rowStyle == .cards ? 12 : (isRegular ? NBSpacing.cellPadding : 0))
@@ -239,6 +261,18 @@ struct LibraryCellView: View {
 		}
 	}
 
+	/// Bundle ID of this Library copy (the signed ID when
+	/// signed), falling back to the original ID.
+	private var _bundleID: String? {
+		for candidate in [app.identifier, app.originalIdentifier] {
+			if let candidate {
+				let trimmed = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
+				if !trimmed.isEmpty { return trimmed }
+			}
+		}
+		return nil
+	}
+
 	private var _metaLine: String {
 		var parts: [String] = []
 		if let version = app.version { parts.append("v\(version)") }
@@ -327,8 +361,8 @@ extension LibraryCellView {
 		.tint(.gray)
 	}
 	
-	/// One compact clear-glass pill (App Store proportions:
-	/// 32pt tall, capsule ends) for every trailing action.
+	/// One compact clear-glass pill, fixed size, for
+	/// every trailing Library action.
 	private func _pill(_ title: String, color: Color = .wasmAction,
 					   systemImage: String? = nil,
 					   action: @escaping () -> Void) -> some View {
@@ -346,9 +380,12 @@ extension LibraryCellView {
 					.font(.wasm(.subheadline).weight(.bold))
 					.foregroundStyle(color)
 					.lineLimit(1)
+					.minimumScaleFactor(0.7)
 			}
-			.padding(.horizontal, 12)
-			.frame(minWidth: 76, minHeight: 32)
+			.padding(.horizontal, 6)
+			// Fixed size: Install/OPEN/UPDATE/Sign all
+			// line up in one column on the right.
+			.frame(width: WasmActionPill.width, height: WasmActionPill.height)
 			.wasmGlassButton(corner: 16)
 		}
 	}

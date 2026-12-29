@@ -17,6 +17,7 @@ struct SourcesView: View {
 	@AppStorage("Feather.shouldStar") private var _shouldStar: Int = 0
 	#endif
 	@StateObject var viewModel = SourcesViewModel.shared
+	@State private var _pullRefresh = HomePullRefreshModel()
 	@State private var _isAddingPresenting = false
 	@State private var _searchText = ""
 	@State private var _shouldNavigateToAllRepos = false
@@ -186,7 +187,7 @@ struct SourcesView: View {
 		Group {
 			if _isGrid {
 				ScrollView {
-					LazyVStack(spacing: 12) { _sections }
+					LazyVStack(spacing: 12) { WasmPullMarker(model: _pullRefresh, space: "wasmSourcesScroll"); _sections }
 						// 20 to match the shelf/list content inset;
 						// the default 16 left grid tiles and the
 						// shelf header on different margins.
@@ -194,7 +195,7 @@ struct SourcesView: View {
 						.padding(.bottom)
 				}
 			} else {
-				NBListAdaptable { _sections }
+				NBListAdaptable { WasmPullMarker(model: _pullRefresh, space: "wasmSourcesScroll"); _sections }
 			}
 		}
 		.pinnedSearch(text: $_searchText, prompt: .localized("Search"))
@@ -206,7 +207,7 @@ struct SourcesView: View {
 		.toolbar {
 			toolbarContent
 		}
-		.refreshable {
+		.wasmPullRefresh(model: _pullRefresh, space: "wasmSourcesScroll") {
 			await viewModel.fetchSources(_sources, refresh: true)
 		}
 		.sheet(isPresented: $_isAddingPresenting) {

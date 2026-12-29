@@ -222,12 +222,22 @@ struct RyukSignApp: App {
             .task {
                 await selfUpdate.checkOnLaunch()
             }
-            .sheet(item: $selfUpdate.prompted) { release in
-                SelfUpdateSheet(release: release).wasmRootEnvironment()
+            // Update cards float over the app as a small centered
+            // card only — no sheet, no white full-screen page behind
+            // them; the app stays visible all around the card.
+            .overlay {
+                if let release = selfUpdate.prompted {
+                    SelfUpdateSheet(release: release, onClose: { selfUpdate.prompted = nil })
+                        .wasmRootEnvironment()
+                        .transition(.opacity)
+                } else if let info = selfUpdate.postUpdate {
+                    PostUpdateSheet(info: info, onClose: { selfUpdate.postUpdate = nil })
+                        .wasmRootEnvironment()
+                        .transition(.opacity)
+                }
             }
-            .sheet(item: $selfUpdate.postUpdate) { info in
-                PostUpdateSheet(info: info).wasmRootEnvironment()
-            }
+            .animation(.spring(response: 0.42, dampingFraction: 0.84), value: selfUpdate.prompted?.id)
+            .animation(.spring(response: 0.42, dampingFraction: 0.84), value: selfUpdate.postUpdate?.id)
             .sheet(item: $tabSelection.presentedTab) { $0.sheetPage.wasmRootEnvironment() }
         }
     }

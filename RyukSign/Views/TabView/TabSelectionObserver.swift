@@ -15,6 +15,8 @@ final class TabSelectionObserver: ObservableObject {
 	@Published var presentedTab: TabEnum?
 	@Published var highlightedAppUUID: String?
 	@Published var sourcesRetapped = false
+	/// Tapping Home while already on Home: scroll Home to top.
+	@Published var homeRetapped = false
 
 	/// A sheet asked for while a menu was open never shows but stays set
 	var isSheetVisible = false

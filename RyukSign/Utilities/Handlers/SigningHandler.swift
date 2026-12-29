@@ -422,15 +422,19 @@ extension SigningHandler {
 	}
 
 	/// Installed copy always reads WasmSign with the teal primary
-	/// icon. Xcode/actool owns CFBundleIcons generation from the
-	/// primary + alternate icon sets (appiconsets and .icon files);
-	/// hand-writing CFBundleIconFiles beside CFBundleIconName made
-	/// current iOS resolve alternates as loose-file icons instead
-	/// of Assets.car assets and LSIconAlertManager refused every
-	/// change with POSIX 35. Preserve actool's primary entry, and
-	/// normalize every alternate to its asset name only — this also
-	/// repairs an older IPA whose Info.plist still carries the
-	/// hand-written loose-file declarations.
+	/// icon. Root cause of the icon-switch refusals (verified in
+	/// the v6.0 IPA): every appiconset was single-size 1024 only,
+	/// so actool emitted alternates as CFBundleIconName-only with
+	/// no home-screen-size renditions, and the primary declared
+	/// AppIcon60x60 while only the @2x file existed (@3x missing
+	/// on @3x phones). LaunchServices then had no usable icon at
+	/// the required size and LSIconAlertManager refused every
+	/// change with POSIX 35. The sets now carry 60@2x/@3x and
+	/// iPad slots, and here every alternate declares BOTH its
+	/// asset name and its loose files (120/180px PNGs bundled at
+	/// the app root for every name, Wing included), with the
+	/// primary declaring the full file list — the classic shape
+	/// iOS has always accepted, repairing older IPAs too.
 	private func _forceWasmSignIdentity(_ infoDictionary: NSMutableDictionary, in app: URL) {
 		infoDictionary["CFBundleName"] = "WasmSign"
 		infoDictionary["CFBundleDisplayName"] = "WasmSign"
@@ -444,15 +448,19 @@ extension SigningHandler {
 		]
 		var alternates: [String: Any] = [:]
 		for name in alternateNames {
-			alternates[name] = ["CFBundleIconName": name]
+			alternates[name] = [
+				"CFBundleIconFiles": [name],
+				"CFBundleIconName": name
+			]
 		}
 		for key in ["CFBundleIcons", "CFBundleIcons~ipad"] {
 			var icons = (infoDictionary[key] as? [String: Any]) ?? [:]
-			let primary = icons["CFBundlePrimaryIcon"] as? [String: Any]
-			let primaryName = primary?["CFBundleIconName"] as? String
-			if primary == nil || primaryName == nil || primaryName == "FRIcon" {
-				icons["CFBundlePrimaryIcon"] = ["CFBundleIconName": "AppIcon"]
-			}
+			icons["CFBundlePrimaryIcon"] = [
+				"CFBundleIconFiles": key == "CFBundleIcons~ipad"
+					? ["AppIcon60x60", "AppIcon76x76", "AppIcon83.5x83.5"]
+					: ["AppIcon60x60"],
+				"CFBundleIconName": "AppIcon"
+			]
 			icons["CFBundleAlternateIcons"] = alternates
 			infoDictionary[key] = icons
 		}

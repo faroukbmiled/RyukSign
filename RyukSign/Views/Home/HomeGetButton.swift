@@ -96,6 +96,16 @@ enum WasmHomeTheme {
     static let chipRadius: CGFloat = 14
 }
 
+/// One fixed trailing-action pill size for Library rows
+/// (Install/OPEN/UPDATE/Sign), so those buttons line up
+/// in a single column on the right instead of shifting
+/// with the label length. Home pills keep their own
+/// label-sized proportions.
+enum WasmActionPill {
+	static let width: CGFloat = 96
+	static let height: CGFloat = 34
+}
+
 struct HomeGetButton: View {
 	let app: ASRepository.App
 	let source: ASRepository
@@ -346,6 +356,23 @@ struct WasmGlassButton: ViewModifier {
 	var tone: WasmGlassTone = .adaptive
 
 	func body(content: Content) -> some View {
+		if !interactive {
+			// Scrolling containers (cards/rows) get a flat
+			// translucent surface, not live glass: a
+			// glassEffect/material per card is a backdrop
+			// blur+refraction pass for every visible row,
+			// which is what made browsing hitch on
+			// iPhone 12. Buttons (interactive) keep the
+			// real clear Liquid Glass below.
+			content
+				.foregroundStyle(tone.foreground)
+				.background(tone.surface.opacity(0.78),
+							in: RoundedRectangle(cornerRadius: corner, style: .continuous))
+				.overlay(RoundedRectangle(cornerRadius: corner, style: .continuous)
+					.strokeBorder(tone.edge, lineWidth: 0.7))
+				.overlay(_ring)
+				.contentShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+		} else {
 		#if compiler(>=6.2)
 		if #available(iOS 26.0, *) {
 			content
@@ -362,6 +389,7 @@ struct WasmGlassButton: ViewModifier {
 		#else
 		_material(content)
 		#endif
+		}
 	}
 
 	@ViewBuilder

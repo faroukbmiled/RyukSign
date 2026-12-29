@@ -50,6 +50,9 @@ struct ExtendedTabbarView: View {
                 if newValue == _selectableTab, case .main(.sources) = newValue {
                     tabSelection.sourcesRetapped.toggle()
                 }
+                if newValue == _selectableTab, case .main(.home) = newValue {
+                    tabSelection.homeRetapped.toggle()
+                }
                 selectedTab = newValue
             }
         )

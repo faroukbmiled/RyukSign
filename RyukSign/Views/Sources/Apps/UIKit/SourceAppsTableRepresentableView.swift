@@ -29,6 +29,7 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
     let onSelect: (SourceAppsView.SourceAppRoute) -> Void
     let onUIReady: (() -> Void)?
     let onRefresh: (() async -> Void)?
+    var pullModel: HomePullRefreshModel?
     
     func makeUIView(context: Context) -> UITableView {
         let tableView = TopAnchoredTableView(frame: .zero, style: .plain)
@@ -110,14 +111,9 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
     }
     
     func setupRefreshControl(_ tableView: UITableView, context: Context) {
-        let refreshControl = UIRefreshControl()
-        refreshControl.addTarget(
-            context.coordinator,
-            action: #selector(Coordinator.handleRefresh(_:)),
-            for: .valueChanged
-        )
-        tableView.refreshControl = refreshControl
-        context.coordinator.refreshControl = refreshControl
+        // No native spinner: the glass ring (Home style) is
+        // driven by scroll geometry in the coordinator.
+        context.coordinator.pullModel = pullModel
     }
     
     func animateTableView(_ tableView: UITableView, context: Context) {
@@ -135,6 +131,7 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
         coordinator.uiTableView = tableView
         coordinator.onUIReady = onUIReady
         coordinator.onRefresh = onRefresh
+        coordinator.pullModel = pullModel
         if tableView.contentInset != insets {
             tableView.contentInset = insets
             tableView.verticalScrollIndicatorInsets = insets
@@ -214,7 +211,7 @@ extension SourceAppsTableRepresentableView {
         let onSelect: (SourceAppsView.SourceAppRoute) -> Void
         var onUIReady: (() -> Void)?
         var onRefresh: (() async -> Void)?
-        var refreshControl: UIRefreshControl?
+        var pullModel: HomePullRefreshModel?
 
         var news: [ASRepository.News] = []
         let headerHost: UIHostingController<AnyView> = UIHostingController(rootView: AnyView(SourceListHeader(tabs: nil, news: []).wasmRootEnvironment()))
@@ -311,20 +308,16 @@ extension SourceAppsTableRepresentableView {
             }
         }
         
-        @objc func handleRefresh(_ refreshControl: UIRefreshControl) {
-            Task { @MainActor in
-                // Keep the refresh control pinned to the top during refresh.
-                if let tableView = self.uiTableView {
-                    tableView.setContentOffset(CGPoint(x: 0, y: tableView.contentOffset.y), animated: false)
-                }
+        func scrollViewDidScroll(_ scrollView: UIScrollView) {
+            pullModel?.update(overscroll: -(scrollView.contentOffset.y + scrollView.adjustedContentInset.top))
+        }
 
-                if let onRefresh = self.onRefresh {
+        func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+            pullModel?.release { [weak self] in
+                if let onRefresh = self?.onRefresh {
                     await onRefresh()
                 }
-                self.invalidateCache()
-
-                await Task.yield()
-                refreshControl.endRefreshing()
+                self?.invalidateCache()
             }
         }
         

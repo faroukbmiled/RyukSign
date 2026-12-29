@@ -201,6 +201,7 @@ struct HomeUpdatesView: View {
 	@ObservedObject private var _telegram = TelegramFilesModel.shared
 	@ObservedObject private var _sourcesVM = SourcesViewModel.shared
 	@AppStorage("telegramPinnedChatIds") private var _pinnedRaw = ""
+	@State private var _pullRefresh = HomePullRefreshModel()
 	@State private var _showUpdateAll = false
 	/// Unseen keys as they were when the page opened, so the NEW dots
 	/// stay visible for this visit even though the badge clears.
@@ -224,6 +225,7 @@ struct HomeUpdatesView: View {
 	var body: some View {
 		ScrollView {
 			LazyVStack(alignment: .leading, spacing: 0) {
+				WasmPullMarker(model: _pullRefresh, space: "wasmUpdatesScroll")
 				_header
 				if !_checker.updates.isEmpty { _installedSection }
 				if !_general.newVersions.isEmpty { _newVersionsSection }
@@ -237,11 +239,9 @@ struct HomeUpdatesView: View {
 		}
 		.navigationTitle(String.localized("Updates"))
 		.navigationBarTitleDisplayMode(.large)
-		.refreshable {
-			TelegramHaptics.tap()
+		.wasmPullRefresh(model: _pullRefresh, space: "wasmUpdatesScroll") {
 			await _sourcesVM.fetchSources(Array(_sources), refresh: true)
 			await _checker.recompute()
-			TelegramHaptics.success()
 		}
 		.sheet(isPresented: $_showUpdateAll) {
 			UpdateAllView(updates: _checker.updates, sort: .date, ascending: false)

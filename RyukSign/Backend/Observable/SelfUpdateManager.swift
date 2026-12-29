@@ -90,6 +90,7 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		static let lastRunVersion = "wasm.selfUpdate.lastRunVersion"
 		static let pendingVersion = "wasm.selfUpdate.pendingVersion"
 		static let pendingNotes = "wasm.selfUpdate.pendingNotes"
+		static let preDownload = "wasm.selfUpdate.preDownload"
 	}
 
 	private var _downloadContinuation: CheckedContinuation<URL, Error>?
@@ -99,10 +100,15 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 	private var _downloadEntry: Download?
 	private var _downloadTask: URLSessionDownloadTask?
 	private var _lastSignedUpdate: Signed?
+	private var _importedUpdate: AppInfoPresentable?
+	private var _updatePackage: URL?
+	private var _connectionTask: Task<Void, Error>?
+	private var _preDownloadTask: Task<URL?, Never>?
+	private var _preDownloadTag: String?
 
 	private override init() {
 		super.init()
-		UserDefaults.standard.register(defaults: [Keys.autoCheck: true, Keys.method: SelfUpdateMethod.idevice.rawValue])
+		UserDefaults.standard.register(defaults: [Keys.autoCheck: true, Keys.method: SelfUpdateMethod.idevice.rawValue, Keys.preDownload: true])
 	}
 
 	// MARK: - Settings
@@ -110,6 +116,18 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 	var isAutoCheckEnabled: Bool {
 		get { UserDefaults.standard.bool(forKey: Keys.autoCheck) }
 		set { UserDefaults.standard.set(newValue, forKey: Keys.autoCheck) }
+	}
+
+	/// Download the update IPA in the background as soon as an
+	/// update is found, so tapping Update only signs/installs.
+	/// On by default (user-approved); turning it off cancels any
+	/// pre-download and deletes the file.
+	var isPreDownloadEnabled: Bool {
+		get { UserDefaults.standard.bool(forKey: Keys.preDownload) }
+		set {
+			UserDefaults.standard.set(newValue, forKey: Keys.preDownload)
+			Task { @MainActor in if newValue { self.maybePreDownload() } else { self.cancelPreDownload() } }
+		}
 	}
 
 	var ignoredVersions: Set<String> {
@@ -149,6 +167,7 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 	}
 
 	func ignore(_ version: String) {
+		if available?.version == version || available?.tag == version { Task { @MainActor in self.cancelPreDownload() } }
 		var set = ignoredVersions
 		set.insert(version)
 		UserDefaults.standard.set(Array(set), forKey: Keys.ignored)
@@ -174,7 +193,12 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 
 	/// Watusi-style post-update card: first launch on a new version
 	/// (not a fresh install) shows what changed, once.
+	@MainActor
 	func preparePostUpdateIfNeeded() {
+		// Update files never live in the Library: sweep any copy
+		// a previous version left behind (e.g. the process was
+		// replaced before its own cleanup could run).
+		purgeLibraryUpdateCopies()
 		let defaults = UserDefaults.standard
 		let current = Bundle.main.version
 		guard let last = defaults.string(forKey: Keys.lastRunVersion) else {
@@ -193,6 +217,46 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		defaults.removeObject(forKey: Keys.pendingVersion)
 		defaults.removeObject(forKey: Keys.pendingNotes)
 		postUpdate = nil
+	}
+
+	/// Delete this run's update files (downloaded import + signed
+	/// copy + install package) from the Library and disk, right
+	/// away. Records go first via Storage; files are removed
+	/// synchronously here because the app may close for the
+	/// update immediately after, before an async sweep could run.
+	@MainActor
+	func deleteUpdateFiles() {
+		let apps: [AppInfoPresentable] = [_importedUpdate, _lastSignedUpdate].compactMap { $0 }
+		let directories = apps.compactMap { Storage.shared.getUuidDirectory(for: $0) }
+		_importedUpdate = nil
+		_lastSignedUpdate = nil
+		if !apps.isEmpty { Storage.shared.deleteApps(apps) }
+		directories.forEach { try? FileManager.default.removeItem(at: $0) }
+		if let package = _updatePackage {
+			_updatePackage = nil
+			// ArchiveHandler's FeatherInstall_<uuid> work directory.
+			try? FileManager.default.removeItem(at: package.deletingLastPathComponent())
+		}
+		if !apps.isEmpty {
+			FileLogger.log("Update files deleted from Library", category: "update")
+		}
+	}
+
+	/// Any Library entry that is WasmSign itself is an update
+	/// leftover; it is deleted on sight, never kept.
+	@MainActor
+	func purgeLibraryUpdateCopies() {
+		guard let bundleId = Bundle.main.bundleIdentifier else { return }
+		let tracked = Set([_importedUpdate?.uuid, _lastSignedUpdate?.uuid].compactMap { $0 })
+		let leftovers = Storage.shared.getAllApps().filter {
+			($0.identifier == bundleId || $0.originalIdentifier == bundleId)
+				&& !tracked.contains($0.uuid ?? "")
+		}
+		guard !leftovers.isEmpty else { return }
+		let directories = leftovers.compactMap { Storage.shared.getUuidDirectory(for: $0) }
+		Storage.shared.deleteApps(leftovers)
+		directories.forEach { try? FileManager.default.removeItem(at: $0) }
+		FileLogger.log("Purged \(leftovers.count) leftover update cop\(leftovers.count == 1 ? "y" : "ies") from Library", category: "update")
 	}
 
 	/// Notification tap: refresh, then show the floating update card.
@@ -241,6 +305,7 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 			latestSemver = releases.first { $0.isSemver && !$0.isPrerelease }
 			UserDefaults.standard.set(Date(), forKey: Keys.lastCheck)
 			recomputeAvailable()
+			maybePreDownload()
 		} catch {
 			Logger.misc.error("Self-update check failed: \(error.localizedDescription)")
 		}
@@ -296,6 +361,89 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		return f.date(from: raw)
 	}
 
+	// MARK: - Background pre-download
+
+	private var _preDownloadDirectory: URL {
+		FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+			.appendingPathComponent("SelfUpdatePreDownload", isDirectory: true)
+	}
+
+	private func _preDownloadFile(for release: SelfUpdateRelease) -> URL {
+		_preDownloadDirectory.appendingPathComponent("\(release.tag).ipa")
+	}
+
+	private func _isValidPreDownload(_ file: URL, for release: SelfUpdateRelease) -> Bool {
+		guard let size = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.size] as? NSNumber,
+		      size.int64Value > 0 else { return false }
+		return release.assetSize <= 0 || size.int64Value == release.assetSize
+	}
+
+	/// Start (or keep) the background download for the available
+	/// update. The file lives in Caches, never in the Library,
+	/// and is deleted after use, on ignore, or when superseded.
+	@MainActor
+	func maybePreDownload() {
+		guard isPreDownloadEnabled, phase == .idle, let release = available, let url = release.downloadURL else {
+			if available == nil { cancelPreDownload() }
+			return
+		}
+		if _preDownloadTag == release.tag, _preDownloadTask != nil { return }
+		let file = _preDownloadFile(for: release)
+		if _isValidPreDownload(file, for: release) {
+			_preDownloadTag = release.tag
+			_preDownloadTask = Task { file }
+			return
+		}
+		cancelPreDownload()
+		_preDownloadTag = release.tag
+		_preDownloadTask = Task { [weak self] in
+			guard let self else { return nil }
+			do {
+				let downloaded = try await self.download(from: url)
+				try Task.checkCancellation()
+				try? FileManager.default.createDirectory(at: self._preDownloadDirectory, withIntermediateDirectories: true)
+				try? FileManager.default.removeItem(at: file)
+				try FileManager.default.moveItem(at: downloaded, to: file)
+				guard self._isValidPreDownload(file, for: release) else {
+					try? FileManager.default.removeItem(at: file)
+					return nil
+				}
+				FileLogger.log("Update \(release.version) pre-downloaded in background", category: "update")
+				return file
+			} catch {
+				FileLogger.log("Update pre-download stopped: \(Self.describe(error))", category: "update")
+				return nil
+			}
+		}
+	}
+
+	@MainActor
+	func cancelPreDownload() {
+		_preDownloadTask?.cancel()
+		_preDownloadTask = nil
+		_preDownloadTag = nil
+		try? FileManager.default.removeItem(at: _preDownloadDirectory)
+	}
+
+	/// Hand the pre-downloaded IPA to the update flow, waiting
+	/// for an in-flight background download instead of starting
+	/// a second one. Nil means download normally.
+	@MainActor
+	private func takePreDownloadedIPA(for release: SelfUpdateRelease) async -> URL? {
+		guard isPreDownloadEnabled, _preDownloadTag == release.tag, let task = _preDownloadTask else { return nil }
+		phase = .downloading(0)
+		guard let file = await task.value, _isValidPreDownload(file, for: release) else {
+			_preDownloadTask = nil
+			_preDownloadTag = nil
+			return nil
+		}
+		// Consumed: the flow deletes it after import/failure.
+		_preDownloadTask = nil
+		_preDownloadTag = nil
+		phase = .downloading(1)
+		return file
+	}
+
 	// MARK: - Releases fetch (paginated)
 
 	func fetchReleases(page: Int) async throws -> [SelfUpdateRelease] {
@@ -304,7 +452,7 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 			URLQueryItem(name: "per_page", value: String(_perPage)),
 			URLQueryItem(name: "page", value: String(page))
 		]
-		var request = URLRequest(url: comps.url!)
+		var request = URLRequest(url: comps.url!, timeoutInterval: 20)
 		request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
 		if let token = GitHubTokenStore.token {
 			request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -383,6 +531,7 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 	/// One cancellable task per run, cancelling on sheet dismiss stops the poll republishing
 	@MainActor
 	func beginUpdate(to release: SelfUpdateRelease) {
+		purgeLibraryUpdateCopies()
 		UserDefaults.standard.set(release.version, forKey: Keys.pendingVersion)
 		UserDefaults.standard.set(release.notes, forKey: Keys.pendingNotes)
 		_flow?.cancel()
@@ -441,21 +590,24 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 				} catch {
 					// No silent method switch: the update uses the
 					// method chosen in Settings or it stops. The
-					// signed build stays in the Library either way.
-					guard !Task.isCancelled else { return }
+					// update files are deleted either way; a retry
+					// downloads them again.
 					FileLogger.error("Server update failed: \(Self.describe(error))", category: "update")
-					if _lastSignedUpdate != nil { _finish(.signedReady) } else { throw error }
+					throw error
 				}
 			} else {
-				// Local flow: download (visible in Downloads) -> Library ->
+				// Local flow: download (visible in Downloads) ->
 				// sign with remembered certificate/settings -> install.
-				// Without pairing iOS cannot install in place, so the
-				// signed build stays in the Library ready to install.
+				// The import/signed copies are deleted as soon as
+				// the install is handed off (or the flow stops);
+				// they never stay in the Library.
 				let installed = try await installLocally(release: release, fallbackCertificate: certificate)
-				guard !Task.isCancelled else { return }
-				_finish(installed ? .done : .signedReady)
+				guard installed else { deleteUpdateFiles(); return }
+				_finish(.done)
 			}
 		} catch {
+			// Failed or cancelled: update files go immediately.
+			deleteUpdateFiles()
 			// Whoever cancelled already reset the phase, maybe for the next run
 			guard !Task.isCancelled else { return }
 			let isBlocked = method == .idevice ? await LoopbackVPN.isBlockedOnMobileData() : false
@@ -492,15 +644,21 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		let handler = ArchiveHandler(app: signed, viewModel: viewModel)
 		try await handler.move()
 		let package = try await handler.archive()
+		_updatePackage = package
 		try Task.checkCancellation()
 
 		let server = try ServerInstaller(app: signed, viewModel: viewModel)
 		server.packageUrl = package
-		if server.getServerMethod() == 1 {
-			server.manifestUrl = await ManifestService.resolve(for: signed, payload: server.payloadEndpoint)
-		}
 		if let failure = server.startupError { throw failure }
-		if let failure = await server.selfCheck() { throw failure }
+		// Manifest hosting and the reachability self-check are
+		// independent network waits; run them together instead
+		// of one after the other.
+		async let manifest: URL? = server.getServerMethod() == 1
+			? ManifestService.resolve(for: signed, payload: server.payloadEndpoint)
+			: nil
+		async let checkFailure: Error? = server.selfCheck()
+		server.manifestUrl = await manifest
+		if let failure = await checkFailure { throw failure }
 		try Task.checkCancellation()
 
 		let link = server.getServerMethod() == 1 ? server.iTunesLinkExternal : server.iTunesLink
@@ -529,8 +687,8 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		guard let bundleId = Bundle.main.bundleIdentifier else { return false }
 		var started = false
 		var deliveredAt: Date?
-		var ticks = 0
-		while ticks < 2400 && !Task.isCancelled {
+		let pollStart = Date()
+		while Date().timeIntervalSince(pollStart) < 600 && !Task.isCancelled {
 			let raw = UIApplication.installProgress(for: bundleId) ?? 0
 			if raw > 0 { started = true }
 			if deliveredAt == nil, (viewModel?.uploadProgress ?? 0) >= 1 {
@@ -540,7 +698,7 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 			_setInstallProgress(started ? min(1, max(0, (raw - 0.6) / 0.3)) : 0)
 			// Short grace for installd to settle (or re-request a
 			// range) before the process goes away for good.
-			if let deliveredAt, Date().timeIntervalSince(deliveredAt) > 2 {
+			if let deliveredAt, Date().timeIntervalSince(deliveredAt) > 1 {
 				_closeForUpdate()
 				return true
 			}
@@ -549,9 +707,8 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 				_closeForUpdate()
 				return true
 			}
-			if !started && deliveredAt == nil && ticks > 160 { return false }
-			ticks += 1
-			try? await Task.sleep(nanoseconds: 250_000_000)
+			if !started && deliveredAt == nil && Date().timeIntervalSince(pollStart) > 40 { return false }
+try? await Task.sleep(nanoseconds: 100_000_000)
 		}
 		return started
 	}
@@ -560,6 +717,10 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 	/// launches next; iOS finishes the replacement on the home screen.
 	@MainActor
 	private func _closeForUpdate() {
+		// Payload is already with iOS (delivered + grace, or the
+		// iDevice install returned), so the Library copies and
+		// package can go now, before the process closes.
+		deleteUpdateFiles()
 		UserDefaults.standard.synchronize()
 		UIApplication.shared.suspend()
 	}
@@ -568,17 +729,20 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		if installProgress != value { installProgress = value }
 	}
 
-	/// Full in-app flow. Returns true when iOS installation was handed
-	/// off; false when the signed build is ready in the Library but
-	/// installation needs pairing setup first (iOS never lets an app
-	/// silently replace itself).
+	/// Full in-app flow. Returns true when iOS installation was
+	/// handed off. Without pairing there is nothing to hand off
+	/// to, and the signed copy is not kept in the Library, so
+	/// this fails honestly and the files are deleted.
 	@MainActor
 	private func installLocally(release: SelfUpdateRelease, fallbackCertificate: CertificatePair) async throws -> Bool {
-		let signed = try await prepareSignedUpdate(release: release, fallbackCertificate: fallbackCertificate)
 		guard hasPairing else {
-			FileLogger.log("Update \(release.version) signed and ready in Library (no pairing)", category: "update")
-			return false
+			throw NSError(domain: "SelfUpdate", code: -9, userInfo: [NSLocalizedDescriptionKey: String.localized("IDevice updates need a pairing file. Set it up in Installation settings, or switch the update method to Server, then try again.")])
 		}
+		// Bring the tunnel/connection up while the IPA downloads
+		// and signs, instead of only starting it after packaging.
+		_connectionTask = Task { try await Self._connectForInstall() }
+		defer { _connectionTask = nil }
+		let signed = try await prepareSignedUpdate(release: release, fallbackCertificate: fallbackCertificate)
 		return try await installSignedViaIDevice(signed)
 	}
 
@@ -587,6 +751,11 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		guard let url = release.downloadURL else {
 			throw NSError(domain: "SelfUpdate", code: -1,
 						  userInfo: [NSLocalizedDescriptionKey: String.localized("This release has no downloadable IPA.")])
+		}
+
+		if let preDownloaded = await takePreDownloadedIPA(for: release) {
+			try Task.checkCancellation()
+			return try await importAndSign(ipa: preDownloaded, release: release, fallbackCertificate: fallbackCertificate)
 		}
 
 		phase = .downloading(0)
@@ -611,12 +780,26 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		_downloadEntry = nil
 		try Task.checkCancellation()
 
-		// Import into the Library and keep it there: the update is a
-		// normal library app the user can see, sign and install.
+		return try await importAndSign(ipa: ipa, release: release, fallbackCertificate: fallbackCertificate)
+	}
+
+	@MainActor
+	private func importAndSign(ipa: URL, release: SelfUpdateRelease, fallbackCertificate: CertificatePair) async throws -> Signed {
+		// Import only as a signing step: the entry is tracked and
+		// deleted with the signed copy as soon as the install is
+		// handed off or the flow stops. It never stays in the
+		// Library.
 		phase = .importing
-		let imported = try await withCheckedThrowingContinuation { (c: CheckedContinuation<AppInfoPresentable, Error>) in
-			FR.handlePackageFile(ipa) { c.resume(with: $0) }
+		let imported: AppInfoPresentable
+		do {
+			imported = try await withCheckedThrowingContinuation { (c: CheckedContinuation<AppInfoPresentable, Error>) in
+				FR.handlePackageFile(ipa) { c.resume(with: $0) }
+			}
+		} catch {
+			try? FileManager.default.removeItem(at: ipa)
+			throw error
 		}
+		_importedUpdate = imported
 		try? FileManager.default.removeItem(at: ipa)
 		try Task.checkCancellation()
 
@@ -648,9 +831,9 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 				c.resume(with: result)
 			}
 		}
+		_lastSignedUpdate = signed
 		store.save(options: options, certificateUUID: certificate.uuid, icon: nil, for: imported)
 		try Task.checkCancellation()
-		_lastSignedUpdate = signed
 		return signed
 	}
 
@@ -666,11 +849,12 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		let handler = ArchiveHandler(app: signed, viewModel: viewModel)
 		try await handler.move()
 		let package = try await handler.archive()
+		_updatePackage = package
 
-		if InstallConnection.current == .direct {
-			try await InstallConnection.connectDirectly()
-		} else if LoopbackVPN.shouldAutoConnect, !(await LoopbackVPN.ensureConnected()) {
-			throw NSError(domain: "SelfUpdate", code: -7, userInfo: [NSLocalizedDescriptionKey: LoopbackVPN.notConnectedMessage])
+		if let connection = _connectionTask {
+			try await connection.value
+		} else {
+			try await Self._connectForInstall()
 		}
 
 		try await BuiltInTunnel.shared.keepingAwake {
@@ -683,10 +867,21 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		return true
 	}
 
+	private static func _connectForInstall() async throws {
+		if InstallConnection.current == .direct {
+			try await InstallConnection.connectDirectly()
+		} else if LoopbackVPN.shouldAutoConnect, !(await LoopbackVPN.ensureConnected()) {
+			throw NSError(domain: "SelfUpdate", code: -7, userInfo: [NSLocalizedDescriptionKey: LoopbackVPN.notConnectedMessage])
+		}
+	}
+
 	// MARK: - Download
 
 	private func download(from url: URL) async throws -> URL {
-		let session = URLSession(configuration: .default, delegate: self, delegateQueue: nil)
+		let configuration = URLSessionConfiguration.default
+		configuration.waitsForConnectivity = false
+		configuration.timeoutIntervalForRequest = 30
+		let session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
 		_progressHandler = { [weak self] progress in
 			Task { @MainActor in
 				// Per-chunk publishing re-rendered root/Home/
@@ -699,6 +894,7 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		}
 		// Created first, a session that was already cancelled can't make tasks
 		let task = session.downloadTask(with: url)
+		task.priority = URLSessionTask.highPriority
 		_downloadTask = task
 		return try await withTaskCancellationHandler {
 			try await withCheckedThrowingContinuation { continuation in

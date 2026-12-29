@@ -66,14 +66,16 @@ extension DownloadManager: URLSessionDownloadDelegate {
 	func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64, totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
 		guard let download = getDownloadTask(by: downloadTask) else { return }
 
-		download.bytesDownloaded = totalBytesWritten
-
-		if totalBytesExpectedToWrite > 0 {
-			download.totalBytes = totalBytesExpectedToWrite
-			download.progress = Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)
-		} else if download.totalBytes > 0 {
-			// Server returned 0, use the last known total
-			download.progress = Double(totalBytesWritten) / Double(download.totalBytes)
+		// didWriteData fires per chunk; assigning @Published
+		// progress every chunk redraws every observing screen
+		// (root, Home, Downloads) mid-scroll. Publish only when
+		// the displayed percent actually changes.
+		let total = totalBytesExpectedToWrite > 0 ? totalBytesExpectedToWrite : download.totalBytes
+		let newProgress = total > 0 ? Double(totalBytesWritten) / Double(total) : download.progress
+		if Int(newProgress * 200) != Int(download.progress * 200) || newProgress >= 1 {
+			download.bytesDownloaded = totalBytesWritten
+			if totalBytesExpectedToWrite > 0 { download.totalBytes = totalBytesExpectedToWrite }
+			download.progress = newProgress
 		}
 
 		let activeDownloads = self.downloads.filter { $0.progress > 0 && $0.progress < 1.0 && !$0.isPaused }

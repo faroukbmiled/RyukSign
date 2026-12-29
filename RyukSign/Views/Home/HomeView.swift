@@ -69,6 +69,28 @@ private struct _HeroGeometryFeed: ViewModifier {
 	}
 }
 
+/// Delightful hero page pass, tied 1:1 to the finger: the
+/// outgoing page drifts back (parallax), settles a touch
+/// smaller, tilts a whisper in 3D and fades — transform-only
+/// (GPU), no blur/filter, so it stays at full frame rate on
+/// iPhone 12. Kept as its own tiny modifier with explicitly
+/// typed values: inlining this in the pager closure is what
+/// made the compiler time out type-checking HomeView.
+@available(iOS 17.0, *)
+private struct _HeroPageTransition: ViewModifier {
+	let reduceMotion: Bool
+	func body(content: Content) -> some View {
+		content.scrollTransition(.interactive, axis: .horizontal) { view, phase in
+			view
+				.opacity(reduceMotion ? 1 : 1 - min(abs(phase.value), 1) * 0.25)
+				.scaleEffect(reduceMotion ? 1 : 1 - min(abs(phase.value), 1) * 0.035)
+				.rotation3DEffect(.degrees(reduceMotion ? 0 : Double(phase.value * 5)), axis: (x: 0, y: 1, z: 0), perspective: 0.6)
+				.offset(x: reduceMotion ? 0 : phase.value * -22)
+		}
+	}
+}
+
+
 struct HomeView: View {
 	@ObservedObject private var _sourcesVM = SourcesViewModel.shared
 	@ObservedObject private var _updates = AppUpdateChecker.shared
@@ -120,6 +142,9 @@ struct HomeView: View {
 	/// hero (iOS 17+): swipes write it, auto-advance/dots read
 	/// _heroPage, and the pager keeps the two in sync.
 	@State private var _heroScrollID: String?
+	/// Wrap last→first snaps instead of springing backwards
+	/// through every page.
+	@State private var _heroWrapSnap = false
 	/// Page the ambient background is showing. It lags _heroPage
 	/// until the swipe settles: crossfading a full-screen blurred
 	/// layer mid-swipe, while the pager is also compositing, was
@@ -229,6 +254,129 @@ struct HomeView: View {
 		}
 		/// Real download count from the source, when it has one.
 		let downloads: Int64?
+		/// Name with version suffixes/punctuation stripped, so
+		/// "Feather" and "feather_v1.4.1" dedupe as one app.
+		var normalizedName: String {
+			var s = nameLower
+			for sep in ["_v", "-v", " v", "_", "-"] {
+				if let r = s.range(of: sep) {
+					let tail = s[r.upperBound...]
+					if tail.first?.isNumber == true { s = String(s[..<r.lowerBound]); break }
+				}
+			}
+			return s.filter { $0.isLetter || $0.isNumber }
+		}
+	}
+
+
+	/// Games to Try admits REAL games only, built on actual
+	/// games-library signals — never "any app that landed in
+	/// the section". The old test (category contains "game"
+	/// OR category is any App Store genre) leaked badly:
+	/// Music / Family / Sports / Card are ordinary app
+	/// categories too, so music players and sports apps
+	/// qualified, and tools/emulators misfiled under "Games"
+	/// by a source qualified as well. Strict evidence now:
+	/// an explicit Games category or an unambiguous game
+	/// genre, ambiguous genres only with a game signal in
+	/// the name/description, and a hard veto for known
+	/// non-games (signers, stores, emulators, tweaks,
+	/// downloaders, utilities) whatever the source claims.
+	/// App Store top-games chart matches bypass the category
+	/// requirement in _applyTopChartsIfNeeded (Apple's games
+	/// chart IS the games library) but never the veto.
+	private static func _isRealGame(_ e: Entry, chartMatched: Bool = false) -> Bool {
+		let category = (e.app.category ?? "")
+			.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+		let name = e.nameLower
+		let text = name + " " + e.subtitle.lowercased()
+		func hasToken(_ haystack: String, _ tokens: [String]) -> Bool {
+			let words = Set(haystack.split { !$0.isLetter && !$0.isNumber }
+				.map(String.init))
+			return tokens.contains { words.contains($0) }
+		}
+		// Hard veto: known non-game tools by name, and
+		// tool/emulator wording in the name itself. An
+		// emulator is not a game, a signer/store/downloader
+		// is not a game, however a source files it.
+		let vetoNames: Set<String> = [
+			"feather", "esign", "gbox", "scarlet", "altstore",
+			"sidestore", "trollstore", "livecontainer", "utm",
+			"dolphin", "ppsspp", "delta", "provenance",
+			"retroarch", "folium", "manicemu", "ignited",
+			"aethersx2", "playcover", "whisky", "ryujinx",
+			"yuzu", "cemu", "xenia", "rpcs3", "pcsx2",
+			"signulous", "appdb", "ipasigner", "zsign",
+			"filza", "icleaner", "cercube", "uYouPlus".lowercased(),
+		]
+		if vetoNames.contains(e.normalizedName) { return false }
+		if hasToken(name, ["emulator", "signer", "signing",
+						   "sideload", "sideloading", "jailbreak",
+						   "tweak", "tweaks", "injector",
+						   "downloader", "installer", "certificate",
+						   "certificates", "vpn", "cleaner",
+						   "wallpaper", "wallpapers", "ringtone",
+						   "ringtones", "keyboard", "launcher",
+						   "gamepad", "controller"]) {
+			return false
+		}
+		// Description says what it is: an emulator/signing/
+		// sideloading tool, even with a clean name.
+		if text.contains("emulator for") || text.contains("sign apps")
+			|| text.contains("sign ipa") || text.contains("sideload")
+			|| text.contains("inject tweak")
+			|| text.contains("install ipa") {
+			return false
+		}
+		// Apple's top-games chart is itself the games
+		// library: a bundle-ID chart match needs no
+		// category evidence (sources file chart games
+		// under Entertainment all the time). The tool/
+		// emulator vetoes above still apply.
+		if chartMatched { return true }
+		// Non-game categories veto outright.
+		let nonGameCategories: Set<String> = [
+			"utilities", "utility", "productivity", "social",
+			"social networking", "finance", "business",
+			"developer tools", "education", "reference",
+			"photo & video", "photography", "health & fitness",
+			"lifestyle", "news", "weather", "travel",
+			"navigation", "books", "medical", "food & drink",
+			"shopping", "entertainment", "tweaks", "emulators",
+			"apps", "app", "tools", "other", "miscellaneous",
+		]
+		if nonGameCategories.contains(category) { return false }
+		// Explicit games filing: "Games", "Game", or a
+		// category whose words include games/game (e.g.
+		// "Games & Entertainment" still counts only when
+		// games leads — entertainment-led filing is apps).
+		if category == "games" || category == "game"
+			|| category.hasPrefix("games ") || category.hasPrefix("games&")
+			|| category.hasPrefix("games/") {
+			return true
+		}
+		// Unambiguous App Store game genres: these words
+		// are not ordinary app categories.
+		let gameGenres: Set<String> = [
+			"arcade", "puzzle", "racing", "role playing",
+			"role-playing", "rpg", "strategy", "trivia",
+			"casino", "dice", "simulation",
+		]
+		if gameGenres.contains(category) { return true }
+		// Ambiguous genres (also plain app categories):
+		// only with a corroborating game signal in the
+		// name/description.
+		let ambiguousGenres: Set<String> = [
+			"action", "adventure", "board", "card", "family",
+			"music", "sports", "word",
+		]
+		if ambiguousGenres.contains(category) {
+			return hasToken(text, ["game", "games",
+								   "level", "levels", "quest",
+								   "battle", "racing", "puzzle",
+								   "multiplayer", "gameplay"])
+		}
+		return false
 	}
 
 	/// One top source with its newest apps (App Store-style 3-row
@@ -640,10 +788,16 @@ struct HomeView: View {
 			typealias GameGroup = (entry: Entry, category: String,
 				copies: Int, featured: Bool, downloads: Int64)
 			var gameGroups: [String: GameGroup] = [:]
+			var gameNameKeys: [String: String] = [:]
 			for e in entries {
 				let cat = category(of: e)
-				guard isGameCategory(cat) else { continue }
-				let key = heroKey(e)
+				// Real games only (strict classifier), and
+				// deduped by normalized name as well as
+				// bundle: the same game re-uploaded under
+				// another bundle/name variant is one game.
+				guard HomeView._isRealGame(e) else { continue }
+				let key = gameNameKeys[e.normalizedName] ?? heroKey(e)
+				gameNameKeys[e.normalizedName] = key
 				let downloads = e.downloads ?? 0
 				guard var group = gameGroups[key] else {
 					gameGroups[key] = (e, heroCategory(cat, game: true),
@@ -718,28 +872,61 @@ struct HomeView: View {
 			// from App Store top charts matched to the catalog,
 			// then newest. Keep 30 candidates so hiding apps
 			// still leaves ten visible.
+			// Dedupe by bundle AND normalized name (same app
+			// re-uploaded as feather_v1.4.1 is still Feather),
+			// keeping the copy with most downloads, then newest.
 			var bestByKey: [String: Entry] = [:]
 			for e in entries {
-				let key = (e.app.id ?? e.appKey).lowercased()
-				if let existing = bestByKey[key] {
-					if (e.downloads ?? -1) > (existing.downloads ?? -1)
-						|| ((e.downloads ?? -1) == (existing.downloads ?? -1) && e.date > existing.date) {
-						bestByKey[key] = e
-					}
-				} else { bestByKey[key] = e }
+				for key in [(e.app.id ?? e.appKey).lowercased(), "n:" + e.normalizedName] {
+					if let existing = bestByKey[key] {
+						if (e.downloads ?? -1) > (existing.downloads ?? -1)
+							|| ((e.downloads ?? -1) == (existing.downloads ?? -1) && e.date > existing.date) {
+							bestByKey[key] = e
+						}
+					} else { bestByKey[key] = e }
+				}
 			}
-			let distinct = Array(bestByKey.values)
+			var distinctSeen = Set<String>()
+			let distinct = bestByKey.values.filter {
+				distinctSeen.insert(($0.app.id ?? $0.appKey).lowercased() + "|" + $0.normalizedName).inserted
+			}
 			let counted = distinct.filter { ($0.downloads ?? 0) > 0 }
 				.sorted {
 					if $0.downloads != $1.downloads { return ($0.downloads ?? 0) > ($1.downloads ?? 0) }
 					return $0.date > $1.date
 				}
-			var topSeen = Set<String>()
-			for e in counted + byDate {
-				let key = (e.app.id ?? e.appKey).lowercased()
-				guard topSeen.insert(key).inserted else { continue }
-				out.top10.append(e)
-				if out.top10.count >= 30 { break }
+			// Candidate pool: counted (most-downloaded) first,
+			// then newest; greedy pick with a per-source penalty
+			// so one source can't fill the shelf, plus a small
+			// deterministic daily jitter so the line-up rotates
+			// day to day instead of staying fixed.
+			let daySeed = Int(Date.now.timeIntervalSince1970 / 86400)
+			func jitter(_ e: Entry) -> Double {
+				var h = daySeed
+				for u in e.normalizedName.utf8 { h = h &* 31 &+ Int(u) }
+				return Double(abs(h) % 100) / 100.0 * 6
+			}
+			var topPool: [(entry: Entry, base: Double)] = []
+			var topPoolSeenB = Set<String>(); var topPoolSeenN = Set<String>()
+			for (i, e) in (counted + byDate).enumerated() {
+				let b = (e.app.id ?? e.appKey).lowercased()
+				guard topPoolSeenB.insert(b).inserted, topPoolSeenN.insert(e.normalizedName).inserted else { continue }
+				// Counted apps keep a strong lead (most-downloaded
+				// logic); newest fillers follow by recency rank.
+				let base = i < counted.count ? 1000.0 - Double(i) * 10 : 500.0 - Double(i - counted.count)
+				topPool.append((e, base + jitter(e)))
+				if topPool.count >= 60 { break }
+			}
+			var topSourcePicks: [String: Int] = [:]
+			while out.top10.count < 30, !topPool.isEmpty {
+				var best = 0; var bestScore = -Double.infinity
+				for (i, cand) in topPool.enumerated() {
+					let score = cand.base - Double(topSourcePicks[cand.entry.sourceKey] ?? 0) * 25
+					if score > bestScore { bestScore = score; best = i }
+				}
+				let picked = topPool.remove(at: best).entry
+				topSourcePicks[picked.sourceKey, default: 0] += 1
+				out.top10.append(picked)
 			}
 			var bySource: [String: [Entry]] = [:]
 			var counts: [String: Int] = [:]
@@ -868,10 +1055,10 @@ struct HomeView: View {
 						}
 					} else { byBundle[id] = e }
 				}
-				if byName[e.nameLower] == nil { byName[e.nameLower] = e }
+				if byName[e.normalizedName] == nil { byName[e.normalizedName] = e }
 			}
 			func key(_ e: Entry) -> String {
-				(e.app.id ?? e.appKey).lowercased()
+				(e.app.id ?? e.appKey).lowercased() + "|" + e.normalizedName
 			}
 			var top: [Entry]?
 			if !chart.isEmpty {
@@ -883,7 +1070,7 @@ struct HomeView: View {
 				counted.forEach(push)
 				for item in chart where result.count < 30 {
 					if let e = byBundle[item.bundleID]
-						?? byName[item.name.lowercased()] { push(e) }
+						?? byName[item.name.lowercased().filter { $0.isLetter || $0.isNumber }] { push(e) }
 				}
 				currentTop.forEach { if result.count < 30 { push($0) } }
 				if result.count > counted.count { top = result }
@@ -892,12 +1079,24 @@ struct HomeView: View {
 			if !gamesChart.isEmpty {
 				var result: [Entry] = []
 				var seen = Set<String>()
+				var seenNames = Set<String>()
 				func push(_ e: Entry) {
+					guard seenNames.insert(e.normalizedName).inserted else { return }
 					if seen.insert(key(e)).inserted { result.append(e) }
 				}
 				for item in gamesChart where result.count < 30 {
-					if let e = byBundle[item.bundleID]
-						?? byName[item.name.lowercased()] { push(e) }
+					// Bundle-ID chart match: Apple's games
+					// chart is the evidence (veto still
+					// applies). Name-only match: must pass
+					// the strict real-game classifier, so a
+					// non-game app sharing a game's name
+					// never leaks into the section.
+					if let e = byBundle[item.bundleID] {
+						if HomeView._isRealGame(e, chartMatched: true) { push(e) }
+					} else if let e = byName[item.name.lowercased().filter { $0.isLetter || $0.isNumber }],
+							  HomeView._isRealGame(e) {
+						push(e)
+					}
 				}
 				currentGames.forEach { if result.count < 30 { push($0) } }
 				// Only publish when the chart actually
@@ -925,8 +1124,10 @@ struct HomeView: View {
 	var body: some View {
 		ZStack {
 		NavigationStack {
+			ScrollViewReader { scrollProxy in
 			ScrollView {
 				LazyVStack(alignment: .leading, spacing: 0) {
+					Color.clear.frame(height: 0).id("wasmHomeTop")
 					// Pre-iOS 18 overscroll marker (iOS 18+
 					// reads exact scroll geometry instead).
 					if #unavailable(iOS 18.0) {
@@ -998,8 +1199,10 @@ struct HomeView: View {
 				}
 			}
 			.navigationBarHidden(true)
-			.sheet(isPresented: $_showSelfUpdate) {
-				if let update = _selfUpdate.available { SelfUpdateSheet(release: update) }
+			.overlay {
+				if _showSelfUpdate, let update = _selfUpdate.available {
+					SelfUpdateSheet(release: update, onClose: { _showSelfUpdate = false })
+				}
 			}
 			// Keyed by the source set: an unkeyed task ran once,
 			// possibly before FetchRequest delivered any sources,
@@ -1010,11 +1213,17 @@ struct HomeView: View {
 			}
 			.task(id: _sourcesKey) { await _rebuildSections() }
 			.onAppear { _loadCustomBg() }
+			.onReceive(TabSelectionObserver.shared.$homeRetapped.dropFirst()) { _ in
+				withAnimation(.easeInOut(duration: 0.45)) {
+					scrollProxy.scrollTo("wasmHomeTop", anchor: .top)
+				}
+			}
 			.onChange(of: _bgRevision) { _ in _loadCustomBg() }
 			.onChange(of: _bgPath) { _ in _loadCustomBg() }
 			.onChange(of: _heroRotation) { _ in _persistHeroSnapshot() }
 			.onChange(of: _heroPage) { _ in
 				if !_hero.isEmpty { HomeHeroSnapshotStore.savePage(_heroPage) }
+			}
 			}
 		}
 		}
@@ -1637,18 +1846,7 @@ struct HomeView: View {
 					ForEach(Array(ids.enumerated()), id: \.element) { index, id in
 						content(index)
 							.frame(width: pageWidth, height: _heroHeight)
-							.scrollTransition(.interactive, axis: .horizontal) { view, phase in view } // simplified
-							/*
-								// Gentle native-feeling pass: a whisper of
-								// parallax/scale/fade tied 1:1 to the
-								// finger — the old 30pt/4.5%/30% stack
-								// read as the page shrinking away.
-								let amount = _reduceMotion ? 0 : abs(phase.value)
-								view
-									.opacity(1 - amount * 0.16)
-									.scaleEffect(1 - amount * 0.018)
-									.offset(x: phase.value * (_reduceMotion ? 0 : -16))
-							} */
+							.modifier(_HeroPageTransition(reduceMotion: _reduceMotion))
 							.id(id)
 					}
 				}
@@ -1674,8 +1872,13 @@ struct HomeView: View {
 				// Programmatic turn (auto-advance): spring the
 				// scroll position to the same page.
 				guard ids.indices.contains(page), _heroScrollID != ids[page] else { return }
-				withAnimation(.smooth(duration: 0.65, extraBounce: 0)) {
+				if _heroWrapSnap {
+					_heroWrapSnap = false
 					_heroScrollID = ids[page]
+				} else {
+					withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
+						_heroScrollID = ids[page]
+					}
 				}
 			}
 			.onChange(of: ids) { newIDs in
@@ -1736,7 +1939,7 @@ struct HomeView: View {
 				}
 				.padding(.bottom, 18)
 				.allowsHitTesting(false)
-				.animation(_reduceMotion ? nil : .smooth(duration: 0.45, extraBounce: 0), value: _heroPage)
+				.animation(_reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.82), value: _heroPage)
 				.accessibilityHidden(true)
 			}
 		}
@@ -1808,6 +2011,7 @@ struct HomeView: View {
 		// iOS 16 animates its own selection).
 		do {
 			if _heroPage >= _hero.count - 1 {
+				_heroWrapSnap = true
 				_heroPage = 0
 				if _heroPool.count > 10 {
 					_markHeroSeen(_hero)
@@ -1933,7 +2137,7 @@ struct HomeView: View {
 								   startPoint: .topLeading, endPoint: .bottomTrailing)
 					if let image {
 						if item.isIconArtwork {
-							if _heroArtworkStyle == .icons {
+							if _heroArtworkStyle == .icons || image.size.width * image.scale < 700 {
 								_HeroIconTileImage(image: image, pageWidth: pageWidth)
 									.offset(y: -86)
 							} else {
@@ -1942,7 +2146,7 @@ struct HomeView: View {
 									.offset(y: -86)
 							}
 						} else {
-							Image(uiImage: image).resizable().scaledToFill()
+							Image(uiImage: image).resizable().interpolation(.high).scaledToFill()
 								.frame(width: pageWidth, height: _heroHeight, alignment: .top)
 						}
 					}
@@ -1950,8 +2154,8 @@ struct HomeView: View {
 				.frame(width: pageWidth, height: _heroHeight)
 				.clipped()
 				LinearGradient(
-					colors: [.black.opacity(0.45), .clear, .clear,
-							 .black.opacity(0.55), .black.opacity(0.78)],
+					colors: [.black.opacity(0.28), .clear, .clear,
+							 .black.opacity(0.38), .black.opacity(0.60)],
 					startPoint: .top, endPoint: .bottom)
 			}
 			.mask(
@@ -1998,8 +2202,8 @@ struct HomeView: View {
 				// which read as a weak, stuttering transition.
 				_heroArtwork(entry, pageWidth: pageWidth)
 				LinearGradient(
-					colors: [.black.opacity(0.45), .clear, .clear,
-							 .black.opacity(0.55), .black.opacity(0.78)],
+					colors: [.black.opacity(0.28), .clear, .clear,
+							 .black.opacity(0.38), .black.opacity(0.60)],
 					startPoint: .top, endPoint: .bottom)
 			}
 			// Full-bleed melts into the matching ambient background
@@ -2051,14 +2255,14 @@ struct HomeView: View {
 			// centre-cropping it away.
 			LazyImage(url: shot, transaction: Transaction(animation: _reduceMotion ? nil : .easeOut(duration: 0.35))) { state in
 				if let image = state.image {
-					image.resizable().scaledToFill()
+					image.resizable().interpolation(.high).scaledToFill()
 						.frame(width: pageWidth, height: _heroHeight, alignment: .top)
 						.transition(.opacity)
 				} else {
 					_heroArtworkFallback(entry, pageWidth: pageWidth)
 				}
 			}
-			.processors([.resize(width: 720)])
+			.processors([.resize(width: 1170)])
 			.frame(width: pageWidth, height: _heroHeight, alignment: .top)
 			.clipped()
 			.allowsHitTesting(false)
@@ -2541,7 +2745,7 @@ struct HomeView: View {
 				.background(base, in: UnevenRoundedRectangle(topLeadingRadius: 24, bottomLeadingRadius: 0, bottomTrailingRadius: 16, topTrailingRadius: 0, style: .continuous))
 		}
 		.clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-		.shadow(color: .black.opacity(0.2), radius: 12, y: 6)
+		.shadow(color: .black.opacity(0.16), radius: 6, y: 3)
 		// Link sits behind the card so the Get pill stays tappable.
 		if let linkedApp {
 			card.background {
@@ -3677,7 +3881,7 @@ private struct _HeroIcon: View {
 	var body: some View {
 		Group {
 			if let _image {
-				if style == .icons {
+				if style == .icons || _image.size.width * _image.scale < 700 {
 					_HeroIconTileImage(image: _image, pageWidth: pageWidth)
 						.transition(.opacity)
 				} else {
@@ -3701,7 +3905,7 @@ private struct _HeroIcon: View {
 			urls.append(artwork)
 		}
 		for url in urls {
-			let request = ImageRequest(url: url, processors: [.resize(width: 900)])
+			let request = ImageRequest(url: url, processors: [.resize(width: 1280)])
 			if let image = try? await ImagePipeline.shared.image(for: request) {
 				guard !Task.isCancelled else { return }
 				_image = image
@@ -3720,13 +3924,13 @@ private struct _HeroIcon: View {
 				.frame(width: 140, height: 140)
 				.background(.white.opacity(0.14),
 							in: RoundedRectangle(cornerRadius: 34, style: .continuous))
-				.shadow(color: .black.opacity(0.35), radius: 24, y: 12)
+				.shadow(color: .black.opacity(0.3), radius: 12, y: 6)
 		} else {
 			Text(String(entry.name.prefix(1)).uppercased())
 				.font(.wasm(size: pageWidth * 0.92, weight: .heavy))
 				.foregroundStyle(.white.opacity(0.92))
 				.frame(width: pageWidth * 1.28, height: pageWidth * 1.28)
-				.shadow(color: .black.opacity(0.35), radius: 24, y: 12)
+				.shadow(color: .black.opacity(0.3), radius: 12, y: 6)
 		}
 	}
 }
@@ -3753,7 +3957,7 @@ private struct _HeroIconTileImage: View {
 			Image(uiImage: image).resizable().scaledToFit()
 				.frame(width: 140, height: 140)
 				.clipShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
-				.shadow(color: .black.opacity(0.35), radius: 24, y: 12)
+				.shadow(color: .black.opacity(0.3), radius: 12, y: 6)
 		}
 		.allowsHitTesting(false)
 	}
@@ -3766,7 +3970,13 @@ private struct _HeroIconArtworkImage: View {
 	let image: UIImage
 	let pageWidth: CGFloat
 
-	private var _size: CGFloat { pageWidth * 1.28 }
+	private var _size: CGFloat {
+		// Never blow a small icon up past ~1.25x its pixels at
+		// @3x: a 1024px icon caps near 427pt instead of 499pt,
+		// so the symbol stays crisp instead of pixelated.
+		let pixels = image.size.width * image.scale
+		return min(pageWidth * 1.28, max(pageWidth * 0.72, pixels / 2.4))
+	}
 
 	var body: some View {
 		ZStack {
@@ -3783,7 +3993,7 @@ private struct _HeroIconArtworkImage: View {
 			// The symbol itself, cropped by the hero edges and
 			// dissolved into the field — no tile, no border,
 			// no shadow box.
-			Image(uiImage: image).resizable().scaledToFill()
+			Image(uiImage: image).resizable().interpolation(.high).scaledToFill()
 				.frame(width: _size, height: _size)
 				.saturation(1.08)
 				.blendMode(_blendMode)
@@ -3900,16 +4110,19 @@ private struct _Top10Poster: View {
 			// loads, and the fallback itself when none exists.
 			LinearGradient(colors: [_tint, WasmHomeTheme.navy],
 						   startPoint: .topLeading, endPoint: .bottomTrailing)
+			// Icon artwork on the app colour ALWAYS underneath:
+			// a poster that is still loading or failed (the old
+			// blank-gradient bug — failure was never recorded)
+			// can never leave an empty poster.
+			_fallback
 			if let url = _posterURL {
 				LazyImage(url: url) { state in
 					if let image = state.image {
 						image.resizable().scaledToFill()
 					}
 				}
-				.processors([.resize(width: 420)])
+				.processors([.resize(width: 516)])
 				.transition(.opacity)
-			} else {
-				_fallback
 			}
 			// Bottom shade only, so the rank reads; artwork
 			// stays clean everywhere else.
@@ -3971,8 +4184,8 @@ private struct _Top10Poster: View {
 						_letter
 					}
 				}
-				.processors([.resize(width: 288)])
-				.frame(width: 96, height: 96)
+				.processors([.resize(width: 384)])
+				.frame(width: 118, height: 118)
 				.clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
 				.overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
 					.strokeBorder(.white.opacity(0.25), lineWidth: 0.7))

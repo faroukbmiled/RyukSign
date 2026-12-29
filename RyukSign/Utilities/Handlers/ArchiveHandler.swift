@@ -32,6 +32,14 @@ final class ArchiveHandler: NSObject {
 	}
 	
 	func move() async throws {
+		// Copying the whole bundle must not block the main actor
+		// (the update card froze for the duration).
+		try await Task.detached(priority: .userInitiated) { [self] in
+			try _moveSync()
+		}.value
+	}
+
+	private func _moveSync() throws {
 		try AppOffload.requireFiles(of: _app)
 		guard let appUrl = Storage.shared.getAppDirectory(for: _app) else {
 			throw SigningFileHandlerError.appNotFound

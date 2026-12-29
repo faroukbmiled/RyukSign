@@ -152,7 +152,7 @@ struct TelegramChatSummary: Identifiable, Hashable, Codable {
 	let id: Int64
 	let title: String
 	let isChannel: Bool
-	let fileCount: Int
+	var fileCount: Int
 	var photoPath: String? = nil   // cached original channel photo (small variant)
 }
 
@@ -490,6 +490,19 @@ final class LiveTelegramClient: TelegramClientAdapter {
 				continue
 			}
 		}
+		// Real file count per channel/group: TDLib totalCount for document
+		// search (actual count, not loaded page size), fetched in parallel.
+		await withTaskGroup(of: (Int64, Int).self) { group in
+			for summary in out {
+				group.addTask {
+					let page = try? await api.searchChatMessages(chatId: summary.id, filter: .searchMessagesFilterDocument, fromMessageId: 0, limit: 1, offset: 0, query: "", senderId: nil, topicId: nil)
+					return (summary.id, page?.totalCount ?? summary.fileCount)
+				}
+			}
+			for await (chatId, count) in group {
+				if let i = out.firstIndex(where: { $0.id == chatId }) { out[i].fileCount = count }
+			}
+		}
 		// Original channel photos (small 160px variant), cached on device.
 		await withTaskGroup(of: (Int64, String?).self) { group in
 			for summary in out {
@@ -727,6 +740,7 @@ final class TelegramFilesModel: ObservableObject {
 	@Published var needsLogin = false
 	var hasSavedSession: Bool { credentials.hasSavedSession }
 	private var restoreTask: Task<Void, Never>?
+	private var _autoRefreshTask: Task<Void, Never>?
 	@Published var downloadProgress: [Int64: Double] = [:]   // message id -> 0...1
 	private var _progressPublishedAt: [Int64: Foundation.Date] = [:]
 	/// Downloads already running, keyed chat+message like the
@@ -773,7 +787,7 @@ final class TelegramFilesModel: ObservableObject {
 				self.isConnected = true
 				self.needsLogin = false
 				self.chats = try await self.client.channels()
-				self.cacheChats()
+				self.cacheChats(); self.startAutoRefresh()
 				// Runs after this task's defer clears isRestoring (MainActor order).
 				Task { await self.checkPinnedChannelsForNewFiles() }
 			} catch TelegramError.needCode, TelegramError.needPassword, TelegramError.closed {
@@ -785,13 +799,28 @@ final class TelegramFilesModel: ObservableObject {
 		}
 	}
 
+	/// Channels keep updating continuously while connected (every 60s),
+	/// so new files/counts appear without manual pull-to-refresh.
+	func startAutoRefresh() {
+		guard _autoRefreshTask == nil else { return }
+		_autoRefreshTask = Task { [weak self] in
+			while !Task.isCancelled {
+				try? await Task.sleep(nanoseconds: 60_000_000_000)
+				guard let self, self.isConnected else { continue }
+				if let fresh = try? await self.client.channels() {
+					self.chats = fresh; self.cacheChats()
+				}
+			}
+		}
+	}
+
 	func connect(code: String?, password: String? = nil) async {
 		errorMessage = nil
 		do {
 			try await client.login(credentials: credentials, code: code, password: password)
 			credentials.hasSavedSession = true
 			isConnected = true; needsLogin = false
-			chats = try await client.channels(); cacheChats()
+			chats = try await client.channels(); cacheChats(); startAutoRefresh()
 			Task { await checkPinnedChannelsForNewFiles() }
 		} catch {
 			if case TelegramError.needCode = error { needsLogin = true }

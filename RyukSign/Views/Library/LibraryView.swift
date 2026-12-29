@@ -27,6 +27,7 @@ struct LibraryView: View {
     @State private var _editMode: EditMode = .inactive
     @State private var _batchRequest: BatchRequest?
 
+    @State private var _pullRefresh = HomePullRefreshModel()
     @State private var _searchText = ""
     @State private var _selectedScope: Scope = .all
     @AppStorage("RyukSign.librarySort") private var _sortRaw = ""
@@ -112,10 +113,6 @@ struct LibraryView: View {
         return expiration.timeIntervalSinceNow < 30 * 24 * 3600
     }
 
-    private var _sortLabel: String {
-        if _sortRaw == Self._updatesFirst { return .localized("Updates First") }
-        return _sort?.label ?? String.localized("Manual")
-    }
 
     // MARK: Body
     var body: some View {
@@ -211,11 +208,12 @@ struct LibraryView: View {
     private var mainContent: some View {
         ScrollViewReader { proxy in
             NBListAdaptable {
+                WasmPullMarker(model: _pullRefresh, space: "wasmLibraryScroll")
                 appsListContent
             }
             .searchable(text: $_searchText, placement: .platform())
             .scrollDismissesKeyboard(.interactively)
-            .refreshable { await _refresh() }
+            .wasmPullRefresh(model: _pullRefresh, space: "wasmLibraryScroll") { await _refresh() }
             .onAppear {
                 scrollProxy = proxy
             }
@@ -247,7 +245,6 @@ struct LibraryView: View {
                     _updatesCapsule
                 }
                 _scopePicker
-                _sortRow
             }
         }
         .listRowBackground(Color.clear)
@@ -484,6 +481,20 @@ struct LibraryView: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 11)
             .wasmGlassButton(corner: 16, tone: .adaptiveSurface)
+            // Whole card tinted by certificate status:
+            // healthy green, expiring orange, revoked/
+            // expired red, none indigo — tasteful glass wash
+            // + status border, text stays readable.
+            .overlay {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(color.opacity(0.16))
+                    .allowsHitTesting(false)
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(color.opacity(0.45), lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
         }
         .buttonStyle(.borderless)
         .accessibilityLabel(Text(verbatim: .localized("Certificate") + ", " + title + ", " + subtitle
@@ -493,6 +504,10 @@ struct LibraryView: View {
 
     /// Updates capsule (G): one clear-glass row, tap jumps to
     /// the Updates scope. Hidden while already there.
+    /// Colours inverted against the page (black glass +
+    /// white text in light mode, white glass + black text
+    /// in dark) so the card stands out from the
+    /// page-matching certificate card above it.
     private var _updatesCapsule: some View {
         Button {
             withAnimation { _expiringOnly = false; _selectedScope = .updates }
@@ -505,16 +520,16 @@ struct LibraryView: View {
                      ? String.localized("Update Available")
                      : String.localized("%lld Updates", arguments: _updatesCount))
                     .font(.wasm(.subheadline).weight(.semibold))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Color.wasmAction)
                     .lineLimit(1)
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.right")
                     .font(.wasm(.caption).weight(.bold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.wasmAction.opacity(0.55))
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 11)
-            .wasmGlassButton(corner: 16, tone: .adaptiveSurface)
+            .wasmGlassButton(corner: 16, tone: .adaptive)
         }
         .buttonStyle(.borderless)
     }
@@ -540,51 +555,6 @@ struct LibraryView: View {
     private func _refresh() async {
         await SourcesViewModel.shared.fetchSources(Storage.shared.getSources(), refresh: true)
         await AppUpdateChecker.shared.recompute()
-    }
-
-    private var _sortRow: some View {
-        Menu {
-            Picker(String.localized("Sort By"), selection: $_sortRaw) {
-                Label(String.localized("Manual"), systemImage: "hand.draw").tag("")
-                Label(String.localized("Updates First"), systemImage: "arrow.down.circle").tag(Self._updatesFirst)
-                ForEach(ItemSortOption.allCases) { option in
-                    Label(option.label, systemImage: option.systemImage).tag(option.rawValue)
-                }
-            }
-            .pickerStyle(.menu)
-            Section {
-                Toggle(isOn: $_showsUpdates) {
-                    Label(String.localized("Show Updates"), systemImage: "arrow.down.circle")
-                }
-                Toggle(isOn: $_expiringOnly) {
-                    Label(String.localized("Expiring"), systemImage: "clock.badge.exclamationmark")
-                }
-            }
-            Section {
-                Button(String.localized("Refresh"), systemImage: "arrow.clockwise") {
-                    Task { await _refresh() }
-                }
-            }
-            Section {
-                Button(String.localized("History"), systemImage: "clock") {
-                    _isHistoryPresenting = true
-                }
-            }
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "arrow.up.arrow.down")
-                Text(verbatim: .localized("Sorted by %@", arguments: _sortLabel))
-                    .lineLimit(1)
-                Image(systemName: "chevron.down").font(.wasm(.caption2))
-                Spacer()
-            }
-            .font(.wasm(.caption).weight(.medium))
-            .foregroundStyle(.secondary)
-            // Full-width, finger-sized tap target: caption text
-            // alone was a ~20pt row and the spacer was dead space.
-            .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
-            .contentShape(Rectangle())
-        }
     }
 
     // MARK: Empty State View

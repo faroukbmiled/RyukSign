@@ -12,6 +12,7 @@ import UIKit
 struct UpdatesSettingsView: View {
 	@ObservedObject private var _manager = SelfUpdateManager.shared
 	@AppStorage("Feather.selfUpdateAutoCheck") private var _autoCheck: Bool = true
+	@AppStorage("wasm.selfUpdate.preDownload") private var _preDownload: Bool = true
 	@AppStorage(Storage.selfUpdateCertificateKey) private var _certUUID: String = ""
 	@AppStorage("Feather.selfUpdateMethod") private var _method: Int = 1
 
@@ -31,8 +32,10 @@ struct UpdatesSettingsView: View {
 				.settingsAnchor(String.localized("All Versions"))
 			}
 		}
-		.sheet(item: $_selected) { release in
-			SelfUpdateSheet(release: release, offersReminders: false)
+		.overlay {
+			if let release = _selected {
+				SelfUpdateSheet(release: release, offersReminders: false, onClose: { _selected = nil })
+			}
 		}
 		.task { await _manager.check() }
 	}
@@ -94,6 +97,16 @@ struct UpdatesSettingsView: View {
 				Toggle(String.localized("Automatic Update Checks"), isOn: $_autoCheck)
 					.settingsAnchor(String.localized("Automatic Update Checks"))
 				HStack(spacing: 6) {
+					Toggle(String.localized("Download Updates in Background"), isOn: $_preDownload)
+					NewTag(setting: "selfUpdate.preDownload")
+				}
+				.settingsAnchor(String.localized("Download Updates in Background"))
+				.onChange(of: _preDownload) { enabled in
+					// Route through the manager so turning it on
+					// starts the download and off cancels/deletes it.
+					_manager.isPreDownloadEnabled = enabled
+				}
+				HStack(spacing: 6) {
 					Label(String.localized("WasmSign closes itself after you tap Install, so the update applies."), systemImage: "power")
 						.font(.wasm(.footnote))
 						.foregroundStyle(.secondary)
@@ -117,6 +130,7 @@ struct UpdatesSettingsView: View {
 						 ? String.localized("Server: the update is signed on-device, served by WasmSign's built-in local server, and iOS installs it after its prompt. No pairing file needed, and your certificate never leaves the device. Server type (Fully Local / Semi Local) is in Installation settings.")
 						 : String.localized("IDevice: the update is signed on-device and installed over a pairing file."))
 					Text(verbatim: .localized("Sign with the certificate you first installed WasmSign with, or iOS won't update it in place."))
+					Text(verbatim: .localized("Background download fetches the update as soon as it is found, so tapping Update only signs and installs. It uses data even if you update later; the file is deleted after use and never stays in the Library."))
 				}
 			}
 
@@ -126,7 +140,7 @@ struct UpdatesSettingsView: View {
 						LocalDevVPNRows()
 					}
 					if !_manager.hasPairing {
-						Label(String.localized("IDevice updates need a pairing file. Set it up in Installation settings; without it the signed update stays ready in the Library."), systemImage: "exclamationmark.triangle.fill")
+						Label(String.localized("IDevice updates need a pairing file. Set it up in Installation settings; update files are deleted after use and never stay in the Library."), systemImage: "exclamationmark.triangle.fill")
 							.font(.wasm(.footnote))
 							.foregroundStyle(.secondary)
 					}
