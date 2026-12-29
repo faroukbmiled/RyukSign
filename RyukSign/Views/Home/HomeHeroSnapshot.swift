@@ -145,7 +145,7 @@ enum HomeHeroSnapshotStore {
 		guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
 			  let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, [
 				kCGImageSourceCreateThumbnailFromImageAlways: true,
-				kCGImageSourceThumbnailMaxPixelSize: 1170,
+				kCGImageSourceThumbnailMaxPixelSize: 780,
 				kCGImageSourceCreateThumbnailWithTransform: true
 			  ] as CFDictionary)
 		else { return nil }
@@ -162,7 +162,8 @@ enum HomeHeroSnapshotStore {
 	/// frame next launch) plus Nuke pipeline warming for every
 	/// URL handed in (visible window + next batch), so swiping
 	/// and the following rotation never wait on the network.
-	static func save(items: [HomeHeroSnapshotItem], page: Int, prefetchURLs: [URL]) {
+	static func save(items: [HomeHeroSnapshotItem], page: Int,
+					 prefetchURLs: [URL], iconStyle: Bool = false) {
 		guard !items.isEmpty else { return }
 		Task.detached(priority: .utility) {
 			let fm = FileManager.default
@@ -172,21 +173,23 @@ enum HomeHeroSnapshotStore {
 			// a time (sequential warming of ~20 hero images took
 			// longer than the rotation it was preparing for).
 			// The request must match the hero view's exactly —
-			// resize(width: 1170) — or the prefetch caches a
-			// full-size variant the view never asks for and the
-			// swipe still waits on the network. Visible window
-			// first at normal priority, next batch low.
+			// artwork resize(width: 780), icon tile 560 — or
+			// the prefetch caches a variant the view never
+			// asks for and the swipe still waits on the
+			// network. Visible window first at normal
+			// priority, next batch low.
 			var seen = Set<String>()
-			// Hero artwork (720) AND its ambient-background twin
-			// (80): the background now blends continuously with
-			// the swipe, so the neighbour's tiny blurred variant
-			// must already be cached or it pops in mid-blend.
+			// Hero picture AND its ambient-background twin
+			// (80): the background blends continuously with
+			// the swipe, so the neighbour's tiny variant must
+			// already be cached or it pops in mid-blend.
+			let heroWidth: CGFloat = iconStyle ? 560 : 780
 			let requests: [ImageRequest] = prefetchURLs.enumerated().flatMap { index, url -> [ImageRequest] in
 				guard seen.insert(url.absoluteString).inserted else { return [] }
 				return [
 					ImageRequest(
 						url: url,
-						processors: [.resize(width: 1170)],
+						processors: [.resize(width: heroWidth)],
 						priority: index < items.count ? .normal : .low
 					),
 					ImageRequest(
@@ -222,22 +225,20 @@ enum HomeHeroSnapshotStore {
 							// Stable across launches (String.hashValue is not).
 							var hash: UInt64 = 5381
 							for byte in raw.utf8 { hash = hash &* 33 &+ UInt64(byte) }
-							let name = item.isIconArtwork ? "hero-icon2-\(hash).jpg" : "hero2-\(hash).jpg"
+							let name = item.isIconArtwork ? "hero-icon3-\(hash).jpg" : "hero3-\(hash).jpg"
 							let file = directory.appendingPathComponent(name)
 							if fm.fileExists(atPath: file.path) {
 								return (index, name)
 							}
-							// Icon artwork is drawn across the full
-							// hero (style A), so it needs poster
-							// resolution, not tile resolution.
+							// Artwork fills the hero (780px);
+							// an icon is only a 140pt tile (560px).
+							let width: CGFloat = item.isIconArtwork ? 560 : 780
 							let request = ImageRequest(
 								url: url,
-								processors: [.resize(width: item.isIconArtwork ? 1280 : 1170)]
+								processors: [.resize(width: width)]
 							)
 							guard let image = try? await ImagePipeline.shared.image(for: request),
-								  let data = downscaledJPEG(
-									image, maxWidth: item.isIconArtwork ? 1280 : 1170
-								  ),
+								  let data = downscaledJPEG(image, maxWidth: width),
 								  (try? data.write(to: file, options: .atomic)) != nil
 							else { return nil }
 							return (index, name)

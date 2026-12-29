@@ -234,12 +234,13 @@ enum WasmHeroStyle: String, CaseIterable {
 	}
 }
 
-/// What fills the full hero. Full Artwork is style A: the
-/// app's screenshot — or, with no screenshot, its icon symbol
-/// enlarged past the hero edges and dissolved into its own
-/// colours — IS the artwork, poster-style. Icons keeps the
-/// classic look: the app icon as a centred tile over a blurred
-/// field of its own colours. Full Artwork is the default.
+/// What fills the full hero, two strictly distinct looks.
+/// Full Artwork: the real artwork image — the app's
+/// screenshot (or its source's header banner) — filling
+/// the whole hero; with no artwork, the app's tint field
+/// alone, never its icon enlarged. Icons: the app icon as
+/// a tile on a harmonious field of its own colours.
+/// Full Artwork is the default.
 enum WasmHeroArtworkStyle: String, CaseIterable {
 	case fullArtwork
 	case icons

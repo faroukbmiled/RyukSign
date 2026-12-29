@@ -118,12 +118,12 @@ struct HomePullRefreshIndicator: View {
 	@ObservedObject var model: HomePullRefreshModel
 	/// Distance from the screen top to the bell/profile row.
 	let topPadding: CGFloat
-	/// Black over hero artwork (light glass), inverted
-	/// action colour over the plain header.
+	/// White over hero artwork (clear glass), adaptive
+	/// primary ink over the plain header.
 	let onHero: Bool
 	@Environment(\.accessibilityReduceMotion) private var _reduceMotion
 
-	private var _tint: Color { onHero ? .black : .wasmAction }
+	private var _tint: Color { onHero ? .white : .primary }
 	private var _visible: Bool {
 		(model.phase != .idle && model.pull > 6)
 			|| model.phase == .refreshing || model.phase == .done
