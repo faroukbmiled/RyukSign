@@ -131,6 +131,27 @@ final class SigningHandler: NSObject {
 
 		try await _modifyDict(using: infoDictionary, with: _options, to: movedAppPath)
 
+		// Guarantee OPEN works: declare our unique scheme for
+		// the final signed bundle ID, so AppOpener can launch
+		// this exact copy through public UIApplication.open
+		// even if the app ships no scheme and iOS refuses the
+		// private workspace call. Respect an explicit removal.
+		if !isSelf, !_options.removeURLScheme,
+		   !(_options.infoPlistRemovals ?? []).contains("CFBundleURLTypes"),
+		   let finalID = infoDictionary["CFBundleIdentifier"] as? String, !finalID.isEmpty {
+			let scheme = AppOpener.openScheme(for: finalID)
+			var types = (infoDictionary["CFBundleURLTypes"] as? [[String: Any]]) ?? []
+			let declared = types.flatMap { ($0["CFBundleURLSchemes"] as? [String]) ?? [] }
+			if !declared.contains(scheme) {
+				types.append([
+					"CFBundleURLName": finalID,
+					"CFBundleURLSchemes": [scheme],
+				])
+				infoDictionary["CFBundleURLTypes"] = types
+				try infoDictionary.write(to: movedAppPath.appendingPathComponent("Info.plist"))
+			}
+		}
+
 		if isSelf {
 			_forceWasmSignIdentity(infoDictionary, in: movedAppPath)
 			try infoDictionary.write(to: movedAppPath.appendingPathComponent("Info.plist"))
