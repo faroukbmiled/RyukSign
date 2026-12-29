@@ -57,7 +57,7 @@ extension Color {
 /// `onDarkSurface` keeps a container over dark artwork
 /// black with white content.
 enum WasmGlassTone {
-    case adaptive, adaptiveSurface, onDark, onDarkSurface, updateGreen
+    case adaptive, adaptiveSurface, onDark, onDarkSurface, updateGreen, updateYellow
 
     var surface: Color {
         switch self {
@@ -66,6 +66,7 @@ enum WasmGlassTone {
         case .onDark: .white
         case .onDarkSurface: .black
         case .updateGreen: Color(red: 0.16, green: 0.78, blue: 0.42)
+        case .updateYellow: Color(red: 1.0, green: 0.84, blue: 0.20)
         }
     }
 
@@ -76,6 +77,7 @@ enum WasmGlassTone {
         case .onDark: .black
         case .onDarkSurface: .white
         case .updateGreen: .white
+        case .updateYellow: .black
         }
     }
 
@@ -86,8 +88,18 @@ enum WasmGlassTone {
         case .onDark: Color.black.opacity(0.14)
         case .onDarkSurface: Color.white.opacity(0.30)
         case .updateGreen: Color.green.opacity(0.45)
+        case .updateYellow: Color.orange.opacity(0.55)
         }
     }
+}
+
+extension Color {
+    /// Clear, harmonious See All colour (teal, readable both modes).
+    static let wasmSeeAll = Color(UIColor {
+        $0.userInterfaceStyle == .dark
+            ? UIColor(red: 0.25, green: 0.85, blue: 0.80, alpha: 1)
+            : UIColor(red: 0.0, green: 0.55, blue: 0.52, alpha: 1)
+    })
 }
 
 enum WasmHomeTheme {

@@ -13,6 +13,7 @@ final class TabSelectionObserver: ObservableObject {
 	@Published var selectedTab = TabBarPreferences.shared.resolvedLaunchTab
 	/// The extra tab, or a hidden one something links to
 	@Published var presentedTab: TabEnum?
+	@Published var showLibrarySettings = false
 	@Published var highlightedAppUUID: String?
 	@Published var sourcesRetapped = false
 	/// Tapping Home while already on Home: scroll Home to top.

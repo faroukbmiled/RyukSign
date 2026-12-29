@@ -157,6 +157,7 @@ struct RyukSignApp: App {
             // Live language + font switch on every surface: locale,
             // RTL/LTR direction and font design, rebuilding the tree
             // so String.localized values computed in bodies refresh.
+            .background(Color(uiColor: UIColor(named: "WasmSplashBackground") ?? .systemBackground).ignoresSafeArea())
             .wasmRootEnvironment()
             .overlay {
                 if _downloadDisplay == .floating {
@@ -240,6 +241,10 @@ struct RyukSignApp: App {
             .animation(.spring(response: 0.42, dampingFraction: 0.84), value: selfUpdate.prompted?.id)
             .animation(.spring(response: 0.42, dampingFraction: 0.84), value: selfUpdate.postUpdate?.id)
             .sheet(item: $tabSelection.presentedTab) { $0.sheetPage.wasmRootEnvironment() }
+            .sheet(isPresented: $tabSelection.showLibrarySettings) {
+                NavigationStack { LibrarySettingsView() }
+                    .wasmRootEnvironment()
+            }
             // Animated splash over Home: same logo/background
             // as the launch screen, so launch -> splash -> Home
             // is one continuous motion, never a jump.
@@ -252,9 +257,9 @@ struct RyukSignApp: App {
             }
             .task {
                 let reduce = UIAccessibility.isReduceMotionEnabled
-                try? await Task.sleep(nanoseconds: reduce ? 350_000_000 : 1_150_000_000)
+                try? await Task.sleep(nanoseconds: reduce ? 500_000_000 : 2_100_000_000)
                 withAnimation(reduce ? .easeOut(duration: 0.25)
-                                     : .spring(response: 0.55, dampingFraction: 0.9)) {
+                                     : .spring(response: 0.8, dampingFraction: 0.92)) {
                     _splashVisible = false
                 }
             }
@@ -877,8 +882,8 @@ struct WasmSplashView: View {
             if _reduceMotion {
                 withAnimation(.easeOut(duration: 0.25)) { _appeared = true }
             } else {
-                withAnimation(.spring(response: 0.6, dampingFraction: 0.78)) { _appeared = true }
-                withAnimation(.easeOut(duration: 0.9).delay(0.15)) { _glow = true }
+                withAnimation(.spring(response: 0.95, dampingFraction: 0.82)) { _appeared = true }
+                withAnimation(.easeOut(duration: 1.5).delay(0.2)) { _glow = true }
             }
         }
     }

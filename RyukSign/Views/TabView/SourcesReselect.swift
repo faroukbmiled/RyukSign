@@ -117,7 +117,7 @@ private final class HomeTabLongPress: NSObject, UIGestureRecognizerDelegate {
 	}
 
 	func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-		Self.isEnabled && _isOnHomeTab(touch)
+		(Self.isEnabled && _isOnTab(touch, .home)) || _isOnTab(touch, .library)
 	}
 
 	func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
@@ -125,8 +125,13 @@ private final class HomeTabLongPress: NSObject, UIGestureRecognizerDelegate {
 	@objc private func _openSettings(_ gesture: UILongPressGestureRecognizer) {
 		guard gesture.state == .began else { return }
 		UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-		TabSelectionObserver.shared.open(.settings)
+		if _pressedTab == .library {
+			TabSelectionObserver.shared.showLibrarySettings = true
+		} else {
+			TabSelectionObserver.shared.open(.settings)
+		}
 	}
+	private var _pressedTab: TabEnum = .home
 
 	/// The iOS 18+ bar keeps button views for hidden tabs too, so
 	/// counting controls against visible items always mismatched
@@ -134,7 +139,7 @@ private final class HomeTabLongPress: NSObject, UIGestureRecognizerDelegate {
 	/// visible controls instead, falling back to equal segments
 	/// across their extent when the structure is unfamiliar
 	/// (iOS 26 glass bar).
-	private func _isOnHomeTab(_ touch: UITouch) -> Bool {
+	private func _isOnTab(_ touch: UITouch, _ tab: TabEnum) -> Bool {
 		guard
 			let bar = _controller?.tabBar, !bar.isHidden,
 			let view = touch.view, view.isDescendant(of: bar)
@@ -142,14 +147,16 @@ private final class HomeTabLongPress: NSObject, UIGestureRecognizerDelegate {
 		// Only the tabs inside the bar: the separate round button
 		// beside it is not one of the bar's segments.
 		let tabs = TabBarPreferences.shared.inBarTabs
-		guard let homeIndex = tabs.firstIndex(of: .home), !tabs.isEmpty else { return false }
+		guard let homeIndex = tabs.firstIndex(of: tab), !tabs.isEmpty else { return false }
 		let isRTL = bar.effectiveUserInterfaceLayoutDirection == .rightToLeft
 		let visualHomeIndex = isRTL ? tabs.count - 1 - homeIndex : homeIndex
 
 		let controls = _visibleControls(in: bar)
 		if controls.count == tabs.count {
-			return controls[visualHomeIndex] === sequence(first: view, next: \.superview)
+			let hit = controls[visualHomeIndex] === sequence(first: view, next: \.superview)
 				.first(where: { $0 is UIControl })
+			if hit { _pressedTab = tab }
+			return hit
 		}
 
 		let extent = controls.reduce(CGRect.null) { $0.union($1.convert($1.bounds, to: bar)) }
@@ -158,7 +165,9 @@ private final class HomeTabLongPress: NSObject, UIGestureRecognizerDelegate {
 		let x = touch.location(in: bar).x - area.minX
 		guard x >= 0, x <= area.width else { return false }
 		let segment = min(tabs.count - 1, max(0, Int(x / (area.width / CGFloat(tabs.count)))))
-		return segment == visualHomeIndex
+		let hit = segment == visualHomeIndex
+		if hit { _pressedTab = tab }
+		return hit
 	}
 
 	/// Outermost visible controls in the bar, left to right.

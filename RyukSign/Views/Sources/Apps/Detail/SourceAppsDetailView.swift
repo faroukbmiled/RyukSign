@@ -687,7 +687,7 @@ extension SourceAppsDetailView {
 		} label: {
 			Image(systemName: watching ? "bell.fill" : "bell")
 				.font(.wasm(.headline))
-				.foregroundStyle(.white)
+				.foregroundStyle(.black)
 				.frame(width: 40, height: 44)
 				.overlay(alignment: .topTrailing) {
 				if watching {
@@ -932,7 +932,7 @@ extension SourceAppsDetailView {
 			Button { _collections.toggleFavorite(app, in: source) } label: {
 				Image(systemName: _collections.isFavorite(app, in: source) ? "star.fill" : "star")
 					.font(.wasm(.headline))
-					.foregroundStyle(.white)
+					.foregroundStyle(.black)
 					.frame(width: 40, height: 44)
 					.contentShape(Rectangle())
 			}
@@ -948,7 +948,7 @@ extension SourceAppsDetailView {
 			} label: {
 				Image(systemName: "square.and.arrow.up")
 					.font(.wasm(.headline))
-					.foregroundStyle(.white)
+					.foregroundStyle(.black)
 					.frame(width: 40, height: 44)
 					.contentShape(Rectangle())
 			}
@@ -957,7 +957,7 @@ extension SourceAppsDetailView {
 			.padding(.horizontal, 8)
 			.frame(height: 44)
 	// Container surface: bell/star/share inside are the buttons.
-			.wasmGlassSurface(corner: 22, tone: .onDarkSurface)
+			.wasmGlassSurface(corner: 22, tone: .onDark)
 	}
 
 	/// Physical status-bar height, independent of the pushing

@@ -414,7 +414,7 @@ struct HomeUpdatesView: View {
 				NavigationLink {
 					TelegramFilesView()
 				} label: {
-					Text(verbatim: .localized("See All")).font(.wasm(.subheadline).weight(.semibold))
+					Text(verbatim: .localized("See All")).font(.wasm(.subheadline).weight(.semibold)).foregroundStyle(Color.wasmSeeAll)
 				}
 			}
 			ForEach(Array(_channels.enumerated()), id: \.element.id) { index, chat in

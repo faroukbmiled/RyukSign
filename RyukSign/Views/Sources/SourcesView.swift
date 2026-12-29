@@ -874,6 +874,7 @@ struct TelegramChannelsShelf: View {
 				_link(chat: nil) {
 					Text(verbatim: .localized("See All"))
 						.font(.wasm(.subheadline).weight(.semibold))
+						.foregroundStyle(Color.wasmSeeAll)
 				}
 			}
 			.padding(.horizontal, 20)

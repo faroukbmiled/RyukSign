@@ -86,14 +86,14 @@ private struct _HeroPageTransition: ViewModifier {
 	func body(content: Content) -> some View {
 		content.scrollTransition(.interactive, axis: .horizontal) { view, phase in
 			view
-				.opacity(reduceMotion ? 1 : 1 - min(abs(phase.value), 1) * (card ? 0.45 : 0.30))
-				.scaleEffect(reduceMotion ? 1 : 1 - min(abs(phase.value), 1) * (card ? 0.10 : 0.06),
+				.opacity(reduceMotion ? 1 : 1 - min(abs(phase.value), 1) * (card ? 0.25 : 0.30))
+				.scaleEffect(reduceMotion ? 1 : 1 - min(abs(phase.value), 1) * (card ? 0.04 : 0.06),
 							 anchor: phase.value > 0 ? .trailing : .leading)
-				.rotation3DEffect(.degrees(reduceMotion ? 0 : Double(phase.value * (card ? 16 : 0))),
+				.rotation3DEffect(.degrees(reduceMotion ? 0 : Double(phase.value * (card ? 8 : 0))),
 								  axis: (x: 0, y: 1, z: 0),
 								  anchor: phase.value > 0 ? .trailing : .leading,
 								  perspective: 0.55)
-				.offset(x: reduceMotion ? 0 : phase.value * -18)
+				.offset(x: 0)
 		}
 	}
 }
@@ -182,6 +182,9 @@ struct HomeView: View {
 	/// Persisted, so a relaunch continues through the pool
 	/// instead of restarting on the same first ten apps.
 	@AppStorage("wasm.hero.rotation") private var _heroRotation = 0
+	/// Hero sources picker (max 2 sourceKeys, comma-joined;
+	/// empty = every source). Settings > Appearance > Home.
+	@AppStorage("wasm.hero.sources") private var _heroSourcesRaw = ""
 	/// Status-bar height, measured from the root geometry, so the
 	/// hero artwork can extend up behind the status bar (the
 	/// ScrollView's own safe-area inset would otherwise leave a
@@ -248,6 +251,10 @@ struct HomeView: View {
 	/// identical rebuild doesn't rewrite it (and re-prefetch
 	/// artwork) again.
 	@State private var _lastSnapshotKey = ""
+	/// Catalog revision the on-screen sections were built
+	/// from; a load-finish rebuild with no new catalogs is a
+	/// no-op unless the snapshot is still being held.
+	@State private var _lastBuiltRevision = -1
 	@Environment(\.accessibilityReduceMotion) private var _reduceMotion
 	@Environment(\.layoutDirection) private var _layoutDirection
 	@Environment(\.colorScheme) private var _colorScheme
@@ -433,12 +440,23 @@ struct HomeView: View {
 		var topByCategory: [String: [Entry]] = [:]
 		var topAll: [Entry] = []
 		var top10: [Entry] = []
+		/// Catalogs these sections were built from, and the
+		/// full catalog app count (snapshot entries are only
+		/// the shelf-sized union, so the All chip needs this).
+		var sourceCount = 0
+		var totalCount = 0
+		/// Restored from disk at launch: held on screen until
+		/// a live rebuild covers as many sources, so sections
+		/// never shrink/jump while catalogs decode behind it.
+		var isSnapshot = false
 	}
 	/// Instant Home: last built sections survive view recreation
-	/// (tab switches, language flips) so Home paints immediately
-	/// while fresh data loads behind it; cold launches paint from
-	/// the on-disk source cache (SourcesViewModel preload).
-	private static var _cachedSections = Sections()
+	/// (tab switches, language flips), and a cold launch
+	/// restores the persisted sections snapshot synchronously —
+	/// hero and every shelf in place on the first frame, before
+	/// any catalog decodes. Preload + stale refresh run behind
+	/// it; the live rebuild replaces it only once complete.
+	private static var _cachedSections = _restoredSections()
 	@State private var _sections = HomeView._cachedSections
 
 	private var _entries: [Entry] { _sections.entries }
@@ -457,7 +475,13 @@ struct HomeView: View {
 	}
 
 	/// Large diverse rotating pool (see _rebuildSections).
-	private var _heroPool: [Entry] { _visible(_sections.hero) }
+	private var _heroPool: [Entry] {
+		let all = _visible(_sections.hero)
+		let picked = _heroSourcesRaw.split(separator: ",").map(String.init)
+		guard !picked.isEmpty else { return all }
+		let filtered = all.filter { picked.contains($0.sourceKey) || ($0.sourceID.map { picked.contains($0) } ?? false) }
+		return filtered.isEmpty ? all : filtered
+	}
 	/// About 10 cards at a time, taken as a NON-wrapping window
 	/// over the pool: each full cycle replaces the whole batch
 	/// with the next ten, and the final partial batch shows only
@@ -466,7 +490,11 @@ struct HomeView: View {
 	private var _hero: [Entry] {
 		let pool = _heroPool
 		guard pool.count > 10 else { return pool }
-		let start = min(max(_heroRotation, 0), pool.count - 1)
+		// Snapshot pool is trimmed (60): clamp so the first
+		// frame still shows a full window, not the tail.
+		let start = _sections.isSnapshot
+			? min(max(_heroRotation, 0), max(pool.count - 10, 0))
+			: min(max(_heroRotation, 0), pool.count - 1)
 		return Array(pool[start..<min(start + 10, pool.count)])
 	}
 
@@ -528,10 +556,13 @@ struct HomeView: View {
 		// .task id), and including isFinished rebuilt all
 		// sections at fetch start/end even when no catalog
 		// had changed.
-		_sourcesVM.revision &* 31 &+ SourceCollections.shared.hiddenApps.count
+		_sourcesVM.revision &* 31 &+ _sourcesVM.completedLoads &* 7 &+ SourceCollections.shared.hiddenApps.count
 	}
 
 	private func _rebuildSections() async {
+		let revision = _sourcesVM.revision &* 31
+			&+ SourceCollections.shared.hiddenApps.count
+		if revision == _lastBuiltRevision, !_sections.isSnapshot { return }
 		// Coalesce refresh bursts: catalogs publish one by one,
 		// and rebuilding + redrawing all of Home for each one
 		// is exactly the scroll hitch during a refresh. First
@@ -1017,6 +1048,21 @@ struct HomeView: View {
 		// still loading / transient failure) keeps the last good
 		// sections on screen until real data replaces them.
 		guard !built.entries.isEmpty || _sections.entries.isEmpty else { return }
+		var nextBuilt = built
+		nextBuilt.sourceCount = pairs.count
+		nextBuilt.totalCount = nextBuilt.entries.count
+		// Never replace preserved sections with a partial
+		// rebuild: while catalogs are still decoding/fetching
+		// behind the snapshot, a rebuild covering fewer
+		// sources would shrink and reshuffle every shelf.
+		// Accept once it covers as many sources as the
+		// snapshot (or every stored source), or when the load
+		// has fully finished (a failed source must not hold
+		// the snapshot forever). With nothing preserved
+		// (first install) partial rebuilds paint progressively.
+		let needed = min(_sections.sourceCount, _sources.count)
+		guard nextBuilt.sourceCount >= needed || _sourcesVM.isFinished else { return }
+		_lastBuiltRevision = revision
 		// Keep the rotation across rebuilds. Sources load
 		// incrementally, so rebuilds land again and again while
 		// Home is open; resetting rotation+page on every pool
@@ -1031,8 +1077,9 @@ struct HomeView: View {
 			_heroRotation = max(0, built.hero.count - 10)
 		}
 		_heroPage = min(_heroPage, max(0, min(10, built.hero.count) - 1))
-		_sections = built
-		HomeView._cachedSections = built
+		_sections = nextBuilt
+		HomeView._cachedSections = nextBuilt
+		_persistSectionsSnapshot()
 		_persistHeroSnapshot()
 		await _applyTopChartsIfNeeded(generation: generation)
 	}
@@ -1144,6 +1191,7 @@ struct HomeView: View {
 			_sections.gamesToTry = games
 			HomeView._cachedSections.gamesToTry = games
 		}
+		if out.top != nil || out.games != nil { _persistSectionsSnapshot() }
 	}
 
 	// MARK: - Body
@@ -1166,7 +1214,10 @@ struct HomeView: View {
 					// pulling or bouncing back; only the
 					// sections below slide with the finger.
 					HomePullPinned(model: _pullRefresh) {
-						if _showsHero {
+						if _showsHero && _heroStyle == .card {
+							_greetingRow
+							_heroCarousel()
+						} else if _showsHero {
 							_heroCarousel(extendsIntoStatusBar: _heroStyle == .fullBleed)
 						} else {
 							_header
@@ -1260,8 +1311,8 @@ struct HomeView: View {
 		.overlay {
 			HomePullRefreshIndicator(
 				model: _pullRefresh,
-				topPadding: 0,
-				onHero: _showsHero)
+				topPadding: _topSafeInset + 6,
+				onHero: _showsHero && _heroStyle != .card)
 			.ignoresSafeArea(edges: .top)
 		}
 		.background {
@@ -1351,10 +1402,38 @@ struct HomeView: View {
 	/// filter): bell + profile only, no date/Today text block,
 	/// so Home goes straight into chips and sections. Search
 	/// lives in the Search tab, not on Home.
+	private var _greetingTitle: String {
+		switch Calendar.current.component(.hour, from: Date()) {
+		case 5..<12: return .localized("Good Morning")
+		case 12..<17: return .localized("Good Afternoon")
+		case 17..<22: return .localized("Good Evening")
+		default: return .localized("Good Night")
+		}
+	}
+
+	/// Good Morning title + notifications bell (+ profile),
+	/// above the Cards hero like the approved mockup.
+	private var _greetingRow: some View {
+		HStack(alignment: .center, spacing: 12) {
+			Text(verbatim: _greetingTitle)
+				.font(.wasm(size: 30, weight: .bold))
+				.lineLimit(1).minimumScaleFactor(0.7)
+			Spacer(minLength: 8)
+			_notificationsBell()
+			if _profileButtonEnabled { _profileButton }
+		}
+		.padding(.horizontal, 20)
+		.padding(.top, 8)
+		.padding(.bottom, 4)
+	}
+
 	private var _header: some View {
 		HStack(alignment: .center, spacing: 12) {
+			Text(verbatim: _greetingTitle)
+				.font(.wasm(size: 30, weight: .bold))
+				.lineLimit(1).minimumScaleFactor(0.7)
+			Spacer(minLength: 8)
 			_notificationsBell()
-			Spacer()
 			if _profileButtonEnabled { _profileButton }
 		}
 		.padding(.horizontal, 20)
@@ -1839,7 +1918,7 @@ struct HomeView: View {
 	/// follows the layout direction), glass bell/profile in the
 	/// top corners, headline + GET at the bottom. Midnight
 	/// Odysseus sections continue below.
-	private var _heroHeight: CGFloat { _heroStyle == .card ? 540 : 700 }
+	private var _heroHeight: CGFloat { _heroStyle == .card ? 500 : 700 }
 
 	/// The ONE finite width every hero page is built at. The old
 	/// chain (TabView page -> ZStack -> VStack -> Text) could
@@ -1849,7 +1928,7 @@ struct HomeView: View {
 	/// now gets this exact width, so clipping is impossible by
 	/// construction, whatever the source text contains.
 	private func _heroPageWidth(horizontalInset: CGFloat) -> CGFloat {
-		max(0, _viewportWidth - horizontalInset - (_heroStyle == .card ? 40 : 0))
+		max(0, _viewportWidth - horizontalInset - (_heroStyle == .card ? 56 : 0))
 	}
 
 	/// Native paging hero. TabView(.page) was the weak link:
@@ -1869,7 +1948,7 @@ struct HomeView: View {
 	) -> some View {
 		if #available(iOS 17.0, *) {
 			ScrollView(.horizontal, showsIndicators: false) {
-				LazyHStack(spacing: _heroStyle == .card ? 14 : 0) {
+				LazyHStack(spacing: _heroStyle == .card ? 12 : 0) {
 					ForEach(Array(ids.enumerated()), id: \.element) { index, id in
 						content(index)
 							.frame(width: pageWidth, height: _heroHeight)
@@ -1881,10 +1960,10 @@ struct HomeView: View {
 			}
 			.scrollPosition(id: $_heroScrollID)
 			.modifier(_HeroGeometryFeed(model: feedsBackground ? _heroTransition : nil,
-									   pageWidth: pageWidth + (_heroStyle == .card ? 14 : 0)))
+									   pageWidth: pageWidth + (_heroStyle == .card ? 12 : 0)))
 			.frame(width: _heroStyle == .card ? _viewportWidth : pageWidth, height: _heroHeight)
 			.modifier(_HeroSnap(card: _heroStyle == .card,
-								peek: max(0, (_viewportWidth - pageWidth - 14) / 2)))
+								peek: max(0, (_viewportWidth - pageWidth - 12) / 2)))
 			.onAppear {
 				if _heroScrollID == nil, ids.indices.contains(_heroPage) {
 					_heroScrollID = ids[_heroPage]
@@ -1946,6 +2025,9 @@ struct HomeView: View {
 			}
 
 			// Glass corners stay put while pages swipe under them.
+			// Cards style: greeting row above already carries
+			// bell + profile, so no duplicate overlay.
+			if _heroStyle != .card {
 			HStack(alignment: .center, spacing: 12) {
 				_notificationsBell(onHero: true)
 				Spacer()
@@ -1955,6 +2037,7 @@ struct HomeView: View {
 			// Bell/profile sit below the status bar even though
 			// the artwork runs behind it.
 			.padding(.top, extendsIntoStatusBar ? _topSafeInset * 2 + 8 : 16)
+			}
 
 			// Page dots, bottom centre over the scrim.
 			VStack {
@@ -2060,6 +2143,206 @@ struct HomeView: View {
 
 	// MARK: - Instant Home snapshot (first frame)
 
+	/// Cold launch: restore the persisted sections (hero +
+	/// every shelf, in order) synchronously for the first
+	/// frame. Empty only on first install / cleared cache.
+	private static func _restoredSections() -> Sections {
+		guard let snap = HomeSectionsSnapshotStore.load() else { return Sections() }
+		let repos: [ASRepository] = snap.repos.map { repo in
+			ASRepository(
+				id: repo.id, name: repo.name, subtitle: repo.subtitle,
+				description: repo.description,
+				website: repo.website.flatMap(URL.init(string:)),
+				iconURL: repo.iconURL.flatMap(URL.init(string:)),
+				headerURL: repo.headerURL.flatMap(URL.init(string:)),
+				featuredApps: repo.featuredApps)
+		}
+		func entry(_ dto: HomeSnapshotEntry) -> Entry? {
+			guard repos.indices.contains(dto.repo) else { return nil }
+			let app = ASRepository.App(
+				id: dto.app.id, name: dto.app.name,
+				subtitle: dto.app.subtitle, description: dto.app.description,
+				developer: dto.app.developer, version: dto.app.version,
+				versionDate: dto.app.date.map { DateParsed(date: Date(timeIntervalSince1970: $0)) },
+				downloadURL: dto.app.downloadURL.flatMap(URL.init(string:)),
+				localizedDescription: dto.app.localizedDescription,
+				iconURL: dto.app.iconURL.flatMap(URL.init(string:)),
+				size: dto.app.size, category: dto.app.category,
+				beta: dto.app.beta,
+				screenshotURLs: dto.app.screenshots.compactMap(URL.init(string:)),
+				downloadCount: dto.app.downloadCount)
+			var repo = repos[dto.repo]
+			repo.apps = [app]
+			return Entry(
+				source: repo, app: app, sourceID: dto.sourceID,
+				isGitHub: dto.isGitHub, id: dto.id,
+				sourceKey: dto.sourceKey, appKey: dto.appKey,
+				date: dto.app.date.map { Date(timeIntervalSince1970: $0) } ?? .distantPast,
+				hasScreenshots: dto.hasScreenshots,
+				isFeatured: dto.isFeatured,
+				nameLower: dto.name.lowercased(),
+				sourceLower: (repo.name ?? "").lowercased(),
+				name: dto.name, subtitle: dto.subtitle,
+				version: dto.version, downloads: dto.downloads)
+		}
+		let table = snap.entries.map(entry)
+		func list(_ indices: [Int]) -> [Entry] {
+			indices.compactMap { table.indices.contains($0) ? table[$0] : nil }
+		}
+		var out = Sections()
+		out.entries = table.compactMap { $0 }
+		out.hero = list(snap.hero)
+		out.suggested = list(snap.suggested)
+		out.gitHub = list(snap.gitHub)
+		out.recent = list(snap.recent)
+		out.gamesToTry = list(snap.gamesToTry)
+		out.topAll = list(snap.topAll)
+		out.top10 = list(snap.top10)
+		out.topByCategory = snap.topByCategory.mapValues(list)
+		out.categories = snap.categories.compactMap {
+			$0.count == 2 ? (name: $0[0], count: Int($0[1]) ?? 0) : nil
+		}
+		out.topRows = snap.topRows.compactMap { row in
+			guard repos.indices.contains(row.repo) else { return nil }
+			let apps = list(row.apps)
+			return apps.isEmpty ? nil
+				: SourceRow(source: repos[row.repo], sourceKey: row.sourceKey, apps: apps)
+		}
+		out.news = snap.news.compactMap { item in
+			guard repos.indices.contains(item.repo) else { return nil }
+			return (repos[item.repo], item.sourceKey, ASRepository.News(
+				id: item.id, title: item.title, caption: item.caption,
+				imageURL: item.imageURL.flatMap(URL.init(string:)),
+				url: item.url.flatMap(URL.init(string:)),
+				appID: item.appID,
+				date: item.date.map { DateParsed(date: Date(timeIntervalSince1970: $0)) },
+				notify: item.notify,
+				darkImageURL: item.darkImageURL.flatMap(URL.init(string:)),
+				imageURLs: item.imageURLs.compactMap(URL.init(string:)),
+				pinned: item.pinned))
+		}
+		out.sourceCount = snap.sourceCount
+		out.totalCount = snap.totalCount
+		out.isSnapshot = true
+		return out.entries.isEmpty ? Sections() : out
+	}
+
+	/// Persist the live sections (shelf-sized union, deduped)
+	/// so the next cold launch paints this exact Home first
+	/// and refreshes behind it. Runs after every accepted
+	/// rebuild; the store skips identical writes.
+	private func _persistSectionsSnapshot() {
+		let sections = _sections
+		guard !sections.entries.isEmpty, !sections.isSnapshot else { return }
+		Task.detached(priority: .utility) {
+			var repos: [HomeSnapshotRepo] = []
+			var repoIndex: [String: Int] = [:]
+			var entries: [HomeSnapshotEntry] = []
+			var entryIndex: [String: Int] = [:]
+			func repoIdx(_ entry: Entry) -> Int {
+				if let hit = repoIndex[entry.sourceKey] { return hit }
+				let repo = entry.source
+				repos.append(HomeSnapshotRepo(
+					id: repo.id, name: repo.name, subtitle: repo.subtitle,
+					description: repo.description,
+					website: repo.website?.absoluteString,
+					iconURL: repo.iconURL?.absoluteString,
+					headerURL: repo.headerURL?.absoluteString,
+					featuredApps: (repo.featuredApps ?? []).compactMap { $0 }))
+				repoIndex[entry.sourceKey] = repos.count - 1
+				return repos.count - 1
+			}
+			func idx(_ entry: Entry) -> Int {
+				if let hit = entryIndex[entry.id] { return hit }
+				let app = entry.app
+				entries.append(HomeSnapshotEntry(
+					repo: repoIdx(entry),
+					app: HomeSnapshotApp(
+						id: app.id, name: app.name, subtitle: app.subtitle,
+						description: app.description, developer: app.developer,
+						version: app.currentVersion,
+						date: entry.date == .distantPast
+							? nil : entry.date.timeIntervalSince1970,
+						downloadURL: app.currentDownloadUrl?.absoluteString,
+						localizedDescription: app.localizedDescription,
+						iconURL: app.iconURL?.absoluteString,
+						size: app.currentAppVersion?.size.map(Int64.init) ?? app.size,
+						category: app.category, beta: app.beta,
+						screenshots: Array(app.currentScreenshotURLs.prefix(6))
+							.map(\.absoluteString),
+						downloadCount: app.currentDownloadCount),
+					sourceID: entry.sourceID, isGitHub: entry.isGitHub,
+					id: entry.id, sourceKey: entry.sourceKey,
+					appKey: entry.appKey,
+					hasScreenshots: entry.hasScreenshots,
+					isFeatured: entry.isFeatured, name: entry.name,
+					subtitle: entry.subtitle, version: entry.version,
+					downloads: entry.downloads))
+				entryIndex[entry.id] = entries.count - 1
+				return entries.count - 1
+			}
+			func indices(_ list: [Entry], cap: Int) -> [Int] {
+				var out: [Int] = []
+				for entry in list.prefix(cap) { out.append(idx(entry)) }
+				return out
+			}
+			// Hero pool is 240 live; 60 persisted still covers
+			// six rotations before the live rebuild lands.
+			let hero = indices(sections.hero, cap: 60)
+			let suggested = indices(sections.suggested, cap: 30)
+			let gitHub = indices(sections.gitHub, cap: 30)
+			let recent = indices(sections.recent, cap: 36)
+			let games = indices(sections.gamesToTry, cap: 30)
+			let topAll = indices(sections.topAll, cap: 30)
+			let top10 = indices(sections.top10, cap: 30)
+			var byCategory: [String: [Int]] = [:]
+			for (name, list) in sections.topByCategory {
+				byCategory[name] = indices(list, cap: 30)
+			}
+			let rows = sections.topRows.map { row in
+				HomeSnapshotRow(
+					sourceKey: row.sourceKey,
+					repo: row.apps.first.map(repoIdx) ?? 0,
+					apps: indices(row.apps, cap: 30))
+			}
+			func repoIdx(source: ASRepository, key: String) -> Int {
+				if let hit = repoIndex[key] { return hit }
+				repos.append(HomeSnapshotRepo(
+					id: source.id, name: source.name, subtitle: source.subtitle,
+					description: source.description,
+					website: source.website?.absoluteString,
+					iconURL: source.iconURL?.absoluteString,
+					headerURL: source.headerURL?.absoluteString,
+					featuredApps: (source.featuredApps ?? []).compactMap { $0 }))
+				repoIndex[key] = repos.count - 1
+				return repos.count - 1
+			}
+			let news = sections.news.map { item in
+				HomeSnapshotNews(
+					repo: repoIdx(source: item.source, key: item.sourceKey),
+					sourceKey: item.sourceKey, id: item.item.id,
+					title: item.item.title, caption: item.item.caption,
+					imageURL: item.item.imageURL?.absoluteString,
+					darkImageURL: item.item.darkImageURL?.absoluteString,
+					imageURLs: item.item.imageURLs.map(\.absoluteString),
+					url: item.item.url?.absoluteString,
+					appID: item.item.appID ?? nil,
+					date: item.item.date.map { $0.date.timeIntervalSince1970 },
+					notify: item.item.notify, pinned: item.item.pinned)
+			}
+			HomeSectionsSnapshotStore.save(HomeSectionsSnapshot(
+				savedAt: Date().timeIntervalSince1970,
+				sourceCount: sections.sourceCount,
+				totalCount: max(sections.totalCount, sections.entries.count),
+				repos: repos, entries: entries, hero: hero,
+				suggested: suggested, news: news, gitHub: gitHub,
+				recent: recent, topRows: rows,
+				categories: sections.categories.map { [$0.name, String($0.count)] },
+				gamesToTry: games, topByCategory: byCategory,
+				topAll: topAll, top10: top10))
+		}
+	}
+
 	/// Save the visible hero window for the next cold launch
 	/// and prefetch artwork for it plus the next batch, so the
 	/// hero is finished on the first frame and swiping/rotation
@@ -2127,10 +2410,10 @@ struct HomeView: View {
 		name: String, subtitle: String, pageWidth: CGFloat,
 		@ViewBuilder get: () -> GET
 	) -> some View {
-		let textWidth = max(0, pageWidth - 64)
+		let textWidth = max(0, pageWidth - 48)
 		return VStack(alignment: .center, spacing: 10) {
 			Text(name.uppercased())
-				.font(.wasm(size: name.count <= 10 ? 48 : (name.count <= 18 ? 42 : 34), weight: .heavy))
+				.font(.wasm(size: name.count <= 10 ? 40 : (name.count <= 18 ? 34 : 28), weight: .heavy))
 				.kerning(-1)
 				.lineSpacing(-4)
 				.foregroundStyle(.white)
@@ -2155,7 +2438,7 @@ struct HomeView: View {
 				.padding(.top, 10)
 		}
 		.frame(width: textWidth)
-		.padding(.bottom, _heroStyle == .card ? 44 : 52)
+		.padding(.bottom, _heroStyle == .card ? 40 : 52)
 	}
 
 	private func _snapshotCard(_ item: HomeHeroSnapshotItem, image: UIImage?, pageWidth: CGFloat) -> some View {
@@ -2168,11 +2451,11 @@ struct HomeView: View {
 						if item.isIconArtwork {
 							if _heroArtworkStyle == .icons || image.size.width * image.scale < 700 {
 								_HeroIconTileImage(image: image, pageWidth: pageWidth)
-									.offset(y: -86)
+									.offset(y: -64)
 							} else {
 								// Style A: the icon symbol IS the hero artwork.
 								_HeroIconArtworkImage(image: image, pageWidth: pageWidth)
-									.offset(y: -86)
+									.offset(y: -64)
 							}
 						} else {
 							Image(uiImage: image).resizable().interpolation(.high).scaledToFill()
@@ -2311,7 +2594,7 @@ struct HomeView: View {
 			// artwork, the way a poster fills a Nuvio hero.
 			// Icons: the classic centred tile instead.
 			_HeroIcon(entry: entry, pageWidth: pageWidth, style: _heroArtworkStyle)
-				.offset(y: -86)
+				.offset(y: -64)
 		}
 		.frame(width: pageWidth, height: _heroHeight)
 		.clipped()
@@ -2654,6 +2937,7 @@ struct HomeView: View {
 							} label: {
 								Text(verbatim: .localized("See All"))
 									.font(.wasm(.subheadline).weight(.semibold))
+									.foregroundStyle(Color.wasmSeeAll)
 							}
 						}
 						.contextMenu {
@@ -2875,6 +3159,7 @@ struct HomeView: View {
 				} label: {
 					Text(verbatim: .localized("See All"))
 						.font(.wasm(.subheadline).weight(.semibold))
+						.foregroundStyle(Color.wasmSeeAll)
 				}
 			}
 			.contentShape(Rectangle())
@@ -3096,7 +3381,7 @@ struct HomeView: View {
 	private var _categoriesRow: some View {
 		ScrollView(.horizontal, showsIndicators: false) {
 			LazyHStack(spacing: 10) {
-				_chip(title: .localized("All"), count: _entries.count, selected: _category == nil) {
+				_chip(title: .localized("All"), count: max(_sections.totalCount, _entries.count), selected: _category == nil) {
 					_category = nil
 				}
 				ForEach(_categories, id: \.name) { category in
@@ -3158,6 +3443,7 @@ struct HomeView: View {
 					} label: {
 						Text(verbatim: .localized("See All"))
 							.font(.wasm(.subheadline).weight(.semibold))
+							.foregroundStyle(Color.wasmSeeAll)
 					}
 				}
 			}
@@ -4003,7 +4289,7 @@ private struct _HeroIconArtworkImage: View {
 		// @3x: a 1024px icon caps near 427pt instead of 499pt,
 		// so the symbol stays crisp instead of pixelated.
 		let pixels = image.size.width * image.scale
-		return min(pageWidth * 1.28, max(pageWidth * 0.72, pixels / 2.4))
+		return min(pageWidth * 1.02, max(pageWidth * 0.62, pixels / 2.4))
 	}
 
 	var body: some View {

@@ -108,6 +108,7 @@ struct SourcesSettingsView: View {
 
 				Button(role: .destructive) {
 					SourceCache.clear()
+					HomeSectionsSnapshotStore.clear()
 					_cacheSize = 0
 				} label: {
 					HStack {

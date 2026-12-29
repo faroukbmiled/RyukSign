@@ -21,6 +21,12 @@ final class SourcesViewModel: ObservableObject {
 
 	/// `true` when no load is in progress (idle).
 	@Published var isFinished = true
+	/// Bumped when a launch load fully finishes (cache preload
+	/// + stale refresh, failures included). Home keys one
+	/// rebuild on it so a snapshot-held Home can accept the
+	/// final live sections even when a source failed and the
+	/// rebuild covers fewer catalogs than the snapshot.
+	@Published private(set) var completedLoads = 0
 	@Published var sources: [AltSource: ASRepository] = [:] {
 		didSet { revision &+= 1 }
 	}
@@ -82,6 +88,16 @@ final class SourcesViewModel: ObservableObject {
 	}
 	@MainActor
 	private func _loadOnLaunch(_ sourcesArray: [AltSource], refresh: Bool) async {
+		// Loading from the first moment, not only when the
+		// network pass starts: during cache preload isFinished
+		// still read true, so Home treated a partial preload
+		// rebuild as final and replaced its preserved
+		// sections with a shrunken partial set.
+		isFinished = false
+		defer {
+			isFinished = true
+			completedLoads &+= 1
+		}
 		await preloadCachedSources(sourcesArray)
 		if refresh {
 			await refreshStale(sourcesArray)
@@ -259,6 +275,7 @@ final class SourcesViewModel: ObservableObject {
 			lastLoadedKey = key
 			lastLoadFinishedAt = Date()
 			isFinished = true
+			completedLoads &+= 1
 			backgroundTaskManager?.stop()
 			backgroundTaskManager = nil
 		}

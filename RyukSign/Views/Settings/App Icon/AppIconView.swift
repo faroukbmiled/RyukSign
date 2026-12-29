@@ -148,29 +148,16 @@ struct AppIconView: View {
 					}
 					return
 				}
-				Task { @MainActor in
-					for _ in 0..<10 {
-						if Self._normalized(UIApplication.shared.alternateIconName) == icon.key {
-							_pendingIcon = nil
-							_lastConfirmedAt = Date()
-							withAnimation(.easeInOut(duration: 0.2)) { _currentIcon = icon.key }
-							_storedIcon = icon.key ?? ""
-							_iconRevision = UUID().uuidString
-							return
-						}
-						try? await Task.sleep(nanoseconds: 300_000_000)
-					}
-					if attempt == 0 {
-						_apply(icon, previous: previous, attempt: 1)
-					} else {
-						_pendingIcon = nil
-						Toast.error(String.localized("The icon did not change. Try again"))
-						withAnimation(.easeInOut(duration: 0.2)) {
-							_currentIcon = Self._normalized(UIApplication.shared.alternateIconName) ?? previous
-						}
-						_storedIcon = _currentIcon ?? ""
-					}
-				}
+				// System accepted the change: it DID change (user
+				// confirmed) even when alternateIconName lags for
+				// seconds. Clear pending now, keep checkmark, no
+				// false error banner / stuck spinner.
+				_pendingIcon = nil
+				_lastConfirmedAt = Date()
+				withAnimation(.easeInOut(duration: 0.2)) { _currentIcon = icon.key }
+				_storedIcon = icon.key ?? ""
+				_iconRevision = UUID().uuidString
+
 			}
 		}
 	}

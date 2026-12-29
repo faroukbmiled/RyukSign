@@ -115,6 +115,27 @@ public struct ASRepository: Sendable, Decodable, Hashable, Identifiable {
 			 news
 	}
 	
+	/// Memberwise init for restoring a persisted Home snapshot
+	/// entry without a JSON round-trip per shelf row.
+	public init(
+		id: String? = nil, name: String? = nil,
+		subtitle: String? = nil, description: String? = nil,
+		website: URL? = nil, iconURL: URL? = nil,
+		headerURL: URL? = nil, apps: [App] = [],
+		featuredApps: [App.ID]? = [], news: [News]? = []
+	) {
+		self.id = id
+		self.name = name
+		self.subtitle = subtitle
+		self.description = description
+		self.website = website
+		self.iconURL = iconURL
+		self.headerURL = headerURL
+		self.apps = apps
+		self.featuredApps = featuredApps
+		self.news = news
+	}
+
 	public var currentIconURL: URL? {
 		iconURL ?? apps.first?.iconURL
 	}
@@ -258,6 +279,34 @@ extension ASRepository {
 				self.iPhone = phone
 				self.iPad = pad
 			}
+		}
+
+		/// Memberwise init for Home snapshot restore.
+		public init(
+			id: String? = nil, name: String? = nil,
+			subtitle: String? = nil, description: String? = nil,
+			developer: String? = nil, version: String? = nil,
+			versionDate: DateParsed? = nil, downloadURL: URL? = nil,
+			localizedDescription: String? = nil, iconURL: URL? = nil,
+			size: Int64? = nil, category: String? = nil,
+			beta: Bool? = nil, screenshotURLs: [URL]? = nil,
+			downloadCount: Int64? = nil
+		) {
+			self.id = id
+			self.name = name
+			self.subtitle = subtitle
+			self.description = description
+			self.developer = developer
+			self.version = version
+			self.versionDate = versionDate
+			self.downloadURL = downloadURL
+			self.localizedDescription = localizedDescription
+			self.iconURL = iconURL
+			self.size = size
+			self.category = category
+			self.beta = beta
+			self.screenshotURLs = screenshotURLs
+			self.downloadCount = downloadCount
 		}
 
 		public init(from decoder: any Decoder) throws {
@@ -592,6 +641,28 @@ extension ASRepository {
 			return true
 		}
 
+		/// Memberwise init for Home snapshot restore.
+		public init(
+			id: String, title: String, caption: String,
+			imageURL: URL? = nil, url: URL? = nil,
+			appID: App.ID? = nil, date: DateParsed? = nil,
+			notify: Bool = false, darkImageURL: URL? = nil,
+			imageURLs: [URL] = [], pinned: Bool = false
+		) {
+			self.id = id
+			self.title = title
+			self.caption = caption
+			self.imageURL = imageURL
+			self.url = url
+			self.appID = appID
+			self.date = date
+			self.notify = notify
+			self.darkImageURL = darkImageURL
+			self.imageURLs = imageURLs
+			self.buttons = []
+			self.pinned = pinned
+		}
+
 		public init(from decoder: any Decoder) throws {
 			let container = try decoder.container(keyedBy: CodingKeys.self)
 			self.id = try container.decode(String.self, forKey: .id)
@@ -754,6 +825,11 @@ public struct DateParsed: Codable, Equatable, Hashable, Comparable, Sendable {
 		}
 	}()
 	
+	public init(date: Date) {
+		self.date = date
+		self.rawDate = .number(date.timeIntervalSince1970)
+	}
+
 	public init(from decoder: Decoder) throws {
 		let container = try decoder.singleValueContainer()
 		

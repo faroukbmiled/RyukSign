@@ -122,6 +122,7 @@ struct LibraryCellView: View {
 				Text(verbatim: app.name ?? String.localized("Unknown"))
 					.font(.wasm(.body).weight(.semibold))
 					.lineLimit(1)
+					.minimumScaleFactor(0.8)
 
 				// Meta in the chosen shape; no empty row while
 				// size is still measuring.
@@ -236,7 +237,8 @@ struct LibraryCellView: View {
 					Text(_metaLine)
 						.font(.wasm(.footnote)).foregroundStyle(.secondary)
 						.lineLimit(1)
-						.layoutPriority(-1)
+						.minimumScaleFactor(0.75)
+						.fixedSize(horizontal: true, vertical: false)
 						.environment(\.layoutDirection, .leftToRight)
 				}
 				if let certificate {
@@ -250,9 +252,9 @@ struct LibraryCellView: View {
 				if let version = app.version {
 					// Version truncates first; size and
 					// certificate state stay whole.
-					AppMetaChip(text: "v\(version)")
+					AppMetaChip(text: update.map { "v\(version) → v\($0.best.version)" } ?? "v\(version)")
 						.equatable()
-						.layoutPriority(-1)
+						.fixedSize(horizontal: true, vertical: false)
 				}
 				if let size, size > 0 {
 					AppMetaChip(text: size.formattedFileSize)

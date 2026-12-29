@@ -515,21 +515,21 @@ struct LibraryView: View {
             HStack(spacing: 10) {
                 Image(systemName: "arrow.down.circle.fill")
                     .font(.wasm(.title3))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.black)
                 Text(_updatesCount == 1
                      ? String.localized("Update Available")
                      : String.localized("%lld Updates", arguments: _updatesCount))
                     .font(.wasm(.subheadline).weight(.semibold))
-                    .foregroundStyle(Color.wasmAction)
+                    .foregroundStyle(.black)
                     .lineLimit(1)
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.right")
                     .font(.wasm(.caption).weight(.bold))
-                    .foregroundStyle(Color.wasmAction.opacity(0.55))
+                    .foregroundStyle(Color.black.opacity(0.55))
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 11)
-            .wasmGlassButton(corner: 16, tone: .adaptive)
+            .wasmGlassButton(corner: 16, tone: .updateYellow)
         }
         .buttonStyle(.borderless)
     }

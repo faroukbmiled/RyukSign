@@ -31,6 +31,8 @@ struct AppearanceView: View {
 	@AppStorage(WasmHeroStyle.key)
 	private var _heroStyleRaw: String = WasmHeroStyle.fullBleed.rawValue
 
+	@AppStorage("wasm.hero.sources") private var _heroSourcesRaw = ""
+	@ObservedObject private var _sourcesVM = SourcesViewModel.shared
 	@AppStorage(WasmHeroArtworkStyle.key)
 	private var _heroArtworkStyleRaw: String = WasmHeroArtworkStyle.fullArtwork.rawValue
 
@@ -113,6 +115,19 @@ struct AppearanceView: View {
 				}
 				.pickerStyle(.segmented)
 				.settingsAnchor(String.localized("Full Hero"))
+
+				NavigationLink {
+					_heroSourcesPicker
+				} label: {
+					HStack(spacing: 8) {
+						Text(verbatim: .localized("Hero Sources"))
+						NewTag(setting: "heroSources")
+						Spacer()
+						Text(_heroSourcesRaw.isEmpty ? .localized("All") : "\(_heroSourcesRaw.split(separator: ",").count)/2")
+							.foregroundStyle(.secondary)
+					}
+				}
+				.settingsAnchor(String.localized("Hero Sources"))
 
 				HStack(spacing: 12) {
 					if let image = _bgPreview {
@@ -321,4 +336,54 @@ struct AppearanceView: View {
 		.accessibilityHidden(true)
 	}
 
+}
+
+
+extension AppearanceView {
+	/// Pick up to 2 sources for the hero (empty = all).
+	var _heroSourcesPicker: some View {
+		NBList(String.localized("Hero Sources")) {
+			NBSection(String.localized("Hero Sources")) {
+				ForEach(_heroSourceOptions, id: \.key) { option in
+					Button {
+						_toggleHeroSource(option.key)
+					} label: {
+						HStack {
+							Text(option.name).foregroundStyle(.primary)
+							Spacer()
+							if _heroPicked.contains(option.key) {
+								Image(systemName: "checkmark").foregroundStyle(Color.wasmSeeAll)
+							}
+						}
+					}
+				}
+			} footer: {
+				Text(verbatim: .localized("Choose up to 2 sources for the hero. None chosen means every source."))
+			}
+		}
+	}
+
+	var _heroPicked: [String] { _heroSourcesRaw.split(separator: ",").map(String.init) }
+
+	var _heroSourceOptions: [(key: String, name: String)] {
+		var seen = Set<String>()
+		return _sourcesVM.sources.values.compactMap { repo in
+			let key = [repo.id, repo.name].compactMap { $0?.trimmingCharacters(in: .whitespaces) }
+				.first { !$0.isEmpty }
+			guard let key, seen.insert(key).inserted else { return nil }
+			return (key, repo.name ?? key)
+		}.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+	}
+
+	func _toggleHeroSource(_ key: String) {
+		var picked = _heroPicked
+		if picked.contains(key) {
+			picked.removeAll { $0 == key }
+		} else if picked.count < 2 {
+			picked.append(key)
+		} else {
+			picked = [picked[1], key]
+		}
+		_heroSourcesRaw = picked.joined(separator: ",")
+	}
 }
