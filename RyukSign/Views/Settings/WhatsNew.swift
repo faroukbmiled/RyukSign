@@ -19,6 +19,12 @@ struct WhatsNewItem {
 extension WhatsNewItem {
 	// Tags expire on their own once the app moves two releases past `release`, so this list never needs pruning. Every NewTag(setting:) in the UI needs an entry here, or it can never show.
 	static let all: [WhatsNewItem] = [
+		// v6.15 batch: split Install button (Install & Open / Open, verified launch), Updates redesign with new icon, For You row above hero, hero dots press/drag scrub, landscape fixes (Cards + Full Screen + Search), native iPhone glass search box, download card no backdrop fade and raised above tab bar, black bar behind tweak download removed, resume-from-background hang fixed (staggered work), keep-alive verifies system Location and background audio actually running.
+		WhatsNewItem(page: .notifications, setting: "keepAlive", release: "6.15"),
+		WhatsNewItem(page: .notifications, setting: "keepAliveMethod", release: "6.15"),
+		WhatsNewItem(page: .appearance, setting: "heroStyle", release: "6.15"),
+		WhatsNewItem(page: .library, setting: "library.autoSign", release: "6.15"),
+		WhatsNewItem(page: .selfUpdates, release: "6.15"),
 		// v6.14 batch: full landscape support everywhere
 		// (hero included), lighter What's New card (smooth
 		// movement, no placeholder entries, readable in

@@ -32,7 +32,7 @@ struct DownloadBubbleOverlay: View {
 
 	private var _isShown: Bool {
 		// While the card is open the bubble must be gone:
-		// it floats in the window under the dim, so through
+		// it floats in the window behind the card, so through
 		// the clear glass it read as a second stacked card
 		// (ring clipped at the trailing edge, over the rows).
 		!_isOpen && !_navigator.isPageVisible && (_isDone || !_ids.isSubset(of: _dismissed))

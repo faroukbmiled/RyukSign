@@ -1348,7 +1348,6 @@ private struct _TweakPackageDetailView: View {
 		}
 		.padding(.horizontal)
 		.padding(.vertical, 10)
-		.background(.bar)
 	}
 
 	private func _download() async {

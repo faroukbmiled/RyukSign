@@ -192,7 +192,7 @@ struct SearchTabView: View {
 						}
 					}
 					.padding(.horizontal, 16)
-					.padding(.top, 6)
+					.padding(.top, _isLandscape ? 14 : 6)
 					.padding(.bottom, 20)
 				}
 				.scrollDismissesKeyboard(.interactively)
@@ -210,7 +210,7 @@ struct SearchTabView: View {
 				}
 			}
 			.navigationTitle(String.localized("Search"))
-			.navigationBarTitleDisplayMode(.large)
+			.navigationBarTitleDisplayMode(_isLandscape ? .inline : .large)
 			.toolbarBackground(.hidden, for: .navigationBar)
 			.sheet(item: $_librarySheet) { sheet in
 				if let app = Storage.shared.app(withUuid: sheet.id) {
@@ -291,9 +291,12 @@ struct SearchTabView: View {
 		}
 		.padding(.horizontal, 14)
 		.frame(height: 44)
-		.wasmGlassSurface(corner: 22)
-		.shadow(color: .black.opacity(_colorScheme == .dark ? 0.35 : 0.12),
-				radius: 12, y: 5)
+		// Native iPhone glass: real iOS 26 clear
+		// interactive Liquid Glass (glassEffect),
+		// system material fallback before iOS 26.
+		// NOT wasmGlassSurface — that is the flat
+		// non-interactive surface for scrolling cards.
+		.wasmGlassButton(corner: 22)
 		.frame(maxWidth: _isLandscape ? 640 : .infinity)
 		.padding(.horizontal, 16)
 		.padding(.bottom, 8)

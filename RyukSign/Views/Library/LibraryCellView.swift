@@ -444,6 +444,67 @@ extension LibraryCellView {
 		}
 	}
 
+	/// Split Install button: one clear-glass pill, Install
+	/// as the main segment and a chevron segment beside it
+	/// (divider between, same glass). The chevron menu has
+	/// exactly two options — Install & Open and Open;
+	/// Install itself is never duplicated in the menu.
+	/// Open launches only a copy verified by bundle ID and
+	/// installed path, and says so honestly when there is
+	/// none; Install & Open installs first, then opens
+	/// that same verified copy.
+	private var _splitInstallPill: some View {
+		HStack(spacing: 0) {
+			Button {
+				NBHaptic.tap()
+				InstallQueue.shared.enqueue(app)
+			} label: {
+				Text(String.localized("Install"))
+					.font(.wasm(.subheadline).weight(.bold))
+					.foregroundStyle(.primary)
+					.lineLimit(1)
+					.minimumScaleFactor(0.7)
+					.frame(width: WasmActionPill.width - 34,
+						   height: WasmActionPill.height)
+					.contentShape(Rectangle())
+			}
+			.accessibilityLabel(String.localized("Install"))
+
+			Rectangle()
+				.fill(Color.primary.opacity(0.18))
+				.frame(width: 0.7, height: WasmActionPill.height - 14)
+
+			Menu {
+				Button {
+					NBHaptic.tap()
+					InstallQueue.shared.enqueue(app, openAfterInstall: true)
+				} label: {
+					Label(String.localized("Install & Open"),
+						  systemImage: "square.and.arrow.down")
+				}
+				Button {
+					NBHaptic.tap()
+					AppOpener.openVerified(entries: [app]) { failure in
+						if let failure { _openFailure = failure.message }
+						_refreshInstalled()
+					}
+				} label: {
+					Label(String.localized("Open"),
+						  systemImage: "arrow.up.forward.app")
+				}
+			} label: {
+				Image(systemName: "chevron.down")
+					.font(.wasm(.caption).weight(.bold))
+					.foregroundStyle(.primary)
+					.frame(width: 33.3, height: WasmActionPill.height)
+					.contentShape(Rectangle())
+			}
+			.accessibilityLabel(String.localized("More install options"))
+		}
+		.frame(width: WasmActionPill.width, height: WasmActionPill.height)
+		.wasmGlassButton(corner: 16)
+	}
+
 	@ViewBuilder
 	private func _buttonActions(for app: AppInfoPresentable) -> some View {
 		Group {
@@ -466,9 +527,7 @@ extension LibraryCellView {
 					}
 				}
 			} else if app.isSigned {
-				_pill(String.localized("Install")) {
-					InstallQueue.shared.enqueue(app)
-				}
+				_splitInstallPill
 			} else {
 				_pill(String.localized("Sign")) {
 					selectedSigningAppPresenting = AnyApp(base: app)

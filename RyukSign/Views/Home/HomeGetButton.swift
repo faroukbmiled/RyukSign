@@ -199,9 +199,12 @@ struct HomeGetButton: View {
 		}
 		// OPEN only when actually installed; a signed copy sitting
 		// in Library alone must show GET, not a failing OPEN.
-		let ids = Storage.shared.getAllApps()
-			.filter { $0.originalIdentifier == bundleID || $0.identifier == bundleID }
-			.flatMap { [$0.identifier, $0.originalIdentifier].compactMap { $0 } } + [bundleID]
+		// Shared Library index, not a full Core Data fetch of
+		// every signed/imported app per pill: on foreground
+		// return every visible pill ran getAllApps() in the
+		// same frame, which was a large part of the hang.
+		let ids = _checker.libraryMatches(bundleID: bundleID, name: app.currentName)
+			.flatMap { [$0.entry.identifier, $0.entry.originalIdentifier].compactMap { $0 } } + [bundleID]
 		_isInstalled = AppOpener.isInstalled(anyOf: ids)
 	}
 
@@ -326,6 +329,7 @@ struct HomeGetButton: View {
 	}
 
 	private func _primaryAction() {
+		AppOpener.invalidateInstalledCache()
 		_refreshInstalled()
 		if let update = _update {
 			DownloadManager.shared.startDownload(for: update.best.app, from: update.best.sourceID)

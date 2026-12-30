@@ -13,7 +13,6 @@ import NimbleViews
 struct SourcesView: View {
 	@Environment(\.horizontalSizeClass) private var horizontalSizeClass
 	@Environment(\.verticalSizeClass) private var verticalSizeClass
-	@Environment(\.scenePhase) private var scenePhase
 	#if !NIGHTLY && !DEBUG
 	@AppStorage("Feather.shouldStar") private var _shouldStar: Int = 0
 	#endif
@@ -112,13 +111,11 @@ struct SourcesView: View {
 				await viewModel.fetchSources(_sources, refresh: true)
 			}
 		}
-		.onChange(of: scenePhase) { newPhase in
-			if newPhase == .active {
-				Task {
-					await viewModel.refreshStale(Array(_sources))
-				}
-			}
-		}
+		// No scenePhase refresh here: the app-level resume
+		// sequence already refreshes stale sources once,
+		// staggered after the first frames. This second
+		// trigger fired in the same frame as every other
+		// resume check and helped hang the return.
 	}
 
 	@ViewBuilder

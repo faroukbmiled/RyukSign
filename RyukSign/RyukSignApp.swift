@@ -26,6 +26,7 @@ struct RyukSignApp: App {
     @AppStorage(DownloadDisplay.key) private var _downloadDisplay = DownloadDisplay.floating
     @AppStorage(AppLanguage.storageKey) private var _appLanguage = AppLanguage.english.rawValue
     @State private var _splashVisible = true
+    @State private var _resumeTask: Task<Void, Never>?
     let storage = Storage.shared
 
     private var _language: AppLanguage { AppLanguage(rawValue: _appLanguage) ?? .english }
@@ -213,8 +214,10 @@ struct RyukSignApp: App {
                 }
             }
             .onChange(of: scenePhase) { newPhase in
-                if newPhase != .inactive { Task { await WidgetManager.shared.refresh() } }
                 if newPhase == .background {
+                    _resumeTask?.cancel()
+                    _resumeTask = nil
+                    Task { await WidgetManager.shared.refresh() }
                     WidgetManager.scheduleRefresh()
                     // One immediate self-update check on the way
                     // out, inside iOS's background grace: catches a
@@ -225,29 +228,48 @@ struct RyukSignApp: App {
                     }
                 }
                 if newPhase == .active {
-                    Task {
-                        await SourcesViewModel.shared.loadOnLaunch(
-                            Storage.shared.getSources(),
-                            refresh: UserDefaults.standard.object(forKey: AppUpdateChecker.launchCheckKey) as? Bool ?? true
-                        )
-                    }
-                }
-                if newPhase == .active {
                     // Heal keep-alive on return: restarts silent
                     // audio paused by an interruption/route change
                     // and picks up a location grant made in
                     // Settings. No-op when the option is off.
                     BackgroundKeepAlive.shared.startIfEnabled()
-                    Task { await UpdateNotifications.checkOnOpen() }
-                    // The full check above is throttled to once a
-                    // minute; the self-update check is one small
-                    // conditional request, so it runs immediately
-                    // on every return to the foreground and the
-                    // card can open without waiting out the throttle.
-                    if selfUpdate.isAutoCheckEnabled {
-                        Task { await selfUpdate.check(autoPrompt: true) }
+                    // Staggered, coalesced resume: everything used
+                    // to fire in the first frame back — source
+                    // refresh, notification check (which forced
+                    // every catalog again), self-update check,
+                    // widget refresh, shared-import drain, plus
+                    // every visible cell's installed-check — and
+                    // the app hung, then recovered. Now the UI
+                    // paints first and each job runs after the
+                    // previous one, seconds apart. A quick
+                    // out-and-back cancels the pending sequence
+                    // instead of stacking another one.
+                    _resumeTask?.cancel()
+                    _resumeTask = Task { @MainActor in
+                        func pause(_ ms: UInt64) async -> Bool {
+                            try? await Task.sleep(nanoseconds: ms * 1_000_000)
+                            return !Task.isCancelled
+                                && UIApplication.shared.applicationState == .active
+                        }
+                        guard await pause(350) else { return }
+                        SharedImportInbox.drain()
+                        guard await pause(450) else { return }
+                        // One small conditional request; the card
+                        // can open without waiting out the full
+                        // check's throttle, just not in frame one.
+                        if selfUpdate.isAutoCheckEnabled {
+                            await selfUpdate.check(autoPrompt: true)
+                        }
+                        guard await pause(600) else { return }
+                        await SourcesViewModel.shared.loadOnLaunch(
+                            Storage.shared.getSources(),
+                            refresh: UserDefaults.standard.object(forKey: AppUpdateChecker.launchCheckKey) as? Bool ?? true
+                        )
+                        guard await pause(600) else { return }
+                        await UpdateNotifications.checkOnOpen()
+                        guard await pause(400) else { return }
+                        await WidgetManager.shared.refresh()
                     }
-                    SharedImportInbox.drain()
                 }
             }
             .onGeometryChange(for: CGSize.self) { $0.size } action: { _ in
@@ -271,8 +293,9 @@ struct RyukSignApp: App {
                         .transition(.opacity)
                 }
             }
-            .animation(.spring(response: 0.42, dampingFraction: 0.84), value: selfUpdate.prompted?.id)
-            .animation(.spring(response: 0.42, dampingFraction: 0.84), value: selfUpdate.postUpdate?.id)
+            // No root spring here: the card animates itself;
+            // a second spring on the overlay made its
+            // movement heavy and double-eased.
             .sheet(item: $tabSelection.presentedTab) { $0.sheetPage.wasmRootEnvironment() }
             .sheet(isPresented: $tabSelection.showLibrarySettings) {
                 NavigationStack { LibrarySettingsView() }

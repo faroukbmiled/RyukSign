@@ -193,6 +193,46 @@ final class GeneralUpdatesModel: ObservableObject {
 	}
 }
 
+// MARK: - Updates icon
+
+/// The Updates mark: a glass squircle in the app's teal→blue→
+/// purple family with the refresh arrows, replacing the old flat
+/// blue/purple circle. Static layers only (gradient + rim +
+/// highlight), so it costs nothing while scrolling.
+struct WasmUpdatesIcon: View {
+	var size: CGFloat = 56
+
+	var body: some View {
+		let corner = size * 0.30
+		ZStack {
+			RoundedRectangle(cornerRadius: corner, style: .continuous)
+				.fill(LinearGradient(
+					colors: [
+						Color(red: 0.10, green: 0.78, blue: 0.72),
+						Color(red: 0.16, green: 0.48, blue: 0.96),
+						Color(red: 0.55, green: 0.30, blue: 0.95),
+					],
+					startPoint: .topLeading, endPoint: .bottomTrailing))
+			// Glass sheen across the top half.
+			RoundedRectangle(cornerRadius: corner, style: .continuous)
+				.fill(LinearGradient(
+					colors: [Color.white.opacity(0.35), Color.white.opacity(0.0)],
+					startPoint: .top, endPoint: .center))
+			Image(systemName: "arrow.triangle.2.circlepath")
+				.font(.system(size: size * 0.44, weight: .semibold))
+				.foregroundStyle(.white)
+				.shadow(color: .black.opacity(0.18), radius: 2, y: 1)
+		}
+		.frame(width: size, height: size)
+		.overlay(
+			RoundedRectangle(cornerRadius: corner, style: .continuous)
+				.strokeBorder(Color.white.opacity(0.35), lineWidth: 0.8))
+		.shadow(color: Color(red: 0.16, green: 0.48, blue: 0.96).opacity(0.35),
+				radius: 10, y: 4)
+		.accessibilityHidden(true)
+	}
+}
+
 // MARK: - Updates page
 
 struct HomeUpdatesView: View {
@@ -224,7 +264,7 @@ struct HomeUpdatesView: View {
 
 	var body: some View {
 		ScrollView {
-			LazyVStack(alignment: .leading, spacing: 0) {
+			LazyVStack(alignment: .leading, spacing: 14) {
 				WasmPullMarker(model: _pullRefresh, space: "wasmUpdatesScroll")
 				_header
 				if !_checker.updates.isEmpty { _installedSection }
@@ -234,8 +274,10 @@ struct HomeUpdatesView: View {
 					_empty
 				}
 			}
-			.padding(.horizontal, 20)
+			.padding(.horizontal, 16)
 			.padding(.bottom, 32)
+			.frame(maxWidth: 820)
+			.frame(maxWidth: .infinity)
 		}
 		.navigationTitle(String.localized("Updates"))
 		.navigationBarTitleDisplayMode(.large)
@@ -256,25 +298,20 @@ struct HomeUpdatesView: View {
 
 	private var _header: some View {
 		HStack(spacing: 14) {
-			ZStack {
-				Circle().fill(LinearGradient(colors: [.blue, .purple],
-											 startPoint: .topLeading, endPoint: .bottomTrailing))
-				Image(systemName: "arrow.triangle.2.circlepath")
-					.font(.wasm(.title2).weight(.semibold))
-					.foregroundStyle(.white)
-			}
-			.frame(width: 56, height: 56)
-
-			VStack(alignment: .leading, spacing: 2) {
+			WasmUpdatesIcon(size: 60)
+			VStack(alignment: .leading, spacing: 3) {
 				Text(verbatim: .localized("Updates"))
 					.font(.wasm(.title2).weight(.bold))
+					.fixedSize(horizontal: false, vertical: true)
 				Text(_summary)
 					.font(.wasm(.subheadline))
 					.foregroundStyle(.secondary)
+					.fixedSize(horizontal: false, vertical: true)
 			}
-			Spacer()
+			Spacer(minLength: 0)
 		}
-		.padding(.vertical, 16)
+		.padding(16)
+		.wasmGlassSurface(corner: 24)
 	}
 
 	private var _summary: String {
@@ -291,58 +328,60 @@ struct HomeUpdatesView: View {
 	// MARK: Installed updates
 
 	private var _installedSection: some View {
-		VStack(alignment: .leading, spacing: 0) {
+		VStack(alignment: .leading, spacing: 12) {
 			_sectionHeader(title: .localized("Available Updates")) {
 				Button(String.localized("Update All")) { _showUpdateAll = true }
 					.font(.wasm(.subheadline).weight(.semibold))
+					.padding(.horizontal, 14).padding(.vertical, 7)
+					.wasmGlassButton(corner: 16)
 			}
 			ForEach(Array(_checker.updates.enumerated()), id: \.element.id) { index, update in
-				_installedRow(update)
-				if index < _checker.updates.count - 1 { _divider }
+				_installedCard(update)
+					.wasmRowAppear(index: index)
 			}
 		}
 	}
 
-	private func _installedRow(_ update: AppUpdate) -> some View {
+	private func _installedCard(_ update: AppUpdate) -> some View {
 		let app = update.best.app
-		return HStack(alignment: .top, spacing: 14) {
+		return VStack(alignment: .leading, spacing: 10) {
 			NavigationLink {
 				SourceAppsDetailView(source: update.best.repository, app: app)
 			} label: {
-				HStack(alignment: .top, spacing: 14) {
-					HomeAppIcon(url: app.iconURL, size: 60)
-					VStack(alignment: .leading, spacing: 3) {
-						HStack(spacing: 6) {
-							Text(update.name).font(.wasm(.headline)).lineLimit(1)
+				VStack(alignment: .leading, spacing: 10) {
+					HStack(alignment: .top, spacing: 14) {
+						HomeAppIcon(url: app.iconURL, size: 60)
+						VStack(alignment: .leading, spacing: 5) {
+							_title(update.name)
 							_tag(String.localized("INSTALLED"), color: .orange)
 						}
-						Text(_metaLine(app: app, version: update.best.version))
-							.font(.wasm(.caption)).foregroundStyle(.secondary).lineLimit(1)
-						Text(String(format: .localized("You have %@ · from %@"),
-									update.installedVersion, update.best.sourceName))
-							.font(.wasm(.caption)).foregroundStyle(.secondary).lineLimit(1)
-						if let notes = _notes(app) {
-							Text(notes)
-								.font(.wasm(.subheadline)).foregroundStyle(.secondary)
-								.lineLimit(2)
-								.multilineTextAlignment(.leading)
-						}
-						if update.candidates.count > 1 {
-							Text(String(format: .localized("Also in %d other sources"),
-										update.candidates.count - 1))
-								.font(.wasm(.caption2)).foregroundStyle(.secondary)
-						}
+						Spacer(minLength: 0)
+					}
+					_metaChips(app: app, version: update.best.version)
+					Text(String(format: .localized("You have %@ · from %@"),
+								update.installedVersion, update.best.sourceName))
+						.font(.wasm(.caption)).foregroundStyle(.secondary)
+						.fixedSize(horizontal: false, vertical: true)
+					if let notes = _notes(app) { _notesText(notes) }
+					if update.candidates.count > 1 {
+						Text(String(format: .localized("Also in %d other sources"),
+									update.candidates.count - 1))
+							.font(.wasm(.caption2)).foregroundStyle(.secondary)
+							.fixedSize(horizontal: false, vertical: true)
 					}
 				}
 				.contentShape(Rectangle())
 			}
-			.buttonStyle(.plain)
+			.buttonStyle(.wasmPress(scale: 0.98))
 
-			Spacer(minLength: 8)
-			HomeGetButton(app: app, source: update.best.repository, sourceID: update.best.sourceID)
-				.padding(.top, 4)
+			HStack(spacing: 10) {
+				_sourceLabel(update.best.sourceName)
+				Spacer(minLength: 8)
+				HomeGetButton(app: app, source: update.best.repository, sourceID: update.best.sourceID)
+			}
 		}
-		.padding(.vertical, 14)
+		.padding(16)
+		.wasmGlassSurface(corner: 24)
 		.contextMenu {
 			SourceAppMenu(app: app, repository: update.best.repository,
 						  sourceID: update.best.sourceID, updateKey: update.id)
@@ -352,55 +391,57 @@ struct HomeUpdatesView: View {
 	// MARK: New versions (any app)
 
 	private var _newVersionsSection: some View {
-		VStack(alignment: .leading, spacing: 0) {
+		VStack(alignment: .leading, spacing: 12) {
 			_sectionHeader(title: .localized("New Versions")) {
 				Text(verbatim: .localized("Last 14 days"))
 					.font(.wasm(.caption)).foregroundStyle(.secondary)
+					.padding(.horizontal, 12).padding(.vertical, 6)
+					.wasmGlassSurface(corner: 14)
 			}
 			ForEach(Array(_general.newVersions.enumerated()), id: \.element.id) { index, item in
-				_newVersionRow(item)
-				if index < _general.newVersions.count - 1 { _divider }
+				_newVersionCard(item)
+					.wasmRowAppear(index: index)
 			}
 		}
 	}
 
-	private func _newVersionRow(_ item: GeneralUpdatesModel.NewVersion) -> some View {
-		HStack(alignment: .top, spacing: 14) {
+	private func _newVersionCard(_ item: GeneralUpdatesModel.NewVersion) -> some View {
+		VStack(alignment: .leading, spacing: 10) {
 			NavigationLink {
 				SourceAppsDetailView(source: item.source, app: item.app)
 			} label: {
-				HStack(alignment: .top, spacing: 14) {
-					HomeAppIcon(url: item.app.iconURL, size: 60)
-					VStack(alignment: .leading, spacing: 3) {
-						HStack(spacing: 6) {
-							if _unseenOnOpen.contains(item.key) {
-								Circle().fill(Color.accentColor).frame(width: 8, height: 8)
+				VStack(alignment: .leading, spacing: 10) {
+					HStack(alignment: .top, spacing: 14) {
+						HomeAppIcon(url: item.app.iconURL, size: 60)
+						VStack(alignment: .leading, spacing: 5) {
+							HStack(alignment: .top, spacing: 7) {
+								if _unseenOnOpen.contains(item.key) {
+									Circle().fill(Color.accentColor)
+										.frame(width: 8, height: 8)
+										.padding(.top, 7)
+								}
+								_title(item.app.currentName)
 							}
-							Text(item.app.currentName).font(.wasm(.headline)).lineLimit(1)
 							_tag(item.isGitHub ? String.localized("GITHUB") : String.localized("NEW"),
 								 color: item.isGitHub ? .purple : .blue)
 						}
-						Text(_metaLine(app: item.app, version: item.app.currentVersion ?? ""))
-							.font(.wasm(.caption)).foregroundStyle(.secondary).lineLimit(1)
-						Text(item.sourceName)
-							.font(.wasm(.caption)).foregroundStyle(.secondary).lineLimit(1)
-						if let notes = _notes(item.app) {
-							Text(notes)
-								.font(.wasm(.subheadline)).foregroundStyle(.secondary)
-								.lineLimit(2)
-								.multilineTextAlignment(.leading)
-						}
+						Spacer(minLength: 0)
 					}
+					_metaChips(app: item.app, version: item.app.currentVersion ?? "")
+					if let notes = _notes(item.app) { _notesText(notes) }
 				}
 				.contentShape(Rectangle())
 			}
-			.buttonStyle(.plain)
+			.buttonStyle(.wasmPress(scale: 0.98))
 
-			Spacer(minLength: 8)
-			HomeGetButton(app: item.app, source: item.source, sourceID: item.sourceID)
-				.padding(.top, 4)
+			HStack(spacing: 10) {
+				_sourceLabel(item.sourceName)
+				Spacer(minLength: 8)
+				HomeGetButton(app: item.app, source: item.source, sourceID: item.sourceID)
+			}
 		}
-		.padding(.vertical, 14)
+		.padding(16)
+		.wasmGlassSurface(corner: 24)
 		.contextMenu {
 			SourceAppMenu(app: item.app, repository: item.source, sourceID: item.sourceID)
 		}
@@ -409,12 +450,16 @@ struct HomeUpdatesView: View {
 	// MARK: Telegram
 
 	private var _telegramSection: some View {
-		VStack(alignment: .leading, spacing: 0) {
+		VStack(alignment: .leading, spacing: 12) {
 			_sectionHeader(title: .localized("Telegram")) {
 				NavigationLink {
 					TelegramFilesView()
 				} label: {
-					Text(verbatim: .localized("See All")).font(.wasm(.subheadline).weight(.semibold)).foregroundStyle(Color.wasmSeeAll)
+					Text(verbatim: .localized("See All"))
+						.font(.wasm(.subheadline).weight(.semibold))
+						.foregroundStyle(Color.wasmSeeAll)
+						.padding(.horizontal, 14).padding(.vertical, 7)
+						.wasmGlassButton(corner: 16)
 				}
 			}
 			ForEach(Array(_channels.enumerated()), id: \.element.id) { index, chat in
@@ -422,67 +467,128 @@ struct HomeUpdatesView: View {
 					TelegramChatFilesView(chat: chat)
 				} label: {
 					HStack(spacing: 14) {
-						ChannelAvatar(chat: chat, size: 48)
-						VStack(alignment: .leading, spacing: 2) {
-							Text(chat.title).font(.wasm(.headline)).lineLimit(1)
+						ChannelAvatar(chat: chat, size: 52)
+						VStack(alignment: .leading, spacing: 3) {
+							Text(chat.title).font(.wasm(.headline))
+								.lineLimit(2)
+								.fixedSize(horizontal: false, vertical: true)
+								.multilineTextAlignment(.leading)
 							Text(String(format: .localized("%d files"), chat.fileCount))
 								.font(.wasm(.caption)).foregroundStyle(.secondary)
 						}
-						Spacer()
+						Spacer(minLength: 8)
 						Image(systemName: "chevron.right")
 							.font(.wasm(.caption).weight(.semibold))
 							.foregroundStyle(.tertiary)
 					}
+					.padding(14)
 					.contentShape(Rectangle())
 				}
-				.buttonStyle(.plain)
-				.padding(.vertical, 10)
-				if index < _channels.count - 1 { _divider }
+				.buttonStyle(.wasmPress(scale: 0.98))
+				.wasmGlassSurface(corner: 22)
+				.wasmRowAppear(index: index)
 			}
 		}
 	}
 
 	// MARK: Pieces
 
-	private func _sectionHeader<Trailing: View>(
-		title: String, @ViewBuilder trailing: () -> Trailing
-	) -> some View {
-		VStack(alignment: .leading, spacing: 0) {
-			Divider()
-			HStack(alignment: .firstTextBaseline) {
-				Text(title).font(.wasm(.title3).weight(.bold))
-				Spacer()
-				trailing()
+	/// Titles wrap to two full lines and shrink a little before
+	/// that — never cut with an ellipsis.
+	private func _title(_ text: String) -> some View {
+		Text(text)
+			.font(.wasm(.headline))
+			.lineLimit(2)
+			.minimumScaleFactor(0.85)
+			.fixedSize(horizontal: false, vertical: true)
+			.multilineTextAlignment(.leading)
+	}
+
+	private func _notesText(_ notes: String) -> some View {
+		Text(notes)
+			.font(.wasm(.subheadline)).foregroundStyle(.secondary)
+			.lineLimit(3)
+			.fixedSize(horizontal: false, vertical: true)
+			.multilineTextAlignment(.leading)
+	}
+
+	/// Version / size / time as separate labelled chips that wrap
+	/// onto the next line instead of truncating mid-value.
+	private func _metaChips(app: ASRepository.App, version: String) -> some View {
+		let chips = _metaItems(app: app, version: version)
+		return LazyVGrid(
+			columns: [GridItem(.adaptive(minimum: 104), spacing: 8, alignment: .leading)],
+			alignment: .leading, spacing: 8
+		) {
+			ForEach(chips, id: \.self) { chip in
+				HStack(spacing: 5) {
+					Image(systemName: chip.icon)
+						.font(.wasm(.caption2).weight(.semibold))
+					Text(chip.text)
+						.font(.wasm(.caption).weight(.medium))
+						.fixedSize(horizontal: false, vertical: true)
+				}
+				.foregroundStyle(.secondary)
+				.padding(.horizontal, 10).padding(.vertical, 5)
+				.wasmGlassSurface(corner: 12)
 			}
-			.padding(.top, 18)
-			.padding(.bottom, 4)
 		}
 	}
 
-	private var _divider: some View {
-		Divider().padding(.leading, 74)
+	private struct _MetaItem: Hashable {
+		let icon: String
+		let text: String
+	}
+
+	private func _metaItems(app: ASRepository.App, version: String) -> [_MetaItem] {
+		var items: [_MetaItem] = []
+		if !version.isEmpty {
+			items.append(_MetaItem(icon: "number",
+				text: String(format: .localized("Version %@"), version)))
+		}
+		if let bytes = app.currentAppVersion?.size.map(Int64.init) ?? app.size, bytes > 0 {
+			items.append(_MetaItem(icon: "internaldrive",
+				text: ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)))
+		}
+		if let date = app.currentDate?.date {
+			items.append(_MetaItem(icon: "clock",
+				text: date.formatted(.relative(presentation: .named))))
+		}
+		return items
+	}
+
+	private func _sourceLabel(_ name: String) -> some View {
+		HStack(spacing: 5) {
+			Image(systemName: "tray.full")
+				.font(.wasm(.caption2).weight(.semibold))
+			Text(name)
+				.font(.wasm(.caption).weight(.medium))
+				.lineLimit(2)
+				.fixedSize(horizontal: false, vertical: true)
+				.multilineTextAlignment(.leading)
+		}
+		.foregroundStyle(.secondary)
+	}
+
+	private func _sectionHeader<Trailing: View>(
+		title: String, @ViewBuilder trailing: () -> Trailing
+	) -> some View {
+		HStack(alignment: .center, spacing: 10) {
+			Text(title).font(.wasm(.title3).weight(.bold))
+				.fixedSize(horizontal: false, vertical: true)
+			Spacer(minLength: 8)
+			trailing()
+		}
+		.padding(.top, 10)
 	}
 
 	private func _tag(_ title: String, color: Color) -> some View {
 		Text(title)
 			.font(.wasm(.caption2).weight(.bold))
-			.padding(.horizontal, 6).padding(.vertical, 2)
+			.padding(.horizontal, 8).padding(.vertical, 3)
 			.background(color.opacity(0.16), in: Capsule())
 			.foregroundStyle(color)
-	}
-
-	private func _metaLine(app: ASRepository.App, version: String) -> String {
-		var parts: [String] = []
-		if !version.isEmpty {
-			parts.append(String(format: .localized("Version %@"), version))
-		}
-		if let bytes = app.currentAppVersion?.size.map(Int64.init) ?? app.size, bytes > 0 {
-			parts.append(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
-		}
-		if let date = app.currentDate?.date {
-			parts.append(date.formatted(.relative(presentation: .named)))
-		}
-		return parts.joined(separator: " · ")
+			.fixedSize()
 	}
 
 	private func _notes(_ app: ASRepository.App) -> String? {
@@ -495,15 +601,17 @@ struct HomeUpdatesView: View {
 	}
 
 	private var _empty: some View {
-		VStack(spacing: 10) {
-			Image(systemName: "checkmark.circle.fill")
-				.font(.wasm(.largeTitle)).foregroundStyle(.green)
+		VStack(spacing: 12) {
+			WasmUpdatesIcon(size: 64)
 			Text(verbatim: .localized("Up to Date")).font(.wasm(.headline))
 			Text(verbatim: .localized("No updates or new versions in your sources, GitHub or Telegram."))
 				.font(.wasm(.subheadline)).foregroundStyle(.secondary)
 				.multilineTextAlignment(.center)
+				.fixedSize(horizontal: false, vertical: true)
 		}
 		.frame(maxWidth: .infinity)
-		.padding(.vertical, 40)
+		.padding(.vertical, 36)
+		.padding(.horizontal, 20)
+		.wasmGlassSurface(corner: 24)
 	}
 }
