@@ -38,13 +38,13 @@ Version <strong>6.13</strong> · personal fork of <a href="https://github.com/fa
 ### 🏠 Home & Discovery
 *البيت والاكتشاف: هيرو زي App Store بيتغير مع التطبيقات، واقتراحات وتصنيفات وتوب 10.*
 
-| App Store hero — banner/artwork or icon, background melts from the app's own colours | Suggested, updates & newest from your top sources | Browse Categories with certificate health |
+| Cards hero — background melts from the app's own colours | Suggested, updates & newest from your top sources | Browse Categories with certificate health |
 |---|---|---|
-| <img src=".github/images/feature-home-hero.jpg" width="240"> | <img src=".github/images/feature-home-suggested.jpg" width="240"> | <img src=".github/images/feature-home-categories.jpg" width="240"> |
+| <img src=".github/images/hero-cards.jpg" width="360"> |  |  |
 
 | Top 10 posters | Games To Try & Recently Added |
 |---|---|
-| <img src=".github/images/feature-home-top10.jpg" width="240"> | <img src=".github/images/feature-home-games.jpg" width="240"> |
+|  |  |
 
 - Full Screen / Cards hero, Icons / Artwork, app banner first at full quality, finger-following background, auto-rotate, greeting header, filter chips (For You / Updates / GitHub / Telegram)
 - Instant Home from snapshot + unified cache; sections refresh behind, never a blank screen
@@ -54,7 +54,7 @@ Version <strong>6.13</strong> · personal fork of <a href="https://github.com/fa
 
 | GitHub as a source — paste `owner/repo`, its Releases become apps | TryBox built-in source, updates tracked automatically | Search across everything |
 |---|---|---|
-| <img src=".github/images/feature-sources-github.jpg" width="240"> | <img src=".github/images/feature-trybox.jpg" width="240"> | <img src=".github/images/feature-search.jpg" width="240"> |
+|  |  |  |
 
 - AltStore repositories + GitHub repos + Telegram, one unified cache (app + jailbreak sources), offline-ready, favorites, groups, hidden apps
 - **Repo Maker** — build your own source from Library apps, GitHub releases or IPA links, validate/auto-repair, export JSON or add links
@@ -65,7 +65,7 @@ Version <strong>6.13</strong> · personal fork of <a href="https://github.com/fa
 
 | Important channels — pinned first, file counts, sort by date |
 |---|
-| <img src=".github/images/feature-telegram.jpg" width="360"> |
+|  |
 
 - Browse your own channels/groups for `.ipa` / `.dylib` / `.deb`, pin what matters, download & import; session never leaves your device
 
@@ -74,7 +74,7 @@ Version <strong>6.13</strong> · personal fork of <a href="https://github.com/fa
 
 | Tweak Store — jailbreak sources, real source pictures, All Sources | Icon Themes | Alternate app icons |
 |---|---|---|
-| <img src=".github/images/feature-tweak-store.jpg" width="240"> | <img src=".github/images/feature-icon-themes.jpg" width="240"> | <img src=".github/images/feature-app-icons.jpg" width="240"> |
+|  |  |  |
 
 - Sileo-style package page with icon, screenshots and details; **every tweak/theme downloads whatever its architecture**, then injects while signing; paid sources use your own purchase
 - Saved tweaks, multi-source add (paste many links at once), unified cache so the store opens instantly
@@ -84,7 +84,7 @@ Version <strong>6.13</strong> · personal fork of <a href="https://github.com/fa
 
 | Library — updates, active installs, certificate health | Certificate card on Home |
 |---|---|
-| <img src=".github/images/feature-library.jpg" width="240"> | <img src=".github/images/feature-certificate.jpg" width="240"> |
+|  |  |
 
 - On-device signing with your `.p12` + `.mobileprovision`, batch sign/install, tweak injection (`.dylib` / `.deb` / `.framework` / `.appex`), per-app remembered settings, Fix File Picker built in
 - Library layouts (native / cards / chips), old → new version updates, Escape Scan safety check, revoke rescue to a new certificate in one tap
@@ -95,7 +95,7 @@ Version <strong>6.13</strong> · personal fork of <a href="https://github.com/fa
 
 | Smart notifications — updates, sources, GitHub, Telegram, certificate | Floating glass What's New card with Try It shortcuts |
 |---|---|
-| <img src=".github/images/feature-notifications.jpg" width="240"> | <img src=".github/images/feature-whats-new.jpg" width="240"> |
+|  |  |
 
 - Deep-linked notifications, no duplicates, per-source control, Check Now with progress
 - **Keep WasmSign Running** (optional, off by default) — silent audio or location keep-alive so checks stay fast in the background
