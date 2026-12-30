@@ -21,7 +21,6 @@ struct SettingsView: View {
     /// sits in the toolbar.
     var onClose: (() -> Void)?
     @AppStorage(Storage.selectedCertificateKey) private var _storedSelectedCert: String = ""
-    @AppStorage(WasmProfileStore.nameKey) private var _profileName = ""
     @State private var _showProfileEditor = false
     @State private var _showEditHome = false
     @ObservedObject private var _tunnel = BuiltInTunnel.shared
@@ -117,6 +116,7 @@ struct SettingsView: View {
         }
         .listStyle(.insetGrouped)
         .environment(\.defaultMinListRowHeight, 44)
+        .wasmAnimated(_search.isEmpty)
         .toolbar {
             if let onClose {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -128,6 +128,7 @@ struct SettingsView: View {
                             .frame(width: 32, height: 32)
                             .background(Color(uiColor: .secondarySystemFill), in: Circle())
                     }
+                    .buttonStyle(.wasmPress(scale: 0.9))
                     .accessibilityLabel(String.localized("Close"))
                 }
             }
@@ -156,19 +157,10 @@ extension SettingsView {
             _profileHeader()
         }
 
-        NBSection(String.localized("Profile")) {
-            HStack(spacing: 10) {
-                SettingsLabel(String.localized("Profile Name"), systemImage: "person.text.rectangle", color: .blue)
-                Spacer()
-                TextField(String.localized("Your name"), text: $_profileName)
-                    .multilineTextAlignment(.trailing)
-                    .textContentType(.name)
-                    .autocorrectionDisabled()
-                    .submitLabel(.done)
-                    .onSubmit { _profileName = WasmProfileStore.displayName }
-                    .frame(maxWidth: 180)
-            }
-            if onClose != nil {
+        // Profile name lives only in the profile editor (tap the
+        // header / Profile Picture row) — no duplicate field here.
+        if onClose != nil {
+            NBSection(String.localized("Profile")) {
                 _profilePictureRow()
             }
         }
@@ -285,7 +277,7 @@ extension SettingsView {
                 .padding(.vertical, 6)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.wasmPress(scale: 0.98))
             .accessibilityLabel(String.localized("Change Profile Picture"))
             .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
         }
@@ -349,6 +341,7 @@ extension SettingsView {
                     Circle().fill(Color.accentColor).frame(width: 8, height: 8)
                 }
             }
+            .wasmRowAppear()
         }
     }
 
