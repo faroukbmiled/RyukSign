@@ -264,6 +264,12 @@ struct HomeView: View {
 	/// hero (iOS 17+): swipes write it, auto-advance/dots read
 	/// _heroPage, and the pager keeps the two in sync.
 	@State private var _heroScrollID: String?
+	/// Fractional page while the finger presses/drags the page
+	/// dots (nil when not scrubbing). Drives the pill stretch
+	/// 1:1 with the finger; _heroPage follows the nearest page
+	/// so the pager itself moves with the scrub, and release
+	/// snaps to that page.
+	@State private var _dotsScrub: Double?
 	/// Wrap last→first snaps instead of springing backwards
 	/// through every page.
 	@State private var _heroWrapSnap = false
@@ -1757,18 +1763,27 @@ struct HomeView: View {
 					// pulling or bouncing back; only the
 					// sections below slide with the finger.
 					HomePullPinned(model: _pullRefresh) {
+						// Filter row (For You / Updates / GitHub /
+						// Telegram) sits right above the hero in
+						// every style: under the greeting in
+						// Cards, over the colour field above the
+						// Full Screen hero, and under the plain
+						// header when no hero shows. Same flat
+						// glass chips, no extra blur or height.
 						if _showsHero && _heroStyle == .card {
 							_greetingRow
+							_filterChips.padding(.horizontal, 20)
 							_heroCarousel()
 						} else if _showsHero {
-							_heroCarousel(extendsIntoStatusBar: _heroStyle == .fullBleed)
+							_filterChips.padding(.horizontal, 20)
+							_heroCarousel()
 						} else {
 							_header
+							_filterChips.padding(.horizontal, 20)
 						}
 					}
 					Group {
 					if let update = _selfUpdate.available { _selfUpdateBanner(update) }
-					_filterChips
 					if _filter == "For You" {
 						HomeDownloadingSection(onField: _showsHero)
 						ForEach(_prefs.visibleSections) { section in
@@ -1864,7 +1879,7 @@ struct HomeView: View {
 		.overlay {
 			HomePullRefreshIndicator(
 				model: _pullRefresh,
-				topPadding: _topSafeInset + 6,
+				topPadding: _pullIndicatorTopPadding,
 				onHero: _showsHero && _heroStyle != .card)
 			.ignoresSafeArea(edges: .top)
 		}
@@ -2137,6 +2152,33 @@ struct HomeView: View {
 		.accessibilityHint(String.localized("Opens Settings. Long-press to edit your profile."))
 	}
 
+	/// Gap above the filter row, now that it sits above the
+	/// hero: clear of the status bar over the Full Screen
+	/// colour field (the scroll view ignores the top safe
+	/// area there), one clean gap under the greeting in
+	/// Cards, and the old gap under the plain header.
+	private var _filterChipsTopPadding: CGFloat {
+		if _showsHero && _heroStyle == .fullBleed {
+			return _topSafeInset + (_isLandscape ? 10 : 8)
+		}
+		if _showsHero { return _isLandscape ? 4 : 6 }
+		return _isLandscape ? 10 : 8
+	}
+
+	/// Pull ring stays on the bell/profile row: in Full
+	/// Screen that row now sits inside the hero, below the
+	/// filter row above it (chips gap + chips height + the
+	/// greeting's own top padding); everywhere else it is
+	/// the old top row.
+	private var _pullIndicatorTopPadding: CGFloat {
+		guard _showsHero && _heroStyle == .fullBleed else {
+			return _topSafeInset + 6
+		}
+		return _filterChipsTopPadding
+			+ (_isLandscape ? 48 : 60)
+			+ (_isLandscape ? 12 : 16) - 4
+	}
+
 	private var _filterChips: some View {
 		ScrollView(.horizontal, showsIndicators: false) {
 			HStack(spacing: 9) {
@@ -2153,12 +2195,10 @@ struct HomeView: View {
 					.accessibilityAddTraits(_filter == f ? .isSelected : [])
 				}
 			}
-			.padding(.vertical, 8)
+			.padding(.vertical, _isLandscape ? 4 : 8)
 		}
 		.frame(height: _isLandscape ? 48 : 60)
-		// Straight from the hero into the chips with one clean
-		// gap; tighter under the compact bell/profile row.
-		.padding(.top, _isLandscape ? 10 : (_showsHero ? 18 : 8))
+		.padding(.top, _filterChipsTopPadding)
 	}
 
 	// MARK: - Certificate card
@@ -2606,13 +2646,14 @@ struct HomeView: View {
 		private var _heroHeight: CGFloat {
 		// Portrait unchanged. Landscape: the hero takes
 		// (nearly) the short viewport instead of 700/500pt
-		// of vertical scroll — Full Screen ~96% of height
-		// capped 440, Cards ~88% capped 380 (greeting row
+		// of vertical scroll — Full Screen ~82% of height
+		// capped 360 (filter row above it + tab bar below
+		// stay clear of the dots), Cards ~78% capped 340 (greeting row
 		// above the card still scrolls into view).
 		guard _isLandscape else { return _heroStyle == .card ? 500 : 700 }
 		return _heroStyle == .card
-			? min(380, _viewportHeight * 0.88)
-			: min(440, _viewportHeight * 0.96)
+			? min(340, _viewportHeight * 0.78)
+			: min(360, _viewportHeight * 0.82)
 	}
 
 	/// The ONE finite width every hero page is built at. The old
@@ -2682,7 +2723,9 @@ struct HomeView: View {
 					_heroWrapSnap = false
 					_heroScrollID = ids[page]
 				} else {
-					withAnimation(_reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.90)) {
+					withAnimation(_reduceMotion ? nil : .spring(
+						response: _dotsScrub != nil ? 0.30 : 0.42,
+						dampingFraction: _dotsScrub != nil ? 0.92 : 0.90)) {
 						_heroScrollID = ids[page]
 					}
 				}
@@ -2732,28 +2775,23 @@ struct HomeView: View {
 			// (showsChrome false) carries neither.
 			if showsChrome, _heroStyle != .card {
 				_greetingHeader(onHero: true)
-					.padding(.top, _isLandscape ? 8 : (extendsIntoStatusBar ? _topSafeInset * 2 + 8 : 16))
+					.padding(.top, _isLandscape ? 12 : (extendsIntoStatusBar ? _topSafeInset * 2 + 8 : 16))
 			}
 
 			// Page dots, bottom centre with real breathing
 			// room inside the card/hero: clear of the GET
-			// pill above and the card edge/chips below.
+			// pill above and the card/hero edge below.
+			// Press/drag on the dots scrubs the hero pages.
 			VStack {
 				Spacer()
-				HStack(spacing: 7) {
-					ForEach(0..<(_hero.isEmpty ? (_snapshot?.items.count ?? 0) : _hero.count), id: \.self) { index in
-						Capsule()
-							.fill(.white.opacity(index == _heroPage ? 0.95 : 0.35))
-							.frame(width: index == _heroPage ? 22 : 7, height: 7)
-					}
-				}
-				.animation(_reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.86), value: _heroPage)
-				.padding(.bottom, _isLandscape ? 14 : 22)
+				_heroDots(count: _hero.isEmpty ? (_snapshot?.items.count ?? 0) : _hero.count)
+					.padding(.bottom, _isLandscape ? (_heroStyle == .card ? 18 : 26) : 22)
 			}
-			// The dots column spans the hero height; it must
-			// never intercept the card tap or the swipe.
-			.allowsHitTesting(false)
+			// Only the dots strip itself takes touches (its
+			// contentShape); the spacer column above it has no
+			// content, so card taps/swipes pass through.
 			.accessibilityHidden(true)
+
 		}
 		.frame(width: _heroStyle == .card ? _contentWidth : pageWidth)
 		.frame(height: _heroHeight)
@@ -2801,6 +2839,62 @@ struct HomeView: View {
 		}
 		.accessibilityElement(children: .contain)
 		.accessibilityLabel(String.localized("Featured"))
+	}
+
+
+	/// Page dots with press/drag scrubbing: touching the dots
+	/// and sliding moves the hero page-to-page under the
+	/// finger, the active pill stretches and morphs between
+	/// dots 1:1 with the drag, and releasing snaps to the
+	/// nearest page. Light by construction — one fractional
+	/// state, flat capsules, no blur; the pager follows via
+	/// the existing _heroPage sync (tighter spring while
+	/// scrubbing, see _heroPager).
+	@ViewBuilder private func _heroDots(count: Int) -> some View {
+		if count > 1 {
+			let fractional = _dotsScrub ?? Double(_heroPage)
+			let track = CGFloat(count) * 14 + 8
+			HStack(spacing: 7) {
+				ForEach(0..<count, id: \.self) { index in
+					let proximity = max(0, 1 - abs(fractional - Double(index)))
+					Capsule()
+						.fill(.white.opacity(0.35 + 0.60 * proximity))
+						.frame(
+							width: 7 + (_dotsScrub == nil ? 15 : 21) * proximity,
+							height: _dotsScrub == nil ? 7 : 9)
+				}
+			}
+			.animation(_reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.86), value: _heroPage)
+			.frame(width: track + 32, height: 36)
+			.contentShape(Rectangle())
+			.gesture(
+				DragGesture(minimumDistance: 0)
+					.onChanged { value in
+						let x = min(max(value.location.x - 16, 0), track)
+						var fraction = Double(x / track) * Double(count - 1)
+						if _layoutDirection == .rightToLeft {
+							fraction = Double(count - 1) - fraction
+						}
+						_touch.touching = true
+						_dotsScrub = fraction
+						let target = Int(fraction.rounded())
+						if target != _heroPage { _heroPage = target }
+					}
+					.onEnded { _ in
+						_touch.touching = false
+						let target = Int((_dotsScrub ?? Double(_heroPage)).rounded())
+						withAnimation(_reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.86)) {
+							_heroPage = min(max(target, 0), count - 1)
+							_dotsScrub = nil
+						}
+					}
+			)
+		} else if count == 1 {
+			Capsule()
+				.fill(.white.opacity(0.95))
+				.frame(width: 22, height: 7)
+				.frame(height: 36)
+		}
 	}
 
 	private var _heroPrewarmKey: String {
@@ -3316,7 +3410,7 @@ struct HomeView: View {
 		// GET ends well above the dots (22pt inset + 7pt
 		// tall portrait, 14 + 7 landscape) with a calm
 		// ~27pt gap, in every shape.
-		.padding(.bottom, compact ? 42 : 56)
+		.padding(.bottom, compact ? (_heroStyle == .card ? 42 : 50) : 56)
 	}
 
 
@@ -3343,11 +3437,13 @@ struct HomeView: View {
 							if item.isIconArtwork {
 								_HeroIconTileImage(image: image,
 												   pageWidth: pageWidth,
-												   height: _heroHeight)
+												   height: _heroHeight,
+												   fullScreen: _heroStyle != .card)
 							} else {
 								_HeroLetterTile(name: item.name,
 												pageWidth: pageWidth,
-												height: _heroHeight)
+												height: _heroHeight,
+												fullScreen: _heroStyle != .card)
 							}
 						} else if !item.isIconArtwork,
 								  !_HeroArtworkImage.isIconLike(image) {
@@ -3363,7 +3459,8 @@ struct HomeView: View {
 							// below — never blown up to fill.
 							_HeroIconTileImage(image: image,
 											   pageWidth: pageWidth,
-											   height: _heroHeight)
+											   height: _heroHeight,
+											   fullScreen: _heroStyle != .card)
 						}
 					} else {
 						// No saved picture at all: letter tile in
@@ -3371,7 +3468,8 @@ struct HomeView: View {
 						// an empty gradient with a title.
 						_HeroLetterTile(name: item.name,
 										pageWidth: pageWidth,
-										height: _heroHeight)
+										height: _heroHeight,
+										fullScreen: _heroStyle != .card)
 					}
 				}
 				.frame(width: pageWidth, height: _heroHeight)
@@ -3477,7 +3575,8 @@ struct HomeView: View {
 		// background in Full Screen, card field in Cards):
 		// no second gradient, scrim or mask to seam against it.
 		if _heroArtworkStyle == .icons {
-			_HeroIcon(entry: entry, pageWidth: pageWidth, height: _heroHeight)
+			_HeroIcon(entry: entry, pageWidth: pageWidth, height: _heroHeight,
+					  fullScreen: _heroStyle != .card)
 				.frame(width: pageWidth, height: _heroHeight)
 				.clipped()
 				.allowsHitTesting(false)
@@ -3489,7 +3588,8 @@ struct HomeView: View {
 				candidates: _heroArtworkCandidates(entry),
 				iconURL: entry.app.iconURL,
 				name: entry.name, bundleID: entry.app.id,
-				pageWidth: pageWidth, height: _heroHeight)
+				pageWidth: pageWidth, height: _heroHeight,
+				fullScreen: _heroStyle != .card)
 				.frame(width: pageWidth, height: _heroHeight)
 				.clipped()
 				.allowsHitTesting(false)
@@ -5476,6 +5576,7 @@ private struct _HeroArtworkImage: View {
 	var bundleID: String?
 	let pageWidth: CGFloat
 	let height: CGFloat
+	var fullScreen: Bool = false
 
 	@Environment(\.accessibilityReduceMotion) private var _reduceMotion
 	@State private var _image: UIImage?
@@ -5503,7 +5604,8 @@ private struct _HeroArtworkImage: View {
 			if let _image, _imageKey == _key {
 				if _isIconLike {
 					_HeroIconTileImage(image: _image,
-									   pageWidth: pageWidth, height: height)
+									   pageWidth: pageWidth, height: height,
+									   fullScreen: fullScreen)
 						.transition(.opacity)
 				} else {
 					_HeroWholeImage(image: _image,
@@ -5517,7 +5619,8 @@ private struct _HeroArtworkImage: View {
 				// letter tile holds the hero, exactly
 				// like Icons mode's last resort.
 				_HeroLetterTile(name: name,
-								pageWidth: pageWidth, height: height)
+								pageWidth: pageWidth, height: height,
+								fullScreen: fullScreen)
 			}
 		}
 		.frame(width: pageWidth, height: height)
@@ -5611,6 +5714,7 @@ private struct _HeroIcon: View {
 	let entry: HomeView.Entry
 	let pageWidth: CGFloat
 	let height: CGFloat
+	var fullScreen: Bool = false
 	@State private var _image: UIImage?
 	@State private var _failed = false
 	/// Owner of the stored icon (entry + icon URL):
@@ -5624,11 +5728,13 @@ private struct _HeroIcon: View {
 		Group {
 			if let _image, _imageKey == _key {
 				_HeroIconTileImage(image: _image,
-								   pageWidth: pageWidth, height: height)
+								   pageWidth: pageWidth, height: height,
+								   fullScreen: fullScreen)
 					.transition(.opacity)
 			} else {
 				_HeroLetterTile(name: entry.name,
-								pageWidth: pageWidth, height: height)
+								pageWidth: pageWidth, height: height,
+								fullScreen: fullScreen)
 			}
 		}
 		.animation(.easeOut(duration: 0.35),
@@ -5665,6 +5771,7 @@ private struct _HeroLetterTile: View {
 	let name: String
 	let pageWidth: CGFloat
 	let height: CGFloat
+	var fullScreen: Bool = false
 
 	var body: some View {
 		// Same seat as the icon tile (see
@@ -5678,10 +5785,16 @@ private struct _HeroLetterTile: View {
 		// fit without overlap. Landscape page is wider
 		// than tall, which is how the tile knows.
 		let landscape = pageWidth > height
+		// Full Screen landscape: greeting header overlays
+		// the hero top, so the tile is smaller and seated
+		// higher — clear of the header above and the
+		// title block below, never overlapping either.
 		let tile: CGFloat = landscape
-			? max(72, min(104, height * 0.24))
+			? (fullScreen ? max(56, min(72, height * 0.19))
+				: max(64, min(88, height * 0.22)))
 			: (height < 560 ? 120 : 140)
-		let centerOffset: CGFloat = landscape ? -height * 0.18
+		let centerOffset: CGFloat = landscape
+			? -height * (fullScreen ? 0.27 : 0.24)
 			: (height < 560 ? -height * 0.09 : height * 0.04)
 		return Text(String(name.prefix(1)).uppercased())
 			.font(.wasm(size: tile * 0.46, weight: .heavy))
@@ -5710,6 +5823,7 @@ private struct _HeroIconTileImage: View {
 	let image: UIImage
 	let pageWidth: CGFloat
 	let height: CGFloat
+	var fullScreen: Bool = false
 
 	var body: some View {
 		// Same height-scaled tile as _HeroLetterTile:
@@ -5717,8 +5831,12 @@ private struct _HeroIconTileImage: View {
 		// short hero height, seated above the compact
 		// title/GET zone and clear of the greeting.
 		let landscape = pageWidth > height
+		// Full Screen landscape: smaller, higher tile —
+		// clear of the overlaid greeting header and the
+		// title block (see _HeroLetterTile).
 		let tile: CGFloat = landscape
-			? max(72, min(104, height * 0.24))
+			? (fullScreen ? max(56, min(72, height * 0.19))
+				: max(64, min(88, height * 0.22)))
 			: (height < 560 ? 120 : 140)
 		let radius: CGFloat = landscape ? tile * 0.24 : (height < 560 ? 28 : 34)
 		return Image(uiImage: image).resizable().scaledToFit()
@@ -5733,7 +5851,7 @@ private struct _HeroIconTileImage: View {
 			// tile and title. Cards (500pt): 120pt tile
 			// (36% of the card), centre ~41% down, same
 			// composition inside the peek card.
-			.offset(y: landscape ? -height * 0.18 : (height < 560 ? -height * 0.09 : height * 0.04))
+			.offset(y: landscape ? -height * (fullScreen ? 0.27 : 0.24) : (height < 560 ? -height * 0.09 : height * 0.04))
 			.frame(width: pageWidth, height: height)
 			.clipped()
 			.allowsHitTesting(false)
