@@ -246,6 +246,23 @@ struct HomeUpdatesView: View {
 	/// Unseen keys as they were when the page opened, so the NEW dots
 	/// stay visible for this visit even though the badge clears.
 	@State private var _unseenOnOpen: Set<String> = []
+	@State private var _filter: _Filter = .all
+	@Namespace private var _filterNS
+
+	private enum _Filter: String, CaseIterable {
+		case all, yourApps, github, telegram
+		var title: String {
+			switch self {
+			case .all: return .localized("All")
+			case .yourApps: return .localized("Your Apps")
+			case .github: return "GitHub"
+			case .telegram: return "Telegram"
+			}
+		}
+	}
+	private var _githubVersions: [GeneralUpdatesModel.NewVersion] {
+		_general.newVersions.filter(\.isGitHub)
+	}
 
 	@FetchRequest(
 		entity: AltSource.entity(),
@@ -267,12 +284,16 @@ struct HomeUpdatesView: View {
 			LazyVStack(alignment: .leading, spacing: 14) {
 				WasmPullMarker(model: _pullRefresh, space: "wasmUpdatesScroll")
 				_header
-				if !_checker.updates.isEmpty { _installedSection }
-				if !_general.newVersions.isEmpty { _newVersionsSection }
-				if !_channels.isEmpty { _telegramSection }
-				if _checker.updates.isEmpty && _general.newVersions.isEmpty && _channels.isEmpty {
-					_empty
+				_filterRow
+				Group {
+					if (_filter == .all || _filter == .yourApps) && !_checker.updates.isEmpty { _installedSection }
+					if _filter == .all && !_general.newVersions.isEmpty { _newVersionsSection }
+					if _filter == .github && !_githubVersions.isEmpty { _newVersionsSection }
+					if (_filter == .all || _filter == .telegram) && !_channels.isEmpty { _telegramSection }
+					if _isEmptyForFilter { _empty }
 				}
+				.id(_filter)
+				.transition(.opacity.combined(with: .offset(y: 10)))
 			}
 			.padding(.horizontal, 16)
 			.padding(.bottom, 32)
@@ -292,6 +313,41 @@ struct HomeUpdatesView: View {
 			_unseenOnOpen = _general.unseenKeys
 			_general.markAllSeen()
 		}
+	}
+
+	private var _isEmptyForFilter: Bool {
+		switch _filter {
+		case .all: return _checker.updates.isEmpty && _general.newVersions.isEmpty && _channels.isEmpty
+		case .yourApps: return _checker.updates.isEmpty
+		case .github: return _githubVersions.isEmpty
+		case .telegram: return _channels.isEmpty
+		}
+	}
+
+	private var _filterRow: some View {
+		HStack(spacing: 7) {
+			ForEach(_Filter.allCases, id: \.self) { filter in
+				Button {
+					guard _filter != filter else { return }
+					withAnimation(.spring(response: 0.34, dampingFraction: 0.85)) { _filter = filter }
+				} label: {
+					Text(filter.title)
+						.font(.wasm(.subheadline).weight(.semibold))
+						.lineLimit(1).minimumScaleFactor(0.72)
+						.frame(maxWidth: .infinity).frame(height: 40)
+						.background {
+							if _filter == filter {
+								Capsule().fill(Color.primary.opacity(0.16))
+									.matchedGeometryEffect(id: "updatesFilter", in: _filterNS)
+							}
+						}
+						.wasmGlassSurface(corner: 20)
+						.scaleEffect(_filter == filter ? 1.02 : 1)
+				}
+				.buttonStyle(.plain)
+			}
+		}
+		.animation(.spring(response: 0.34, dampingFraction: 0.85), value: _filter)
 	}
 
 	// MARK: Header
@@ -398,7 +454,7 @@ struct HomeUpdatesView: View {
 					.padding(.horizontal, 12).padding(.vertical, 6)
 					.wasmGlassSurface(corner: 14)
 			}
-			ForEach(Array(_general.newVersions.enumerated()), id: \.element.id) { index, item in
+			ForEach(Array((_filter == .github ? _githubVersions : _general.newVersions).enumerated()), id: \.element.id) { index, item in
 				_newVersionCard(item)
 					.wasmRowAppear(index: index)
 			}
