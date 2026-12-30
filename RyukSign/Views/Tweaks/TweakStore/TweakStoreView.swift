@@ -332,7 +332,7 @@ struct TweakStoreView: View {
 					.frame(maxWidth: .infinity)
 			}
 			if columns == 2, start + 1 >= visible.count {
-				Color.clear.frame(maxWidth: .infinity, height: 76)
+				Color.clear.frame(height: 76).frame(maxWidth: .infinity)
 			}
 		}
 		.frame(height: 76)
