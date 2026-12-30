@@ -22,7 +22,6 @@ Version <strong>6.13</strong> · personal fork of <a href="https://github.com/fa
   <a href="#-building">🛠️ Building</a>
 </p>
 
-<p align="center"><img alt="WasmSign" src=".github/images/wasm-hero.png"></p>
 
 ---
 
@@ -34,39 +33,98 @@ Version <strong>6.13</strong> · personal fork of <a href="https://github.com/fa
 
 ## ✨ Why WasmSign?
 
-**Everything RyukSign does — plus a whole layer built on top.**
+**Everything RyukSign does — plus a whole layer built on top.** Every addition below is organised by section, with a real screenshot from the app.
 
-| | Only in WasmSign |
+### 🏠 Home & Discovery
+*البيت والاكتشاف: هيرو زي App Store بيتغير مع التطبيقات، واقتراحات وتصنيفات وتوب 10.*
+
+| App Store hero — banner/artwork or icon, background melts from the app's own colours | Suggested, updates & newest from your top sources | Browse Categories with certificate health |
+|---|---|---|
+| <img src=".github/images/feature-home-hero.jpg" width="240"> | <img src=".github/images/feature-home-suggested.jpg" width="240"> | <img src=".github/images/feature-home-categories.jpg" width="240"> |
+
+| Top 10 posters | Games To Try & Recently Added |
 |---|---|
-| 🏠 **App Store Home** | Rotating full-bleed hero that melts into the background, Top 10 most-downloaded posters, categories, updates & certificate health — instant from cache, even offline |
-| ✈️ **Telegram IPAs** | Browse your own channels/groups for `.ipa` / `.dylib` / `.deb`, pin what matters, download & import — your session never leaves your device |
-| 🐙 **GitHub as a source** | Paste `owner/repo` and its Releases become installable apps |
-| 🔄 **Self-update** | New WasmSign versions sign & install themselves from inside the app — no computer |
-| 🧩 **Tweak Store** | Jailbreak tweak sources with Sileo-style package pages, screenshots and icons — every tweak downloads whatever its architecture, then injects while signing |
-| 📰 **What's New card** | Floating glass update card with swipeable What's New / More Features / Fixes pages and Try It shortcuts |
-| 🛟 **Revoke rescue** | Certificate revoked? Move many apps to a new certificate in one tap, settings remembered per app |
-| 🔔 **Smart notifications** | Updates, source releases, Telegram files, certificate expiry — each deep-links to what it's about |
-| 🪟 **Clear Liquid Glass** | Real clear-glass buttons, Apple-style Settings with SF Symbols, alternate icons, custom backgrounds & fonts |
-| 🇪🇬 **Egyptian Arabic** | Full Arabic UI in Egyptian dialect with automatic RTL |
+| <img src=".github/images/feature-home-top10.jpg" width="240"> | <img src=".github/images/feature-home-games.jpg" width="240"> |
+
+- Full Screen / Cards hero, Icons / Artwork, app banner first at full quality, finger-following background, auto-rotate, greeting header, filter chips (For You / Updates / GitHub / Telegram)
+- Instant Home from snapshot + unified cache; sections refresh behind, never a blank screen
+
+### 📚 Sources, GitHub & Search
+*السورسات: GitHub كمصدر، بحث شامل، وTryBox جاهز جوّه التطبيق.*
+
+| GitHub as a source — paste `owner/repo`, its Releases become apps | TryBox built-in source, updates tracked automatically | Search across everything |
+|---|---|---|
+| <img src=".github/images/feature-sources-github.jpg" width="240"> | <img src=".github/images/feature-trybox.jpg" width="240"> | <img src=".github/images/feature-search.jpg" width="240"> |
+
+- AltStore repositories + GitHub repos + Telegram, one unified cache (app + jailbreak sources), offline-ready, favorites, groups, hidden apps
+- **Repo Maker** — build your own source from Library apps, GitHub releases or IPA links, validate/auto-repair, export JSON or add links
+- Spotlight-style Search across sources, Telegram and tweaks
+
+### ✈️ Telegram
+*تليجرام: قنواتك وجروباتك كمصدر تطبيقات، والجلسة ما بتطلعش من جهازك.*
+
+| Important channels — pinned first, file counts, sort by date |
+|---|
+| <img src=".github/images/feature-telegram.jpg" width="360"> |
+
+- Browse your own channels/groups for `.ipa` / `.dylib` / `.deb`, pin what matters, download & import; session never leaves your device
+
+### 🧩 Tweaks & Themes
+*التويكس والثيمات: متجر جلبريك بصفحة باكدج زي Sileo، وثيمات أيقونات.*
+
+| Tweak Store — jailbreak sources, real source pictures, All Sources | Icon Themes | Alternate app icons |
+|---|---|---|
+| <img src=".github/images/feature-tweak-store.jpg" width="240"> | <img src=".github/images/feature-icon-themes.jpg" width="240"> | <img src=".github/images/feature-app-icons.jpg" width="240"> |
+
+- Sileo-style package page with icon, screenshots and details; **every tweak/theme downloads whatever its architecture**, then injects while signing; paid sources use your own purchase
+- Saved tweaks, multi-source add (paste many links at once), unified cache so the store opens instantly
+
+### ✍️ Signing & Library
+*التوقيع والمكتبة: توقيع على الجهاز بشهادتك، وحالة الشهادة دايمًا قدامك.*
+
+| Library — updates, active installs, certificate health | Certificate card on Home |
+|---|---|
+| <img src=".github/images/feature-library.jpg" width="240"> | <img src=".github/images/feature-certificate.jpg" width="240"> |
+
+- On-device signing with your `.p12` + `.mobileprovision`, batch sign/install, tweak injection (`.dylib` / `.deb` / `.framework` / `.appex`), per-app remembered settings, Fix File Picker built in
+- Library layouts (native / cards / chips), old → new version updates, Escape Scan safety check, revoke rescue to a new certificate in one tap
+- Local server or pairing install, background downloads with Live Activity, floating downloads card
+
+### 🔔 Notifications & Updates
+*الإشعارات والتحديثات: تنبيهات ذكية، وتحديث ذاتي من جوّه التطبيق.*
+
+| Smart notifications — updates, sources, GitHub, Telegram, certificate | Floating glass What's New card with Try It shortcuts |
+|---|---|
+| <img src=".github/images/feature-notifications.jpg" width="240"> | <img src=".github/images/feature-whats-new.jpg" width="240"> |
+
+- Deep-linked notifications, no duplicates, per-source control, Check Now with progress
+- **Keep WasmSign Running** (optional, off by default) — silent audio or location keep-alive so checks stay fast in the background
+- Self-update: new versions download, sign and install from inside the app — no computer
+
+### 🪟 Design & Language
+*التصميم واللغة: زجاج سائل شفاف، وعربي مصري كامل.*
+
+- Clear Liquid Glass buttons and tab bar with a Frosted ↔ Clear transparency slider, Separate Tab, custom backgrounds, fonts and tab order
+- Full Egyptian Arabic UI with automatic RTL, plus English (default), German, French, Russian, Spanish, Vietnamese, Turkish, Indonesian, Polish, Italian, Simplified Chinese & Japanese
+- Backup of certificates, sources, settings & tweaks in one file — secrets only in a password-encrypted backup; Web Manager / WebDAV, file manager + hex editor, offload, widgets & Control Center
 
 🚫 No tracking · 🚫 No analytics · 🚫 No premium upsells — just your certificate, your sources and your mark.
 
 ---
 
-## 🧩 Features
+## 🧩 Features at a glance
 
 | | |
 |---|---|
-| ✍️ **Signing** | On-device with your `.p12` + `.mobileprovision`, batch sign/install, tweak injection (`.dylib` / `.deb` / `.framework` / `.appex`), per-app remembered settings |
-| 📚 **Sources** | AltStore repositories + GitHub repos + Telegram — cached, offline-ready, favorites, groups, hidden apps, cross-source search |
-| 📲 **Installing** | Local server or pairing file, built-in VPN or without, background downloads with Live Activity |
-| 🛡️ **Safety** | Escape Scan checks apps for sandbox-escape tricks before install |
-| 💾 **Backup** | Certificates, sources, settings & tweaks in one file — secrets only in a password-encrypted backup |
-| 🌐 **Languages** | English default, Egyptian Arabic (RTL), plus German, French, Russian, Spanish, Vietnamese, Turkish, Indonesian, Polish, Italian, Simplified Chinese & Japanese |
-| 🎨 **Your layout** | Choose tabs & order, Separate Tab, theme color, app icon, fonts |
-| 🧰 **Extras** | Web Manager / WebDAV, file manager + hex editor, offload, widgets & Control Center |
+| ✍️ **Signing** | On-device, batch, tweak injection, per-app settings |
+| 📚 **Sources** | AltStore + GitHub + Telegram + TryBox, unified cache, Repo Maker |
+| 🏠 **Home** | App Store hero/banner, Top 10, categories, instant snapshot |
+| 🧩 **Tweaks** | Tweak Store, Sileo package pages, Icon Themes |
+| 🔔 **Updates** | Smart notifications, Keep Running, self-update, What's New card |
+| 🌐 **Languages** | English, Egyptian Arabic RTL + 11 more |
+| 🎨 **Your layout** | Liquid Glass, tabs, icons, fonts, backgrounds |
+| 🧰 **Extras** | Web Manager, file manager, widgets, backup |
 
----
 
 ## ⚙️ How it works
 
