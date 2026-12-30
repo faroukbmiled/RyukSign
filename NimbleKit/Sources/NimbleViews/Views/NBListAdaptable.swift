@@ -9,6 +9,7 @@ import SwiftUI
 
 public struct NBListAdaptable<Content>: View where Content: View {
 	@Environment(\.horizontalSizeClass) private var horizontalSizeClass
+	@Environment(\.verticalSizeClass) private var verticalSizeClass
 	
 	private var _content: Content
 	
@@ -17,7 +18,11 @@ public struct NBListAdaptable<Content>: View where Content: View {
 	}
 	
 	public var body: some View {
-		if horizontalSizeClass == .compact {
+		// Phone landscape (compact height) grids like regular
+		// width instead of one stretched full-width row per
+		// item: Library/Sources/Tweaks get two-plus columns.
+		// Portrait phones keep the flat list untouched.
+		if horizontalSizeClass == .compact && verticalSizeClass != .compact {
 			NBFlatList {
 				_content
 			}
