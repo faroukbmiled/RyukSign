@@ -55,6 +55,9 @@ struct StorePackage: Identifiable, Equatable, Codable {
 	var depictionURL: URL? = nil
 	var sileoDepictionURL: URL? = nil
 	var screenshotURLs: [URL] = []
+	/// `Tag: cydia::commercial` — paid package behind
+	/// the store's payment provider (Chariz/Havoc).
+	var isCommercial: Bool = false
 
 	var id: String { source.name + "|" + packageID + "|" + version }
 	var isTheme: Bool {
@@ -143,7 +146,9 @@ enum APTParser {
 				iconURL: field(["icon"]).flatMap { resolveImageURL($0, base: source.url) },
 				depictionURL: field(["depiction"]).flatMap { resolveImageURL($0, base: source.url) },
 				sileoDepictionURL: field(["sileodepiction"]).flatMap { resolveImageURL($0, base: source.url) },
-				screenshotURLs: Array(screenshots.prefix(12)))
+				screenshotURLs: Array(screenshots.prefix(12)),
+				isCommercial: (lower["tag"] ?? "").lowercased()
+					.contains("cydia::commercial"))
 		}
 	}
 
@@ -164,34 +169,401 @@ enum APTParser {
 	}
 }
 
-// MARK: - Store account token (Keychain)
+// MARK: - Store account (Keychain)
 
+/// Real store sign-in (Mustafa, 2026-12-30): the Sileo
+/// Payment Providers API that Chariz, Havoc and every
+/// other payment repo implement. The repo publishes
+/// `payment_endpoint` (plain-text HTTPS vendor base);
+/// sign-in happens on the vendor's own page in an
+/// ASWebAuthenticationSession (`/authenticate?udid=&model=`)
+/// and returns `sileo://authentication_success?token=…&
+/// payment_secret=…`. Token + secret live only in the
+/// Keychain, are never logged, and only ever travel in
+/// POST bodies to that vendor endpoint. Paid downloads
+/// call `/package/<id>/authorize_download` and fetch the
+/// one-time signed URL — no bypass: the vendor decides
+/// from the user's own purchases.
 enum TweakStoreAccount {
-	static func token(for source: TweakSource) -> String? {
+	private static let _service = "WasmSign.TweakStore"
+
+	private static func _accountKey(_ source: TweakSource) -> String {
+		source.url.host?.lowercased() ?? source.name
+	}
+
+	private static func _read(_ account: String) -> String? {
 		let query: [String: Any] = [
 			kSecClass as String: kSecClassGenericPassword,
-			kSecAttrService as String: "WasmSign.TweakStore",
-			kSecAttrAccount as String: source.name,
+			kSecAttrService as String: _service,
+			kSecAttrAccount as String: account,
 			kSecReturnData as String: true,
 			kSecMatchLimit as String: kSecMatchLimitOne,
 		]
 		var item: CFTypeRef?
 		guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
-			let data = item as? Data else { return nil }
+			let data = item as? Data, !data.isEmpty
+		else { return nil }
 		return String(data: data, encoding: .utf8)
 	}
 
-	static func save(token: String, for source: TweakSource) {
+	private static func _write(_ value: String?, account: String,
+							   userPresence: Bool = false) {
 		let base: [String: Any] = [
 			kSecClass as String: kSecClassGenericPassword,
-			kSecAttrService as String: "WasmSign.TweakStore",
-			kSecAttrAccount as String: source.name,
+			kSecAttrService as String: _service,
+			kSecAttrAccount as String: account,
 		]
 		SecItemDelete(base as CFDictionary)
-		guard !token.isEmpty else { return }
+		guard let value, !value.isEmpty else { return }
 		var add = base
-		add[kSecValueData as String] = Data(token.utf8)
-		SecItemAdd(add as CFDictionary, nil)
+		add[kSecValueData as String] = Data(value.utf8)
+		if userPresence,
+			let access = SecAccessControlCreateWithFlags(
+				nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+				.userPresence, nil) {
+			// Payment secret: Face ID / Touch ID /
+			// passcode to read, per the Sileo spec.
+			add[kSecAttrAccessControl as String] = access
+		} else {
+			add[kSecAttrAccessible as String] =
+				kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+		}
+		if SecItemAdd(add as CFDictionary, nil) != errSecSuccess,
+			userPresence {
+			// Access-control item refused (e.g. no
+			// passcode set): keep the secret rather
+			// than lose the sign-in entirely.
+			add.removeValue(forKey: kSecAttrAccessControl as String)
+			add[kSecAttrAccessible as String] =
+				kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+			SecItemAdd(add as CFDictionary, nil)
+		}
+	}
+
+	static func token(for source: TweakSource) -> String? {
+		_read(_accountKey(source)) ?? _read(source.name)
+	}
+
+	static func save(token: String, for source: TweakSource) {
+		_write(token.isEmpty ? nil : token, account: _accountKey(source))
+		if _accountKey(source) != source.name {
+			_write(nil, account: source.name)
+		}
+	}
+
+	static func saveCredentials(token: String, paymentSecret: String?,
+								endpoint: URL, for source: TweakSource) {
+		save(token: token, for: source)
+		_write(paymentSecret, account: _accountKey(source) + "|payment_secret",
+			   userPresence: true)
+		_write(endpoint.absoluteString, account: _accountKey(source) + "|endpoint")
+	}
+
+	static func paymentSecret(for source: TweakSource) -> String? {
+		_read(_accountKey(source) + "|payment_secret")
+	}
+
+	static func endpoint(for source: TweakSource) -> URL? {
+		_read(_accountKey(source) + "|endpoint").flatMap(URL.init(string:))
+	}
+
+	/// Display-only account summary (name/email/purchases)
+	/// from /user_info. No secret material.
+	struct UserSummary: Codable {
+		var name: String = ""
+		var email: String = ""
+		var purchased: [String] = []
+	}
+
+	static func userSummary(for source: TweakSource) -> UserSummary? {
+		guard let raw = _read(_accountKey(source) + "|user"),
+			let data = raw.data(using: .utf8)
+		else { return nil }
+		return try? JSONDecoder().decode(UserSummary.self, from: data)
+	}
+
+	static func saveUserSummary(_ summary: UserSummary?, for source: TweakSource) {
+		let raw = summary.flatMap {
+			(try? JSONEncoder().encode($0)).flatMap {
+				String(data: $0, encoding: .utf8)
+			}
+		}
+		_write(raw, account: _accountKey(source) + "|user")
+	}
+
+	static func signOutLocally(for source: TweakSource) {
+		save(token: "", for: source)
+		_write(nil, account: _accountKey(source) + "|payment_secret")
+		_write(nil, account: _accountKey(source) + "|endpoint")
+		saveUserSummary(nil, for: source)
+	}
+
+	/// Stable per-install device id in UDID shape (40 hex).
+	/// A sideloaded app cannot read the real UDID; the
+	/// vendor links this id to the account at sign-in and
+	/// checks the same id on every later request, which
+	/// is exactly how Sileo/Zebra device-linking works.
+	/// Generated once, kept in the Keychain, never logged.
+	static var deviceID: String {
+		if let existing = _read("device-id") { return existing }
+		let hex = UUID().uuidString.replacingOccurrences(of: "-", with: "")
+			.lowercased()
+		let id = hex + String(hex.prefix(8))
+		_write(id, account: "device-id")
+		return id
+	}
+
+	/// Hardware model, e.g. iPhone15,2.
+	static var deviceModel: String {
+		var info = utsname()
+		uname(&info)
+		return withUnsafeBytes(of: &info.machine) {
+			String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self)
+		}
+	}
+}
+
+// MARK: - Payment provider client
+
+enum TweakStorePayment {
+	struct VendorInfo {
+		var name: String = ""
+		var bannerMessage: String = ""
+		var bannerButton: String = ""
+	}
+
+	struct PackageInfo {
+		var price: String = ""
+		var purchased: Bool = false
+		var available: Bool = true
+		var error: String = ""
+	}
+
+	enum PaymentError: LocalizedError {
+		case noEndpoint(String)
+		case signInRequired(String)
+		case vendor(String)
+		case badResponse(String)
+
+		var errorDescription: String? {
+			switch self {
+			case .noEndpoint(let name):
+				return "\(name) does not publish a store sign-in endpoint, so in-app sign-in is not available for this source."
+			case .signInRequired(let name):
+				return "Sign in to \(name) first — this package needs your own account/purchase."
+			case .vendor(let message):
+				return message
+			case .badResponse(let name):
+				return "\(name) returned an unexpected response. Try again."
+			}
+		}
+	}
+
+	private static let _endpointLock = NSLock()
+	private static var _endpoints: [String: URL?] = [:]
+
+	/// `GET <repo>/payment_endpoint` → plain-text HTTPS
+	/// vendor base URL. Nil = this repo has no store
+	/// sign-in (free repos, GitHub, BigBoss…). Cached
+	/// per launch; the signed-in endpoint is also kept
+	/// in the Keychain beside the token.
+	static func endpoint(for source: TweakSource) async -> URL? {
+		guard source.kind == .sileo || source.kind == .cydia else { return nil }
+		let key = source.url.absoluteString
+		_endpointLock.lock()
+		if let cached = _endpoints[key] {
+			_endpointLock.unlock()
+			return cached
+		}
+		_endpointLock.unlock()
+		var found: URL?
+		let url = source.url.appendingPathComponent("payment_endpoint")
+		var request = URLRequest(url: url)
+		request.timeoutInterval = 20
+		request.setValue("Sileo/2.5 CFNetwork", forHTTPHeaderField: "User-Agent")
+		if let (data, response) = try? await URLSession.shared.data(for: request),
+			(response as? HTTPURLResponse)?.statusCode == 200,
+			let text = String(data: data, encoding: .utf8) {
+			let trimmed = text.trimmingCharacters(
+				in: .whitespacesAndNewlines)
+			if let vendor = URL(string: trimmed),
+				vendor.scheme?.lowercased() == "https", vendor.host != nil {
+				found = vendor
+			}
+		}
+		if found == nil { found = TweakStoreAccount.endpoint(for: source) }
+		_endpointLock.lock()
+		_endpoints[key] = found
+		_endpointLock.unlock()
+		return found
+	}
+
+	static func vendorInfo(for source: TweakSource) async -> VendorInfo? {
+		guard let endpoint = await endpoint(for: source) else { return nil }
+		var request = URLRequest(
+			url: endpoint.appendingPathComponent("info"))
+		request.timeoutInterval = 20
+		request.setValue("Sileo/2.5 CFNetwork", forHTTPHeaderField: "User-Agent")
+		guard let (data, response) = try? await URLSession.shared.data(for: request),
+			(response as? HTTPURLResponse)?.statusCode == 200,
+			let json = try? JSONSerialization.jsonObject(with: data)
+				as? [String: Any]
+		else { return nil }
+		let banner = json["authentication_banner"] as? [String: Any]
+		return VendorInfo(
+			name: json["name"] as? String ?? source.name,
+			bannerMessage: banner?["message"] as? String ?? "",
+			bannerButton: banner?["button"] as? String ?? "")
+	}
+
+	/// Sign-in page on the vendor's own site, device
+	/// linked exactly like Sileo/Zebra do it.
+	static func authenticateURL(endpoint: URL) -> URL? {
+		var components = URLComponents(
+			url: endpoint.appendingPathComponent("authenticate"),
+			resolvingAgainstBaseURL: false)
+		components?.queryItems = [
+			URLQueryItem(name: "udid", value: TweakStoreAccount.deviceID),
+			URLQueryItem(name: "model", value: TweakStoreAccount.deviceModel),
+		]
+		return components?.url
+	}
+
+	private static func _post(
+		_ endpoint: URL, path: String, body: [String: Any],
+		source: TweakSource
+	) async throws -> [String: Any] {
+		var request = URLRequest(
+			url: endpoint.appendingPathComponent(path))
+		request.httpMethod = "POST"
+		request.timeoutInterval = 30
+		request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+		request.setValue("Sileo/2.5 CFNetwork", forHTTPHeaderField: "User-Agent")
+		request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+		let (data, response) = try await URLSession.shared.data(for: request)
+		let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+		let json = (try? JSONSerialization.jsonObject(with: data))
+			as? [String: Any] ?? [:]
+		if let message = json["error"] as? String, !message.isEmpty {
+			if (json["invalidate"] as? Bool) == true {
+				TweakStoreAccount.signOutLocally(for: source)
+			}
+			throw PaymentError.vendor(message)
+		}
+		if (json["success"] as? Bool) == false {
+			throw PaymentError.vendor(
+				"\(source.name) refused the request. Sign in again and retry.")
+		}
+		guard status == 200 else {
+			if status == 401 || status == 403 {
+				throw PaymentError.signInRequired(source.name)
+			}
+			throw PaymentError.badResponse(source.name)
+		}
+		return json
+	}
+
+	private static func _authBody(token: String?) -> [String: Any] {
+		var body: [String: Any] = [
+			"udid": TweakStoreAccount.deviceID,
+			"device": TweakStoreAccount.deviceModel,
+		]
+		if let token, !token.isEmpty { body["token"] = token }
+		return body
+	}
+
+	/// Verify the session and refresh the account summary.
+	/// Throws the vendor's own error (and clears dead
+	/// credentials when the vendor says `invalidate`).
+	@discardableResult
+	static func refreshUser(for source: TweakSource) async throws
+		-> TweakStoreAccount.UserSummary {
+		guard let endpoint = await endpoint(for: source) else {
+			throw PaymentError.noEndpoint(source.name)
+		}
+		guard let token = TweakStoreAccount.token(for: source) else {
+			throw PaymentError.signInRequired(source.name)
+		}
+		let json = try await _post(endpoint, path: "user_info",
+								   body: _authBody(token: token),
+								   source: source)
+		let user = json["user"] as? [String: Any]
+		let summary = TweakStoreAccount.UserSummary(
+			name: user?["name"] as? String ?? "",
+			email: user?["email"] as? String ?? "",
+			purchased: json["items"] as? [String] ?? [])
+		TweakStoreAccount.saveUserSummary(summary, for: source)
+		return summary
+	}
+
+	/// Invalidate the token at the vendor, then clear
+	/// every local credential either way.
+	static func signOut(for source: TweakSource) async {
+		if let endpoint = await endpoint(for: source),
+			let token = TweakStoreAccount.token(for: source) {
+			_ = try? await _post(endpoint, path: "sign_out",
+								 body: ["token": token], source: source)
+		}
+		TweakStoreAccount.signOutLocally(for: source)
+	}
+
+	static func packageInfo(for package: StorePackage) async -> PackageInfo? {
+		guard let endpoint = await endpoint(for: package.source) else {
+			return nil
+		}
+		let token = TweakStoreAccount.token(for: package.source)
+		guard let json = try? await _post(
+			endpoint,
+			path: "package/\(package.packageID)/info",
+			body: _authBody(token: token), source: package.source)
+		else { return nil }
+		return PackageInfo(
+			price: json["price"] as? String ?? "",
+			purchased: (json["purchased"] as? Bool) ?? false,
+			available: (json["available"] as? Bool) ?? true,
+			error: json["error"] as? String ?? "")
+	}
+
+	/// The URL to actually download: for a payment repo,
+	/// the vendor's one-time signed URL (paid packages
+	/// require sign-in + ownership; signed-in free
+	/// packages are authorized too, like Sileo). Repos
+	/// without a payment endpoint download directly.
+	static func authorizedDownloadURL(for package: StorePackage) async throws -> URL {
+		guard let endpoint = await endpoint(for: package.source) else {
+			if package.isCommercial {
+				throw PaymentError.signInRequired(package.source.name)
+			}
+			return package.downloadURL
+		}
+		let token = TweakStoreAccount.token(for: package.source)
+		if token == nil {
+			if package.isCommercial {
+				throw PaymentError.signInRequired(package.source.name)
+			}
+			return package.downloadURL
+		}
+		var body = _authBody(token: token)
+		body["version"] = package.version
+		body["repo"] = package.source.url.absoluteString
+		do {
+			let json = try await _post(
+				endpoint,
+				path: "package/\(package.packageID)/authorize_download",
+				body: body, source: package.source)
+			guard let raw = json["url"] as? String,
+				let url = URL(string: raw),
+				url.scheme?.lowercased() == "https"
+			else { throw PaymentError.badResponse(package.source.name) }
+			return url
+		} catch {
+			// A free package must never break because the
+			// vendor hiccuped: fall back to the direct
+			// file. Paid packages surface the vendor's
+			// real error (not owned, sign in again…).
+			if !package.isCommercial { return package.downloadURL }
+			throw error
+		}
 	}
 }
 
@@ -320,9 +692,11 @@ enum TweakStoreService {
 		r.timeoutInterval = 30
 		r.setValue("Sileo/2.5 CFNetwork", forHTTPHeaderField: "User-Agent")
 		r.setValue("iphoneos-arm64", forHTTPHeaderField: "X-Machine")
-		if let token = TweakStoreAccount.token(for: source), !token.isEmpty {
-			r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-		}
+		// No Authorization header here: the store token
+		// only ever goes to the payment vendor's own
+		// HTTPS endpoint in a POST body (Sileo Payment
+		// Providers API), never to the repo or a CDN
+		// redirect.
 		return r
 	}
 
@@ -687,11 +1061,16 @@ enum TweakStoreService {
 	/// Downloads the package file and saves it into the existing tweaks library.
 	@discardableResult
 	static func downloadAndSave(_ package: StorePackage) async throws -> ManagedTweak {
-		let (tmp, response) = try await URLSession.shared.download(for: request(package.downloadURL, source: package.source))
+		// Paid / signed-in downloads go through the
+		// vendor's authorize_download first and fetch
+		// the one-time signed URL it returns — the
+		// Packages filename alone 403s for paid tweaks.
+		let url = try await TweakStorePayment.authorizedDownloadURL(for: package)
+		let (tmp, response) = try await URLSession.shared.download(for: request(url, source: package.source))
 		guard (response as? HTTPURLResponse)?.statusCode == 200 else {
 			throw URLError(.badServerResponse)
 		}
-		let ext = package.downloadURL.pathExtension.isEmpty ? "deb" : package.downloadURL.pathExtension
+		let ext = url.pathExtension.isEmpty ? "deb" : url.pathExtension
 		let dest = FileManager.default.temporaryDirectory
 			.appendingPathComponent(package.packageID.replacingOccurrences(of: "/", with: "-"))
 			.appendingPathExtension(ext)
