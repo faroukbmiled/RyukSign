@@ -1,6 +1,7 @@
 import SwiftUI
 import AuthenticationServices
 import UIKit
+import ImageIO
 
 // Tweak Store (v6.6): Tweaks tab storefront. Downloads land in the
 // existing tweaks library (Saved); injection happens in the signing flow.
@@ -185,7 +186,17 @@ struct TweakStoreView: View {
 						.onAppear {
 							// Next batch only; appending keeps
 							// scroll position and row identity.
+							// Prefetch its icons off-main so
+							// rows paint instantly, no pop-in.
+							let next = Array(filtered.dropFirst(_visibleCount).prefix(Self._pageSize))
 							_visibleCount += Self._pageSize
+							Task.detached(priority: .utility) {
+								for package in next {
+									if let url = package.iconURL {
+										_ = await _PackageIconCache.shared.image(for: url, maxPixel: 132)
+									}
+								}
+							}
 						}
 					}
 				}
@@ -708,12 +719,15 @@ struct TweakStoreView: View {
 				}
 				for (id, packages) in landed { perSource[id] = packages }
 				guard generation == _loadGeneration else { return }
-				let soFar = merged(Array(perSource.values))
-				if !soFar.isEmpty { _packages = soFar }
-				_loading = _packages.isEmpty
+				// Publish once at the end: re-sorting and
+				// re-publishing after every chunk reshuffled
+				// rows under the user's finger — the scroll
+				// glitch. Cached snapshot already paints.
 				index += chunk.count
 			}
 			guard generation == _loadGeneration else { return }
+			let finalMerged = merged(Array(perSource.values))
+			if !finalMerged.isEmpty { _packages = finalMerged }
 			if _packages.isEmpty {
 				_error = "Could not load any source. Check your connection, then try again."
 			}
@@ -773,15 +787,15 @@ private struct _PackageRow: View, Equatable {
 								 background: Color.blue.opacity(0.14),
 								 foreground: .blue)
 				VStack(alignment: .leading, spacing: 2) {
-					Text(package.name).font(.headline).lineLimit(3)
-						.minimumScaleFactor(0.85)
+					Text(package.name).font(.headline).lineLimit(2)
+						.minimumScaleFactor(0.8)
 						.multilineTextAlignment(.leading)
-					Text("\(package.source.name) · v\(package.version)\(package.sizeText.isEmpty ? "" : " · \(package.sizeText)")")
-						.font(.caption).foregroundStyle(.secondary).lineLimit(2)
-					if !package.section.isEmpty {
-						Text(package.section).font(.caption2).foregroundStyle(.secondary)
-					}
+						.frame(height: 42, alignment: .topLeading)
+					Text("\(package.source.name) · v\(package.version)\(package.sizeText.isEmpty ? "" : " · \(package.sizeText)")\(package.section.isEmpty ? "" : " · \(package.section)")")
+						.font(.caption).foregroundStyle(.secondary).lineLimit(1)
+						.minimumScaleFactor(0.75)
 				}
+				.frame(height: 58, alignment: .topLeading)
 				Spacer()
 				Text("GET")
 					.font(.caption.bold())
@@ -792,7 +806,8 @@ private struct _PackageRow: View, Equatable {
 					.foregroundStyle(.blue)
 					.layoutPriority(1)
 			}
-			.padding(12)
+			.padding(.horizontal, 12).padding(.vertical, 9)
+			.frame(height: 76)
 			// Flat fill + hairline, never material: a blur
 			// pass per row is what made this page hitch.
 			.background(Color.primary.opacity(0.06),
@@ -850,22 +865,21 @@ private struct _PackageIconView: View {
 	let background: Color
 	let foreground: Color
 
+	@State private var _image: UIImage?
+
 	var body: some View {
 		ZStack {
-			if let iconURL = package.iconURL {
-				AsyncImage(url: iconURL) { phase in
-					if let image = phase.image {
-						image.resizable().scaledToFill()
-					} else {
-						_glyph
-					}
-				}
-			} else {
-				_glyph
+			_glyph
+			if let _image {
+				Image(uiImage: _image).resizable().scaledToFill()
 			}
 		}
 		.frame(width: size, height: size)
 		.clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+		.task(id: package.iconURL) {
+			guard let iconURL = package.iconURL else { return }
+			_image = await _PackageIconCache.shared.image(for: iconURL, maxPixel: Int(size * 3))
+		}
 	}
 
 	private var _glyph: some View {
@@ -874,6 +888,40 @@ private struct _PackageIconView: View {
 			.frame(width: size, height: size)
 			.background(background)
 			.foregroundStyle(foreground)
+	}
+}
+
+/// Downsampled package-icon cache: AsyncImage decoded
+/// full-size repo icons on the main thread per row —
+/// a scroll-glitch source. Icons decode off-main at
+/// tile size (x3) once, then paint from memory.
+private actor _PackageIconCache {
+	static let shared = _PackageIconCache()
+	private let _cache = NSCache<NSURL, UIImage>()
+	private var _inFlight: [URL: Task<UIImage?, Never>] = [:]
+
+	func image(for url: URL, maxPixel: Int) async -> UIImage? {
+		if let hit = _cache.object(forKey: url as NSURL) { return hit }
+		if let task = _inFlight[url] { return await task.value }
+		let task = Task<UIImage?, Never>.detached(priority: .utility) {
+			var request = URLRequest(url: url)
+			request.cachePolicy = .returnCacheDataElseLoad
+			guard let (data, response) = try? await URLSession.shared.data(for: request),
+				(response as? HTTPURLResponse)?.statusCode == 200,
+				let source = CGImageSourceCreateWithData(data as CFData, nil),
+				let thumb = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+					kCGImageSourceCreateThumbnailFromImageAlways: true,
+					kCGImageSourceThumbnailMaxPixelSize: maxPixel,
+					kCGImageSourceCreateThumbnailWithTransform: true,
+				] as CFDictionary)
+			else { return nil }
+			return UIImage(cgImage: thumb)
+		}
+		_inFlight[url] = task
+		let image = await task.value
+		_inFlight[url] = nil
+		if let image { _cache.setObject(image, forKey: url as NSURL) }
+		return image
 	}
 }
 
