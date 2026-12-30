@@ -33,6 +33,8 @@ struct SearchTabView: View {
 	@ObservedObject private var _sourcesVM = SourcesViewModel.shared
 	@ObservedObject private var _telegram = TelegramFilesModel.shared
 	@Environment(\.colorScheme) private var _colorScheme
+	@Environment(\.verticalSizeClass) private var _verticalSizeClass
+	private var _isLandscape: Bool { _verticalSizeClass == .compact }
 	@FocusState private var _searchFocused: Bool
 
 	@FetchRequest(
@@ -66,6 +68,7 @@ struct SearchTabView: View {
 	/// List with a simultaneous TapGesture can activate more than
 	/// once, stacking identical detail pages (the triple back
 	/// buttons); one explicit selection can only push once.
+	@State private var _pullRefresh = HomePullRefreshModel()
 	@State private var _selectedEntry: Entry?
 	@State private var _showSelectedEntry = false
 
@@ -190,6 +193,7 @@ struct SearchTabView: View {
 				_auroraBackground
 				ScrollView {
 					LazyVStack(alignment: .leading, spacing: 14) {
+						WasmPullMarker(model: _pullRefresh, space: "wasmSearchScroll")
 						_filterBar
 						if _appliedQuery.isEmpty {
 							_emptyQuerySections
@@ -202,6 +206,12 @@ struct SearchTabView: View {
 					.padding(.bottom, 20)
 				}
 				.scrollDismissesKeyboard(.interactively)
+				.wasmPullRefresh(model: _pullRefresh, space: "wasmSearchScroll") {
+					_refreshLibrary()
+					await _sourcesVM.fetchSources(Array(_sources), refresh: true)
+					await _rebuildIndex()
+					await _searchTelegramFiles()
+				}
 			}
 			.safeAreaInset(edge: .bottom) { _bottomSearchBar }
 			.navigationDestination(isPresented: $_showSelectedEntry) {
@@ -293,8 +303,10 @@ struct SearchTabView: View {
 		.wasmGlassSurface(corner: 27)
 		.shadow(color: .black.opacity(_colorScheme == .dark ? 0.45 : 0.16),
 				radius: 18, y: 8)
+		.frame(maxWidth: _isLandscape ? 640 : .infinity)
 		.padding(.horizontal, 16)
 		.padding(.bottom, 8)
+		.frame(maxWidth: .infinity, alignment: .center)
 	}
 
 	/// One floating glass card. Every result lives in one of
@@ -326,7 +338,13 @@ struct SearchTabView: View {
 
 	@ViewBuilder
 	private var _filterBar: some View {
-		VStack(alignment: .leading, spacing: 12) {
+		// Landscape: scope circles and the filter menus
+		// share one row instead of stacking two rows into
+		// a ~390pt-tall screen. AnyLayout keeps identity.
+		let layout = _isLandscape
+			? AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+			: AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+		layout {
 			// Scope circles, Glass Spotlight style: the picked
 			// scope is the inverted white/black glass circle,
 			// the rest are quiet glass.
@@ -348,7 +366,7 @@ struct SearchTabView: View {
 					.buttonStyle(.plain)
 					.accessibilityLabel(scope.title)
 				}
-				Spacer(minLength: 0)
+				if !_isLandscape { Spacer(minLength: 0) }
 			}
 
 			ScrollView(.horizontal, showsIndicators: false) {
@@ -521,8 +539,15 @@ struct SearchTabView: View {
 				_bestMatchCard(best)
 				if _appResults.count > 1 {
 					_sectionHeader(String.localized("Apps"), count: _appResults.count)
-					ForEach(Array(_appResults.dropFirst())) { entry in
-						_appCard(entry)
+					LazyVGrid(
+						columns: Array(
+							repeating: GridItem(.flexible(), alignment: .top),
+							count: _isLandscape ? 2 : 1),
+						alignment: .leading, spacing: 14
+					) {
+						ForEach(Array(_appResults.dropFirst())) { entry in
+							_appCard(entry)
+						}
 					}
 				}
 			}

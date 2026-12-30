@@ -12,6 +12,7 @@ import NimbleViews
 // MARK: - View
 struct SourcesView: View {
 	@Environment(\.horizontalSizeClass) private var horizontalSizeClass
+	@Environment(\.verticalSizeClass) private var verticalSizeClass
 	@Environment(\.scenePhase) private var scenePhase
 	#if !NIGHTLY && !DEBUG
 	@AppStorage("Feather.shouldStar") private var _shouldStar: Int = 0
@@ -297,9 +298,13 @@ struct SourcesView: View {
 		}
 	}
 
-	/// Phones show two tiles per row, so an odd one out goes full width instead of leaving a hole
+	/// Portrait phones show two tiles per row, so an odd one
+	/// out goes full width instead of leaving a hole.
+	/// Landscape fits more columns (adaptive 160pt tiles),
+	/// so no wide tile is forced there.
 	private func _fillsRow(_ count: Int) -> Bool {
-		horizontalSizeClass != .compact || count.isMultiple(of: 2)
+		horizontalSizeClass != .compact || verticalSizeClass == .compact
+			|| count.isMultiple(of: 2)
 	}
 
 	private func _allRepositoriesItem(isWide: Bool = false) -> some View {
