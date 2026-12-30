@@ -21,12 +21,20 @@
       "category": "entertainment",
       "screenshots": [],
       "screenshotURLs": [],
-      "version": "1.1.24",
-      "versionDate": "2026-12-29T00:00:00Z",
-      "versionDescription": "TryBox 1.1.24",
-      "downloadURL": "https://assets.trybox.app/releases/trybox-ios-1.1.24.ipa",
-      "size": 62000000,
+      "version": "1.1.25",
+      "versionDate": "2026-12-30T00:00:00Z",
+      "versionDescription": "TryBox 1.1.25",
+      "downloadURL": "https://assets.trybox.app/releases/trybox-ios-1.1.25.ipa",
+      "size": 165900000,
       "versions": [
+        {
+          "version": "1.1.25",
+          "date": "2026-12-30T00:00:00Z",
+          "localizedDescription": "TryBox 1.1.25",
+          "downloadURL": "https://assets.trybox.app/releases/trybox-ios-1.1.25.ipa",
+          "size": 165900000,
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.1.24",
           "date": "2026-12-29T00:00:00Z",
