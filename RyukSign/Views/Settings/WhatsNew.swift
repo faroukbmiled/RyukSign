@@ -19,6 +19,17 @@ struct WhatsNewItem {
 extension WhatsNewItem {
 	// Tags expire on their own once the app moves two releases past `release`, so this list never needs pruning. Every NewTag(setting:) in the UI needs an entry here, or it can never show.
 	static let all: [WhatsNewItem] = [
+		// v6.12 batch: What's New card readable over the
+		// hero (opacity floor + backdrop dim), hero back
+		// to 10 apps, white Home text on the colour field,
+		// Cards background harmony, and one shared cache
+		// for app + jailbreak sources (Tweak Store opens
+		// instantly from cache).
+		WhatsNewItem(page: .selfUpdates, release: "6.12"),
+		WhatsNewItem(page: .appearance, setting: "heroStyle", release: "6.12"),
+		WhatsNewItem(page: .appearance, setting: "heroArtworkStyle", release: "6.12"),
+		WhatsNewItem(page: .sources, setting: "heroSources", release: "6.12"),
+		WhatsNewItem(page: .tweaks, setting: "tweakStore.packagePage", release: "6.12"),
 		// v6.11 batch: Tweak Store (architecture never gates
 		// downloads, Sileo-style package pages with
 		// screenshots/icons, glass filter card with
