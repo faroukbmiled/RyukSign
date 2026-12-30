@@ -33,66 +33,51 @@ Version <strong>6.13</strong> · personal fork of <a href="https://github.com/fa
 
 ## ✨ Why WasmSign?
 
-**Everything RyukSign does — plus a whole layer built on top.** Every addition below is organised by section, with a real screenshot from the app.
+**Everything RyukSign does — plus a whole layer built on top.** Every addition below is organised by section, with real screenshots from the app.
 
 ### 🏠 Home & Discovery
 
-| Cards hero — background melts from the app's own colours | Suggested, updates & newest from your top sources | Browse Categories with certificate health |
-|---|---|---|
-| <img src=".github/images/hero-cards-nightsky.jpg" width="300"> | <img src=".github/images/hero-cards-flighttracker.jpg" width="300"> |  |
-
-| Top 10 posters | Games To Try & Recently Added |
+| Cards hero — background melts from the app's own colours | Cards hero — every app paints the whole Home |
 |---|---|
-|  |  |
+| <img src=".github/images/hero-cards-nightsky.jpg" width="290"> | <img src=".github/images/hero-cards-flighttracker.jpg" width="290"> |
+
+<p align="center"><img src=".github/images/feature-home-top10.jpg" width="320"></p>
+
+<p align="center"><img src=".github/images/feature-home-games.jpg" width="320"></p>
 
 - Full Screen / Cards hero, Icons / Artwork, app banner first at full quality, finger-following background, auto-rotate, greeting header, filter chips (For You / Updates / GitHub / Telegram)
+- Suggested, updates & newest from your top sources, Browse Categories with certificate health, Top 10 posters, Games To Try & Recently Added
 - Instant Home from snapshot + unified cache; sections refresh behind, never a blank screen
 
 ### 📚 Sources, GitHub & Search
 
-| GitHub as a source — paste `owner/repo`, its Releases become apps | TryBox built-in source, updates tracked automatically | Search across everything |
-|---|---|---|
-|  |  |  |
-
-- AltStore repositories + GitHub repos + Telegram, one unified cache (app + jailbreak sources), offline-ready, favorites, groups, hidden apps
+- AltStore repositories + GitHub repos (paste `owner/repo`, its Releases become apps) + Telegram + TryBox built-in source with updates tracked automatically, one unified cache (app + jailbreak sources), offline-ready, favorites, groups, hidden apps
 - **Repo Maker** — build your own source from Library apps, GitHub releases or IPA links, validate/auto-repair, export JSON or add links
 - Spotlight-style Search across sources, Telegram and tweaks
 
 ### ✈️ Telegram
 
-| Important channels — pinned first, file counts, sort by date |
-|---|
-|  |
-
+- Important channels pinned first, with file counts and sort by date
 - Browse your own channels/groups for `.ipa` / `.dylib` / `.deb`, pin what matters, download & import; session never leaves your device
 
 ### 🧩 Tweaks & Themes
 
-<p align="center"><img src=".github/images/tweak-store-new.jpg" width="360"></p>
-
-| Tweak Store — jailbreak sources, real source pictures, All Sources | Icon Themes | Alternate app icons |
-|---|---|---|
-|  |  |  |
+<p align="center"><img src=".github/images/tweak-store-new.jpg" width="320"><br><sub>Tweak Store — jailbreak sources, real source pictures, All Sources</sub></p>
 
 - Sileo-style package page with icon, screenshots and details; **every tweak/theme downloads whatever its architecture**, then injects while signing; paid sources use your own purchase
+- Icon Themes and alternate app icons
 - Saved tweaks, multi-source add (paste many links at once), unified cache so the store opens instantly
 
 ### ✍️ Signing & Library
 
-| Library — updates, active installs, certificate health | Certificate card on Home |
-|---|---|
-|  |  |
-
 - On-device signing with your `.p12` + `.mobileprovision`, batch sign/install, tweak injection (`.dylib` / `.deb` / `.framework` / `.appex`), per-app remembered settings, Fix File Picker built in
+- Library with updates, active installs and certificate health, plus a certificate card on Home
 - Library layouts (native / cards / chips), old → new version updates, Escape Scan safety check, revoke rescue to a new certificate in one tap
 - Local server or pairing install, background downloads with Live Activity, floating downloads card
 
 ### 🔔 Notifications & Updates
 
-| Smart notifications — updates, sources, GitHub, Telegram, certificate | Floating glass What's New card with Try It shortcuts |
-|---|---|
-|  |  |
-
+- Smart notifications for updates, sources, GitHub, Telegram and your certificate; floating glass What's New card with Try It shortcuts
 - Deep-linked notifications, no duplicates, per-source control, Check Now with progress
 - **Keep WasmSign Running** (optional, off by default) — silent audio or location keep-alive so checks stay fast in the background
 - Self-update: new versions download, sign and install from inside the app — no computer
@@ -109,7 +94,7 @@ Version <strong>6.13</strong> · personal fork of <a href="https://github.com/fa
 
 ## 🧩 Features at a glance
 
-| | |
+| Section | What you get |
 |---|---|
 | ✍️ **Signing** | On-device, batch, tweak injection, per-app settings |
 | 📚 **Sources** | AltStore + GitHub + Telegram + TryBox, unified cache, Repo Maker |
