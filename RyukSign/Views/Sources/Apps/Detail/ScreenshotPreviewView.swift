@@ -173,7 +173,10 @@ struct AppStoreScreenshotCarousel: View {
             // Constant decode width: resizing the card (aspect
             // learned, rotation) must not restart the load.
             .processors([.resize(width: 900)])
-            .onSuccess { response in
+            // Nuke 12's LazyImage reports completion as a
+            // Result wrapping the same response.
+            .onCompletion { result in
+                guard case .success(let response) = result else { return }
                 let imageSize = response.container.image.size
                 guard imageSize.width > 0, imageSize.height > 0 else { return }
                 let aspect = imageSize.width / imageSize.height
