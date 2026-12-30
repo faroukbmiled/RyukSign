@@ -19,6 +19,9 @@ struct WhatsNewItem {
 extension WhatsNewItem {
 	// Tags expire on their own once the app moves two releases past `release`, so this list never needs pruning. Every NewTag(setting:) in the UI needs an entry here, or it can never show.
 	static let all: [WhatsNewItem] = [
+		// v6.17: Home chips/hero/cards App Store style, Open same path as context menu, resume hang root fix, Tweak Store dedupe+versions+real logout, Search chips unclipped, landscape root fix, row animation.
+		WhatsNewItem(page: .appearance, setting: "heroStyle", release: "6.17"),
+		WhatsNewItem(page: .selfUpdates, release: "6.17"),
 		// v6.16 batch: For You row directly above the hero
 		// (below the greeting, hero shape coordinated, all
 		// four chips fully visible in every mode), hero dots
