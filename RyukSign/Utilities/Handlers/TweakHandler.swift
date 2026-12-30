@@ -193,10 +193,16 @@ class TweakHandler {
 				do {
 					try await _processSpecFile(file, spec: spec, baseTmpDir: baseTmpDir)
 				} catch {
+					_failedNames.insert(file.fileName)
 					SigningLog.shared.error(.localized("Failed to inject %@", arguments: file.fileName), category: "inject")
 					SigningLog.shared.info(">>> \(error.localizedDescription)", category: "inject")
 				}
 			}
+		}
+
+		if !_failedNames.isEmpty {
+			let names = _failedNames.sorted().joined(separator: ", ")
+			await MainActor.run { Toast.error(.localized("Failed to inject %@", arguments: names)) }
 		}
 	}
 
