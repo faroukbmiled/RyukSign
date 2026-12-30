@@ -27,6 +27,9 @@ final class SkippedUpdatesManager: ObservableObject {
 		bundleIDs.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
 	}
 
+	/// Re-read from defaults (pull-to-refresh).
+	func reload() { bundleIDs = Self.persisted }
+
 	func isIgnored(_ bundleID: String?) -> Bool {
 		guard let bundleID, !bundleID.isEmpty else { return false }
 		return bundleIDs.contains(bundleID)

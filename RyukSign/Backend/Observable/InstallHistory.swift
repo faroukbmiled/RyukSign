@@ -45,6 +45,13 @@ final class InstallHistory: ObservableObject {
 		records = (try? JSONDecoder().decode([InstallRecord].self, from: Data(contentsOf: _file))) ?? []
 	}
 
+	/// Re-read history from disk (pull-to-refresh); the sync
+	/// barrier lets any queued save land first.
+	func reload() {
+		_io.sync {}
+		records = (try? JSONDecoder().decode([InstallRecord].self, from: Data(contentsOf: _file))) ?? records
+	}
+
 	func iconURL(for record: InstallRecord) -> URL {
 		_icons.url(for: record.id)
 	}
