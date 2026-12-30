@@ -97,9 +97,8 @@ struct TweakStoreView: View {
 					}
 				}
 
-				// Filter card (2026-12-30 redesign): both
-				// rows in one compact clear-glass card —
-				// source avatars over category tiles.
+				// Filter rows: source avatars over category
+				// tiles, directly on the page — no box.
 				_filterCard
 
 				if let source = _source, source.requiresLogin {
@@ -314,11 +313,6 @@ struct TweakStoreView: View {
 				.padding(.vertical, 3)
 			}
 
-			Rectangle()
-				.fill(Color.primary.opacity(0.08))
-				.frame(height: 0.7)
-				.padding(.horizontal, 12)
-
 			ScrollView(.horizontal, showsIndicators: false) {
 				HStack(spacing: 7.5) {
 					// All stays visible and toggles the rest,
@@ -335,8 +329,9 @@ struct TweakStoreView: View {
 				.padding(.vertical, 3)
 			}
 		}
-		.padding(.vertical, 10.5)
-		.wasmGlassSurface(corner: 26)
+		// No box around the filter rows (Mustafa 2026-12-30):
+		// avatars and category tiles sit directly on the page.
+		.padding(.vertical, 2)
 	}
 
 	/// Circular source avatar with its name underneath.
@@ -355,9 +350,14 @@ struct TweakStoreView: View {
 						.fill(_sourceGradient(name: name, symbol: symbol))
 						.frame(width: 52, height: 52)
 					if let symbol {
+						// Centred, proportionally sized grid
+						// glyph (Mustafa 2026-12-30: the
+						// All Sources icon looked off-centre
+						// and small).
 						Image(systemName: symbol)
-							.font(.title3.weight(.semibold))
+							.font(.system(size: 22, weight: .semibold))
 							.foregroundStyle(.white)
+							.frame(width: 52, height: 52)
 					} else {
 						Text(String(name.prefix(1)).uppercased())
 							.font(.title3.bold())
@@ -374,21 +374,32 @@ struct TweakStoreView: View {
 					// chevron points up while expanded (tap to
 					// hide the rest), down while collapsed.
 					if let expanded {
+						// Small blue badge, white chevron,
+						// white border, fully inside the
+						// 56pt frame and above the selected
+						// ring — never a clipped white blob
+						// (Mustafa 2026-12-30).
 						Image(systemName: "chevron.down")
 							.font(.system(size: 9, weight: .bold))
-							.foregroundStyle(.blue)
+							.foregroundStyle(.white)
 							.frame(width: 18, height: 18)
-							.background(Circle().fill(Color(UIColor.systemBackground)))
+							.background(Circle().fill(Color.blue))
+							.overlay(Circle().strokeBorder(
+								Color(UIColor.systemBackground), lineWidth: 2))
 							.rotationEffect(.degrees(expanded ? 180 : 0))
 							.animation(_reduceMotion ? nil : _filterAnimation, value: expanded)
-							.offset(x: 18, y: 18)
+							.offset(x: 17, y: 17)
+							.zIndex(2)
 					}
 				}
 				.frame(width: 56, height: 56)
-				.overlay {
+				.background {
 					if selected {
-						Circle().strokeBorder(Color.blue, lineWidth: 2.5)
-							.frame(width: 56, height: 56)
+						// Ring sits outside the 52pt circle,
+						// inside the frame, never clipped,
+						// and behind the chevron badge.
+						Circle().stroke(Color.blue, lineWidth: 2.5)
+							.frame(width: 55, height: 55)
 					}
 				}
 				.scaleEffect(selected && !_reduceMotion ? 1.0 : 0.97)
