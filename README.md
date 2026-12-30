@@ -36,7 +36,6 @@ Version <strong>6.13</strong> · personal fork of <a href="https://github.com/fa
 **Everything RyukSign does — plus a whole layer built on top.** Every addition below is organised by section, with a real screenshot from the app.
 
 ### 🏠 Home & Discovery
-*البيت والاكتشاف: هيرو زي App Store بيتغير مع التطبيقات، واقتراحات وتصنيفات وتوب 10.*
 
 | Cards hero — background melts from the app's own colours | Suggested, updates & newest from your top sources | Browse Categories with certificate health |
 |---|---|---|
@@ -50,7 +49,6 @@ Version <strong>6.13</strong> · personal fork of <a href="https://github.com/fa
 - Instant Home from snapshot + unified cache; sections refresh behind, never a blank screen
 
 ### 📚 Sources, GitHub & Search
-*السورسات: GitHub كمصدر، بحث شامل، وTryBox جاهز جوّه التطبيق.*
 
 | GitHub as a source — paste `owner/repo`, its Releases become apps | TryBox built-in source, updates tracked automatically | Search across everything |
 |---|---|---|
@@ -61,7 +59,6 @@ Version <strong>6.13</strong> · personal fork of <a href="https://github.com/fa
 - Spotlight-style Search across sources, Telegram and tweaks
 
 ### ✈️ Telegram
-*تليجرام: قنواتك وجروباتك كمصدر تطبيقات، والجلسة ما بتطلعش من جهازك.*
 
 | Important channels — pinned first, file counts, sort by date |
 |---|
@@ -72,7 +69,6 @@ Version <strong>6.13</strong> · personal fork of <a href="https://github.com/fa
 ### 🧩 Tweaks & Themes
 
 <p align="center"><img src=".github/images/tweak-store-new.jpg" width="360"></p>
-*التويكس والثيمات: متجر جلبريك بصفحة باكدج زي Sileo، وثيمات أيقونات.*
 
 | Tweak Store — jailbreak sources, real source pictures, All Sources | Icon Themes | Alternate app icons |
 |---|---|---|
@@ -82,7 +78,6 @@ Version <strong>6.13</strong> · personal fork of <a href="https://github.com/fa
 - Saved tweaks, multi-source add (paste many links at once), unified cache so the store opens instantly
 
 ### ✍️ Signing & Library
-*التوقيع والمكتبة: توقيع على الجهاز بشهادتك، وحالة الشهادة دايمًا قدامك.*
 
 | Library — updates, active installs, certificate health | Certificate card on Home |
 |---|---|
@@ -93,7 +88,6 @@ Version <strong>6.13</strong> · personal fork of <a href="https://github.com/fa
 - Local server or pairing install, background downloads with Live Activity, floating downloads card
 
 ### 🔔 Notifications & Updates
-*الإشعارات والتحديثات: تنبيهات ذكية، وتحديث ذاتي من جوّه التطبيق.*
 
 | Smart notifications — updates, sources, GitHub, Telegram, certificate | Floating glass What's New card with Try It shortcuts |
 |---|---|
@@ -104,7 +98,6 @@ Version <strong>6.13</strong> · personal fork of <a href="https://github.com/fa
 - Self-update: new versions download, sign and install from inside the app — no computer
 
 ### 🪟 Design & Language
-*التصميم واللغة: زجاج سائل شفاف، وعربي مصري كامل.*
 
 - Clear Liquid Glass buttons and tab bar with a Frosted ↔ Clear transparency slider, Separate Tab, custom backgrounds, fonts and tab order
 - Full Egyptian Arabic UI with automatic RTL, plus English (default), German, French, Russian, Spanish, Vietnamese, Turkish, Indonesian, Polish, Italian, Simplified Chinese & Japanese
