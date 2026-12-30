@@ -18,6 +18,7 @@ struct LibraryAppMenu: View {
 	@Binding var selectedSigningAppPresenting: AnyApp?
 	var onUpdate: ((AppUpdate) -> Void)?
 	var onSelectMore: (() -> Void)?
+	var onChooseSource: (() -> Void)?
 
 	var body: some View {
 		_infoActions
@@ -75,9 +76,11 @@ struct LibraryAppMenu: View {
 			}
 		}
 
-		if let bundleId = app.originalIdentifier ?? app.identifier, _updateChecker.pins[bundleId] != nil {
-			Button(.localized("Reset Update Source"), systemImage: "pin.slash") {
-				_updateChecker.pin(nil, for: bundleId)
+		// A pin keeps the item around so it can always be removed
+		if let bundleId = app.originalIdentifier ?? app.identifier, let onChooseSource,
+		   _updateChecker.pins[bundleId] != nil || (_shows(.updateSource) && _updateChecker.listings[bundleId] != nil) {
+			Button(MenuAction.updateSource.title, systemImage: MenuAction.updateSource.systemImage) {
+				Presentation.afterDismiss(onChooseSource)
 			}
 		}
 
