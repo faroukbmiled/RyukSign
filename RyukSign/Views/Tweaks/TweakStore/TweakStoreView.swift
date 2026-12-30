@@ -764,7 +764,7 @@ private struct _TweakPackageDetailView: View {
 
 	init(package: StorePackage) {
 		self.package = package
-		_screenshots = State(initialValue: package.screenshotURLs)
+		__screenshots = State(initialValue: package.screenshotURLs)
 	}
 
 	var body: some View {
