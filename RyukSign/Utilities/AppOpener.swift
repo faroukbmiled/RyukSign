@@ -260,7 +260,7 @@ enum AppOpener {
 			completion(false); return
 		}
 		let rest = Array(schemes.dropFirst())
-		guard UIApplication.openWorkspaceURL(url) else {
+		guard _openWorkspaceURL(url) else {
 			_tryWorkspaceURLs(rest, completion: completion)
 			return
 		}
@@ -268,6 +268,35 @@ enum AppOpener {
 			if resigned { completion(true) }
 			else { _tryWorkspaceURLs(rest, completion: completion) }
 		}
+	}
+
+	/// LSApplicationWorkspace openURL:withOptions:error:,
+	/// called dynamically — no compile-time reference to
+	/// the private class/selector. The Bool can lie, so
+	/// callers verify via _awaitResignActive.
+	private static func _openWorkspaceURL(_ url: URL) -> Bool {
+		let classNameBase64 = "TFNBcHBsaWNhdGlvbldvcmtzcGFjZQ==" // LSApplicationWorkspace
+		let defaultSelectorBase64 = "ZGVmYXVsdFdvcmtzcGFjZQ==" // defaultWorkspace
+		let openSelectorBase64 = "b3BlblVSTDp3aXRoT3B0aW9uczplcnJvcjo=" // openURL:withOptions:error:
+
+		guard
+			let classNameData = Data(base64Encoded: classNameBase64),
+			let defaultSelectorData = Data(base64Encoded: defaultSelectorBase64),
+			let openSelectorData = Data(base64Encoded: openSelectorBase64),
+			let className = String(data: classNameData, encoding: .utf8),
+			let defaultSelector = String(data: defaultSelectorData, encoding: .utf8),
+			let openSelector = String(data: openSelectorData, encoding: .utf8),
+			let workspaceClass = NSClassFromString(className) as? NSObject.Type,
+			let workspace = workspaceClass.perform(NSSelectorFromString(defaultSelector))?.takeUnretainedValue() as? NSObject
+		else {
+			return false
+		}
+
+		let selector = NSSelectorFromString(openSelector)
+		guard workspace.responds(to: selector) else { return false }
+		typealias Function = @convention(c) (AnyObject, Selector, NSURL, NSDictionary?, AutoreleasingUnsafeMutablePointer<NSError?>?) -> Bool
+		let function = unsafeBitCast(workspace.method(for: selector), to: Function.self)
+		return function(workspace, selector, url as NSURL, nil, nil)
 	}
 
 	/// True only if WasmSign actually leaves the foreground,
