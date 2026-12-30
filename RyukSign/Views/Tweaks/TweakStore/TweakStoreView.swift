@@ -304,7 +304,7 @@ struct TweakStoreView: View {
 		let layout = _isLandscape
 			? AnyLayout(HStackLayout(alignment: .top, spacing: 6))
 			: AnyLayout(VStackLayout(spacing: 6))
-		layout {
+		return layout {
 			ScrollView(.horizontal, showsIndicators: false) {
 				HStack(alignment: .top, spacing: 11) {
 					_sourceAvatar(
