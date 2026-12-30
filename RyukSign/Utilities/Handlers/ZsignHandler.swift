@@ -15,18 +15,25 @@ final class ZsignHandler {
 	private var _appUrl: URL
 	private var _options: Options
 	private var _certificate: CertificatePair?
-	
+	private var _isSelfBundle: Bool
+
 	init(
 		appUrl: URL,
 		options: Options = OptionsManager.shared.options,
-		cert: CertificatePair? = nil
+		cert: CertificatePair? = nil,
+		isSelfBundle: Bool = false
 	) {
 		self._appUrl = appUrl
 		self._options = options
 		self._certificate = cert
+		self._isSelfBundle = isSelfBundle
 	}
-	
+
 	func disinject() async throws {
+		// Self-update: the remove-dylibs list is a global signing
+		// option for other apps. Never strip load commands from
+		// WasmSign's own bundle.
+		guard !_isSelfBundle else { return }
 		// This runs after injection, so a bundled fix the user just
 		// enabled must not be stripped again because its load path
 		// is still sitting in the "remove dylibs" list from an
