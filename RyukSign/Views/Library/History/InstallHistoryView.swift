@@ -14,6 +14,7 @@ struct InstallHistoryView: View {
 	@ObservedObject private var _history = InstallHistory.shared
 	@State private var _search = ""
 	@State private var _scope: Scope = .all
+	@State private var _pullRefresh = HomePullRefreshModel()
 
 	private var _filtered: [InstallRecord] {
 		_history.records.filter { record in
@@ -33,6 +34,7 @@ struct InstallHistoryView: View {
 
 	var body: some View {
 		List {
+			WasmPullMarker(model: _pullRefresh, space: "wasmInstallHistoryScroll")
 			ForEach(_days, id: \.day) { day in
 				Section(Self._dayFormatter.string(from: day.day)) {
 					ForEach(day.records) { record in
@@ -52,6 +54,7 @@ struct InstallHistoryView: View {
 			}
 		}
 		.listStyle(.insetGrouped)
+		.wasmPullRefresh(model: _pullRefresh, space: "wasmInstallHistoryScroll") { _history.reload() }
 		.navigationTitle(String.localized("History"))
 		.searchable(text: $_search)
 		.compatSearchScopes($_scope) {
