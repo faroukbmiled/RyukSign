@@ -205,6 +205,7 @@ struct TweakStoreView: View {
 							}
 						}
 					}
+				}
 			}
 			.padding()
 		}
