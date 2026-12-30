@@ -222,6 +222,10 @@ struct HomeView: View {
 	@AppStorage(WasmHeroStyle.key) private var _heroStyleRaw = WasmHeroStyle.fullBleed.rawValue
 	@AppStorage(WasmHeroArtworkStyle.key)
 	private var _heroArtworkStyleRaw = WasmHeroArtworkStyle.fullArtwork.rawValue
+	/// Hero auto-change duration (Settings > Appearance);
+	/// 45s default, 0 = Off.
+	@AppStorage(WasmHeroAutoAdvanceInterval.key)
+	private var _heroAutoAdvanceRaw = WasmHeroAutoAdvanceInterval.default.rawValue
 	@AppStorage(WasmBackgroundStore.pathKey) private var _bgPath = ""
 	@AppStorage(WasmBackgroundStore.urlKey) private var _bgURL = ""
 	@AppStorage(WasmBackgroundStore.revisionKey) private var _bgRevision = ""
@@ -243,6 +247,9 @@ struct HomeView: View {
 	private var _heroStyle: WasmHeroStyle { WasmHeroStyle(rawValue: _heroStyleRaw) ?? .fullBleed }
 	private var _heroArtworkStyle: WasmHeroArtworkStyle {
 		WasmHeroArtworkStyle(rawValue: _heroArtworkStyleRaw) ?? .fullArtwork
+	}
+	private var _heroAutoAdvanceInterval: WasmHeroAutoAdvanceInterval {
+		WasmHeroAutoAdvanceInterval(rawValue: _heroAutoAdvanceRaw) ?? .default
 	}
 
 	@FetchRequest(
@@ -2728,7 +2735,9 @@ struct HomeView: View {
 					.padding(.top, _isLandscape ? 8 : (extendsIntoStatusBar ? _topSafeInset * 2 + 8 : 16))
 			}
 
-			// Page dots, bottom centre over the scrim.
+			// Page dots, bottom centre with real breathing
+			// room inside the card/hero: clear of the GET
+			// pill above and the card edge/chips below.
 			VStack {
 				Spacer()
 				HStack(spacing: 7) {
@@ -2738,10 +2747,8 @@ struct HomeView: View {
 							.frame(width: index == _heroPage ? 22 : 7, height: 7)
 					}
 				}
-				.padding(.bottom, _isLandscape ? 8 : 16)
-				// No spring on the dots (shared motion pass
-				// is off); the active dot swaps instantly
-				// with the page.
+				.animation(_reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.86), value: _heroPage)
+				.padding(.bottom, _isLandscape ? 14 : 22)
 			}
 			// The dots column spans the hero height; it must
 			// never intercept the card tap or the swipe.
@@ -2760,7 +2767,8 @@ struct HomeView: View {
 		.onChange(of: _hero.count) { count in
 			if _heroPage >= count { _heroPage = max(0, count - 1) }
 		}
-		// Constantly changing hero: auto-advance every few seconds;
+		// Constantly changing hero: auto-advance on the
+		// Settings duration (45s default, Off disables);
 		// a manual swipe restarts the timer (page is in the key).
 		.task(id: _heroAutoAdvanceKey) { await _autoAdvanceHero() }
 		// Settled page for the non-live background path:
@@ -2871,7 +2879,7 @@ struct HomeView: View {
 	/// (auto or manual swipe), rotation, pool refresh, or sheet
 	/// opening/closing resets the countdown.
 	private var _heroAutoAdvanceKey: String {
-		"\(_heroPage)-\(_heroRotation)-\(_hero.count)-"
+		"\(_heroPage)-\(_heroRotation)-\(_hero.count)-\(_heroAutoAdvanceRaw)-"
 			+ "\(_hero.first?.id ?? "")-\(_showProfileSettings)-\(_showSelfUpdate)"
 		+ "-\(_selfUpdate.prompted?.id ?? "")-\(_selfUpdate.postUpdate?.id ?? "")"
 	}
@@ -2879,18 +2887,22 @@ struct HomeView: View {
 	/// Advance one card; at the end of the visible ~10, jump back
 	/// to the first card AND rotate the window to the next batch
 	/// from the pool, so different apps/games keep surfacing.
-	/// Paused for Reduce Motion and while a sheet covers Home.
+	/// Paused for Reduce Motion, while a sheet / What's New
+	/// covers Home (the restart key cancels this task when
+	/// one opens, and the guard refuses to start under one),
+	/// and while the user's finger is on Home — interaction
+	/// time does not count toward the duration.
 	private func _autoAdvanceHero() async {
-		guard !_reduceMotion, !_showProfileSettings, !_showSelfUpdate,
+		let interval = _heroAutoAdvanceInterval.rawValue
+		guard interval > 0, !_reduceMotion, !_showProfileSettings,
+			!_showSelfUpdate,
 			_selfUpdate.prompted == nil, _selfUpdate.postUpdate == nil,
 			_hero.count > 1 else { return }
-		try? await Task.sleep(nanoseconds: 60_000_000_000)
-		// Never turn the page (and crossfade the whole-page
-		// background) under the user's finger mid-scroll:
-		// wait for the touch to end, then a short settle.
-		while _touch.touching {
-			try? await Task.sleep(nanoseconds: 400_000_000)
+		var remaining = Double(interval)
+		while remaining > 0 {
+			try? await Task.sleep(nanoseconds: 500_000_000)
 			guard !Task.isCancelled else { return }
+			if !_touch.touching { remaining -= 0.5 }
 		}
 		guard !Task.isCancelled else { return }
 		// No withAnimation here: the pager springs the scroll
@@ -3301,7 +3313,10 @@ struct HomeView: View {
 				.padding(.top, compact ? 6 : 12)
 		}
 		.frame(width: textWidth)
-		.padding(.bottom, compact ? 28 : (_heroStyle == .card ? 38 : 48))
+		// GET ends well above the dots (22pt inset + 7pt
+		// tall portrait, 14 + 7 landscape) with a calm
+		// ~27pt gap, in every shape.
+		.padding(.bottom, compact ? 42 : 56)
 	}
 
 
