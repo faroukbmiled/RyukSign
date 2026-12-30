@@ -205,7 +205,13 @@ struct HomeGetButton: View {
 		// same frame, which was a large part of the hang.
 		let ids = _checker.libraryMatches(bundleID: bundleID, name: app.currentName)
 			.flatMap { [$0.entry.identifier, $0.entry.originalIdentifier].compactMap { $0 } } + [bundleID]
-		_isInstalled = AppOpener.isInstalled(anyOf: ids)
+		// Off-main/coalesced (see AppOpener.refreshInstalled):
+		// synchronous LS asks from every pill on foreground
+		// return froze the first frames back.
+		let key = app.currentUniqueId
+		AppOpener.refreshInstalled(anyOf: ids) { installed in
+			if app.currentUniqueId == key { _isInstalled = installed }
+		}
 	}
 
 	private var _download: Download? {
