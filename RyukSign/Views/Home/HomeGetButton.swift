@@ -402,14 +402,17 @@ struct HomeAppIcon: View {
 /// touches).
 struct HomeGlass: ViewModifier {
 	let corner: CGFloat
+	var tone: WasmGlassTone = .adaptiveSurface
 	func body(content: Content) -> some View {
 		content.modifier(WasmGlassButton(corner: corner, interactive: false,
-										 tone: .adaptiveSurface))
+										 tone: tone))
 	}
 }
 
 extension View {
-	func homeGlass(corner: CGFloat) -> some View { modifier(HomeGlass(corner: corner)) }
+	func homeGlass(corner: CGFloat, tone: WasmGlassTone = .adaptiveSurface) -> some View {
+		modifier(HomeGlass(corner: corner, tone: tone))
+	}
 }
 
 /// Clear interactive Liquid Glass button — the standing
