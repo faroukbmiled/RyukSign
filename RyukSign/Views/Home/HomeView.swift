@@ -2366,9 +2366,14 @@ struct HomeView: View {
 		let seed = image.flatMap { img in
 			(item.isIconArtwork || _HeroArtworkImage.isIconLike(img)) ? img : nil
 		}
-		return _HeroColourField(iconURL: nil, bundleID: nil,
+		// Persisted palette first: exact field on frame one,
+		// no slate placeholder and no extraction. Icon URL
+		// rides along so a missing palette can still load
+		// (and then persist) behind the paint.
+		return _HeroColourField(iconURL: item.iconURL.flatMap(URL.init(string:)), bundleID: nil,
 							   fallback: Color(red: 0.16, green: 0.23, blue: 0.32),
-							   light: light, seedImage: seed)
+							   light: light, seedImage: seed,
+							   seedPalette: item.palette)
 	}
 
 	/// User-chosen background photo/link. Deliberately muted —
@@ -2669,6 +2674,19 @@ struct HomeView: View {
 				headerURL: repo.headerURL.flatMap(URL.init(string:)),
 				featuredApps: repo.featuredApps)
 		}
+		// Relative-date text cached by hour bucket: formatting
+		// it per entry (hundreds, main thread, before first
+		// paint) was pure cold-start cost for identical text.
+		var dateTextCache: [Int: String] = [:]
+		func dateText(_ seconds: Double?) -> String? {
+			guard let seconds else { return nil }
+			let bucket = Int(seconds / 3600)
+			if let hit = dateTextCache[bucket] { return hit }
+			let text = Date(timeIntervalSince1970: seconds)
+				.formatted(.relative(presentation: .named))
+			dateTextCache[bucket] = text
+			return text
+		}
 		func entry(_ dto: HomeSnapshotEntry) -> Entry? {
 			guard repos.indices.contains(dto.repo) else { return nil }
 			let app = ASRepository.App(
@@ -2696,10 +2714,7 @@ struct HomeView: View {
 				sourceLower: (repo.name ?? "").lowercased(),
 				name: dto.name, subtitle: dto.subtitle,
 				version: dto.version,
-				dateText: dto.app.date.map {
-					Date(timeIntervalSince1970: $0)
-						.formatted(.relative(presentation: .named))
-				},
+				dateText: dateText(dto.app.date),
 				fromGamesSource: HomeView._isGamesSource(
 					name: repo.name, id: repo.id, subtitle: repo.subtitle),
 				downloads: dto.downloads)
@@ -2740,10 +2755,22 @@ struct HomeView: View {
 				imageURLs: item.imageURLs.compactMap(URL.init(string:)),
 				pinned: item.pinned))
 		}
-		out.browseCategories = _makeBrowseCategories(
-			byDate: out.entries.sorted { $0.date > $1.date },
-			categories: out.categories,
-			topByCategory: out.topByCategory)
+		// v2 persists browse tiles ready-made; deriving them
+		// here text-split every entry before first paint.
+		// v1 payloads still derive (one launch, then v2 saves).
+		if let savedBrowse = snap.browseCategories {
+			out.browseCategories = savedBrowse.compactMap { tile in
+				let apps = list(tile.entries)
+				return apps.isEmpty ? nil : BrowseCategory(
+					name: tile.name, count: tile.count, entries: apps,
+					colorA: tile.colorA, colorB: tile.colorB)
+			}
+		} else {
+			out.browseCategories = _makeBrowseCategories(
+				byDate: out.entries.sorted { $0.date > $1.date },
+				categories: out.categories,
+				topByCategory: out.topByCategory)
+		}
 		out.sourceCount = snap.sourceCount
 		out.totalCount = snap.totalCount
 		out.isSnapshot = true
@@ -2766,12 +2793,13 @@ struct HomeView: View {
 				if let hit = repoIndex[entry.sourceKey] { return hit }
 				let repo = entry.source
 				repos.append(HomeSnapshotRepo(
-					id: repo.id, name: repo.name, subtitle: repo.subtitle,
-					description: repo.description,
+					id: repo.id, name: repo.name,
+					subtitle: repo.subtitle.map { String($0.prefix(300)) },
+					description: repo.description.map { String($0.prefix(500)) },
 					website: repo.website?.absoluteString,
 					iconURL: repo.iconURL?.absoluteString,
 					headerURL: repo.headerURL?.absoluteString,
-					featuredApps: (repo.featuredApps ?? []).compactMap { $0 }))
+					featuredApps: Array((repo.featuredApps ?? []).compactMap { $0 }.prefix(60))))
 				repoIndex[entry.sourceKey] = repos.count - 1
 				return repos.count - 1
 			}
@@ -2781,17 +2809,23 @@ struct HomeView: View {
 				entries.append(HomeSnapshotEntry(
 					repo: repoIdx(entry),
 					app: HomeSnapshotApp(
-						id: app.id, name: app.name, subtitle: app.subtitle,
-						description: app.description, developer: app.developer,
+						id: app.id, name: app.name,
+						subtitle: app.subtitle.map { String($0.prefix(300)) },
+						// First-frame metadata only: full descriptions
+						// (often multi-KB markdown x hundreds of apps)
+						// dominated snapshot size/decode. The live
+						// catalog replaces this behind the paint.
+						description: app.description.map { String($0.prefix(900)) },
+						developer: app.developer,
 						version: app.currentVersion,
 						date: entry.date == .distantPast
 							? nil : entry.date.timeIntervalSince1970,
 						downloadURL: app.currentDownloadUrl?.absoluteString,
-						localizedDescription: app.localizedDescription,
+						localizedDescription: app.localizedDescription.map { String($0.prefix(900)) },
 						iconURL: app.iconURL?.absoluteString,
 						size: app.currentAppVersion?.size.map(Int64.init) ?? app.size,
 						category: app.category, beta: app.beta,
-						screenshots: Array(app.currentScreenshotURLs.prefix(6))
+						screenshots: Array(app.currentScreenshotURLs.prefix(3))
 							.map(\.absoluteString),
 						downloadCount: app.currentDownloadCount),
 					sourceID: entry.sourceID, isGitHub: entry.isGitHub,
@@ -2809,41 +2843,49 @@ struct HomeView: View {
 				for entry in list.prefix(cap) { out.append(idx(entry)) }
 				return out
 			}
-			// Hero pool is 240 live; 60 persisted still covers
-			// six rotations before the live rebuild lands.
-			let hero = indices(sections.hero, cap: 60)
-			let suggested = indices(sections.suggested, cap: 30)
-			let gitHub = indices(sections.gitHub, cap: 30)
-			let recent = indices(sections.recent, cap: 36)
-			let games = indices(sections.gamesToTry, cap: 30)
-			let topAll = indices(sections.topAll, cap: 30)
-			let top10 = indices(sections.top10, cap: 30)
+			// Shelf-sized caps: shelves show 10-12, so 18
+			// persisted covers the first frame + See All
+			// headroom until the live rebuild lands. The old
+			// 30-60 caps (and EVERY category at 30) made the
+			// snapshot union several hundred fat entries.
+			let hero = indices(sections.hero, cap: 30)
+			let suggested = indices(sections.suggested, cap: 18)
+			let gitHub = indices(sections.gitHub, cap: 18)
+			let recent = indices(sections.recent, cap: 24)
+			let games = indices(sections.gamesToTry, cap: 18)
+			let topAll = indices(sections.topAll, cap: 18)
+			let top10 = indices(sections.top10, cap: 18)
+			// Only the categories the chip row can select.
 			var byCategory: [String: [Int]] = [:]
-			for (name, list) in sections.topByCategory {
-				byCategory[name] = indices(list, cap: 30)
+			for category in sections.categories {
+				if let list = sections.topByCategory[category.name] {
+					byCategory[category.name] = indices(list, cap: 18)
+				}
 			}
-			// Browse tiles are re-derived on restore, so their
-			// matching apps must ride along in the union or a
-			// named section (Switch Ports, Pro Unlocked…)
-			// would vanish from the first frame.
-			for category in sections.browseCategories {
-				_ = indices(category.entries, cap: 30)
+			// Browse tiles persist ready-made (v2) so restore
+			// never re-derives them on the main thread.
+			let browse = sections.browseCategories.map { category in
+				HomeSnapshotBrowseCategory(
+					name: category.name, count: category.count,
+					entries: indices(category.entries, cap: 18),
+					colorA: category.colorA, colorB: category.colorB)
 			}
 			let rows = sections.topRows.map { row in
 				HomeSnapshotRow(
 					sourceKey: row.sourceKey,
 					repo: row.apps.first.map(repoIdx) ?? 0,
-					apps: indices(row.apps, cap: 30))
+					apps: indices(row.apps, cap: 18))
 			}
 			func repoIdx(source: ASRepository, key: String) -> Int {
 				if let hit = repoIndex[key] { return hit }
 				repos.append(HomeSnapshotRepo(
-					id: source.id, name: source.name, subtitle: source.subtitle,
-					description: source.description,
+					id: source.id, name: source.name,
+					subtitle: source.subtitle.map { String($0.prefix(300)) },
+					description: source.description.map { String($0.prefix(500)) },
 					website: source.website?.absoluteString,
 					iconURL: source.iconURL?.absoluteString,
 					headerURL: source.headerURL?.absoluteString,
-					featuredApps: (source.featuredApps ?? []).compactMap { $0 }))
+					featuredApps: Array((source.featuredApps ?? []).compactMap { $0 }.prefix(60))))
 				repoIndex[key] = repos.count - 1
 				return repos.count - 1
 			}
@@ -2869,7 +2911,7 @@ struct HomeView: View {
 				recent: recent, topRows: rows,
 				categories: sections.categories.map { [$0.name, String($0.count)] },
 				gamesToTry: games, topByCategory: byCategory,
-				topAll: topAll, top10: top10))
+				topAll: topAll, top10: top10, browseCategories: browse))
 		}
 	}
 
@@ -2899,7 +2941,11 @@ struct HomeView: View {
 				artworkURL: artwork?.absoluteString,
 				isIconArtwork: _heroArtworkStyle == .icons && artwork != nil,
 				artworkFile: nil,
-				tintRed: Double(red), tintGreen: Double(green), tintBlue: Double(blue))
+				tintRed: Double(red), tintGreen: Double(green), tintBlue: Double(blue),
+				iconURL: entry.app.iconURL?.absoluteString,
+				palette: entry.app.iconURL.flatMap {
+					_HeroColourField.cachedComponents(iconURL: $0)
+				})
 		}
 		let pool = _heroPool
 		let nextStart = min(_heroRotation + window.count, pool.count)
@@ -5226,7 +5272,7 @@ private struct _HeroColourField: View {
 	private static let cache = NSCache<NSString, _HeroPaletteBox>()
 
 	init(iconURL: URL?, bundleID: String?, fallback: Color, light: Bool,
-		 seedImage: UIImage? = nil) {
+		 seedImage: UIImage? = nil, seedPalette: [Double]? = nil) {
 		self.iconURL = iconURL
 		self.bundleID = bundleID
 		self.fallback = fallback
@@ -5235,10 +5281,58 @@ private struct _HeroColourField: View {
 		// field are separate instances of this view for the
 		// same app — both must start from the SAME palette
 		// in the same frame, never one grey and one blue.
-		let cached = iconURL.flatMap {
-			Self.cache.object(forKey: $0.absoluteString as NSString)?.palette
+		// Memory cache, then persisted palette (disk), then
+		// the snapshot's own palette, then extraction — the
+		// first frame already has the finished field, with
+		// no icon fetch and no slate placeholder.
+		let cached = iconURL.flatMap { url in
+			Self.cache.object(forKey: url.absoluteString as NSString)?.palette
+				?? HeroPaletteDiskCache.components(for: url.absoluteString)
+					.flatMap(Self.palette(fromComponents:))
 		}
-		__palette = State(initialValue: cached ?? seedImage.flatMap(Self.extract))
+		let seeded = cached
+			?? seedPalette.flatMap(Self.palette(fromComponents:))
+			?? seedImage.flatMap(Self.extract)
+		if let seeded, let iconURL {
+			Self.cache.setObject(_HeroPaletteBox(seeded),
+								 forKey: iconURL.absoluteString as NSString)
+			HeroPaletteDiskCache.store(Self.components(of: seeded),
+									   for: iconURL.absoluteString)
+		}
+		__palette = State(initialValue: seeded)
+	}
+
+	/// Persisted-palette components for the hero snapshot
+	/// (memory or disk), nil when never extracted.
+	static func cachedComponents(iconURL: URL) -> [Double]? {
+		if let cached = cache.object(forKey: iconURL.absoluteString as NSString) {
+			return components(of: cached.palette)
+		}
+		return HeroPaletteDiskCache.components(for: iconURL.absoluteString)
+	}
+
+	static func components(of palette: _HeroColourPalette) -> [Double] {
+		func rgb(_ color: Color) -> [Double] {
+			var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
+			UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a)
+			return [Double(r), Double(g), Double(b)]
+		}
+		return rgb(palette.topLeading) + rgb(palette.topTrailing)
+			+ rgb(palette.center) + rgb(palette.bottom)
+			+ [palette.saturation]
+	}
+
+	static func palette(fromComponents values: [Double]) -> _HeroColourPalette? {
+		guard values.count == 13, values.allSatisfy({ $0.isFinite }) else { return nil }
+		func color(_ index: Int) -> Color {
+			Color(red: min(max(values[index], 0), 1),
+				  green: min(max(values[index + 1], 0), 1),
+				  blue: min(max(values[index + 2], 0), 1))
+		}
+		return _HeroColourPalette(
+			topLeading: color(0), topTrailing: color(3),
+			center: color(6), bottom: color(9),
+			saturation: min(max(values[12], 0), 1))
 	}
 
 	private var _active: _HeroColourPalette {
@@ -5351,12 +5445,21 @@ private struct _HeroColourField: View {
 				_palette = cached.palette
 				return
 			}
+			if let persisted = HeroPaletteDiskCache
+				.components(for: url.absoluteString)
+				.flatMap(Self.palette(fromComponents:)) {
+				Self.cache.setObject(_HeroPaletteBox(persisted), forKey: key)
+				_palette = persisted
+				return
+			}
 			let request = ImageRequest(url: url, processors: [.resize(width: 128)])
 			guard let image = try? await ImagePipeline.shared.image(for: request),
 				  let palette = Self.extract(image)
 			else { continue }
 			guard !Task.isCancelled else { return }
 			Self.cache.setObject(_HeroPaletteBox(palette), forKey: key)
+			HeroPaletteDiskCache.store(Self.components(of: palette),
+									   for: url.absoluteString)
 			_palette = palette
 			return
 		}
