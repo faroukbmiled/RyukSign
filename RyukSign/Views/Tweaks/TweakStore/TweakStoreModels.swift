@@ -155,12 +155,17 @@ enum TweakStoreAccount {
 
 enum TweakStoreService {
 	static func fetchPackages(source: TweakSource) async throws -> [StorePackage] {
-		switch source.kind {
-		case .github:
-			return try await fetchGitHub(source: source)
-		case .cydia, .sileo, .iconThemes:
-			return try await fetchAPT(source: source)
-		}
+		// Detached: downloading + parsing a big APT index
+		// (BigBoss is thousands of stanzas) on the main
+		// actor froze the store while it loaded.
+		try await Task.detached(priority: .userInitiated) {
+			switch source.kind {
+			case .github:
+				return try await fetchGitHub(source: source)
+			case .cydia, .sileo, .iconThemes:
+				return try await fetchAPT(source: source)
+			}
+		}.value
 	}
 
 	private static func request(_ url: URL, source: TweakSource) -> URLRequest {
