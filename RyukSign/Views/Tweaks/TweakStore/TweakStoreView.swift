@@ -20,6 +20,11 @@ struct TweakStoreView: View {
 	@State private var _sourcesExpanded = true
 	@State private var _categoriesExpanded = true
 	@State private var _packages: [StorePackage] = []
+	/// Paging (2026-12-30): All Sources merges thousands
+	/// of packages; rendering them all at once hung the
+	/// page. Only the first batch renders, the next batch
+	/// appends as the sentinel scrolls into view.
+	@State private var _visibleCount = Self._pageSize
 	@State private var _query = ""
 	@State private var _loading = false
 	@State private var _loadGeneration = 0
@@ -33,6 +38,7 @@ struct TweakStoreView: View {
 	@Environment(\.verticalSizeClass) private var _verticalSizeClass
 	private var _isLandscape: Bool { _verticalSizeClass == .compact }
 
+	private static let _pageSize = 60
 	private static let _categories = ["All", "Theming", "Utility", "UI", "Games", "Social"]
 
 	private var _filtered: [StorePackage] {
@@ -52,19 +58,23 @@ struct TweakStoreView: View {
 			}
 		}
 		if !q.isEmpty {
+			// Lowercased contains, not localized: this runs
+			// over every merged package on each keystroke.
+			let needle = q.lowercased()
 			base = base.filter {
-				$0.name.localizedCaseInsensitiveContains(q)
-					|| $0.packageID.localizedCaseInsensitiveContains(q)
-					|| $0.section.localizedCaseInsensitiveContains(q)
+				$0.name.lowercased().contains(needle)
+					|| $0.packageID.lowercased().contains(needle)
+					|| $0.section.lowercased().contains(needle)
 			}
 		}
-		// Hard cap on rendered rows: All Sources merges
-		// thousands of packages, and rendering/searching
-		// past the first screenful is pure lag.
-		return Array(base.prefix(120))
+		// Full result: search/filter/counts stay accurate
+		// over everything; only rendering is paged.
+		return base
 	}
 
-	var body: some View {
+	var body: some View { _content(filtered: _filtered) }
+
+	private func _content(filtered: [StorePackage]) -> some View {
 		ScrollView {
 			LazyVStack(alignment: .leading, spacing: 16) {
 				WasmPullMarker(model: _pullRefresh, space: "wasmTweakStoreScroll")
@@ -131,17 +141,19 @@ struct TweakStoreView: View {
 							.buttonStyle(.borderedProminent)
 					}
 					.frame(maxWidth: .infinity).padding(.vertical, 40)
-				} else if _filtered.isEmpty {
+				} else if filtered.isEmpty {
 					Text("No packages. Pull a different source or clear the search.")
 						.foregroundStyle(.secondary).padding(.vertical, 30)
 				} else {
-					if _query.isEmpty, let featured = _filtered.first {
+					if _query.isEmpty, let featured = filtered.first {
 						_featuredCard(featured)
 					}
 					HStack(alignment: .firstTextBaseline) {
 						Text("Essential Tweaks").font(.title3.bold())
 						Spacer()
-						Text("\(_packages.count) packages")
+						Text(filtered.count == _packages.count
+							? "\(_packages.count) packages"
+							: "\(filtered.count) of \(_packages.count) packages")
 							.font(.caption).foregroundStyle(.secondary)
 							.lineLimit(1)
 							.fixedSize()
@@ -156,8 +168,24 @@ struct TweakStoreView: View {
 							count: _isLandscape ? 2 : 1),
 						alignment: .leading, spacing: 12
 					) {
-						ForEach(_filtered) { package in
-							_packageRow(package)
+						ForEach(Array(filtered.prefix(_visibleCount))) { package in
+							_PackageRow(package: package) { _selected = package }
+								.equatable()
+						}
+					}
+					if _visibleCount < filtered.count {
+						HStack {
+							Spacer()
+							ProgressView().controlSize(.small)
+							Text("Loading more…")
+								.font(.caption).foregroundStyle(.secondary)
+							Spacer()
+						}
+						.padding(.vertical, 8)
+						.onAppear {
+							// Next batch only; appending keeps
+							// scroll position and row identity.
+							_visibleCount += Self._pageSize
 						}
 					}
 				}
@@ -165,6 +193,9 @@ struct TweakStoreView: View {
 			.padding()
 		}
 		.searchable(text: $_query, prompt: "Search tweaks & themes")
+		.onChange(of: _query) { _ in _visibleCount = Self._pageSize }
+		.onChange(of: _category) { _ in _visibleCount = Self._pageSize }
+		.onChange(of: _source?.id) { _ in _visibleCount = Self._pageSize }
 		.wasmPullRefresh(model: _pullRefresh, space: "wasmTweakStoreScroll") { await _load(forceRefresh: true) }
 		.task {
 			_restoreSources()
@@ -603,44 +634,6 @@ struct TweakStoreView: View {
 		.buttonStyle(.plain)
 	}
 
-	private func _packageRow(_ package: StorePackage) -> some View {
-		Button { _selected = package } label: {
-			HStack(spacing: 12) {
-				_PackageIconView(package: package, size: 44, cornerRadius: 14,
-								 glyphFont: .title3,
-								 background: Color.blue.opacity(0.14),
-								 foreground: .blue)
-				VStack(alignment: .leading, spacing: 2) {
-					Text(package.name).font(.headline).lineLimit(3)
-						.minimumScaleFactor(0.85)
-						.multilineTextAlignment(.leading)
-					Text("\(package.source.name) · v\(package.version)\(package.sizeText.isEmpty ? "" : " · \(package.sizeText)")")
-						.font(.caption).foregroundStyle(.secondary).lineLimit(2)
-					if !package.section.isEmpty {
-						Text(package.section).font(.caption2).foregroundStyle(.secondary)
-					}
-				}
-				Spacer()
-				Text("GET")
-					.font(.caption.bold())
-					.lineLimit(1)
-					.fixedSize()
-					.padding(.horizontal, 14).padding(.vertical, 7)
-					.background(Color.blue.opacity(0.16), in: Capsule())
-					.foregroundStyle(.blue)
-					.layoutPriority(1)
-			}
-			.padding(12)
-			// Flat fill + hairline, never material: a blur
-			// pass per row is what made this page hitch.
-			.background(Color.primary.opacity(0.06),
-						in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-			.overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
-				.strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.7))
-		}
-		.buttonStyle(.plain)
-	}
-
 	private func _load(forceRefresh: Bool = false) async {
 		_loadGeneration += 1
 		let generation = _loadGeneration
@@ -760,11 +753,57 @@ struct TweakStoreView: View {
 
 // MARK: - Package images
 
-/// Package icon tile at a fixed size (no layout shift):
-/// the repo's Icon image when it exists and loads, the
-/// paintpalette/wrench glyph otherwise — including when
-/// the image fails, so a dead icon URL never shows a
-/// broken placeholder.
+/// One package row, Equatable on the package alone:
+/// appending the next page (or a background refresh
+/// publishing) must not re-render rows already on
+/// screen — that re-render was the scroll hitch.
+private struct _PackageRow: View, Equatable {
+	let package: StorePackage
+	let onTap: () -> Void
+
+	static func == (lhs: _PackageRow, rhs: _PackageRow) -> Bool {
+		lhs.package == rhs.package
+	}
+
+	var body: some View {
+		Button(action: onTap) {
+			HStack(spacing: 12) {
+				_PackageIconView(package: package, size: 44, cornerRadius: 14,
+								 glyphFont: .title3,
+								 background: Color.blue.opacity(0.14),
+								 foreground: .blue)
+				VStack(alignment: .leading, spacing: 2) {
+					Text(package.name).font(.headline).lineLimit(3)
+						.minimumScaleFactor(0.85)
+						.multilineTextAlignment(.leading)
+					Text("\(package.source.name) · v\(package.version)\(package.sizeText.isEmpty ? "" : " · \(package.sizeText)")")
+						.font(.caption).foregroundStyle(.secondary).lineLimit(2)
+					if !package.section.isEmpty {
+						Text(package.section).font(.caption2).foregroundStyle(.secondary)
+					}
+				}
+				Spacer()
+				Text("GET")
+					.font(.caption.bold())
+					.lineLimit(1)
+					.fixedSize()
+					.padding(.horizontal, 14).padding(.vertical, 7)
+					.background(Color.blue.opacity(0.16), in: Capsule())
+					.foregroundStyle(.blue)
+					.layoutPriority(1)
+			}
+			.padding(12)
+			// Flat fill + hairline, never material: a blur
+			// pass per row is what made this page hitch.
+			.background(Color.primary.opacity(0.06),
+						in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+			.overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+				.strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.7))
+		}
+		.buttonStyle(.plain)
+	}
+}
+
 /// A jailbreak source's real picture, circular-cropped
 /// to the 52pt avatar. Letter-on-gradient underneath
 /// while it loads and if the repo has no picture —
@@ -798,6 +837,11 @@ private struct _SourceIconView: View {
 	}
 }
 
+/// Package icon tile at a fixed size (no layout shift):
+/// the repo's Icon image when it exists and loads, the
+/// paintpalette/wrench glyph otherwise — including when
+/// the image fails, so a dead icon URL never shows a
+/// broken placeholder.
 private struct _PackageIconView: View {
 	let package: StorePackage
 	let size: CGFloat
