@@ -9,7 +9,7 @@ import Foundation
 
 /// Optional long-press items, each case gets a toggle in settings
 enum MenuAction: String, CaseIterable, Identifiable {
-	case viewOnAppStore, ignoreUpdates, scanApp, exportApp, offloadApp
+	case viewOnAppStore, updateSource, ignoreUpdates, scanApp, exportApp, offloadApp
 	case scanTweak
 
 	enum Menu: CaseIterable {
@@ -29,7 +29,7 @@ enum MenuAction: String, CaseIterable, Identifiable {
 
 	var menu: Menu {
 		switch self {
-		case .viewOnAppStore, .ignoreUpdates, .scanApp, .exportApp, .offloadApp: .library
+		case .viewOnAppStore, .updateSource, .ignoreUpdates, .scanApp, .exportApp, .offloadApp: .library
 		case .scanTweak: .tweaks
 		}
 	}
@@ -37,6 +37,7 @@ enum MenuAction: String, CaseIterable, Identifiable {
 	var title: String {
 		switch self {
 		case .viewOnAppStore: .localized("View on App Store")
+		case .updateSource: .localized("Update Source")
 		case .ignoreUpdates: .localized("Ignore Updates")
 		case .scanApp, .scanTweak: .localized("Scan for Escapes")
 		case .exportApp: .localized("Export")
@@ -47,6 +48,7 @@ enum MenuAction: String, CaseIterable, Identifiable {
 	var systemImage: String {
 		switch self {
 		case .viewOnAppStore: "bag"
+		case .updateSource: "pin"
 		case .ignoreUpdates: "bell.slash"
 		case .scanApp, .scanTweak: "checkmark.shield"
 		case .exportApp: "square.and.arrow.up"

@@ -134,7 +134,7 @@ struct OtherSourcesButton: View {
 	}
 }
 
-private extension View {
+extension View {
 	@ViewBuilder
 	func compactTopMargin() -> some View {
 		if #available(iOS 17, *) {

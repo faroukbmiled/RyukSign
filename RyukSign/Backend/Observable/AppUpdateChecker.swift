@@ -34,6 +34,20 @@ struct AppUpdate: Identifiable, Sendable {
 	let candidates: [Candidate]
 	let isPinned: Bool
 
+	/// A repo's entries under one name, which is all a pin can tell apart
+	struct Listing: Identifiable, Sendable {
+		/// Best first
+		let candidates: [Candidate]
+
+		var newest: Candidate { candidates[0] }
+		var id: [String] { [newest.sourceID, newest.app.name ?? ""] }
+
+		var versions: [String] {
+			var seen: Set<String> = []
+			return candidates.map(\.version).filter { !$0.isEmpty && seen.insert($0).inserted }
+		}
+	}
+
 	var best: Candidate { candidates[0] }
 
 	func scoped(to sourceIDs: Set<String>) -> AppUpdate? {
@@ -64,6 +78,8 @@ final class AppUpdateChecker: ObservableObject {
 	@Published private(set) var pins: [String: AppOrigin]
 
 	private(set) var libraryKeys: Set<String> = []
+	/// Every source entry per library app, whatever its version
+	private(set) var listings: [String: [AppUpdate.Listing]] = [:]
 	private var _byLibraryUUID: [String: AppUpdate] = [:]
 	private var _sourceIDs: [String: String] = [:]
 	private var _didPrune = false
@@ -182,6 +198,7 @@ final class AppUpdateChecker: ObservableObject {
 
 			_sourceIDs = result.sourceIDs
 			libraryKeys = result.libraryKeys
+			listings = result.listings
 			_byLibraryUUID = result.updates.reduce(into: [:]) { map, update in
 				for uuid in update.libraryUUIDs { map[uuid] = update }
 			}
@@ -195,13 +212,13 @@ final class AppUpdateChecker: ObservableObject {
 		}
 	}
 
-	private struct SourceSnapshot: Sendable {
+	struct SourceSnapshot: Sendable {
 		let id: String
 		let name: String
 		let repository: ASRepository
 	}
 
-	private struct LibraryEntry: Sendable {
+	struct LibraryEntry: Sendable {
 		let uuid: String
 		let key: String
 		let name: String
@@ -227,7 +244,7 @@ final class AppUpdateChecker: ObservableObject {
 		}
 	}
 
-	private struct Input: Sendable {
+	struct Input: Sendable {
 		let sources: [SourceSnapshot]
 		let library: [LibraryEntry]
 		let ignored: Set<String>
@@ -235,10 +252,11 @@ final class AppUpdateChecker: ObservableObject {
 		let pins: [String: AppOrigin]
 	}
 
-	private struct Output: Sendable {
+	struct Output: Sendable {
 		let updates: [AppUpdate]
 		let sourceIDs: [String: String]
 		let libraryKeys: Set<String>
+		let listings: [String: [AppUpdate.Listing]]
 	}
 
 	private struct Group {
@@ -248,7 +266,7 @@ final class AppUpdateChecker: ObservableObject {
 		var candidates: [AppUpdate.Candidate] = []
 	}
 
-	nonisolated private static func _compute(_ input: Input) -> Output {
+	nonisolated static func _compute(_ input: Input) -> Output {
 		var groups: [String: Group] = Dictionary(grouping: input.library, by: \.key).mapValues { entries in
 			let top = entries.max { isNewerVersion($1.installedVersion, than: $0.installedVersion) }!
 			return Group(key: top.key, entries: entries, top: top)
@@ -306,7 +324,28 @@ final class AppUpdateChecker: ObservableObject {
 		}
 		.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
 
-		return Output(updates: updates, sourceIDs: sourceIDs, libraryKeys: Set(groups.keys))
+		let listings = groups.compactMapValues { group in
+			group.candidates.isEmpty ? nil : _listings(group.candidates)
+		}
+
+		return Output(updates: updates, sourceIDs: sourceIDs, libraryKeys: Set(groups.keys), listings: listings)
+	}
+
+	nonisolated private static func _listings(_ candidates: [AppUpdate.Candidate]) -> [AppUpdate.Listing] {
+		// Sources arrive unordered, so ties need a fixed order
+		let sorted = candidates.sorted {
+			if _isPreferred($0, $1) { return true }
+			if _isPreferred($1, $0) { return false }
+			return ($0.sourceName, $0.id) < ($1.sourceName, $1.id)
+		}
+		var order: [[String]] = []
+		var entries: [[String]: [AppUpdate.Candidate]] = [:]
+		for candidate in sorted {
+			let key = [candidate.sourceID, candidate.app.name ?? ""]
+			if entries[key] == nil { order.append(key) }
+			entries[key, default: []].append(candidate)
+		}
+		return order.map { AppUpdate.Listing(candidates: entries[$0]!) }
 	}
 
 	nonisolated private static func _isPreferred(_ lhs: AppUpdate.Candidate, _ rhs: AppUpdate.Candidate) -> Bool {
