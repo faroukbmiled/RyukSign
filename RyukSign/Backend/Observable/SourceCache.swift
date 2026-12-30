@@ -2,7 +2,15 @@
 //  SourceCache.swift
 //  RyukSign
 //
-//  Offline source catalogs. They live in Application Support (not
+//  Unified offline cache for app sources AND jailbreak
+//  (Tweak Store) sources (Mustafa, 2026-12-30): one store,
+//  one directory, one expiry, one Clear Cache. Entries are
+//  keyed by namespace + URL ("" = app catalog, legacy file
+//  names unchanged so existing caches migrate in place;
+//  "tweak…" = APT/GitHub indexes and parsed snapshots).
+//  Credentials are never stored here — login tokens stay in
+//  the Keychain; an authenticated index is namespaced apart
+//  from the public one. They live in Application Support (not
 //  Caches, which iOS may purge under storage pressure exactly when
 //  the user is offline) and are excluded from backup because every
 //  byte can be re-downloaded. HTTP validators are kept beside each
@@ -74,6 +82,7 @@ enum SourceCache {
 	/// and slow; only orphaned catalogs (removed sources)
 	/// are ever reclaimed, and only over the size ceiling.
 	private static var _protectedFiles: Set<String> = []
+	private static var _protectedTweakFiles: Set<String> = []
 
 	/// Sources are tied directly to the cache, always: paint
 	/// from the last copy instantly, refresh behind it, and
@@ -84,10 +93,18 @@ enum SourceCache {
 
 	/// Mark the catalogs of the current source set as
 	/// untouchable for pruning. Called on every load.
-	static func protect(_ urls: [URL]) {
+	static func protect(_ urls: [URL], namespace: String = "") {
 		_lock.lock()
 		defer { _lock.unlock() }
-		_protectedFiles = Set(urls.map { _hash(for: $0) + ".json" })
+		let files = Set(urls.map { _hash(for: $0, namespace: namespace) + ".json" })
+		if namespace.isEmpty {
+			_protectedFiles = files
+		} else {
+			// Tweak entries protect incrementally (index,
+			// snapshot, depiction per source) and must not
+			// un-protect each other or the app catalogs.
+			_protectedTweakFiles.formUnion(files)
+		}
 	}
 
 	static var refresh: Refresh {
@@ -101,7 +118,7 @@ enum SourceCache {
 	private static let _legacyDirectory = URL.cachesDirectory
 		.appendingPathComponent("Sources", isDirectory: true)
 
-	static func data(for url: URL) -> (data: Data, date: Date)? {
+	static func data(for url: URL, namespace: String = "") -> (data: Data, date: Date)? {
 		_lock.lock()
 		_prepareLocked()
 		_lock.unlock()
@@ -110,7 +127,7 @@ enum SourceCache {
 		// behind whichever source happened to read first.
 		// Mapped-if-safe lets the decoder page the file in
 		// instead of copying it whole into memory first.
-		let file = _file(for: url)
+		let file = _file(for: url, namespace: namespace)
 		guard
 			let data = try? Data(contentsOf: file, options: .mappedIfSafe),
 			!data.isEmpty,
@@ -124,11 +141,11 @@ enum SourceCache {
 	/// Freshness only, no body read: for sources whose catalog
 	/// is already decoded in memory, staleness is all the
 	/// refresh decision needs.
-	static func date(for url: URL) -> Date? {
+	static func date(for url: URL, namespace: String = "") -> Date? {
 		_lock.lock()
 		_prepareLocked()
 		_lock.unlock()
-		return try? _file(for: url)
+		return try? _file(for: url, namespace: namespace)
 			.resourceValues(forKeys: [.contentModificationDateKey])
 			.contentModificationDate
 	}
@@ -136,12 +153,12 @@ enum SourceCache {
 	/// Validators for conditional revalidation; nil when there is
 	/// no cached catalog to revalidate (a 304 with nothing on disk
 	/// would leave the source empty).
-	static func validators(for url: URL) -> Validators? {
+	static func validators(for url: URL, namespace: String = "") -> Validators? {
 		_lock.lock()
 		defer { _lock.unlock() }
 		_prepareLocked()
-		guard FileManager.default.fileExists(atPath: _file(for: url).path),
-			  let metadata = _metadataLocked(for: url),
+		guard FileManager.default.fileExists(atPath: _file(for: url, namespace: namespace).path),
+			  let metadata = _metadataLocked(for: url, namespace: namespace),
 			  metadata.etag != nil || metadata.lastModified != nil
 		else { return nil }
 		return Validators(etag: metadata.etag, lastModified: metadata.lastModified)
@@ -155,19 +172,19 @@ enum SourceCache {
 		}
 	}
 
-	static func store(_ data: Data, for url: URL, etag: String? = nil, lastModified: String? = nil) {
+	static func store(_ data: Data, for url: URL, namespace: String = "", etag: String? = nil, lastModified: String? = nil) {
 		guard !data.isEmpty else { return }
 		// Hash before taking the lock (hardware SHA-256, off the
 		// critical section): comparing against the stored hash
 		// replaces re-reading the whole cached catalog from disk
 		// on every refresh just to learn it didn't change.
 		let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-		let file = _file(for: url)
+		let file = _file(for: url, namespace: namespace)
 		_lock.lock()
 		_prepareLocked()
 		let oldSize = Int64((try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
 		let unchanged = oldSize == Int64(data.count)
-			&& _metadataLocked(for: url)?.contentHash == hash
+			&& _metadataLocked(for: url, namespace: namespace)?.contentHash == hash
 		_lock.unlock()
 		// Write outside the lock: catalogs landing together
 		// used to queue behind each other's multi-megabyte
@@ -186,7 +203,7 @@ enum SourceCache {
 		if !unchanged {
 			_approxTotal = max(0, _approxTotal + Int64(data.count) - oldSize)
 		}
-		_storeMetadataLocked(etag: etag, lastModified: lastModified, contentHash: hash, for: url)
+		_storeMetadataLocked(etag: etag, lastModified: lastModified, contentHash: hash, for: url, namespace: namespace)
 		if _approxTotal > _sizeLimit {
 			_pruneLocked(keeping: file)
 		}
@@ -194,14 +211,14 @@ enum SourceCache {
 
 	/// The server answered 304: the cached copy is current, so
 	/// only its freshness (and any new validators) move.
-	static func touch(for url: URL, etag: String? = nil, lastModified: String? = nil) {
+	static func touch(for url: URL, namespace: String = "", etag: String? = nil, lastModified: String? = nil) {
 		_lock.lock()
 		defer { _lock.unlock() }
 		_prepareLocked()
-		let file = _file(for: url)
+		let file = _file(for: url, namespace: namespace)
 		guard FileManager.default.fileExists(atPath: file.path) else { return }
 		_touchLocked(file)
-		_storeMetadataLocked(etag: etag, lastModified: lastModified, for: url)
+		_storeMetadataLocked(etag: etag, lastModified: lastModified, for: url, namespace: namespace)
 	}
 
 	static func size() -> Int64 {
@@ -211,14 +228,14 @@ enum SourceCache {
 		return FileManager.default.allocatedSize(at: directory)
 	}
 
-	static func remove(for url: URL) {
+	static func remove(for url: URL, namespace: String = "") {
 		_lock.lock()
 		defer { _lock.unlock() }
 		_prepareLocked()
-		let file = _file(for: url)
+		let file = _file(for: url, namespace: namespace)
 		_approxTotal -= Int64((try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
 		try? FileManager.default.removeItem(at: file)
-		try? FileManager.default.removeItem(at: _metadataFile(for: url))
+		try? FileManager.default.removeItem(at: _metadataFile(for: url, namespace: namespace))
 	}
 
 	static func clear() {
@@ -228,6 +245,7 @@ enum SourceCache {
 		try? FileManager.default.removeItem(at: _legacyDirectory)
 		_prepared = false
 		_approxTotal = 0
+		_protectedTweakFiles = []
 	}
 
 	// MARK: - Internals (call with _lock held)
@@ -281,15 +299,15 @@ enum SourceCache {
 		)
 	}
 
-	private static func _metadataLocked(for url: URL) -> _Metadata? {
-		guard let data = try? Data(contentsOf: _metadataFile(for: url)) else { return nil }
+	private static func _metadataLocked(for url: URL, namespace: String = "") -> _Metadata? {
+		guard let data = try? Data(contentsOf: _metadataFile(for: url, namespace: namespace)) else { return nil }
 		return try? JSONDecoder().decode(_Metadata.self, from: data)
 	}
 
-	private static func _storeMetadataLocked(etag: String?, lastModified: String?, contentHash: String? = nil, for url: URL) {
+	private static func _storeMetadataLocked(etag: String?, lastModified: String?, contentHash: String? = nil, for url: URL, namespace: String = "") {
 		// A response without validators must not erase the ones
 		// already known — they are what makes the next refresh cheap.
-		let old = _metadataLocked(for: url)
+		let old = _metadataLocked(for: url, namespace: namespace)
 		let metadata = _Metadata(
 			etag: etag ?? old?.etag,
 			lastModified: lastModified ?? old?.lastModified,
@@ -297,7 +315,7 @@ enum SourceCache {
 		)
 		guard metadata.etag != nil || metadata.lastModified != nil || metadata.contentHash != nil else { return }
 		if let data = try? JSONEncoder().encode(metadata) {
-			try? data.write(to: _metadataFile(for: url), options: .atomic)
+			try? data.write(to: _metadataFile(for: url, namespace: namespace), options: .atomic)
 		}
 	}
 
@@ -329,6 +347,7 @@ enum SourceCache {
 			// if everything is protected, everything stays.
 			guard catalog.url != kept,
 				  !_protectedFiles.contains(catalog.url.lastPathComponent)
+				  && !_protectedTweakFiles.contains(catalog.url.lastPathComponent)
 			else { continue }
 			try? fm.removeItem(at: catalog.url)
 			try? fm.removeItem(at: _metadataFile(forCatalog: catalog.url))
@@ -337,17 +356,21 @@ enum SourceCache {
 		_approxTotal = total
 	}
 
-	private static func _hash(for url: URL) -> String {
-		SHA256.hash(data: Data(url.absoluteString.utf8))
+	private static func _hash(for url: URL, namespace: String = "") -> String {
+		// Empty namespace keeps the exact legacy app-catalog
+		// file names: existing caches are the migration.
+		let key = namespace.isEmpty ? url.absoluteString
+			: namespace + "|" + url.absoluteString
+		return SHA256.hash(data: Data(key.utf8))
 			.map { String(format: "%02x", $0) }.joined()
 	}
 
-	private static func _file(for url: URL) -> URL {
-		directory.appendingPathComponent(_hash(for: url) + ".json")
+	private static func _file(for url: URL, namespace: String = "") -> URL {
+		directory.appendingPathComponent(_hash(for: url, namespace: namespace) + ".json")
 	}
 
-	private static func _metadataFile(for url: URL) -> URL {
-		directory.appendingPathComponent(_hash(for: url) + ".meta.json")
+	private static func _metadataFile(for url: URL, namespace: String = "") -> URL {
+		directory.appendingPathComponent(_hash(for: url, namespace: namespace) + ".meta.json")
 	}
 
 	private static func _metadataFile(forCatalog file: URL) -> URL {

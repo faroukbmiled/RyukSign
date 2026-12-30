@@ -22,10 +22,14 @@ struct AppMetaChip: View, Equatable {
 
 	let text: String
 	var style: Style = .plain
+	/// Over the Home hero colour field: white ink on a
+	/// dark wash instead of secondary grey (unreadable
+	/// on the saturated gradient in light mode).
+	var onDark: Bool = false
 
 	private var _foreground: Color {
 		switch style {
-		case .plain: .secondary
+		case .plain: onDark ? .white.opacity(0.85) : .secondary
 		// Tinted = certificate state: coloured text on a
 		// whisper of the same colour, not a solid block —
 		// same quiet status language as the clean rows.
@@ -35,7 +39,7 @@ struct AppMetaChip: View, Equatable {
 
 	private var _fill: Color {
 		switch style {
-		case .plain: Color(.quaternarySystemFill)
+		case .plain: onDark ? Color.black.opacity(0.28) : Color(.quaternarySystemFill)
 		case .tinted(let color): color.opacity(0.14)
 		}
 	}

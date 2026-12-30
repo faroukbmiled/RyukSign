@@ -31,6 +31,15 @@ struct HomeHeroSnapshotItem: Codable, Identifiable, Sendable {
 	let tintRed: Double
 	let tintGreen: Double
 	let tintBlue: Double
+	/// Icon the colour field is derived from (v2). Persisted
+	/// so the first frame can paint the exact field without
+	/// waiting for the live catalog entry.
+	var iconURL: String? = nil
+	/// Spatial icon palette (v2): 4 RGB triples (top-leading,
+	/// top-trailing, centre, bottom) + saturation = 13 values.
+	/// First frame paints the finished gradient immediately —
+	/// no slate placeholder, no icon fetch, no re-extraction.
+	var palette: [Double]? = nil
 
 	var tint: Color { Color(red: tintRed, green: tintGreen, blue: tintBlue) }
 }
@@ -45,6 +54,8 @@ struct HomeHeroSnapshot {
 
 enum HomeHeroSnapshotStore {
 	private struct Payload: Codable {
+		/// nil/1 = legacy payload; 2 adds iconURL + palette.
+		var version: Int? = 2
 		var items: [HomeHeroSnapshotItem]
 		var page: Int
 	}
@@ -53,7 +64,7 @@ enum HomeHeroSnapshotStore {
 	// storage pressure, which silently turned the next cold
 	// launch back into a loading shape. Excluded from backup —
 	// every byte here is re-downloadable artwork.
-	private static var directory: URL {
+	static var directory: URL {
 		URL.applicationSupportDirectory
 			.appendingPathComponent("WasmSign", isDirectory: true)
 			.appendingPathComponent("HomeHero", isDirectory: true)
@@ -76,10 +87,21 @@ enum HomeHeroSnapshotStore {
 	}()
 
 	private static let _prepareLock = NSLock()
+	private static var _prepared = false
+	/// Guards _loaded + save/page generations (save runs
+	/// detached, load/page run on the main thread).
+	private static let _stateLock = NSLock()
+	private static var _saveGeneration = 0
+	private static var _pageGeneration = 0
 
 	private static func _prepareDirectory() {
 		_prepareLock.lock()
 		defer { _prepareLock.unlock() }
+		// Once per launch: directory creation + legacy
+		// migration used to run (with a directory listing)
+		// on every load, save and page change.
+		guard !_prepared else { return }
+		_prepared = true
 		let fm = FileManager.default
 		try? fm.createDirectory(at: directory, withIntermediateDirectories: true)
 		var values = URLResourceValues()
@@ -110,34 +132,78 @@ enum HomeHeroSnapshotStore {
 	/// Returns nil when nothing was ever saved (first install).
 	private static var _loaded: HomeHeroSnapshot??
 	static func load() -> HomeHeroSnapshot? {
-		if let cached = _loaded { return cached }
+		_stateLock.lock()
+		if let cached = _loaded {
+			_stateLock.unlock()
+			return cached
+		}
+		_stateLock.unlock()
 		let result = _loadFromDisk()
+		_stateLock.lock()
 		_loaded = result
+		_stateLock.unlock()
 		return result
 	}
 
 	private static func _loadFromDisk() -> HomeHeroSnapshot? {
 		_prepareDirectory()
-		guard let data = try? Data(contentsOf: payloadURL),
-			  let payload = try? JSONDecoder().decode(Payload.self, from: data),
-			  !payload.items.isEmpty
+		guard let data = try? Data(contentsOf: payloadURL, options: .mappedIfSafe),
+			  !data.isEmpty
 		else { return nil }
-		let page = min(max(payload.page, 0), payload.items.count - 1)
+		guard let payload = try? JSONDecoder().decode(Payload.self, from: data),
+			  (payload.version ?? 1) <= 2,
+			  !payload.items.isEmpty
+		else {
+			// Corrupt / future payload: drop it so the next
+			// save starts clean instead of failing every launch.
+			try? FileManager.default.removeItem(at: payloadURL)
+			return nil
+		}
+		let items = Array(payload.items.prefix(10))
+		let page = min(max(payload.page, 0), items.count - 1)
+		// Only the visible page decodes synchronously for the
+		// first frame (neighbours used to add two more full
+		// hero JPEG decodes to cold start). The rest prewarm
+		// into the decoded cache behind the paint.
 		var images: [Int: UIImage] = [:]
-		for index in max(0, page - 1)...min(payload.items.count - 1, page + 1) {
-			if let image = image(for: payload.items[index]) {
-				images[index] = image
+		if let image = image(for: items[page]) {
+			images[page] = image
+		}
+		let rest = items.enumerated().filter { $0.offset != page }.map(\.element)
+		if !rest.isEmpty {
+			Task.detached(priority: .utility) {
+				for item in rest { _ = image(for: item) }
 			}
 		}
-		return HomeHeroSnapshot(items: payload.items, page: page, images: images)
+		return HomeHeroSnapshot(items: items, page: page, images: images)
+	}
+
+	/// Clear Cache: hero snapshot + artwork + palettes go
+	/// with the catalogs, so a cleared Home never resurrects
+	/// a stale first frame.
+	static func clear() {
+		_stateLock.lock()
+		_loaded = .some(nil)
+		_saveGeneration += 1
+		_pageGeneration += 1
+		_stateLock.unlock()
+		_decodedCache.removeAllObjects()
+		HeroPaletteDiskCache.clear()
+		Task.detached(priority: .utility) {
+			try? FileManager.default.removeItem(at: directory)
+			_prepareLock.lock()
+			_prepared = false
+			_prepareLock.unlock()
+		}
 	}
 
 	static func image(for item: HomeHeroSnapshotItem) -> UIImage? {
 		guard let file = item.artworkFile else { return nil }
 		let url = directory.appendingPathComponent(file)
-		let stamp = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?
-			.contentModificationDate?.timeIntervalSince1970 ?? 0
-		let key = "\(file)|\(stamp)" as NSString
+		// File names are content hashes (immutable), so the
+		// name alone is the cache key — no filesystem stat on
+		// every view-body call.
+		let key = file as NSString
 		if let cached = _decodedCache.object(forKey: key) { return cached }
 		// Downsample during decode (ImageIO thumbnail) instead of
 		// decoding the full JPEG and scaling it on every draw.
@@ -159,47 +225,65 @@ enum HomeHeroSnapshotStore {
 		return image
 	}
 
-	/// Persist the visible hero window and prefetch artwork:
-	/// local downscaled copies for the snapshot pages (first
-	/// frame next launch) plus Nuke pipeline warming for every
-	/// URL handed in (visible window + next batch), so swiping
-	/// and the following rotation never wait on the network.
+	/// Persist the visible hero window and prefetch artwork.
+	/// The text payload (names, palettes, artwork references
+	/// already on disk) is written FIRST, before any network
+	/// prefetch: the old order wrote the snapshot only after
+	/// every prefetch finished, so a slow network left the
+	/// previous launch's hero as the next first frame.
+	/// Rebuild bursts coalesce (latest window wins).
 	static func save(items: [HomeHeroSnapshotItem], page: Int,
 					 prefetchURLs: [URL], iconStyle: Bool = false) {
 		guard !items.isEmpty else { return }
+		_stateLock.lock()
+		_saveGeneration += 1
+		let generation = _saveGeneration
+		_stateLock.unlock()
 		Task.detached(priority: .utility) {
+			// Coalesce rebuild bursts during launch.
+			try? await Task.sleep(nanoseconds: 250_000_000)
+			guard _isCurrentSave(generation) else { return }
 			let fm = FileManager.default
 			_prepareDirectory()
-			var saved = items
-			// Warm the pipeline for everything upcoming, a few at
-			// a time (sequential warming of ~20 hero images took
-			// longer than the rotation it was preparing for).
-			// The request must match the hero view's exactly —
-			// artwork resize(width: 1170), icon tile 560 — or
-			// the prefetch caches a variant the view never
-			// asks for and the swipe still waits on the
-			// network. Visible window first at normal
-			// priority, next batch low.
+			var saved = Array(items.prefix(10))
+			// Reuse artwork files / palettes from the previous
+			// snapshot for the same apps, so the immediate
+			// payload below is already a finished first frame.
+			if let previous = _diskPayload() {
+				let byID = Dictionary(previous.items.map { ($0.id, $0) },
+									  uniquingKeysWith: { first, _ in first })
+				for index in saved.indices {
+					guard let old = byID[saved[index].id] else { continue }
+					if saved[index].artworkFile == nil,
+					   let file = old.artworkFile,
+					   fm.fileExists(atPath: directory.appendingPathComponent(file).path) {
+						saved[index].artworkFile = file
+					}
+					if saved[index].palette == nil {
+						saved[index].palette = old.palette
+							?? saved[index].iconURL.flatMap(HeroPaletteDiskCache.components(for:))
+					}
+				}
+			}
+			for index in saved.indices where saved[index].palette == nil {
+				saved[index].palette = saved[index].iconURL
+					.flatMap(HeroPaletteDiskCache.components(for:))
+			}
+			_writePayload(saved, page: page)
+			// Warm the pipeline for the visible window + next
+			// batch, a few at a time. The request must match
+			// the hero view's exactly — artwork resize(width:
+			// 1170), icon tile 560. (The old 160px ambient twin
+			// has no consumer since the colour-field hero and
+			// doubled every prefetch; dropped.)
 			var seen = Set<String>()
-			// Hero picture AND its ambient-background twin
-			// (160): the background blends continuously with
-			// the swipe, so the neighbour's tiny variant must
-			// already be cached or it pops in mid-blend.
 			let heroWidth: CGFloat = iconStyle ? 560 : 1170
-			let requests: [ImageRequest] = prefetchURLs.enumerated().flatMap { index, url -> [ImageRequest] in
-				guard seen.insert(url.absoluteString).inserted else { return [] }
-				return [
-					ImageRequest(
-						url: url,
-						processors: [.resize(width: heroWidth)],
-						priority: index < items.count ? .normal : .low
-					),
-					ImageRequest(
-						url: url,
-						processors: [.resize(width: 160)],
-						priority: .low
-					),
-				]
+			let requests: [ImageRequest] = prefetchURLs.enumerated().compactMap { index, url in
+				guard seen.insert(url.absoluteString).inserted else { return nil }
+				return ImageRequest(
+					url: url,
+					processors: [.resize(width: heroWidth)],
+					priority: index < saved.count ? .normal : .low)
 			}
 			for start in stride(from: 0, to: requests.count, by: 4) {
 				let chunk = Array(requests[start..<min(start + 4, requests.count)])
@@ -211,6 +295,7 @@ enum HomeHeroSnapshotStore {
 					}
 				}
 			}
+			guard _isCurrentSave(generation) else { return }
 			// Local downscaled copies for the snapshot pages,
 			// encoded a few at a time; the pipeline hits above
 			// make these memory/disk reads, not downloads.
@@ -227,11 +312,6 @@ enum HomeHeroSnapshotStore {
 							// Stable across launches (String.hashValue is not).
 							var hash: UInt64 = 5381
 							for byte in raw.utf8 { hash = hash &* 33 &+ UInt64(byte) }
-							// v4: artwork copies are 1170px now; the
-							// new name forces a re-save instead of
-							// keeping the old 780px file forever
-							// (existence check just below). Old
-							// files are pruned as unreferenced.
 							let name = item.isIconArtwork ? "hero-icon4-\(hash).jpg" : "hero4-\(hash).jpg"
 							let file = directory.appendingPathComponent(name)
 							if fm.fileExists(atPath: file.path) {
@@ -259,12 +339,11 @@ enum HomeHeroSnapshotStore {
 					saved[index].artworkFile = name
 				}
 			}
-			let payload = Payload(items: saved, page: min(max(page, 0), saved.count - 1))
-			if let data = try? JSONEncoder().encode(payload) {
-				try? data.write(to: payloadURL, options: .atomic)
-			}
-			// Prune artwork no longer referenced.
-			let keep = Set(saved.compactMap(\.artworkFile)).union(["snapshot.json"])
+			guard _isCurrentSave(generation) else { return }
+			_writePayload(saved, page: page)
+			// Prune artwork no longer referenced (palettes stay).
+			let keep = Set(saved.compactMap(\.artworkFile))
+				.union(["snapshot.json", HeroPaletteDiskCache.fileName])
 			if let files = try? fm.contentsOfDirectory(atPath: directory.path) {
 				for file in files where !keep.contains(file) {
 					try? fm.removeItem(at: directory.appendingPathComponent(file))
@@ -273,17 +352,63 @@ enum HomeHeroSnapshotStore {
 		}
 	}
 
+	private static func _isCurrentSave(_ generation: Int) -> Bool {
+		_stateLock.lock()
+		defer { _stateLock.unlock() }
+		return generation == _saveGeneration
+	}
+
+	private static func _diskPayload() -> Payload? {
+		guard let data = try? Data(contentsOf: payloadURL, options: .mappedIfSafe)
+		else { return nil }
+		return try? JSONDecoder().decode(Payload.self, from: data)
+	}
+
+	private static func _writePayload(_ items: [HomeHeroSnapshotItem], page: Int) {
+		guard !items.isEmpty else { return }
+		let clamped = min(max(page, 0), items.count - 1)
+		let payload = Payload(version: 2, items: items, page: clamped)
+		if let data = try? JSONEncoder().encode(payload) {
+			try? data.write(to: payloadURL, options: .atomic)
+		}
+		_stateLock.lock()
+		if var current = _loaded ?? nil {
+			current.items = items
+			current.page = clamped
+			_loaded = current
+		}
+		_stateLock.unlock()
+	}
+
 	/// Cheap page-only update so a relaunch resumes on the page
-	/// the user left, without re-downloading artwork.
+	/// the user left. Debounced and served from the in-memory
+	/// snapshot — swiping/auto-advance used to read + decode +
+	/// rewrite the whole payload on every page change.
 	static func savePage(_ page: Int) {
+		_stateLock.lock()
+		_pageGeneration += 1
+		let generation = _pageGeneration
+		if var current = _loaded ?? nil, !current.items.isEmpty {
+			current.page = min(max(page, 0), current.items.count - 1)
+			_loaded = current
+		}
+		_stateLock.unlock()
 		Task.detached(priority: .utility) {
-			guard let data = try? Data(contentsOf: payloadURL),
-				  var payload = try? JSONDecoder().decode(Payload.self, from: data),
-				  !payload.items.isEmpty
-			else { return }
-			payload.page = min(max(page, 0), payload.items.count - 1)
-			if let encoded = try? JSONEncoder().encode(payload) {
-				try? encoded.write(to: payloadURL, options: .atomic)
+			try? await Task.sleep(nanoseconds: 600_000_000)
+			_stateLock.lock()
+			let current = generation == _pageGeneration
+			let snapshot = _loaded ?? nil
+			_stateLock.unlock()
+			guard current else { return }
+			_prepareDirectory()
+			if let snapshot, !snapshot.items.isEmpty {
+				_writePayload(snapshot.items, page: page)
+			} else if var payload = _diskPayload(), !payload.items.isEmpty {
+				payload.version = 2
+				payload.page = min(max(page, 0), payload.items.count - 1)
+				if let encoded = try? JSONEncoder().encode(payload) {
+					try? encoded.write(to: payloadURL, options: .atomic)
+				}
 			}
 		}
 	}
@@ -299,5 +424,86 @@ enum HomeHeroSnapshotStore {
 		let rendered = UIGraphicsImageRenderer(size: size, format: format)
 			.image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
 		return rendered.jpegData(compressionQuality: 0.9)
+	}
+}
+
+/// Persisted hero icon palettes (13 doubles per icon URL),
+/// so a cold launch paints the exact colour field on the
+/// first frame instead of slate-then-crossfade while the
+/// icon re-downloads/re-extracts. One small JSON beside the
+/// hero snapshot; loaded once, written debounced, capped.
+enum HeroPaletteDiskCache {
+	static let fileName = "palettes.json"
+	private static let _limit = 240
+	private static let _lock = NSLock()
+	private static var _loaded = false
+	private static var _values: [String: [Double]] = [:]
+	private static var _order: [String] = []
+	private static var _generation = 0
+
+	private static var _url: URL {
+		HomeHeroSnapshotStore.directory.appendingPathComponent(fileName)
+	}
+
+	static func components(for url: String) -> [Double]? {
+		_lock.lock()
+		defer { _lock.unlock() }
+		_loadLocked()
+		guard let value = _values[url], value.count == 13 else { return nil }
+		return value
+	}
+
+	static func store(_ components: [Double], for url: String) {
+		guard components.count == 13, !url.isEmpty else { return }
+		_lock.lock()
+		_loadLocked()
+		if _values[url] == components {
+			_lock.unlock()
+			return
+		}
+		if _values[url] == nil { _order.append(url) }
+		_values[url] = components
+		while _order.count > _limit {
+			_values.removeValue(forKey: _order.removeFirst())
+		}
+		_generation += 1
+		let generation = _generation
+		let snapshot = _values
+		_lock.unlock()
+		Task.detached(priority: .utility) {
+			try? await Task.sleep(nanoseconds: 800_000_000)
+			_lock.lock()
+			let current = generation == _generation
+			_lock.unlock()
+			guard current,
+				  let data = try? JSONEncoder().encode(snapshot)
+			else { return }
+			try? FileManager.default.createDirectory(
+				at: HomeHeroSnapshotStore.directory,
+				withIntermediateDirectories: true)
+			try? data.write(to: _url, options: .atomic)
+		}
+	}
+
+	static func clear() {
+		_lock.lock()
+		_values = [:]
+		_order = []
+		_loaded = true
+		_generation += 1
+		_lock.unlock()
+		Task.detached(priority: .utility) {
+			try? FileManager.default.removeItem(at: _url)
+		}
+	}
+
+	private static func _loadLocked() {
+		guard !_loaded else { return }
+		_loaded = true
+		guard let data = try? Data(contentsOf: _url, options: .mappedIfSafe),
+			  let decoded = try? JSONDecoder().decode([String: [Double]].self, from: data)
+		else { return }
+		_values = decoded.filter { $0.value.count == 13 }
+		_order = Array(_values.keys)
 	}
 }

@@ -85,8 +85,19 @@ struct HomeSnapshotRow: Codable, Sendable {
 	var apps: [Int]
 }
 
+/// Browse Categories tile, persisted ready-made (v2):
+/// re-deriving these on restore meant text-splitting every
+/// snapshot entry on the main thread before first paint.
+struct HomeSnapshotBrowseCategory: Codable, Sendable {
+	var name: String
+	var count: Int
+	var entries: [Int]
+	var colorA: UInt
+	var colorB: UInt
+}
+
 struct HomeSectionsSnapshot: Codable, Sendable {
-	var version: Int = 1
+	var version: Int = 2
 	var savedAt: Double
 	/// Catalogs the saved sections were built from; a live
 	/// rebuild must cover at least this many (or every
@@ -106,6 +117,8 @@ struct HomeSectionsSnapshot: Codable, Sendable {
 	var topByCategory: [String: [Int]]
 	var topAll: [Int]
 	var top10: [Int]
+	/// v2; nil in v1 payloads (derived on restore then).
+	var browseCategories: [HomeSnapshotBrowseCategory]? = nil
 }
 
 enum HomeSectionsSnapshotStore {
@@ -121,47 +134,127 @@ enum HomeSectionsSnapshotStore {
 		directory.appendingPathComponent("sections.json")
 	}
 
+	private static let _lock = NSLock()
+	private static var _prepared = false
 	private static var _loaded: HomeSectionsSnapshot??
+	private static var _generation = 0
+	private static var _lastFingerprint: UInt64?
+
 	/// Synchronous restore for the first frame. The payload
-	/// is shelf-sized (hundreds of entries, not catalogs),
-	/// so this is a small JSON decode, not a catalog pass.
+	/// is shelf-sized and trimmed (see _persistSectionsSnapshot),
+	/// memory-mapped, and decoded once per launch.
 	static func load() -> HomeSectionsSnapshot? {
-		if let cached = _loaded { return cached }
-		let result = (try? Data(contentsOf: payloadURL))
-			.flatMap { try? JSONDecoder().decode(HomeSectionsSnapshot.self, from: $0) }
-			.flatMap { $0.version == 1 && !$0.entries.isEmpty ? $0 : nil }
+		_lock.lock()
+		if let cached = _loaded {
+			_lock.unlock()
+			return cached
+		}
+		_lock.unlock()
+		let result = _loadFromDisk()
+		_lock.lock()
 		_loaded = result
+		_lock.unlock()
 		return result
 	}
 
-	private static let _saveLock = NSLock()
-	private static var _lastSavedHash: Int?
+	private static func _loadFromDisk() -> HomeSectionsSnapshot? {
+		guard let data = try? Data(contentsOf: payloadURL, options: .mappedIfSafe),
+			  !data.isEmpty
+		else { return nil }
+		guard let snapshot = try? JSONDecoder().decode(HomeSectionsSnapshot.self, from: data),
+			  (1...2).contains(snapshot.version),
+			  !snapshot.entries.isEmpty
+		else {
+			// Corrupt / future payload: drop it instead of
+			// failing the same decode on every launch.
+			try? FileManager.default.removeItem(at: payloadURL)
+			return nil
+		}
+		return snapshot
+	}
 
-	/// Persist behind the paint; identical sections (same
-	/// entry ids in the same order) skip the write.
+	/// Persist behind the paint. Debounced (rebuilds land in
+	/// bursts while catalogs trickle in; only the latest
+	/// writes) and fingerprint-checked BEFORE encoding —
+	/// identical sections used to pay a full JSON encode of
+	/// hundreds of entries just to learn nothing changed.
 	static func save(_ snapshot: HomeSectionsSnapshot) {
+		_lock.lock()
+		_generation += 1
+		let generation = _generation
+		_lock.unlock()
 		Task.detached(priority: .utility) {
-			guard let data = try? JSONEncoder().encode(snapshot) else { return }
-			_saveLock.lock()
-			defer { _saveLock.unlock() }
-			var hasher = Hasher()
-			hasher.combine(data.count)
-			hasher.combine(snapshot.entries.map(\.id))
-			let hash = hasher.finalize()
-			guard hash != _lastSavedHash else { return }
-			_lastSavedHash = hash
-			let fm = FileManager.default
-			try? fm.createDirectory(at: directory, withIntermediateDirectories: true)
-			var values = URLResourceValues()
-			values.isExcludedFromBackup = true
-			var dir = directory
-			try? dir.setResourceValues(values)
+			try? await Task.sleep(nanoseconds: 350_000_000)
+			let fingerprint = _fingerprint(snapshot)
+			_lock.lock()
+			let current = generation == _generation
+			let unchanged = fingerprint == _lastFingerprint
+			if current, !unchanged { _lastFingerprint = fingerprint }
+			_lock.unlock()
+			guard current, !unchanged,
+				  let data = try? JSONEncoder().encode(snapshot)
+			else { return }
+			_lock.lock()
+			let prepared = _prepared
+			_prepared = true
+			_lock.unlock()
+			if !prepared {
+				let fm = FileManager.default
+				try? fm.createDirectory(at: directory, withIntermediateDirectories: true)
+				var values = URLResourceValues()
+				values.isExcludedFromBackup = true
+				var dir = directory
+				try? dir.setResourceValues(values)
+			}
 			try? data.write(to: payloadURL, options: .atomic)
 		}
 	}
 
+	/// Stable FNV-1a over what the first frame shows: entry
+	/// identity + version + downloads, shelf order, counts.
+	/// savedAt is deliberately excluded.
+	private static func _fingerprint(_ snapshot: HomeSectionsSnapshot) -> UInt64 {
+		var hash: UInt64 = 1469598103934665603
+		func mix(_ text: String) {
+			for byte in text.utf8 {
+				hash ^= UInt64(byte)
+				hash &*= 1099511628211
+			}
+			hash ^= 0xff
+			hash &*= 1099511628211
+		}
+		func mixInts(_ values: [Int]) {
+			for value in values { mix(String(value)) }
+			mix("|")
+		}
+		mix(String(snapshot.sourceCount))
+		mix(String(snapshot.totalCount))
+		for entry in snapshot.entries {
+			mix(entry.id)
+			mix(entry.version ?? "")
+			mix(String(entry.downloads ?? -1))
+		}
+		mixInts(snapshot.hero)
+		mixInts(snapshot.suggested)
+		mixInts(snapshot.gitHub)
+		mixInts(snapshot.recent)
+		mixInts(snapshot.gamesToTry)
+		mixInts(snapshot.topAll)
+		mixInts(snapshot.top10)
+		for row in snapshot.topRows { mixInts(row.apps) }
+		for category in snapshot.browseCategories ?? [] {
+			mix(category.name)
+			mixInts(category.entries)
+		}
+		return hash
+	}
+
 	static func clear() {
+		_lock.lock()
 		_loaded = .some(nil)
+		_generation += 1
+		_lastFingerprint = nil
+		_lock.unlock()
 		Task.detached(priority: .utility) {
 			try? FileManager.default.removeItem(at: payloadURL)
 		}

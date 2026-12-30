@@ -20,10 +20,15 @@ import NimbleViews
 //    only (no layout animation, no animated shadows);
 //  - paging: native TabView paging, finger-following, no
 //    custom gesture math per frame;
-//  - glass: ONE wasmGlassSurface for the whole card (flat
-//    frost fill honouring the transparency slider, no live
-//    backdrop blur); rows and Try It pills are flat fills,
-//    never a material/glassEffect per row;
+//  - glass: ONE wasmGlassSurface for the whole card over a
+//    readability floor (page-coloured fill, slider-driven
+//    with a minimum, like the Downloads card) plus a dimmed
+//    backdrop — the shared surface frost alone is ~13% at
+//    the default clarity, so over a saturated hero the app
+//    behind read straight through and collided with the
+//    card's own text (v6.11 screenshot). No live backdrop
+//    blur; rows and Try It pills are flat fills, never a
+//    material/glassEffect per row;
 //  - pages are parsed once when the card is built, no fetch
 //    or heavy work on present;
 //  - Try It / Previous Versions navigate only after the
@@ -237,11 +242,27 @@ private struct _FloatingGlassCard<Content: View>: View {
 	@State private var _leaving = false
 	@State private var _dragY: CGFloat = 0
 	@Environment(\.accessibilityReduceMotion) private var _reduceMotion
+	@Environment(\.glassClarity) private var _clarity
+
+	/// Readability floor under the card glass, same pattern
+	/// as the Downloads card but stronger: this card is
+	/// text-heavy and floats over the saturated hero, so
+	/// even at Clear the page behind stays a faint shape,
+	/// never readable text colliding with the rows. The
+	/// slider still moves it towards Frosted. Plain fill,
+	/// no blur pass, so paging stays free.
+	private var _readabilityFloor: Double {
+		min(0.92, 0.68 + GlassTransparency.surfaceFrost(_clarity) * 0.35)
+	}
 
 	var body: some View {
 		GeometryReader { geometry in
 			ZStack {
-				Color.clear
+				// Dimmed backdrop: separates the floating card
+				// from the app behind it and keeps hero text
+				// from competing with the card's own text.
+				// Fades with the card, tap outside dismisses.
+				Color.black.opacity(_appeared && !_leaving ? 0.28 : 0)
 					.contentShape(Rectangle())
 					.ignoresSafeArea()
 					.onTapGesture { _dismiss() }
@@ -253,6 +274,11 @@ private struct _FloatingGlassCard<Content: View>: View {
 				.frame(width: min(560, geometry.size.width - 28))
 				.frame(height: fixedHeight ? min(760, geometry.size.height - 64) : nil)
 				.frame(maxHeight: min(760, geometry.size.height - 64))
+				.background {
+					RoundedRectangle(cornerRadius: 36, style: .continuous)
+						.fill(Color(.systemBackground).opacity(_readabilityFloor))
+				}
+				.clipShape(RoundedRectangle(cornerRadius: 36, style: .continuous))
 				.wasmGlassSurface(corner: 36)
 				.overlay(
 					RoundedRectangle(cornerRadius: 36, style: .continuous)
