@@ -19,6 +19,17 @@ struct WhatsNewItem {
 extension WhatsNewItem {
 	// Tags expire on their own once the app moves two releases past `release`, so this list never needs pruning. Every NewTag(setting:) in the UI needs an entry here, or it can never show.
 	static let all: [WhatsNewItem] = [
+		// v6.13 batch: all Home text unified white on the
+		// colour field (GET included, no truncated titles),
+		// app banner as hero at full quality (no crop, no
+		// pixelation, never an empty hero), hero background
+		// finger-following fast/smooth/accurate in every
+		// shape, and real jailbreak source pictures in the
+		// Tweak Store.
+		WhatsNewItem(page: .appearance, setting: "heroStyle", release: "6.13"),
+		WhatsNewItem(page: .appearance, setting: "heroArtworkStyle", release: "6.13"),
+		WhatsNewItem(page: .sources, setting: "heroSources", release: "6.13"),
+		WhatsNewItem(page: .tweaks, setting: "tweakStore.packagePage", release: "6.13"),
 		// v6.12 batch: What's New card readable over the
 		// hero (opacity floor + backdrop dim), hero back
 		// to 10 apps, white Home text on the colour field,
