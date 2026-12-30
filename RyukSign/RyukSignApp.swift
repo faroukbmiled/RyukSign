@@ -259,15 +259,15 @@ struct RyukSignApp: App {
             .overlay {
                 if _splashVisible {
                     WasmSplashView()
-                        .transition(.opacity)
+                        .transition(.opacity.combined(with: .scale(scale: 1.06)))
                         .zIndex(10)
                 }
             }
             .task {
                 let reduce = UIAccessibility.isReduceMotionEnabled
-                try? await Task.sleep(nanoseconds: reduce ? 500_000_000 : 2_100_000_000)
+                try? await Task.sleep(nanoseconds: reduce ? 500_000_000 : 1_550_000_000)
                 withAnimation(reduce ? .easeOut(duration: 0.25)
-                                     : .spring(response: 0.8, dampingFraction: 0.92)) {
+                                     : .spring(response: 0.55, dampingFraction: 0.92)) {
                     _splashVisible = false
                 }
             }
@@ -863,41 +863,57 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
 }
 
 
-/// Spectacular but light splash: logo fades in small,
-/// springs up with a teal glow sweep, then the whole layer
-/// dissolves (scale + fade) revealing Home. Transform and
+/// Spectacular but light splash. The first SwiftUI frame is
+/// pixel-identical to the launch screen (same background, same
+/// 260x208 logo dead-center, fully opaque), so there is no
+/// blank/fade-in gap: motion starts on the very first frame —
+/// logo springs up a touch, a teal glow and ring bloom out,
+/// and the wordmark rises under the logo. Transform and
 /// opacity only — no blur — so it stays smooth on iPhone 12.
-/// Reduce Motion: plain short fade, no scale/glow.
+/// Reduce Motion: static logo + wordmark, short fade out.
 struct WasmSplashView: View {
     @Environment(\.accessibilityReduceMotion) private var _reduceMotion
-    @State private var _appeared = false
+    @State private var _animated = false
     @State private var _glow = false
+
+    private static let _teal = Color(red: 0.05, green: 0.75, blue: 0.70)
 
     var body: some View {
         ZStack {
             Color(uiColor: UIColor(named: "WasmSplashBackground") ?? .systemBackground)
-            RadialGradient(colors: [Color(red: 0.05, green: 0.75, blue: 0.70).opacity(_glow ? 0.35 : 0),
+            RadialGradient(colors: [Self._teal.opacity(_glow ? 0.35 : 0),
                                     .clear],
                            center: .center, startRadius: 10, endRadius: 320)
                 .scaleEffect(_glow ? 1.25 : 0.7)
+            Circle()
+                .stroke(Self._teal.opacity(_glow ? 0 : 0.35), lineWidth: 1.5)
+                .frame(width: 240, height: 240)
+                .scaleEffect(_glow ? 1.5 : 0.8)
             Image("WasmSplash")
                 .resizable()
                 .scaledToFit()
                 .frame(width: 260, height: 208)
-                .scaleEffect(_reduceMotion ? 1 : (_appeared ? 1 : 0.82))
-                .opacity(_appeared ? 1 : 0)
-                .shadow(color: Color(red: 0.05, green: 0.75, blue: 0.70).opacity(_glow ? 0.45 : 0),
-                        radius: _glow ? 36 : 0)
+                .scaleEffect(_reduceMotion ? 1 : (_animated ? 1.05 : 1))
+                .shadow(color: Self._teal.opacity(_glow ? 0.45 : 0),
+                        radius: _glow ? 32 : 0)
+            Text("WasmSign")
+                .font(.system(.title, design: .rounded).weight(.bold))
+                .foregroundStyle(.primary)
+                .opacity(_animated ? 1 : 0)
+                .offset(y: _reduceMotion ? 148 : (_animated ? 148 : 160))
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .onAppear {
+            // No delay anywhere: the animation is already moving
+            // on the first frame after the launch screen.
             if _reduceMotion {
-                withAnimation(.easeOut(duration: 0.25)) { _appeared = true }
+                _animated = true
+                _glow = true
             } else {
-                withAnimation(.spring(response: 0.95, dampingFraction: 0.82)) { _appeared = true }
-                withAnimation(.easeOut(duration: 1.5).delay(0.2)) { _glow = true }
+                withAnimation(.spring(response: 0.6, dampingFraction: 0.8)) { _animated = true }
+                withAnimation(.easeOut(duration: 0.95)) { _glow = true }
             }
         }
     }

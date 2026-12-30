@@ -10,11 +10,27 @@ import UIKit
 import NimbleViews
 import NimbleExtensions
 
-// MARK: - Tab wrapper
+// MARK: - Tab wrapper (Tweak Store + Saved library, v6.6)
 struct TweaksView: View {
+	@State private var _page = 0 // 0 = Store, 1 = Saved
+
 	var body: some View {
 		NBNavigationView(String.localized("Tweaks")) {
-			TweakLibraryList()
+			VStack(spacing: 0) {
+				Picker("", selection: $_page) {
+					Text("Tweak Store").tag(0)
+					Text("Saved").tag(1)
+				}
+				.pickerStyle(.segmented)
+				.padding(.horizontal)
+				.padding(.bottom, 8)
+
+				if _page == 0 {
+					TweakStoreView()
+				} else {
+					TweakLibraryList()
+				}
+			}
 		}
 	}
 }

@@ -491,6 +491,254 @@ struct HomeView: View {
 
 	/// One top source with its newest apps (App Store-style 3-row
 	/// horizontal scroll on Home, longer list behind See All).
+	/// Browse Categories sections, AresSign order first:
+	/// Switch Ports, Modded Games, Photo & Video,
+	/// Streaming & TV, Pro Unlocked, Action, Adventure and
+	/// RPG, then every existing source category that is not
+	/// already represented. A named section is fed only by
+	/// real source apps that actually match it (category,
+	/// name or description evidence) and is omitted when
+	/// nothing matches — never a fake/empty tile. Computed
+	/// once in the off-main rebuild (and once on snapshot
+	/// restore), never in body.
+	static func _makeBrowseCategories(
+		byDate: [Entry],
+		categories: [(name: String, count: Int)],
+		topByCategory: [String: [Entry]]
+	) -> [BrowseCategory] {
+		typealias Row = (entry: Entry, category: String,
+						 text: String, words: Set<String>)
+		let rows: [Row] = byDate.map { entry in
+			let category = (entry.app.category ?? "")
+				.trimmingCharacters(in: .whitespacesAndNewlines)
+				.lowercased()
+			let text = category + " " + entry.nameLower + " "
+				+ entry.subtitle.lowercased() + " " + entry.sourceLower
+			let words = Set(text.split { !$0.isLetter && !$0.isNumber }
+				.map(String.init))
+			return (entry, category, text, words)
+		}
+		let gameGenres: Set<String> = [
+			"action", "adventure", "arcade", "board", "card",
+			"casino", "dice", "family", "puzzle", "racing",
+			"role playing", "role-playing", "rpg", "simulation",
+			"sports", "strategy", "trivia", "word",
+		]
+		func isGame(_ row: Row) -> Bool {
+			row.entry.fromGamesSource
+				|| row.category.contains("game")
+				|| gameGenres.contains(row.category)
+		}
+		// (title, gradient pair, matcher). Exact AresSign
+		// order and colours.
+		let named: [(String, UInt, UInt, (Row) -> Bool)] = [
+			("Switch Ports", 0x7C3AED, 0x4C1D95, { row in
+				row.category.contains("switch")
+					|| row.text.contains("switch port")
+					|| row.text.contains("nintendo switch")
+					|| (row.words.contains("switch") && isGame(row))
+					|| (row.words.contains("port") && isGame(row)
+						&& row.text.contains("switch"))
+			}),
+			("Modded Games", 0x22D3EE, 0x0E7490, { row in
+				isGame(row) && (row.category.contains("mod")
+					|| !row.words.isDisjoint(with: [
+						"modded", "mod", "hacked", "cheat", "cheats",
+						"unlimited", "mega"]))
+			}),
+			("Photo & Video", 0xF43F5E, 0xDB2777, { row in
+				row.category.contains("photo")
+					|| row.category.contains("video")
+					|| row.category.contains("camera")
+			}),
+			("Streaming & TV", 0x38BDF8, 0x2563EB, { row in
+				row.category.contains("stream")
+					|| row.category == "tv"
+					|| row.text.contains("streaming")
+					|| row.text.contains("watch movies")
+					|| row.text.contains("watch series")
+					|| !row.words.isDisjoint(with: ["iptv", "streaming"])
+					|| (row.words.contains("tv")
+						&& !row.words.isDisjoint(with: [
+							"watch", "movies", "series", "live",
+							"channels", "stream"]))
+			}),
+			("Pro Unlocked", 0x6366F1, 0x4338CA, { row in
+				row.text.contains("pro unlocked")
+					|| row.text.contains("premium unlocked")
+					|| row.words.contains("unlocked")
+					|| row.text.contains("premium version")
+					|| row.text.contains("pro version")
+			}),
+			("Action", 0xEF4444, 0xB91C1C, { row in
+				row.category.contains("action")
+			}),
+			("Adventure", 0x34D399, 0x047857, { row in
+				row.category.contains("adventure")
+			}),
+			("RPG", 0xA855F7, 0x6D28D9, { row in
+				row.category == "rpg"
+					|| row.category.contains("role playing")
+					|| row.category.contains("role-playing")
+					|| row.words.contains("rpg")
+			}),
+		]
+		var out: [BrowseCategory] = []
+		for (name, colorA, colorB, matches) in named {
+			var seen = Set<String>()
+			var entries: [Entry] = []
+			var count = 0
+			for row in rows where matches(row) {
+				let key = (row.entry.app.id ?? row.entry.appKey)
+					.lowercased() + "|" + row.entry.normalizedName
+				guard seen.insert(key).inserted else { continue }
+				count += 1
+				if entries.count < 30 { entries.append(row.entry) }
+			}
+			guard !entries.isEmpty else { continue }
+			out.append(BrowseCategory(
+				name: name, count: count, entries: entries,
+				colorA: colorA, colorB: colorB))
+		}
+		// Existing source categories after the named eight,
+		// minus the ones a named section already represents.
+		let represented: Set<String> = [
+			"switch ports", "switch", "ports", "modded games",
+			"modded", "photo & video", "photo", "video",
+			"photography", "streaming & tv", "streaming", "tv",
+			"pro unlocked", "action", "adventure", "rpg",
+			"role playing", "role-playing",
+		]
+		for category in categories
+		where !represented.contains(category.name.lowercased()) {
+			let entries = topByCategory[category.name] ?? []
+			guard !entries.isEmpty else { continue }
+			let pair = _categoryColorPair(category.name)
+			out.append(BrowseCategory(
+				name: category.name, count: category.count,
+				entries: entries, colorA: pair.0, colorB: pair.1))
+		}
+		return out
+	}
+
+	/// Gradient pair per existing category, matched by name
+	/// so real source categories land on consistent colours;
+	/// unknown names get a stable pair from the same palette.
+	static func _categoryColorPair(_ name: String) -> (UInt, UInt) {
+		let key = name.lowercased()
+		switch true {
+		case key.contains("switch"):
+			return (0x7C3AED, 0x4C1D95)
+		case key.contains("photo") || key.contains("video")
+			|| key.contains("camera"):
+			return (0xF43F5E, 0xDB2777)
+		case key.contains("stream") || key == "tv":
+			return (0x38BDF8, 0x2563EB)
+		case key.contains("pro") && key.contains("unlock"):
+			return (0x6366F1, 0x4338CA)
+		case key.contains("social"):
+			return (0xB49AF5, 0x8B5CF6)
+		case key.contains("productiv"):
+			return (0x86B6E8, 0x5B93D6)
+		case key.contains("music") || key.contains("audio"):
+			return (0x74C9DC, 0x3FA7C4)
+		case key.contains("entertain") || key.contains("movie")
+			|| key.contains("film"):
+			return (0xF06BA8, 0xD94F8E)
+		case key.contains("utilit")
+			|| (key.contains("tool") && !key.contains("develop")):
+			return (0x8A9BB5, 0x64748B)
+		case key.contains("develop") || key.contains("coding"):
+			return (0x64748B, 0x334155)
+		case key.contains("educat") || key.contains("learn"):
+			return (0xF5A83D, 0xE07B24)
+		case key.contains("financ") || key.contains("bank")
+			|| key.contains("money"):
+			return (0x34B37E, 0x1E8A5A)
+		case key.contains("health") || key.contains("fitness"):
+			return (0xF26D6D, 0xDE3B3B)
+		case key.contains("medical"):
+			return (0x5BB5D9, 0x2E86AB)
+		case key.contains("lifestyle"):
+			return (0x4FB286, 0x2E8B6E)
+		case key.contains("graphic") || key.contains("design")
+			|| key.contains("art"):
+			return (0xC084FC, 0x9333EA)
+		case key.contains("business"):
+			return (0x5B8DEF, 0x3563C9)
+		case key.contains("book"):
+			return (0xE8934C, 0xC96A24)
+		case key.contains("food") || key.contains("drink"):
+			return (0xF08A4B, 0xDE6224)
+		case key.contains("travel"):
+			return (0x4FB3D9, 0x2E86AB)
+		case key.contains("sport"):
+			return (0x4CAF50, 0x2E7D32)
+		case key.contains("news") || key.contains("magazine"):
+			return (0xE05252, 0xB92C2C)
+		case key.contains("shop"):
+			return (0xF27D9D, 0xDE4F79)
+		case key.contains("navigat") || key.contains("map"):
+			return (0x3FA7A0, 0x237A73)
+		case key.contains("weather"):
+			return (0x64B5E8, 0x3E8FD0)
+		case key.contains("reference"):
+			return (0xA98A6D, 0x84684D)
+		case key.contains("kid") || key.contains("family"):
+			return (0xF2C14E, 0xE89B2E)
+		case key.contains("modded") || key.contains("mod"):
+			return (0x22D3EE, 0x0E7490)
+		case key.contains("tweak"):
+			return (0x7C6BD9, 0x5546B8)
+		case key.contains("action"):
+			return (0xEF4444, 0xB91C1C)
+		case key.contains("adventure"):
+			return (0x34D399, 0x047857)
+		case key.contains("puzzle"):
+			return (0xF2B84B, 0xDE9424)
+		case key.contains("racing") || key.contains("race"):
+			return (0xE05252, 0xB92C2C)
+		case key.contains("strategy"):
+			return (0x5B6BD9, 0x3D4CB8)
+		case key.contains("role") || key.contains("rpg"):
+			return (0xA855F7, 0x6D28D9)
+		case key.contains("simulation"):
+			return (0x4F9DD9, 0x2E74AB)
+		case key.contains("casual"):
+			return (0xF27D9D, 0xDE4F79)
+		case key.contains("board"):
+			return (0xA98A6D, 0x84684D)
+		case key.contains("card") || key.contains("casino"):
+			return (0x3FA66A, 0x23784A)
+		case key.contains("indie"):
+			return (0xF2C14E, 0xE89B2E)
+		case key.contains("game") || key.contains("arcade"):
+			return (0x6D6DE8, 0x4F46C9)
+		default:
+			let palette: [(UInt, UInt)] = [
+				(0x6D6DE8, 0x4F46C9), (0x3FA7C4, 0x237A9E),
+				(0xF06BA8, 0xD94F8E), (0x34B37E, 0x1E8A5A),
+				(0xF5A83D, 0xE07B24), (0x8B5CF6, 0x6D28D9),
+			]
+			return palette[key.unicodeScalars.reduce(0) {
+				$0 + Int($1.value)
+			} % palette.count]
+		}
+	}
+
+	/// One Browse Categories tile (AresSign shape): a named
+	/// section fed only by real matching source apps, or an
+	/// existing source category. Colours are hex pairs so the
+	/// model stays Sendable for the off-main rebuild.
+	struct BrowseCategory: Identifiable, Sendable {
+		let name: String
+		let count: Int
+		let entries: [Entry]
+		let colorA: UInt
+		let colorB: UInt
+		var id: String { name }
+	}
+
 	private struct SourceRow: Identifiable, Sendable {
 		let source: ASRepository
 		let sourceKey: String
@@ -512,6 +760,7 @@ struct HomeView: View {
 		var recent: [Entry] = []
 		var topRows: [SourceRow] = []
 		var categories: [(name: String, count: Int)] = []
+		var browseCategories: [BrowseCategory] = []
 		var gamesToTry: [Entry] = []
 		var topByCategory: [String: [Entry]] = [:]
 		var topAll: [Entry] = []
@@ -537,6 +786,7 @@ struct HomeView: View {
 
 	private var _entries: [Entry] { _sections.entries }
 	private var _categories: [(name: String, count: Int)] { _sections.categories }
+	private var _browseCategories: [BrowseCategory] { _sections.browseCategories }
 
 	/// Drops apps/sources hidden from Home (cheap: shelf-sized lists).
 	private func _visible(_ entries: [Entry], limit: Int? = nil) -> [Entry] {
@@ -1156,6 +1406,9 @@ struct HomeView: View {
 				}
 			}
 			out.categories = counts.sorted { $0.value > $1.value }.prefix(12).map { ($0.key, $0.value) }
+			out.browseCategories = HomeView._makeBrowseCategories(
+				byDate: byDate, categories: out.categories,
+				topByCategory: out.topByCategory)
 			out.topRows = bySource.values.filter { !$0.isEmpty }
 				.sorted {
 					if $0.count != $1.count { return $0.count > $1.count }
@@ -1558,7 +1811,7 @@ struct HomeView: View {
 				if hasUpdates { _updatesSection }
 			}
 		case .categories:
-			if !_categories.isEmpty { _categoriesSection }
+			if !_browseCategories.isEmpty { _categoriesSection }
 		case .gamesToTry:
 			if !_gamesToTry.isEmpty { _gamesToTrySection }
 		case .suggested:
@@ -1626,39 +1879,75 @@ struct HomeView: View {
 		return name.isEmpty ? "Mustafa" : name
 	}
 
-	/// The Home header, one shape everywhere: greeting +
-	/// username on the leading side, glass bell + profile
-	/// trailing. Above the Cards hero / plain header it
-	/// sits on the page; over the Full Screen hero it is
-	/// white on the artwork's top scrim. The text column
-	/// is bounded and truncates, so a long name can never
-	/// push the bell/profile off the edge or overlap them.
+	/// The Home header, one shape everywhere — above the
+	/// Cards hero, over the Full Screen hero, and on the
+	/// plain header: date eyebrow, greeting (Good Morning
+	/// in light mode, Good Evening in dark), username chip
+	/// on the leading side; glass bell + profile trailing.
+	/// Nothing truncates: every line wraps in full (the
+	/// greeting steps down a size when long), and the
+	/// bell/profile keep their fixed size, so a long name
+	/// can never push them off the edge or overlap them.
 	private func _greetingHeader(onHero: Bool) -> some View {
-		HStack(alignment: .center, spacing: 12) {
-			VStack(alignment: .leading, spacing: 3) {
-				Text(verbatim: Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide)))
-					.font(.wasm(size: 12, weight: .bold))
-					.textCase(.uppercase)
-					.kerning(0.8)
-					.foregroundStyle(onHero ? Color.white.opacity(0.75) : Color.teal)
-					.lineLimit(2).minimumScaleFactor(0.8)
+		HStack(alignment: .top, spacing: 12) {
+			VStack(alignment: .leading, spacing: 4) {
+				HStack(spacing: 5) {
+					Image(systemName: _colorScheme == .dark
+						  ? "moon.stars.fill" : "sun.max.fill")
+						.font(.wasm(size: 11, weight: .bold))
+						.accessibilityHidden(true)
+					Text(verbatim: Date.now.formatted(
+						.dateTime.weekday(.wide).day().month(.wide)))
+						.font(.wasm(size: 12, weight: .bold))
+						.textCase(.uppercase)
+						.kerning(0.8)
+						.fixedSize(horizontal: false, vertical: true)
+				}
+				.foregroundStyle(onHero ? Color.white.opacity(0.82)
+										: Color.teal)
 				Text(verbatim: _greetingTitle)
-					.font(.wasm(size: 32, weight: .heavy))
+					.font(.wasm(size: _greetingTitle.count <= 14 ? 32
+								: _greetingTitle.count <= 20 ? 28 : 24,
+								weight: .heavy))
 					.kerning(-0.6)
 					.foregroundStyle(onHero ? Color.white : Color.primary)
-					.lineLimit(2).lineSpacing(-2).minimumScaleFactor(0.65)
-				Text(verbatim: _greetingName)
-					.font(.wasm(size: 15, weight: .semibold))
-					.foregroundStyle(onHero ? Color.white : Color.primary.opacity(0.85))
-					.lineLimit(2).minimumScaleFactor(0.75)
-					.padding(.horizontal, 10).padding(.vertical, 3)
-					.background(onHero ? Color.white.opacity(0.18) : Color.teal.opacity(0.14), in: Capsule())
+					.lineSpacing(-2)
+					.fixedSize(horizontal: false, vertical: true)
+				HStack(spacing: 5) {
+					Image(systemName: "person.fill")
+						.font(.wasm(size: 11, weight: .semibold))
+						.accessibilityHidden(true)
+					Text(verbatim: _greetingName)
+						.font(.wasm(size: 15, weight: .semibold))
+						.fixedSize(horizontal: false, vertical: true)
+				}
+				.foregroundStyle(onHero ? Color.white
+										: Color.primary.opacity(0.85))
+				.padding(.horizontal, 11).padding(.vertical, 4)
+				.background(
+					onHero ? Color.black.opacity(0.30)
+						: Color.teal.opacity(0.14),
+					in: RoundedRectangle(cornerRadius: 14,
+										 style: .continuous))
+				.overlay(RoundedRectangle(cornerRadius: 14,
+										  style: .continuous)
+					.strokeBorder(
+						onHero ? Color.white.opacity(0.28)
+							: Color.teal.opacity(0.18),
+						lineWidth: 0.7))
 			}
 			.frame(maxWidth: .infinity, alignment: .leading)
-			.shadow(color: onHero ? .black.opacity(0.35) : .clear,
+			.layoutPriority(1)
+			.shadow(color: onHero ? .black.opacity(0.40) : .clear,
 					radius: 6, y: 2)
 			_notificationsBell(onHero: onHero)
-			if _profileButtonEnabled { _profileButton }
+				.fixedSize()
+				.layoutPriority(2)
+			if _profileButtonEnabled {
+				_profileButton
+					.fixedSize()
+					.layoutPriority(2)
+			}
 		}
 		.padding(.horizontal, 20)
 	}
@@ -2039,7 +2328,7 @@ struct HomeView: View {
 			// section text washed out over bright artwork.
 			_ambientArtwork(entry, opacity: light
 				? (hasCustom ? 0.38 : 0.55)
-				: (hasCustom ? 0.62 : 0.95))
+				: (hasCustom ? 0.35 : 0.55))
 			// Tint wash from the hero app itself: ties the
 			// whole page (custom photo included) to the hero's
 			// colours even while its artwork is still loading.
@@ -2083,8 +2372,10 @@ struct HomeView: View {
 				// (320px read as exactly that in Icons mode).
 				// HomeHeroSnapshotStore prefetches this exact
 				// variant, so neighbours blend without popping.
-				.processors([.resize(width: 160)])
-				.saturation(_colorScheme == .dark ? 1.1 : 0.75)
+				.processors([.resize(width: 32)])
+				.saturation(0.85)
+				.blur(radius: 28)
+				.scaleEffect(1.15)
 				.opacity(opacity)
 			}
 		}
@@ -2459,6 +2750,10 @@ struct HomeView: View {
 				imageURLs: item.imageURLs.compactMap(URL.init(string:)),
 				pinned: item.pinned))
 		}
+		out.browseCategories = _makeBrowseCategories(
+			byDate: out.entries.sorted { $0.date > $1.date },
+			categories: out.categories,
+			topByCategory: out.topByCategory)
 		out.sourceCount = snap.sourceCount
 		out.totalCount = snap.totalCount
 		out.isSnapshot = true
@@ -2536,6 +2831,13 @@ struct HomeView: View {
 			var byCategory: [String: [Int]] = [:]
 			for (name, list) in sections.topByCategory {
 				byCategory[name] = indices(list, cap: 30)
+			}
+			// Browse tiles are re-derived on restore, so their
+			// matching apps must ride along in the union or a
+			// named section (Switch Ports, Pro Unlocked…)
+			// would vanish from the first frame.
+			for category in sections.browseCategories {
+				_ = indices(category.entries, cap: 30)
 			}
 			let rows = sections.topRows.map { row in
 				HomeSnapshotRow(
@@ -3394,10 +3696,13 @@ struct HomeView: View {
 		} else { card }
 	}
 
-	// MARK: - Top 10 rank cards (Nuvio-inspired)
+	// MARK: - Top 10 rank cards (bttrposter-style)
 
-	/// Horizontal rank poster cards: the app's own poster
-	/// full-bleed, name + GET under it.
+	/// Horizontal bttrposter-style rich poster cards: big
+	/// artwork (or the app's big icon) over the app's own
+	/// colour gradient, a big rank, and the complete title
+	/// on two lines with meta + GET inside the same card —
+	/// never a black/blank poster (see _Top10Poster).
 	private var _top10Section: some View {
 		_shelf(
 			HomeSectionID.top10.title,
@@ -3407,7 +3712,7 @@ struct HomeView: View {
 										entries: _top10, ranked: true))
 		) {
 			ScrollView(.horizontal, showsIndicators: false) {
-				LazyHStack(alignment: .top, spacing: 18) {
+				LazyHStack(alignment: .top, spacing: 16) {
 					ForEach(Array(_top10.enumerated()), id: \.element.id) { index, entry in
 						_top10Card(entry, rank: index + 1)
 					}
@@ -3420,58 +3725,102 @@ struct HomeView: View {
 	}
 
 	private func _top10Card(_ entry: Entry, rank: Int) -> some View {
-		VStack(alignment: .leading, spacing: 8) {
-			ZStack(alignment: .bottomLeading) {
+		let colors = _Top10Poster.gradientColors(for: entry)
+		return ZStack(alignment: .bottomLeading) {
+			// App-colour gradient is the card itself: artwork
+			// sits on it, the info block melts into it, and a
+			// missing/failed poster still leaves a rich card.
+			LinearGradient(colors: colors,
+						   startPoint: .topLeading,
+						   endPoint: .bottomTrailing)
+			NavigationLink {
+				SourceAppsDetailView(source: entry.source, app: entry.app)
+			} label: {
+				_Top10Poster(entry: entry)
+			}
+			.buttonStyle(PressableStyle(scale: 0.97))
+			.frame(maxWidth: .infinity, maxHeight: .infinity,
+				   alignment: .top)
+			// Melt artwork into the gradient info block.
+			LinearGradient(
+				colors: [.clear, colors[1].opacity(0.55), colors[1]],
+				startPoint: .center, endPoint: .bottom)
+			.frame(height: 190)
+			.frame(maxHeight: .infinity, alignment: .bottom)
+			.allowsHitTesting(false)
+			// Big rank, top-leading over the artwork.
+			Text("\(rank)")
+				.font(.wasm(size: 64, weight: .black))
+				.foregroundStyle(.white)
+				.shadow(color: .black.opacity(0.55), radius: 7, y: 2)
+				.padding(.leading, 14)
+				.frame(maxWidth: .infinity, maxHeight: .infinity,
+					   alignment: .topLeading)
+				.allowsHitTesting(false)
+				.accessibilityHidden(true)
+			// Info block: icon + complete two-line title,
+			// meta, GET — all inside the poster card.
+			VStack(alignment: .leading, spacing: 7) {
 				NavigationLink {
 					SourceAppsDetailView(source: entry.source, app: entry.app)
 				} label: {
-					_Top10Poster(entry: entry)
+				HStack(alignment: .top, spacing: 9) {
+					HomeAppIcon(url: entry.app.iconURL, size: 42)
+						.overlay(RoundedRectangle(cornerRadius: 10,
+												  style: .continuous)
+							.strokeBorder(.white.opacity(0.35),
+										  lineWidth: 0.7))
+					VStack(alignment: .leading, spacing: 2) {
+						Text(entry.name)
+							.font(.wasm(
+								size: entry.name.count <= 26 ? 17
+									: entry.name.count <= 44 ? 15 : 13,
+								weight: .bold))
+							.foregroundStyle(.white)
+							.lineLimit(2).lineSpacing(-1)
+							.minimumScaleFactor(0.72)
+							.fixedSize(horizontal: false, vertical: true)
+							.multilineTextAlignment(.leading)
+							.frame(minHeight: 40, alignment: .topLeading)
+						Text(_rowMeta(entry))
+							.font(.wasm(.caption))
+							.foregroundStyle(.white.opacity(0.78))
+							.lineLimit(2)
+							.minimumScaleFactor(0.8)
+							.fixedSize(horizontal: false, vertical: true)
+					}
+					.frame(maxWidth: .infinity, alignment: .leading)
 				}
-				.buttonStyle(PressableStyle(scale: 0.97))
-				// Original numbering he liked: big white rounded
-				// rank overlapping the poster's bottom edge.
-				Text("\(rank)")
-					.font(.wasm(size: 82, weight: .black))
-					.foregroundStyle(.white)
-					.shadow(color: .black.opacity(0.55), radius: 6, y: 2)
-					.offset(x: 7, y: 16)
-					.allowsHitTesting(false)
-					.accessibilityHidden(true)
-			}
-			HStack(spacing: 8) {
-				HomeAppIcon(url: entry.app.iconURL, size: 40)
-				VStack(alignment: .leading, spacing: 1) {
-					Text(entry.name)
-						.font(.wasm(.subheadline).weight(.semibold))
-						.lineLimit(1)
-					Text(_rowMeta(entry))
-						.font(.wasm(.caption)).foregroundStyle(.secondary).lineLimit(1)
+				.contentShape(Rectangle())
 				}
-				Spacer(minLength: 0)
+				.buttonStyle(.plain)
+				_getButton(entry, style: .onImage)
+					.frame(maxWidth: .infinity, alignment: .leading)
 			}
-			.frame(width: 172)
-			_getButton(entry)
+			.padding(14)
 		}
-		.frame(width: 172)
+		.frame(width: 190, height: 348)
+		.clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+		.overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
+			.strokeBorder(.white.opacity(0.16), lineWidth: 0.7))
 		.contextMenu { _rowMenu(entry) }
 		.accessibilityElement(children: .contain)
 		.accessibilityLabel("\(rank). \(entry.name)")
 	}
 
-	// MARK: - Browse Categories (App Store tiles)
+	// MARK: - Browse Categories (AresSign tiles)
 
-	/// Apple's own Browse Categories shape, copied exactly:
-	/// bold title with a blue See All on the same baseline,
-	/// then a two-column grid of flat colour tiles — small
-	/// APPS/GAMES eyebrow over a bold white category name on
-	/// the leading side, one big detailed category symbol on
-	/// the trailing side. No artwork, no count, no chevron,
-	/// no glass. Fed only by the real catalog: the tiles are
-	/// the largest real categories from the user's sources
-	/// and tapping one opens that category's apps; See All
-	/// shows every category in the same tile grid. Flat
-	/// colour + one SF Symbol per tile, nothing decoded, so
-	/// the grid costs nothing to scroll on iPhone 12.
+	/// AresSign's Browse Categories shape, copied exactly:
+	/// a two-column grid of rounded gradient cards, the
+	/// white bold category title bottom-leading, and two
+	/// tilted, overlapping, shadowed app icons top-trailing
+	/// — the icons are real apps from the user's sources
+	/// that match the category, never symbols or stock art.
+	/// The named eight (Switch Ports … RPG) lead in
+	/// AresSign order/colours, existing source categories
+	/// follow; See All shows every tile in the same grid.
+	/// Tapping a tile is unchanged: it opens that section's
+	/// apps as the ranked See All list.
 	private var _categoriesSection: some View {
 		VStack(alignment: .leading, spacing: 12) {
 			HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -3495,15 +3844,15 @@ struct HomeView: View {
 					_prefs.setSection(.categories, hidden: true)
 				}
 			}
-			_categoryTileGrid(Array(_categories.prefix(8)))
+			_categoryTileGrid(Array(_browseCategories.prefix(8)))
 		}
 		.padding(.top, 30)
 	}
 
-	/// See All: every category, same App Store tiles.
+	/// See All: every category, same AresSign tiles.
 	private var _categoriesAllPage: some View {
 		ScrollView {
-			_categoryTileGrid(_categories)
+			_categoryTileGrid(_browseCategories)
 				.padding(.horizontal, 20)
 				.padding(.top, 8)
 				.padding(.bottom, 110)
@@ -3513,175 +3862,136 @@ struct HomeView: View {
 	}
 
 	private func _categoryTileGrid(
-		_ categories: [(name: String, count: Int)]
+		_ categories: [BrowseCategory]
 	) -> some View {
 		LazyVGrid(
-			columns: [GridItem(.flexible(), spacing: 10),
-					  GridItem(.flexible(), spacing: 10)],
-			spacing: 10
+			columns: [GridItem(.flexible(), spacing: 12),
+					  GridItem(.flexible(), spacing: 12)],
+			spacing: 12
 		) {
-			ForEach(categories, id: \.name) { category in
+			ForEach(categories) { category in
 				_categoryTile(category)
 			}
 		}
 	}
 
-	private func _categoryTile(_ category: (name: String, count: Int)) -> some View {
-		let entries = _visible(_sections.topByCategory[category.name] ?? [])
-		let style = _categoryStyle(category.name)
+	private func _categoryTile(_ category: BrowseCategory) -> some View {
+		let entries = _visible(category.entries)
+		// Tile icons: the first two distinct real matching
+		// apps that actually carry an icon.
+		var iconEntries: [Entry] = []
+		var seenIcons = Set<String>()
+		for entry in entries where entry.app.iconURL != nil {
+			guard seenIcons.insert(entry.normalizedName).inserted
+			else { continue }
+			iconEntries.append(entry)
+			if iconEntries.count == 2 { break }
+		}
+		if iconEntries.isEmpty, let first = entries.first {
+			iconEntries = [first]
+		}
 		return NavigationLink {
 			_seeAllPage(title: category.name, entries: entries, ranked: true)
 		} label: {
 			ZStack {
 				LinearGradient(
-					colors: style.colors,
+					colors: [Color(hex: category.colorA),
+							 Color(hex: category.colorB)],
 					startPoint: .topLeading, endPoint: .bottomTrailing)
-				Image(systemName: style.symbol)
-					.font(.system(size: 46, weight: .semibold))
-					.symbolRenderingMode(.palette)
-					.foregroundStyle(.white, .white.opacity(0.55))
-					.shadow(color: .black.opacity(0.18), radius: 6, y: 3)
+				// Soft light pools so the flat gradient reads
+				// rich, not printed: one behind the icons,
+				// one low-leading under the title.
+				Circle()
+					.fill(.white.opacity(0.16))
+					.frame(width: 120, height: 120)
 					.frame(maxWidth: .infinity, maxHeight: .infinity,
-						   alignment: .trailing)
-					.padding(.trailing, 14)
-					.accessibilityHidden(true)
-				VStack(alignment: .leading, spacing: 2) {
-					Text(style.eyebrow.uppercased())
-						.font(.wasm(.caption).weight(.semibold))
-						.foregroundStyle(.white.opacity(0.75))
-						.lineLimit(1)
-					Text(category.name)
-						.font(.wasm(.headline).weight(.bold))
-						.foregroundStyle(.white)
-						.lineLimit(2)
-						.multilineTextAlignment(.leading)
+						   alignment: .topTrailing)
+					.offset(x: 34, y: -44)
+				Circle()
+					.fill(.black.opacity(0.10))
+					.frame(width: 110, height: 110)
+					.frame(maxWidth: .infinity, maxHeight: .infinity,
+						   alignment: .bottomLeading)
+					.offset(x: -42, y: 52)
+				// Two tilted overlapping shadowed icons,
+				// top-trailing (AresSign): back icon higher
+				// and counter-tilted, front icon lower.
+				ZStack {
+					if iconEntries.count > 1 {
+						_categoryIcon(iconEntries[1], size: 46)
+							.rotationEffect(.degrees(-11))
+							.offset(x: -38, y: -4)
+					}
+					if let front = iconEntries.first {
+						_categoryIcon(front, size: 54)
+							.rotationEffect(.degrees(8))
+							.offset(x: 0, y: 8)
+					}
 				}
+				.padding(.top, 12)
+				.padding(.trailing, 14)
 				.frame(maxWidth: .infinity, maxHeight: .infinity,
-					   alignment: .bottomLeading)
-				.padding(.leading, 12)
-				.padding(.bottom, 12)
-				.padding(.trailing, 72)
+					   alignment: .topTrailing)
+				.accessibilityHidden(true)
+				// White bold title, bottom-leading, complete
+				// on up to two lines (long names step down,
+				// never truncate).
+				Text(category.name)
+					.font(.wasm(size: category.name.count <= 16 ? 18 : 16,
+								weight: .bold))
+					.foregroundStyle(.white)
+					.lineLimit(2).lineSpacing(-1)
+					.minimumScaleFactor(0.75)
+					.fixedSize(horizontal: false, vertical: true)
+					.multilineTextAlignment(.leading)
+					.shadow(color: .black.opacity(0.22), radius: 4, y: 1)
+					.padding(.leading, 14)
+					.padding(.bottom, 13)
+					.padding(.trailing, 64)
+					.frame(maxWidth: .infinity, maxHeight: .infinity,
+						   alignment: .bottomLeading)
 			}
-			.frame(height: 94)
-			.clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-			.contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+			.frame(height: 112)
+			.clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+			.overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+				.strokeBorder(.white.opacity(0.18), lineWidth: 0.7))
+			.contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
 		}
 		.buttonStyle(PressableStyle(scale: 0.97))
 		.accessibilityLabel("\(category.name), \(category.count)")
 	}
 
-	/// Apple-style tile identity per category: flat colour
-	/// pair, detailed symbol and APPS/GAMES eyebrow, matched
-	/// by name so real source categories land on the same
-	/// colours Apple uses; unknown names get a stable colour
-	/// from the same palette.
-	private func _categoryStyle(
-		_ name: String
-	) -> (colors: [Color], symbol: String, eyebrow: String) {
-		let key = name.lowercased()
-		let apps = String.localized("Apps")
-		let games = String.localized("Games")
-		func rgb(_ hex: UInt) -> Color {
-			Color(red: Double((hex >> 16) & 0xFF) / 255,
-				  green: Double((hex >> 8) & 0xFF) / 255,
-				  blue: Double(hex & 0xFF) / 255)
+	/// One real matching app's icon on a category tile,
+	/// shadowed like AresSign's; an app with no (or a
+	/// failed) icon shows its letter on a white wash, so a
+	/// tile never carries a grey placeholder box.
+	private func _categoryIcon(_ entry: Entry, size: CGFloat) -> some View {
+		ZStack {
+			Color.white.opacity(0.92)
+			if let url = entry.app.iconURL {
+				LazyImage(url: url) { state in
+					if let image = state.image {
+						image.resizable().scaledToFill()
+					} else {
+						Text(String(entry.name.prefix(1)).uppercased())
+							.font(.wasm(size: size * 0.44, weight: .heavy))
+							.foregroundStyle(.black.opacity(0.55))
+					}
+				}
+				.processors([.resize(width: size * 2)])
+			} else {
+				Text(String(entry.name.prefix(1)).uppercased())
+					.font(.wasm(size: size * 0.44, weight: .heavy))
+					.foregroundStyle(.black.opacity(0.55))
+			}
 		}
-		func tile(_ a: UInt, _ b: UInt, _ symbol: String,
-				  _ eyebrow: String) -> ([Color], String, String) {
-			([rgb(a), rgb(b)], symbol, eyebrow)
-		}
-		switch true {
-		case key.contains("photo") || key.contains("video")
-			|| key.contains("camera"):
-			return tile(0xE9BC55, 0xD99A2B, "camera.fill", apps)
-		case key.contains("social"):
-			return tile(0xB49AF5, 0x8B5CF6,
-						"bubble.left.and.bubble.right.fill", apps)
-		case key.contains("productiv"):
-			return tile(0x86B6E8, 0x5B93D6, "paperplane.fill", apps)
-		case key.contains("music") || key.contains("audio"):
-			return tile(0x74C9DC, 0x3FA7C4, "music.note", apps)
-		case key.contains("entertain") || key.contains("movie")
-			|| key.contains("film") || key.contains("tv"):
-			return tile(0xF06BA8, 0xD94F8E, "play.rectangle.fill", apps)
-		case key.contains("utilit") || key.contains("tool")
-			&& !key.contains("develop"):
-			return tile(0x8A9BB5, 0x64748B,
-						"wrench.and.screwdriver.fill", apps)
-		case key.contains("develop") || key.contains("coding"):
-			return tile(0x64748B, 0x334155, "hammer.fill", apps)
-		case key.contains("educat") || key.contains("learn"):
-			return tile(0xF5A83D, 0xE07B24, "graduationcap.fill", apps)
-		case key.contains("financ") || key.contains("bank")
-			|| key.contains("money"):
-			return tile(0x34B37E, 0x1E8A5A, "banknote.fill", apps)
-		case key.contains("health") || key.contains("fitness"):
-			return tile(0xF26D6D, 0xDE3B3B, "heart.fill", apps)
-		case key.contains("medical"):
-			return tile(0x5BB5D9, 0x2E86AB, "cross.case.fill", apps)
-		case key.contains("lifestyle"):
-			return tile(0x4FB286, 0x2E8B6E, "leaf.fill", apps)
-		case key.contains("graphic") || key.contains("design")
-			|| key.contains("art"):
-			return tile(0xC084FC, 0x9333EA, "paintpalette.fill", apps)
-		case key.contains("business"):
-			return tile(0x5B8DEF, 0x3563C9, "briefcase.fill", apps)
-		case key.contains("book"):
-			return tile(0xE8934C, 0xC96A24, "book.fill", apps)
-		case key.contains("food") || key.contains("drink"):
-			return tile(0xF08A4B, 0xDE6224, "fork.knife", apps)
-		case key.contains("travel"):
-			return tile(0x4FB3D9, 0x2E86AB, "airplane", apps)
-		case key.contains("sport"):
-			return tile(0x4CAF50, 0x2E7D32, "sportscourt.fill", apps)
-		case key.contains("news") || key.contains("magazine"):
-			return tile(0xE05252, 0xB92C2C, "newspaper.fill", apps)
-		case key.contains("shop"):
-			return tile(0xF27D9D, 0xDE4F79, "bag.fill", apps)
-		case key.contains("navigat") || key.contains("map"):
-			return tile(0x3FA7A0, 0x237A73, "map.fill", apps)
-		case key.contains("weather"):
-			return tile(0x64B5E8, 0x3E8FD0, "cloud.sun.fill", apps)
-		case key.contains("reference"):
-			return tile(0xA98A6D, 0x84684D, "books.vertical.fill", apps)
-		case key.contains("kid") || key.contains("family"):
-			return tile(0xF2C14E, 0xE89B2E, "face.smiling.fill", apps)
-		case key.contains("tweak") || key.contains("modded")
-			|| key.contains("mod"):
-			return tile(0x7C6BD9, 0x5546B8, "wand.and.stars", apps)
-		case key.contains("action"):
-			return tile(0xF2604C, 0xD63A26, "bolt.fill", games)
-		case key.contains("adventure"):
-			return tile(0x3FA66A, 0x23784A, "safari.fill", games)
-		case key.contains("puzzle"):
-			return tile(0xF2B84B, 0xDE9424, "puzzlepiece.fill", games)
-		case key.contains("racing") || key.contains("race"):
-			return tile(0xE05252, 0xB92C2C, "car.fill", games)
-		case key.contains("strategy"):
-			return tile(0x5B6BD9, 0x3D4CB8, "crown.fill", games)
-		case key.contains("role"):
-			return tile(0x8B5CF6, 0x6D28D9, "shield.fill", games)
-		case key.contains("simulation"):
-			return tile(0x4F9DD9, 0x2E74AB, "building.2.fill", games)
-		case key.contains("casual"):
-			return tile(0xF27D9D, 0xDE4F79, "die.face.5.fill", games)
-		case key.contains("board"):
-			return tile(0xA98A6D, 0x84684D, "square.grid.3x3.fill", games)
-		case key.contains("card") || key.contains("casino"):
-			return tile(0x3FA66A, 0x23784A, "suit.spade.fill", games)
-		case key.contains("indie"):
-			return tile(0xF2C14E, 0xE89B2E, "lightbulb.fill", games)
-		case key.contains("game") || key.contains("arcade"):
-			return tile(0x6D6DE8, 0x4F46C9, "gamecontroller.fill", games)
-		default:
-			let palette: [(UInt, UInt)] = [
-				(0x6D6DE8, 0x4F46C9), (0x3FA7C4, 0x237A9E),
-				(0xF06BA8, 0xD94F8E), (0x34B37E, 0x1E8A5A),
-				(0xF5A83D, 0xE07B24), (0x8B5CF6, 0x6D28D9),
-			]
-			let pair = palette[key.unicodeScalars.reduce(0) { $0 + Int($1.value) } % palette.count]
-			return tile(pair.0, pair.1, "square.grid.2x2.fill", apps)
-		}
+		.frame(width: size, height: size)
+		.clipShape(RoundedRectangle(cornerRadius: size * 0.24,
+									style: .continuous))
+		.overlay(RoundedRectangle(cornerRadius: size * 0.24,
+								  style: .continuous)
+			.strokeBorder(.white.opacity(0.55), lineWidth: 0.8))
+		.shadow(color: .black.opacity(0.35), radius: 7, y: 4)
 	}
 
 	// MARK: - Categories + top apps
@@ -4266,18 +4576,27 @@ enum WasmProfileStore {
 		defaults.removeObject(forKey: urlKey)
 	}
 
-	/// Downloads an external image link and caches it as the profile
-	/// picture. Only http(s), size-capped, must really decode as an image.
-	static func download(from link: String) async -> Bool {
+	/// Downloads an external image link (not saved yet — the editor
+	/// lets the user crop/adjust it first). Only http(s),
+	/// size-capped, must really decode as an image.
+	static func fetchImage(from link: String) async -> UIImage? {
 		let trimmed = link.trimmingCharacters(in: .whitespacesAndNewlines)
 		guard let url = URL(string: trimmed),
 			  ["http", "https"].contains(url.scheme?.lowercased() ?? "")
-		else { return false }
+		else { return nil }
 		guard let (data, response) = try? await URLSession.shared.data(from: url),
 			  (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
 			  data.count <= 15 * 1024 * 1024,
 			  let image = UIImage(data: data)
-		else { return false }
+		else { return nil }
+		return image
+	}
+
+	/// Downloads an external image link and caches it as the profile
+	/// picture (used to cache a previously saved link on launch).
+	static func download(from link: String) async -> Bool {
+		guard let image = await fetchImage(from: link) else { return false }
+		let trimmed = link.trimmingCharacters(in: .whitespacesAndNewlines)
 		return await MainActor.run { save(image, sourceURL: trimmed) }
 	}
 
@@ -4378,6 +4697,10 @@ struct WasmProfileEditorView: View {
 	@State private var _link = ""
 	@State private var _isDownloading = false
 	@State private var _showError = false
+	/// Picked/downloaded image waiting in the crop editor; nothing
+	/// is saved until the user confirms the crop there.
+	@State private var _cropImage: UIImage?
+	@State private var _cropSourceURL: String?
 
 	var body: some View {
 		NavigationStack {
@@ -4470,14 +4793,30 @@ struct WasmProfileEditorView: View {
 				}
 			}
 			.photosPicker(isPresented: $_showPicker, selection: $_pickerItem, matching: .images)
+			.sheet(isPresented: Binding(
+				get: { _cropImage != nil },
+				set: { if !$0 { _cropImage = nil; _cropSourceURL = nil } }
+			)) {
+				if let image = _cropImage {
+					WasmProfileCropView(image: image) { cropped in
+						if WasmProfileStore.save(cropped, sourceURL: _cropSourceURL) {
+							_link = ""
+							TelegramHaptics.success()
+						} else {
+							_showError = true
+						}
+						_cropImage = nil
+						_cropSourceURL = nil
+					}
+				}
+			}
 			.onChange(of: _pickerItem) { item in
 				guard let item else { return }
 				Task {
 					if let data = try? await item.loadTransferable(type: Data.self),
-					   let image = UIImage(data: data),
-					   WasmProfileStore.save(image) {
-						_link = ""
-						TelegramHaptics.success()
+					   let image = UIImage(data: data) {
+						_cropSourceURL = nil
+						_cropImage = image
 					} else {
 						_showError = true
 					}
@@ -4498,14 +4837,219 @@ struct WasmProfileEditorView: View {
 		guard !link.isEmpty, !_isDownloading else { return }
 		_isDownloading = true
 		Task {
-			let ok = await WasmProfileStore.download(from: link)
+			let image = await WasmProfileStore.fetchImage(from: link)
 			_isDownloading = false
-			if ok {
-				_link = ""
-				TelegramHaptics.success()
+			if let image {
+				_cropSourceURL = link
+				_cropImage = image
 			} else {
 				_showError = true
 			}
+		}
+	}
+}
+
+
+/// Crop/adjust step shown right after picking a profile picture
+/// (Photos or image link): drag to position, pinch or slider to
+/// zoom, rotate in 90° steps, reset — inside a circular guide
+/// matching how the avatar is displayed. Confirming renders the
+/// visible square at 512px and hands it back for saving; Cancel
+/// saves nothing.
+struct WasmProfileCropView: View {
+	let image: UIImage
+	let onConfirm: (UIImage) -> Void
+	@Environment(\.dismiss) private var _dismiss
+	@State private var _working: UIImage
+	@State private var _zoom: CGFloat = 1
+	@State private var _offset: CGSize = .zero
+	@GestureState private var _drag: CGSize = .zero
+	@GestureState private var _pinch: CGFloat = 1
+	@State private var _side: CGFloat = 320
+
+	init(image: UIImage, onConfirm: @escaping (UIImage) -> Void) {
+		self.image = image
+		self.onConfirm = onConfirm
+		__working = State(initialValue: image)
+	}
+
+	var body: some View {
+		NavigationStack {
+			VStack(spacing: 22) {
+				GeometryReader { geo in
+					let side = min(geo.size.width, geo.size.height)
+					_cropArea(side: side)
+						.onAppear { _side = side }
+						.onChange(of: side) { _side = $0 }
+						.frame(width: side, height: side)
+						.frame(maxWidth: .infinity, maxHeight: .infinity)
+				}
+				.aspectRatio(1, contentMode: .fit)
+				.padding(.horizontal, 24)
+
+				Text(verbatim: .localized("Drag to position, pinch to zoom"))
+					.font(.wasm(.footnote))
+					.foregroundStyle(.secondary)
+
+				HStack(spacing: 14) {
+					Image(systemName: "minus.magnifyingglass")
+						.foregroundStyle(.secondary)
+					Slider(value: $_zoom, in: 1...4)
+						.onChange(of: _zoom) { _ in _offset = _clamped(_offset) }
+					Image(systemName: "plus.magnifyingglass")
+						.foregroundStyle(.secondary)
+				}
+				.padding(.horizontal, 28)
+
+				HStack(spacing: 12) {
+					Button {
+						_working = _rotated(_working)
+						_offset = .zero
+					} label: {
+						Label(String.localized("Rotate"), systemImage: "rotate.right")
+							.frame(maxWidth: .infinity)
+					}
+					.buttonStyle(.bordered)
+
+					Button {
+						_working = image
+						_zoom = 1
+						_offset = .zero
+					} label: {
+						Label(String.localized("Reset"), systemImage: "arrow.counterclockwise")
+							.frame(maxWidth: .infinity)
+					}
+					.buttonStyle(.bordered)
+				}
+				.padding(.horizontal, 24)
+
+				Spacer(minLength: 0)
+			}
+			.padding(.top, 20)
+			.navigationTitle(String.localized("Adjust Photo"))
+			.navigationBarTitleDisplayMode(.inline)
+			.toolbar {
+				ToolbarItem(placement: .cancellationAction) {
+					Button(String.localized("Cancel")) { _dismiss() }
+				}
+				ToolbarItem(placement: .confirmationAction) {
+					Button(String.localized("Use Photo")) {
+						onConfirm(_rendered())
+						_dismiss()
+					}
+					.fontWeight(.semibold)
+				}
+			}
+		}
+		.presentationDetents([.large])
+	}
+
+	// MARK: Crop area
+
+	private func _cropArea(side: CGFloat) -> some View {
+		let display = _displaySize(side: side, zoom: _zoom * _pinch)
+		let liveOffset = CGSize(width: _offset.width + _drag.width,
+								height: _offset.height + _drag.height)
+		return ZStack {
+			Color.black.opacity(0.85)
+			Image(uiImage: _working)
+				.resizable()
+				.frame(width: display.width, height: display.height)
+				.offset(liveOffset)
+			// Dim everything outside the circular avatar guide.
+			Rectangle()
+				.fill(.black.opacity(0.45))
+				.mask {
+					ZStack {
+						Rectangle().fill(.white)
+						Circle().fill(.black)
+							.frame(width: side, height: side)
+					}
+					.compositingGroup()
+					.luminanceToAlpha()
+				}
+				.allowsHitTesting(false)
+			Circle()
+				.strokeBorder(.white.opacity(0.9), lineWidth: 1.5)
+				.allowsHitTesting(false)
+		}
+		.frame(width: side, height: side)
+		.clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+		.contentShape(Rectangle())
+		.gesture(
+			DragGesture()
+				.updating($_drag) { value, state, _ in state = value.translation }
+				.onEnded { value in
+					_offset = _clamped(CGSize(
+						width: _offset.width + value.translation.width,
+						height: _offset.height + value.translation.height),
+						side: side)
+				}
+		)
+		.simultaneousGesture(
+			MagnificationGesture()
+				.updating($_pinch) { value, state, _ in state = value }
+				.onEnded { value in
+					_zoom = min(max(_zoom * value, 1), 4)
+					_offset = _clamped(_offset, side: side)
+				}
+		)
+		.accessibilityLabel(String.localized("Adjust Photo"))
+	}
+
+	/// Image size on screen at a given zoom: zoom 1 exactly fills
+	/// the square guide (aspect-fill), higher zooms crop tighter.
+	private func _displaySize(side: CGFloat, zoom: CGFloat) -> CGSize {
+		let base = side / max(min(_working.size.width, _working.size.height), 1)
+		return CGSize(width: _working.size.width * base * zoom,
+					  height: _working.size.height * base * zoom)
+	}
+
+	/// Keeps the guide covered: the image edge never enters it.
+	private func _clamped(_ offset: CGSize, side: CGFloat? = nil) -> CGSize {
+		let side = side ?? _side
+		let display = _displaySize(side: side, zoom: _zoom)
+		let maxX = max((display.width - side) / 2, 0)
+		let maxY = max((display.height - side) / 2, 0)
+		return CGSize(width: min(max(offset.width, -maxX), maxX),
+					  height: min(max(offset.height, -maxY), maxY))
+	}
+
+	// MARK: Rendering
+
+	/// Renders exactly what the guide shows, at 512×512.
+	private func _rendered() -> UIImage {
+		let side = _side
+		let target: CGFloat = 512
+		let display = _displaySize(side: side, zoom: _zoom)
+		let offset = _clamped(_offset, side: side)
+		let scale = target / side
+		let format = UIGraphicsImageRendererFormat()
+		format.scale = 1
+		return UIGraphicsImageRenderer(
+			size: CGSize(width: target, height: target), format: format
+		).image { _ in
+			let size = CGSize(width: display.width * scale,
+							  height: display.height * scale)
+			_working.draw(in: CGRect(
+				x: (target - size.width) / 2 + offset.width * scale,
+				y: (target - size.height) / 2 + offset.height * scale,
+				width: size.width, height: size.height))
+		}
+	}
+
+	private func _rotated(_ source: UIImage) -> UIImage {
+		let size = CGSize(width: source.size.height, height: source.size.width)
+		let format = UIGraphicsImageRendererFormat()
+		format.scale = source.scale
+		return UIGraphicsImageRenderer(size: size, format: format).image { context in
+			let cg = context.cgContext
+			cg.translateBy(x: size.width / 2, y: size.height / 2)
+			cg.rotate(by: .pi / 2)
+			source.draw(in: CGRect(x: -source.size.width / 2,
+								   y: -source.size.height / 2,
+								   width: source.size.width,
+								   height: source.size.height))
 		}
 	}
 }
@@ -4643,16 +5187,26 @@ private struct _HeroIconTileImage: View {
 
 
 
-/// Top 10 poster: the app's own poster itself, full-bleed —
-/// its source screenshots first, then its App Store listing
-/// screenshot when the source has none (or they fail to load).
-/// Only when there is no decent poster image at all does it
-/// fall back to the app's own colour with its icon centred on
-/// it — never a stretched/blurred icon pretending to be a
-/// poster, and never a letter while a poster is loading.
-/// A soft bottom shade keeps the rank readable; category rides
-/// as one small clear-glass capsule. Decoded at display size
-/// so ten posters scroll smooth on iPhone 12.
+private extension Color {
+	/// 0xRRGGBB literal (Browse Categories gradient pairs).
+	init(hex: UInt) {
+		self.init(
+			red: Double((hex >> 16) & 0xFF) / 255,
+			green: Double((hex >> 8) & 0xFF) / 255,
+			blue: Double(hex & 0xFF) / 255)
+	}
+}
+
+/// Top 10 poster artwork: the app's own poster itself,
+/// full-bleed — its source screenshots first, then its App
+/// Store listing screenshot when the source has none (or
+/// they fail to load). Underneath, ALWAYS, is the rich
+/// fallback: the app's own colour gradient (sanitised so a
+/// black/grey tint can never leave a black/blank card)
+/// with its big icon centred on it. A failed poster or
+/// icon is recorded and the chain advances instead of
+/// settling on an empty image. Decoded at display size so
+/// ten posters scroll smooth on iPhone 12.
 private struct _Top10Poster: View {
 	let entry: HomeView.Entry
 	/// App Store listing screenshot, fetched only when the
@@ -4678,58 +5232,92 @@ private struct _Top10Poster: View {
 			_failed.contains($0.absoluteString)
 		}
 	}
-	private var _tint: Color { entry.app.tintColor ?? Color.indigo }
+
+	/// The app's own colour as a rich two-stop gradient.
+	/// A near-black, near-white or desaturated tint would
+	/// read as a black/blank card, so those (and a missing
+	/// tint) fall back to a vivid colour hashed from the
+	/// app's identity — stable per app, never black.
+	static func gradientColors(for entry: HomeView.Entry) -> [Color] {
+		var hue: CGFloat = 0, saturation: CGFloat = 0
+		var brightness: CGFloat = 0, alpha: CGFloat = 1
+		if let tint = entry.app.tintColor {
+			UIColor(tint).getHue(&hue, saturation: &saturation,
+								 brightness: &brightness, alpha: &alpha)
+		}
+		if saturation < 0.22 || brightness < 0.34 || brightness > 0.97 {
+			var hash = 0
+			for scalar in (entry.app.id ?? entry.name).unicodeScalars {
+				hash = hash &* 31 &+ Int(scalar.value)
+			}
+			hue = CGFloat(abs(hash) % 360) / 360
+			saturation = 0.72
+			brightness = 0.82
+		}
+		let top = Color(hue: Double(hue),
+						saturation: Double(min(saturation, 0.92)),
+						brightness: Double(max(brightness, 0.52)))
+		// Deep stop: same family, hue nudged, darker but
+		// still coloured — the info block sits on this.
+		let bottom = Color(
+			hue: Double((hue + 0.045).truncatingRemainder(dividingBy: 1)),
+			saturation: Double(min(saturation + 0.08, 0.95)),
+			brightness: Double(max(brightness * 0.52, 0.30)))
+		return [top, bottom]
+	}
 
 	var body: some View {
 		ZStack {
-			// The app's own colour: backdrop while a poster
-			// loads, and the fallback itself when none exists.
-			LinearGradient(colors: [_tint, WasmHomeTheme.navy],
-						   startPoint: .topLeading, endPoint: .bottomTrailing)
-			// Icon artwork on the app colour ALWAYS underneath:
-			// a poster that is still loading or failed (the old
-			// blank-gradient bug — failure was never recorded)
-			// can never leave an empty poster.
+			LinearGradient(colors: Self.gradientColors(for: entry),
+						   startPoint: .topLeading,
+						   endPoint: .bottomTrailing)
+			// Light pools + big icon: the rich fallback that
+			// is always underneath the poster image.
+			Circle()
+				.fill(.white.opacity(0.18))
+				.frame(width: 190, height: 190)
+				.offset(x: 62, y: -118)
+			Circle()
+				.fill(.white.opacity(0.10))
+				.frame(width: 130, height: 130)
+				.offset(x: -76, y: -36)
 			_fallback
+				.offset(y: -52)
 			if let url = _posterURL {
 				LazyImage(url: url) { state in
 					if let image = state.image {
 						image.resizable().scaledToFill()
+					} else {
+						Color.clear
 					}
 				}
-				.processors([.resize(width: 344)])
+				.processors([.resize(width: 380)])
 				.transition(.opacity)
-			}
-			// Bottom shade only, so the rank reads; artwork
-			// stays clean everywhere else.
-			LinearGradient(colors: [.clear, .black.opacity(0.45)],
-						   startPoint: .center, endPoint: .bottom)
-			if let category = entry.app.category?.trimmingCharacters(in: .whitespaces),
-			   !category.isEmpty {
-				VStack {
-					HStack {
-						Text(category.capitalized)
-							.font(.wasm(.caption2).weight(.bold))
-							.foregroundStyle(.white)
-							.lineLimit(1)
-							.padding(.horizontal, 8).padding(.vertical, 4)
-							// Flat capsule, not glass: ten of
-							// these scroll together.
-							.background(.black.opacity(0.45), in: Capsule())
-						Spacer(minLength: 0)
+				.background {
+					// Record a failed poster so the chain
+					// advances to the next screenshot / the
+					// App Store poster / the icon fallback.
+					_PosterFailureProbe(url: url) { failedURL in
+						_failed.insert(failedURL.absoluteString)
 					}
-					Spacer(minLength: 0)
 				}
-				.padding(10)
+			}
+			if let category = entry.app.category?
+				.trimmingCharacters(in: .whitespaces),
+			   !category.isEmpty {
+				Text(category.capitalized)
+					.font(.wasm(.caption2).weight(.bold))
+					.foregroundStyle(.white)
+					.lineLimit(1)
+					.padding(.horizontal, 8).padding(.vertical, 4)
+					.background(.black.opacity(0.42), in: Capsule())
+					.padding(10)
+					.frame(maxWidth: .infinity, maxHeight: .infinity,
+						   alignment: .topTrailing)
 			}
 		}
-		.frame(width: 172, height: 229)
+		.frame(width: 190, height: 348)
 		.clipped()
-		.clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-		.overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-			.strokeBorder(.white.opacity(0.16), lineWidth: 0.7))
-		// No per-poster shadow: an offscreen pass per card
-		// in a horizontal shelf.
 		.animation(.easeInOut(duration: 0.25), value: _posterURL)
 		.accessibilityHidden(true)
 		// No poster from the source (none carried, or every
@@ -4750,9 +5338,9 @@ private struct _Top10Poster: View {
 		}
 	}
 
-	/// No decent poster image: the app's colour (the gradient
-	/// behind) with its own icon centred on it. The letter is
-	/// only for an app with no icon either.
+	/// No decent poster image: the app's colour gradient
+	/// (behind) with its own big icon centred on it. The
+	/// letter is only for an app with no icon either.
 	private var _fallback: some View {
 		Group {
 			if let iconURL = (!_iconFailed ? entry.app.iconURL : nil) ?? _artwork {
@@ -4765,9 +5353,24 @@ private struct _Top10Poster: View {
 				}
 				.processors([.resize(width: 256)])
 				.frame(width: 118, height: 118)
-				.clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-				.overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-					.strokeBorder(.white.opacity(0.25), lineWidth: 0.7))
+				.clipShape(RoundedRectangle(cornerRadius: 26,
+											style: .continuous))
+				.overlay(RoundedRectangle(cornerRadius: 26,
+										  style: .continuous)
+					.strokeBorder(.white.opacity(0.35), lineWidth: 0.8))
+				.shadow(color: .black.opacity(0.35), radius: 14, y: 7)
+				.background {
+					_PosterFailureProbe(url: iconURL, width: 256) { _ in
+						// Only the source icon failing should
+						// advance to the App Store artwork;
+						// if that fails too, the letter shows.
+						if iconURL == entry.app.iconURL {
+							_iconFailed = true
+						} else {
+							_artwork = nil
+						}
+					}
+				}
 			} else {
 				_letter
 			}
@@ -4776,8 +5379,36 @@ private struct _Top10Poster: View {
 
 	private var _letter: some View {
 		Text(String(entry.name.prefix(1)).uppercased())
-			.font(.wasm(size: 64, weight: .heavy))
-			.foregroundStyle(.white.opacity(0.9))
+			.font(.wasm(size: 72, weight: .heavy))
+			.foregroundStyle(.white.opacity(0.92))
+			.frame(width: 118, height: 118)
+			.background(.white.opacity(0.16),
+						in: RoundedRectangle(cornerRadius: 26,
+											 style: .continuous))
+	}
+}
+
+/// Watches one LazyImage URL and reports a load failure
+/// once, so poster/icon chains can advance. Isolated tiny
+/// view: only it re-renders when its image settles.
+private struct _PosterFailureProbe: View {
+	let url: URL
+	var width: CGFloat = 380
+	let onFailure: (URL) -> Void
+	var body: some View {
+		LazyImage(url: url) { state in
+			Color.clear
+				// task (not onChange) so an already-cached
+				// failure on the first frame still reports.
+				.task(id: state.error != nil) {
+					if state.error != nil { onFailure(url) }
+				}
+		}
+		.processors([.resize(width: width)])
+		.frame(width: 1, height: 1)
+		.opacity(0)
+		.allowsHitTesting(false)
+		.accessibilityHidden(true)
 	}
 }
 
