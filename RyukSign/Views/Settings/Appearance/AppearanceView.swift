@@ -31,8 +31,6 @@ struct AppearanceView: View {
 	@AppStorage(WasmHeroStyle.key)
 	private var _heroStyleRaw: String = WasmHeroStyle.fullBleed.rawValue
 
-	@AppStorage("wasm.hero.sources") private var _heroSourcesRaw = ""
-	@AppStorage("wasm.top10.sources") private var _top10SourcesRaw = ""
 	@AppStorage(WasmHeroArtworkStyle.key)
 	private var _heroArtworkStyleRaw: String = WasmHeroArtworkStyle.fullArtwork.rawValue
 
@@ -75,7 +73,7 @@ struct AppearanceView: View {
 				GlassTransparencySlider()
 					.settingsAnchor(String.localized("Glass Transparency"))
 			} footer: {
-				Text(verbatim: .localized("How clear the glass is across WasmSign — the tab bar, glass buttons and glass cards. Slide to Clear for fully transparent Liquid Glass, or to Frosted for a tinted, frosted look. Applies right away."))
+				Text(verbatim: .localized("How clear the glass is across WasmSign — the tab bar, glass buttons and glass cards. Slide to Clear for fully transparent Liquid Glass, or to Frosted for a tinted, frosted look. Applies as soon as you let go of the slider."))
 			}
 
 			NBSection(String.localized("Font")) {
@@ -122,38 +120,6 @@ struct AppearanceView: View {
 				}
 				.pickerStyle(.segmented)
 				.settingsAnchor(String.localized("Full Hero"))
-
-				NavigationLink {
-					MaxThreeSourcesPicker(
-						title: .localized("Hero Sources"),
-						footerFormat: .localized("%d/3 selected. Choose up to 3 sources for the hero. None chosen means every source."),
-						raw: $_heroSourcesRaw)
-				} label: {
-					HStack(spacing: 8) {
-						Text(verbatim: .localized("Hero Sources"))
-						NewTag(setting: "heroSources")
-						Spacer()
-						Text(_heroSourcesRaw.isEmpty ? .localized("All") : "\(min(_heroSourcesRaw.split(separator: ",").count, 3))/3")
-							.foregroundStyle(.secondary)
-					}
-				}
-				.settingsAnchor(String.localized("Hero Sources"))
-
-				NavigationLink {
-					MaxThreeSourcesPicker(
-						title: .localized("Top 10 Sources"),
-						footerFormat: .localized("%d/3 selected. Choose up to 3 sources for Top 10. None chosen means every source."),
-						raw: $_top10SourcesRaw)
-				} label: {
-					HStack(spacing: 8) {
-						Text(verbatim: .localized("Top 10 Sources"))
-						NewTag(setting: "top10Sources")
-						Spacer()
-						Text(_top10SourcesRaw.isEmpty ? .localized("All") : "\(min(_top10SourcesRaw.split(separator: ",").count, 3))/3")
-							.foregroundStyle(.secondary)
-					}
-				}
-				.settingsAnchor(String.localized("Top 10 Sources"))
 
 				HStack(spacing: 12) {
 					if let image = _bgPreview {
@@ -362,81 +328,4 @@ struct AppearanceView: View {
 		.accessibilityHidden(true)
 	}
 
-}
-
-
-
-
-/// Pick up to 3 sources (empty = all), shared by Hero
-/// Sources and Top 10 Sources. At 3 chosen, every
-/// unchosen source is locked (disabled, lock shown,
-/// faded) until one is deselected — never silently
-/// swapped out.
-struct MaxThreeSourcesPicker: View {
-	let title: String
-	let footerFormat: String
-	@Binding var raw: String
-	@ObservedObject private var _sourcesVM = SourcesViewModel.shared
-
-	private var _picked: [String] {
-		Array(raw.split(separator: ",").prefix(3).map(String.init))
-	}
-
-	private var _options: [(key: String, name: String)] {
-		var seen = Set<String>()
-		return _sourcesVM.sources.values.compactMap { repo in
-			let key = [repo.id, repo.name].compactMap { $0?.trimmingCharacters(in: .whitespaces) }
-				.first { !$0.isEmpty }
-			guard let key, seen.insert(key).inserted else { return nil }
-			return (key, repo.name ?? key)
-		}.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-	}
-
-	var body: some View {
-		NBList(title) {
-			NBSection(title) {
-				ForEach(_options, id: \.key) { option in
-					let isPicked = _picked.contains(option.key)
-					let isLocked = !isPicked && _picked.count >= 3
-					Button {
-						_toggle(option.key)
-					} label: {
-						HStack {
-							Text(option.name)
-								.foregroundStyle(isLocked ? .secondary : .primary)
-							Spacer()
-							if isPicked {
-								Image(systemName: "checkmark").foregroundStyle(Color.wasmSeeAll)
-							} else if isLocked {
-								Image(systemName: "lock.fill")
-									.font(.wasm(.footnote))
-									.foregroundStyle(.secondary)
-							}
-						}
-						.opacity(isLocked ? 0.55 : 1)
-					}
-					.disabled(isLocked)
-					.accessibilityAddTraits(isPicked ? .isSelected : [])
-				}
-			} footer: {
-				Text(verbatim: String(
-					format: footerFormat,
-					min(_picked.count, 3)))
-			}
-		}
-	}
-
-	private func _toggle(_ key: String) {
-		var picked = _picked
-		if picked.contains(key) {
-			picked.removeAll { $0 == key }
-		} else if picked.count < 3 {
-			picked.append(key)
-		} else {
-			// Full: locked rows are disabled, and a tap that
-			// somehow lands changes nothing.
-			return
-		}
-		raw = picked.joined(separator: ",")
-	}
 }
