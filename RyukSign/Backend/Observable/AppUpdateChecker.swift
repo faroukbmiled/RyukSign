@@ -208,8 +208,7 @@ final class AppUpdateChecker: ObservableObject {
 		let version: String
 		let origin: AppOrigin?
 
-		// Tweaked builds misreport their bundle version.
-		var installedVersion: String { origin?.version ?? version }
+		var installedVersion: String { AppUpdateChecker.installedVersion(source: origin?.version, bundle: version) }
 
 		init?(_ app: AppInfoPresentable, origins: [String: AppOrigin]) {
 			guard
@@ -328,6 +327,12 @@ final class AppUpdateChecker: ObservableObject {
 			if a != b { return a > b }
 		}
 		return false
+	}
+
+	// Tweaked builds misreport their bundle version, so the source's wins if it has a number.
+	nonisolated static func installedVersion(source: String?, bundle: String) -> String {
+		guard let source, !_components(source).isEmpty else { return bundle }
+		return source
 	}
 
 	nonisolated private static func _components(_ version: String) -> [Int] {
