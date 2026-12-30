@@ -25,7 +25,7 @@ struct TweakStoreView: View {
 	/// of packages; rendering them all at once hung the
 	/// page. Only the first batch renders, the next batch
 	/// appends as the sentinel scrolls into view.
-	@State private var _visibleCount = Self._pageSize
+	@State private var _visibleCount: Int = Self._pageSize
 	@State private var _query = ""
 	/// Cached filter result (root scroll fix): recomputed
 	/// only when packages/query/category change, never on
@@ -43,7 +43,7 @@ struct TweakStoreView: View {
 	@Environment(\.verticalSizeClass) private var _verticalSizeClass
 	private var _isLandscape: Bool { _verticalSizeClass == .compact }
 
-	private static let _pageSize = 60
+	private static let _pageSize: Int = 60
 	private static let _categories = ["All", "Theming", "Utility", "UI", "Games", "Social"]
 
 	private var _filtered: [StorePackage] {
@@ -173,11 +173,13 @@ struct TweakStoreView: View {
 					// height estimation jump while scrolling
 					// (the glitch). Landscape pairs two fixed-
 					// height rows per line, same identity.
-					let visible = Array(filtered.prefix(_visibleCount))
-					let columns = _isLandscape ? 2 : 1
-					ForEach(Array(stride(from: 0, to: visible.count, by: columns)), id: \.self) { start in
+					let visible: [StorePackage] = Array(filtered.prefix(_visibleCount))
+					let columns: Int = _isLandscape ? 2 : 1
+					let rowStarts: [Int] = Array(stride(from: 0, to: visible.count, by: columns))
+					ForEach(rowStarts, id: \.self) { (start: Int) in
 						HStack(alignment: .top, spacing: 12) {
-							ForEach(visible[start..<min(start + columns, visible.count)]) { package in
+							let end: Int = min(start + columns, visible.count)
+							ForEach(visible[start..<end]) { package in
 								_PackageRow(package: package) { _selected = package }
 									.equatable()
 									.frame(maxWidth: .infinity)
@@ -192,8 +194,10 @@ struct TweakStoreView: View {
 							// end), not at a bottom spinner:
 							// appending while the end is off
 							// screen cannot shift scroll.
-							guard start + columns * 15 >= visible.count,
-								_visibleCount < filtered.count else { return }
+							let threshold: Int = start + columns * 15
+							let visibleTotal: Int = visible.count
+							guard threshold >= visibleTotal else { return }
+							guard _visibleCount < filtered.count else { return }
 							let next = Array(filtered.dropFirst(_visibleCount).prefix(Self._pageSize))
 							_visibleCount += Self._pageSize
 							Task.detached(priority: .utility) {
@@ -707,9 +711,10 @@ struct TweakStoreView: View {
 			_loading = _packages.isEmpty
 
 			var perSource: [String: [StorePackage]] = [:]
-			var index = 0
+			var index: Int = 0
 			while index < sources.count {
-				let chunk = Array(sources[index..<min(index + 4, sources.count)])
+				let chunkEnd: Int = min(index + 4, sources.count)
+				let chunk = Array(sources[index..<chunkEnd])
 				let landed = await withTaskGroup(of: (String, [StorePackage]).self) { group in
 					for source in chunk {
 						group.addTask {
