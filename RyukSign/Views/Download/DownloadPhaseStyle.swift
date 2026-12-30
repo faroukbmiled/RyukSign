@@ -83,8 +83,6 @@ struct DownloadPhaseBar: View {
 				RoundedRectangle(cornerRadius: height / 2)
 					.frame(width: geometry.size.width * min(max(progress, 0), 1), height: height)
 					.foregroundStyle(phase.gradient)
-					.animation(.easeOut(duration: 0.3), value: progress)
-					.animation(.easeInOut(duration: 0.25), value: phase)
 			}
 		}
 		.frame(height: height)
@@ -112,13 +110,11 @@ struct DownloadPhaseRing: View {
 						.stroke(tint, style: _stroke)
 						.rotationEffect(.degrees(context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.1) / 1.1 * 360))
 				}
-				.transition(.opacity)
 			} else {
 				Circle()
 					.trim(from: 0, to: min(max(progress, 0), 1))
 					.stroke(tint, style: _stroke)
 					.rotationEffect(.degrees(-90))
-					.animation(.smooth, value: progress)
 			}
 		}
 		.padding(lineWidth / 2)

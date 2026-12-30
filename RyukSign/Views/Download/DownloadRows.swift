@@ -29,7 +29,7 @@ struct ActiveDownloadRow: View {
 		let bytes = "\(_model.bytesDownloaded.formattedByteCount) / \(_model.totalBytes.formattedByteCount)"
 		switch _model.phase {
 		case .downloading where _model.showsByteCount:
-			return [bytes, _model.secondsLeft.map(DownloadTime.left)].compactMap { $0 }.joined(separator: " · ")
+			return ["\(Int(_model.phaseProgress * 100))%", bytes, _model.secondsLeft.map(DownloadTime.left)].compactMap { $0 }.joined(separator: " · ")
 		case .paused where _model.showsByteCount:
 			return "\(_model.phase.title) · \(bytes)"
 		case .downloading, .queued:
@@ -40,7 +40,7 @@ struct ActiveDownloadRow: View {
 	}
 
 	var body: some View {
-		HStack(spacing: NBSpacing.row) {
+		HStack(spacing: 10) {
 			ProgressIcon(
 				size: Metrics.icon,
 				progress: _model.phaseProgress,
@@ -52,15 +52,22 @@ struct ActiveDownloadRow: View {
 			.frame(width: Metrics.slot)
 
 			VStack(alignment: .leading, spacing: 3) {
-				Text(download.fileName).font(.wasm(.headline)).lineLimit(1)
+				Text(download.fileName)
+					.font(.wasm(.headline))
+					.lineLimit(1)
+					.truncationMode(.tail)
 				Text(_status)
 					.font(.wasm(.subheadline))
 					.foregroundStyle(_model.phase == .paused ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
 					.monospacedDigit()
 					.lineLimit(1)
-					.minimumScaleFactor(0.7)
+					.minimumScaleFactor(0.85)
 			}
-			Spacer(minLength: 0)
+			// Name/status take every point the fixed icon
+			// slot and buttons leave, instead of colliding
+			// with them or shrinking to unreadable.
+			.frame(maxWidth: .infinity, alignment: .leading)
+			.layoutPriority(1)
 			if !isEditing, _model.phase == .paused || download.canPause {
 				RoundButton(
 					title: _model.isPaused ? String.localized("Resume") : String.localized("Pause"),

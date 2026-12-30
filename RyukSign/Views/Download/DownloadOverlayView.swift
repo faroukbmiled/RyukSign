@@ -21,9 +21,17 @@ struct DownloadMenu: View {
 	@StateObject private var _model = DownloadsSummaryModel()
 	@AppStorage("Feather.dynamicOverlaySize") private var _fitsContent = true
 
-	@State private var _headerHeight: CGFloat = 88
-	@ScaledMetric private var _rowHeight: CGFloat = 74
-	@ScaledMetric private var _sectionHeight: CGFloat = 40
+	@State private var _headerHeight: CGFloat = 78
+	@ScaledMetric private var _rowHeight: CGFloat = 68
+	@ScaledMetric private var _sectionHeight: CGFloat = 36
+
+	/// The presented frame only clears the home indicator,
+	/// not the tab bar floating above it, so the card
+	/// carries its own clearance underneath (tab bar +
+	/// gap) and reports it in `cardHeight` below.
+	private var _tabBarClearance: CGFloat {
+		UIDevice.current.userInterfaceIdiom == .phone ? 72 : 0
+	}
 
 	private var _summary: DownloadProgressSummary { _model.summary }
 	private var _isPaused: Bool { _summary.phase == .paused }
@@ -31,13 +39,17 @@ struct DownloadMenu: View {
 
 	private var _height: CGFloat {
 		let screen = UIScreen.main.bounds.height
-		guard _fitsContent else { return screen * 0.75 }
+		guard _fitsContent else { return screen * 0.68 }
 		let recent = _manager.recent.isEmpty ? 0 : _sectionHeight + _rowHeight * CGFloat(_manager.recent.count)
 		let fitted = _headerHeight + _rowHeight * CGFloat(_manager.downloads.count) + recent
 		// Never shorter than header + one row, never taller
 		// than the screen leaves above the safe area; the
 		// list scrolls for anything beyond that.
-		return min(max(fitted, _headerHeight + _rowHeight), screen * 0.75)
+		// Capped well under the screen so card + top pad +
+		// tab-bar clearance always fit the presented frame;
+		// a taller report was clipped by the frame and the
+		// fixed-height card overflowed over the tab bar.
+		return min(max(fitted, _headerHeight + _rowHeight), screen * 0.68)
 	}
 
 	private var _status: String {
@@ -72,20 +84,21 @@ struct DownloadMenu: View {
 		.shadow(color: .black.opacity(0.22), radius: 24, y: 10)
 		.padding(.horizontal, 12)
 		.padding(.top, 10)
+		.padding(.bottom, _tabBarClearance)
 		// Exactly the reported height, anchored to the top
 		// of the presented frame. The old maxHeight +
 		// ignoresSafeArea let the card overflow below the
 		// frame (and the screen) when the frame was stale.
 		.frame(maxWidth: .infinity, alignment: .top)
 		.modifier(DownloadSheetClearBackground())
-		.cardHeight(_height + 10)
+		.cardHeight(_height + 10 + _tabBarClearance)
 		.task(id: _manager.downloads.map(\.id)) { _model.bind(to: _manager.downloads) }
 		.onChange(of: _isIdle) { if $0 { isPresented = false } }
 	}
 
 	private var _header: some View {
 		VStack(spacing: 14) {
-			HStack(spacing: 10) {
+			HStack(spacing: 8) {
 				Button(action: _openPage) {
 					VStack(alignment: .leading, spacing: 2) {
 						HStack(spacing: 5) {
@@ -102,11 +115,15 @@ struct DownloadMenu: View {
 					.contentShape(Rectangle())
 				}
 				.buttonStyle(.plain)
+				.layoutPriority(1)
 				.accessibilityHint(String.localized("Show All"))
 
 				Spacer(minLength: 0)
 
-				if _summary.downloadingCount + _summary.pausedCount > 0 {
+				// One download already has pause/resume on its
+				// row; a second pause-all here only crowded the
+				// title into the buttons. Keep it for many.
+				if _manager.downloads.count > 1, _summary.downloadingCount + _summary.pausedCount > 0 {
 					RoundButton(title: _isPaused ? String.localized("Resume All") : String.localized("Pause All"), systemImage: _isPaused ? "play.fill" : "pause.fill") {
 						_isPaused ? _manager.resumeAllDownloads() : _manager.pauseAllDownloads()
 					}
@@ -121,9 +138,9 @@ struct DownloadMenu: View {
 				DownloadPhaseBar(phase: _summary.phase, progress: _summary.progress, height: 5)
 			}
 		}
-		.padding(.horizontal, 20)
-		.padding(.top, 24)
-		.padding(.bottom, 8)
+		.padding(.horizontal, 16)
+		.padding(.top, 20)
+		.padding(.bottom, 6)
 	}
 
 	@ViewBuilder
@@ -165,8 +182,6 @@ struct DownloadMenu: View {
 		.scrollContentBackground(.hidden)
 		.safeAreaInset(edge: .bottom) { Color.clear.frame(height: 10) }
 		.environment(\.defaultMinListRowHeight, 0)
-		.animation(.smooth, value: _manager.downloads.map(\.id))
-		.animation(.smooth, value: _manager.recent.map(\.id))
 	}
 
 	private func _openPage() { _leave(DownloadsNavigator.shared.open) }
@@ -183,7 +198,7 @@ private struct MenuRow: ViewModifier {
 	func body(content: Content) -> some View {
 		content
 			.frame(minHeight: height)
-			.listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
+			.listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
 			.listRowBackground(Color.clear)
 			.listRowSeparator(.visible, edges: .bottom)
 			.listRowSeparatorTint(Color.primary.opacity(0.08))

@@ -31,7 +31,11 @@ struct DownloadBubbleOverlay: View {
 	}
 
 	private var _isShown: Bool {
-		!_navigator.isPageVisible && (_isDone || !_ids.isSubset(of: _dismissed))
+		// While the card is open the bubble must be gone:
+		// it floats in the window under the dim, so through
+		// the clear glass it read as a second stacked card
+		// (ring clipped at the trailing edge, over the rows).
+		!_isOpen && !_navigator.isPageVisible && (_isDone || !_ids.isSubset(of: _dismissed))
 	}
 
 	private var _face: DownloadBubbleFace.State {
@@ -160,7 +164,6 @@ struct DownloadBubbleFace: View {
 				)
 				.rotationEffect(.degrees(-90))
 				.padding(5.5 * _scale)
-				.animation(_progress > 0.05 ? .smooth(duration: 0.45) : nil, value: _progress)
 			// Bright head on the arc, like a bead of light
 			// travelling the ring.
 			if case .running = state, _progress > 0.03, _progress < 0.97 {
@@ -172,7 +175,6 @@ struct DownloadBubbleFace: View {
 						x: _ringRadius * cos((_progress * 360 - 90) * .pi / 180),
 						y: _ringRadius * sin((_progress * 360 - 90) * .pi / 180)
 					)
-					.animation(.smooth(duration: 0.45), value: _progress)
 			}
 			if let _percent, _shownLook.symbol == "arrow.down" {
 				VStack(spacing: -1 * _scale) {
@@ -194,7 +196,6 @@ struct DownloadBubbleFace: View {
 					.font(.wasm(size: 15 * _scale, weight: .bold))
 					.foregroundStyle(_shownLook.tint)
 					.id(_shownLook.symbol)
-					.transition(.scale(scale: 0.6).combined(with: .opacity))
 			}
 		}
 		.frame(width: size, height: size)
@@ -202,7 +203,6 @@ struct DownloadBubbleFace: View {
 		// like every button. Non-interactive: UIKit owns
 		// the tap and the drag, the glass just shines.
 		.modifier(ClearGlassCircle(interactive: false))
-		.animation(_shownLook == _look ? .smooth(duration: 0.3) : nil, value: _shownLook)
 		.overlay(alignment: .topTrailing) {
 			if _badge > 1 {
 				Text(verbatim: "\(_badge)")
@@ -212,11 +212,9 @@ struct DownloadBubbleFace: View {
 					.frame(minWidth: 18, minHeight: 18)
 					.background(Color.wasmAction, in: Capsule())
 					.overlay(Capsule().strokeBorder(Color.wasmGlassSurface.opacity(0.65), lineWidth: 1))
-					.offset(x: 5, y: -5)
-					.transition(.scale(scale: 0.5).combined(with: .opacity))
+					.offset(x: 3, y: -3)
 			}
 		}
-		.animation(.smooth(duration: 0.3), value: _badge)
 		.task(id: _target) {
 			try? await Task.sleep(for: .milliseconds(250))
 			if !Task.isCancelled { _look = _target }

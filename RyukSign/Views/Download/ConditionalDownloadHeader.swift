@@ -60,7 +60,6 @@ struct ConditionalDownloadHeaderView: View {
                     )
                 }
             }
-            .animation(.spring(response: 0.35, dampingFraction: 0.85), value: viewState)
             .onChange(of: viewState) { newValue in
                 Self.sessionState = newValue
             }
@@ -112,7 +111,6 @@ struct MinimizedConditionalHeader: View {
         .clipShape(Capsule())
         .padding(.horizontal)
         .contentShape(Rectangle())
-        .offset(y: dragOffset)
         .gesture(
             DragGesture(minimumDistance: 1)
                 .onChanged { value in
@@ -121,13 +119,11 @@ struct MinimizedConditionalHeader: View {
                     }
                 }
                 .onEnded { value in
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
                         if value.translation.height > 15 {
                             viewState = .collapsed
                             ConditionalDownloadHeaderView.sessionState = .collapsed
                         }
                         dragOffset = 0
-                    }
                 }
         )
         .onAppear {
@@ -219,14 +215,12 @@ struct CollapsedConditionalHeader: View {
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .padding(.horizontal)
         .contentShape(Rectangle())
-        .offset(y: dragOffset)
         .gesture(
             DragGesture(minimumDistance: 1)
                 .onChanged { value in
                     dragOffset = max(-100, min(100, value.translation.height))
                 }
                 .onEnded { value in
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
                         if value.translation.height < -15 {
                             viewState = .minimized
                             ConditionalDownloadHeaderView.sessionState = .minimized
@@ -235,7 +229,6 @@ struct CollapsedConditionalHeader: View {
                             ConditionalDownloadHeaderView.sessionState = .expanded
                         }
                         dragOffset = 0
-                    }
                 }
         )
         .onAppear {
@@ -303,7 +296,6 @@ struct ExpandedConditionalHeader: View {
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .padding(.horizontal)
         .contentShape(Rectangle())
-        .offset(y: dragOffset)
         .gesture(
             DragGesture(minimumDistance: 1)
                 .onChanged { value in
@@ -312,13 +304,11 @@ struct ExpandedConditionalHeader: View {
                     }
                 }
                 .onEnded { value in
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
                         if value.translation.height < -15 {
                             viewState = .collapsed
                             ConditionalDownloadHeaderView.sessionState = .collapsed
                         }
                         dragOffset = 0
-                    }
                 }
         )
         .onAppear {

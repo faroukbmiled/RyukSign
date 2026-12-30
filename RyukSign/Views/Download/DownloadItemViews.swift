@@ -128,7 +128,6 @@ struct DownloadItemView: View {
                 } else if model.showsByteCount {
                     HStack(spacing: 4) {
                         Text(model.bytesDownloaded.formattedByteCount)
-                            .animation(.easeOut(duration: 0.2), value: model.bytesDownloaded)
                         Text("of")
                         Text(model.totalBytes.formattedByteCount)
                     }

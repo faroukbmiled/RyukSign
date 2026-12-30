@@ -34,9 +34,7 @@ struct MergedDownloadsView: View {
 
                 ZStack(alignment: .topTrailing) {
                     Button {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
                             showCustomMenu.toggle()
-                        }
                     } label: {
                         Image(systemName: "ellipsis.circle.fill")
                             .accessibilityLabel(String.localized("More"))
@@ -86,7 +84,6 @@ struct MergedDownloadsView: View {
                                 .shadow(color: .black.opacity(0.15), radius: 20, x: 0, y: 5)
                         )
                         .fixedSize(horizontal: true, vertical: false)
-                        .transition(.scale(scale: 0.9, anchor: .topTrailing).combined(with: .opacity))
                         .offset(y: 45)
                         .zIndex(1)
                         // Swallow taps so the menu doesn't close itself
@@ -117,10 +114,6 @@ struct MergedDownloadsView: View {
                     }
                 }
                 .padding(.vertical, 4)
-                .transition(.asymmetric(
-                    insertion: .push(from: .top).combined(with: .opacity),
-                    removal: .move(edge: .top).combined(with: .opacity)
-                ))
                 
                 HStack {
                     Spacer()
@@ -158,7 +151,6 @@ struct MergedDownloadsView: View {
                 }
             }
         }
-        .offset(y: showDetails ? 0 : dragOffset)
         .gesture(
             DragGesture()
                 .onChanged { value in
@@ -169,22 +161,17 @@ struct MergedDownloadsView: View {
                     }
                 }
                 .onEnded { value in
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
                         if !showDetails && value.translation.height > 30 {
                             showDetails = true
                         } else if showDetails && value.translation.height < -30 {
                             showDetails = false
                         }
                         dragOffset = 0
-                    }
                 }
         )
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: showDetails)
         .onTapGesture {
             if showCustomMenu {
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
                     showCustomMenu = false
-                }
             }
         }
         .background(
@@ -193,9 +180,7 @@ struct MergedDownloadsView: View {
                     Color.clear
                         .contentShape(Rectangle())
                         .onTapGesture {
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
                                 showCustomMenu = false
-                            }
                         }
                 }
             }
@@ -217,9 +202,7 @@ struct MergedDownloadsView: View {
     }
     
     private func stopAllDownloads() {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
             showCustomMenu = false
-        }
 
         // Delay so the menu-close animation finishes first
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
@@ -230,9 +213,7 @@ struct MergedDownloadsView: View {
     }
     
     private func toggleDetails() {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
             showCustomMenu = false
             showDetails.toggle()
-        }
     }
 }
