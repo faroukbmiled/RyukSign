@@ -93,7 +93,7 @@ class DownloadManager: NSObject, ObservableObject {
 		super.init()
 
 		let foregroundConfig = URLSessionConfiguration.default
-		foregroundConfig.timeoutIntervalForRequest = 300 // 5 min
+		foregroundConfig.timeoutIntervalForRequest = 60
 		foregroundConfig.timeoutIntervalForResource = 7200 // 2 hours
 		foregroundConfig.httpShouldUsePipelining = true
 		foregroundConfig.allowsExpensiveNetworkAccess = true
@@ -108,7 +108,7 @@ class DownloadManager: NSObject, ObservableObject {
 		backgroundConfig.isDiscretionary = false // don't wait for ideal conditions
 		backgroundConfig.sessionSendsLaunchEvents = true
 		backgroundConfig.shouldUseExtendedBackgroundIdleMode = false
-		backgroundConfig.timeoutIntervalForRequest = 300 // 5 min
+		backgroundConfig.timeoutIntervalForRequest = 60
 		backgroundConfig.timeoutIntervalForResource = 7200 // 2 hours
 		backgroundConfig.httpShouldUsePipelining = true
 		backgroundConfig.allowsExpensiveNetworkAccess = true
@@ -536,7 +536,7 @@ class DownloadManager: NSObject, ObservableObject {
 		request.networkServiceType = .responsiveData
 		request.allowsExpensiveNetworkAccess = true
 		request.allowsConstrainedNetworkAccess = true
-		request.setValue("gzip, deflate, br", forHTTPHeaderField: "Accept-Encoding")
+		// No Accept-Encoding: IPA is incompressible and gzip breaks Range/resume.
 
 		// Auth headers for premium sources.
 		RyukSignAPI.applyAuthHeaders(to: &request)

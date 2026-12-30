@@ -93,15 +93,17 @@ private struct _HeroPageTransition: ViewModifier {
 	let card: Bool
 	func body(content: Content) -> some View {
 		content.scrollTransition(.interactive, axis: .horizontal) { view, phase in
-			let amount: CGFloat = reduceMotion ? 0 : min(abs(phase.value), 1)
-			let direction: CGFloat = reduceMotion ? 0 : phase.value
-			return view				.opacity(1 - amount * (card ? 0.20 : 0.16))
-				.scaleEffect(1 - amount * (card ? 0.07 : 0.018))
+			// No local bindings in this closure (compile-risk
+			// rule); amount/direction are inlined, Reduce
+			// Motion collapses both to zero.
+			return view
+				.opacity(1 - (reduceMotion ? 0 : min(abs(phase.value), 1)) * (card ? 0.20 : 0.16))
+				.scaleEffect(1 - (reduceMotion ? 0 : min(abs(phase.value), 1)) * (card ? 0.07 : 0.018))
 				.rotation3DEffect(
-					.degrees(Double(direction) * (card ? -16 : -4)),
+					.degrees(Double(reduceMotion ? 0 : phase.value) * (card ? -16 : -4)),
 					axis: (x: 0, y: 1, z: 0),
 					perspective: 0.55)
-				.offset(x: direction * (card ? -14 : -16))
+				.offset(x: (reduceMotion ? 0 : phase.value) * (card ? -14 : -16))
 		}
 	}
 }
@@ -2023,12 +2025,12 @@ struct HomeView: View {
 			HStack(spacing: 9) {
 				ForEach(["For You", "Updates", "GitHub", "Telegram"], id: \.self) { f in
 					Button { _filter = f; TelegramHaptics.tap() } label: {
-						Text(verbatim: .localized(f)).font(.wasm(.subheadline).weight(.semibold))
-							.padding(.horizontal, 18).frame(minHeight: 40)
+						Text(verbatim: .localized(f)).font(.wasm(size: 16, weight: .semibold))
+							.padding(.horizontal, 20).frame(minHeight: 48)
 							// Flat, not live glass: chips scroll
 							// with Home, a material blur per chip
 							// is a backdrop pass per chip.
-							.wasmGlassButton(corner: 15, emphasized: _filter == f, flat: true)
+							.wasmGlassButton(corner: 17, emphasized: _filter == f, flat: true)
 							.foregroundStyle(Color.wasmAction)
 					}.buttonStyle(PressableStyle(scale: 0.94))
 					.accessibilityAddTraits(_filter == f ? .isSelected : [])
@@ -2036,7 +2038,7 @@ struct HomeView: View {
 			}
 			.padding(.vertical, 8)
 		}
-		.frame(height: 52)
+		.frame(height: 60)
 		// Straight from the hero into the chips with one clean
 		// gap; tighter under the compact bell/profile row.
 		.padding(.top, _showsHero ? 18 : 8)
@@ -2257,6 +2259,36 @@ struct HomeView: View {
 		return Color(hue: Double(hash % 360) / 360.0, saturation: 0.72, brightness: 0.82)
 	}
 
+	/// The screenshot hero field: the app's own colour bright
+	/// at the top, deepening through the same family to a
+	/// near-black version of itself at the bottom (OVERDROP
+	/// teal-to-deep-teal, HALIDE green-to-near-black) — never
+	/// a flat navy every app shares. A near-black, near-white
+	/// or desaturated tint cannot carry that field, so it
+	/// falls back to the same vivid hashed colour as Top 10.
+	private func _heroGradientColors(_ entry: Entry) -> [Color] {
+		var hue: CGFloat = 0, saturation: CGFloat = 0
+		var brightness: CGFloat = 0, alpha: CGFloat = 1
+		UIColor(_heroFallbackColor(entry)).getHue(
+			&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha)
+		if saturation < 0.22 || brightness < 0.30 || brightness > 0.97 {
+			let hash = abs(entry.name.unicodeScalars.reduce(0) { $0 &* 31 &+ Int($1.value) })
+			hue = CGFloat(hash % 360) / 360
+			saturation = 0.72
+			brightness = 0.82
+		}
+		let bright = Color(hue: Double(hue),
+						   saturation: Double(min(saturation + 0.08, 0.92)),
+						   brightness: Double(max(brightness, 0.62)))
+		let mid = Color(hue: Double((hue + 0.03).truncatingRemainder(dividingBy: 1)),
+						saturation: Double(min(saturation + 0.10, 0.95)),
+						brightness: Double(max(brightness * 0.62, 0.34)))
+		let deep = Color(hue: Double((hue + 0.05).truncatingRemainder(dividingBy: 1)),
+						 saturation: Double(min(saturation + 0.06, 0.95)),
+						 brightness: Double(max(brightness * 0.26, 0.10)))
+		return [bright, mid, deep]
+	}
+
 	/// True only when a custom background is actually showing:
 	/// stored file decoded, or a link-only background (restored
 	/// backup) still to load. A missing/unreadable file counts
@@ -2307,7 +2339,7 @@ struct HomeView: View {
 				let index = min(max(_heroBackgroundPage, 0), snapshot.items.count - 1)
 				let item = snapshot.items[index]
 				ZStack {
-					LinearGradient(colors: [item.tint.opacity(0.95), WasmHomeTheme.navy],
+					LinearGradient(colors: [item.tint.opacity(0.95), item.tint.opacity(0.55), .black.opacity(0.88)],
 								   startPoint: .topLeading, endPoint: .bottomTrailing)
 					if let image = snapshot.images[index] {
 						// Already a downscaled copy: scaling it
@@ -2326,8 +2358,8 @@ struct HomeView: View {
 							.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 							.saturation(iconLike ? 1.25 : 1)
 							.opacity(iconLike
-								? (light ? 0.30 : 0.38)
-								: (light ? 0.45 : 0.42))
+								? (light ? 0.45 : 0.68)
+								: (light ? 0.55 : 0.62))
 					}
 				}
 				.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -2339,10 +2371,10 @@ struct HomeView: View {
 			// text stays readable over bright artwork.
 			LinearGradient(
 				colors: _colorScheme == .dark
-					? [.black.opacity(0.08), .black.opacity(0.32),
-					   .black.opacity(0.62)]
-					: [.white.opacity(0.34), .white.opacity(0.72),
-					   .white.opacity(0.92)],
+					? [.black.opacity(0.02), .black.opacity(0.16),
+					   .black.opacity(0.46)]
+					: [.white.opacity(0.28), .white.opacity(0.60),
+					   .white.opacity(0.88)],
 				startPoint: .top, endPoint: .bottom)
 		}
 		.ignoresSafeArea()
@@ -2366,22 +2398,22 @@ struct HomeView: View {
 			// under a much stronger white scrim — at the old
 			// 0.95 opacity / 0.48 mid-scrim, dark secondary
 			// section text washed out over bright artwork.
-			// Static ambient, settled page only: the pager
-			// does not feed this per frame (geometry feed
-			// model is nil), it crossfades once when the
-			// page settles. Opacity kept below the old
-			// 0.55 — at that strength a saturated icon/
-			// artwork washed the whole page its colour
-			// (the solid green backdrop in the screenshot).
+			// Finger-following ambient: the pager feeds the
+			// fractional page (1% steps, background host
+			// isolated), and this layer crossfades by
+			// opacity only — prepared 160px artwork, no
+			// live blur. Opacity/saturation are back at
+			// reference-screenshot richness: the whole
+			// page IS the hero app's colour field.
 			_ambientArtwork(entry, opacity: light
-				? (hasCustom ? 0.30 : 0.45)
-				: (hasCustom ? 0.28 : 0.42))
+				? (hasCustom ? 0.38 : 0.58)
+				: (hasCustom ? 0.46 : 0.74))
 			// Tint wash from the hero app itself: ties the
 			// whole page (custom photo included) to the hero's
 			// colours even while its artwork is still loading.
 			LinearGradient(
-				colors: [_heroFallbackColor(entry).opacity(light ? 0.16 : 0.28),
-						 _heroFallbackColor(entry).opacity(light ? 0.06 : 0.10),
+				colors: [_heroFallbackColor(entry).opacity(light ? 0.18 : 0.34),
+						 _heroFallbackColor(entry).opacity(light ? 0.08 : 0.14),
 						 .clear],
 				startPoint: .top, endPoint: .bottom)
 		}
@@ -2401,8 +2433,7 @@ struct HomeView: View {
 	private func _ambientArtwork(_ entry: Entry, opacity: Double) -> some View {
 		ZStack {
 			LinearGradient(
-				colors: [_heroFallbackColor(entry).opacity(0.95),
-						 WasmHomeTheme.navy],
+				colors: _heroGradientColors(entry),
 				startPoint: .topLeading, endPoint: .bottomTrailing)
 			if let url = _heroArtworkURL(entry) {
 				LazyImage(url: url) { state in
@@ -2424,7 +2455,7 @@ struct HomeView: View {
 				// Small static decode, cached, no live blur,
 				// no full-screen scale layer.
 				.processors([.resize(width: 160)])
-				.saturation(0.85)
+				.saturation(1.18)
 				.opacity(opacity)
 			}
 		}
@@ -2531,7 +2562,7 @@ struct HomeView: View {
 				.scrollTargetLayout()
 			}
 			.scrollPosition(id: $_heroScrollID)
-			.modifier(_HeroGeometryFeed(model: nil,
+			.modifier(_HeroGeometryFeed(model: feedsBackground ? _heroTransition : nil,
 									   pageWidth: pageWidth + (_heroStyle == .card ? 12 : 0)))
 			.frame(width: _heroStyle == .card ? _viewportWidth : pageWidth, height: _heroHeight)
 			.modifier(_HeroSnap(card: _heroStyle == .card,
@@ -3014,11 +3045,11 @@ struct HomeView: View {
 				// Steps down by length, then shrinks to fit
 				// two full lines — a hero title is never
 				// truncated to one line with an ellipsis.
-				.font(.wasm(size: name.count <= 10 ? 36
-					: name.count <= 18 ? 31
-					: name.count <= 30 ? 25
-					: name.count <= 45 ? 21
-					: name.count <= 60 ? 18 : 16, weight: .heavy))
+				.font(.wasm(size: name.count <= 10 ? 44
+					: name.count <= 18 ? 37
+					: name.count <= 30 ? 29
+					: name.count <= 45 ? 24
+					: name.count <= 60 ? 20 : 18, weight: .heavy))
 				.kerning(-0.5)
 				.lineSpacing(-3)
 				.foregroundStyle(.white)
@@ -3031,8 +3062,8 @@ struct HomeView: View {
 				.allowsHitTesting(false)
 			if !subtitle.isEmpty {
 				Text(subtitle)
-					.font(.wasm(size: 16, weight: .semibold))
-					.foregroundStyle(.white.opacity(0.85))
+					.font(.wasm(size: 18, weight: .semibold))
+					.foregroundStyle(.white.opacity(0.92))
 					.multilineTextAlignment(.center)
 					.lineLimit(2)
 					.minimumScaleFactor(0.7)
@@ -3042,10 +3073,10 @@ struct HomeView: View {
 					.allowsHitTesting(false)
 			}
 			get()
-				.padding(.top, 8)
+				.padding(.top, 12)
 		}
 		.frame(width: textWidth)
-		.padding(.bottom, _heroStyle == .card ? 42 : 54)
+		.padding(.bottom, _heroStyle == .card ? 38 : 48)
 	}
 
 	/// The one hero scrim, shared by the live and snapshot
@@ -3065,11 +3096,11 @@ struct HomeView: View {
 		let full = _heroStyle != .card
 		return LinearGradient(
 			stops: [
-				.init(color: .black.opacity(full ? 0.48 : 0.10), location: 0),
-				.init(color: .clear, location: full ? 0.32 : 0.26),
-				.init(color: .clear, location: full ? 0.52 : 0.58),
-				.init(color: .black.opacity(full ? 0.55 : 0.45), location: 0.82),
-				.init(color: .black.opacity(full ? 0.80 : 0.72), location: 1),
+				.init(color: .black.opacity(full ? 0.20 : 0.06), location: 0),
+				.init(color: .clear, location: full ? 0.30 : 0.24),
+				.init(color: .clear, location: full ? 0.55 : 0.56),
+				.init(color: .black.opacity(full ? 0.36 : 0.32), location: 0.82),
+				.init(color: .black.opacity(full ? 0.60 : 0.56), location: 1),
 			],
 			startPoint: .top, endPoint: .bottom)
 	}
@@ -3078,7 +3109,7 @@ struct HomeView: View {
 		ZStack(alignment: .bottom) {
 			Group {
 				ZStack {
-					LinearGradient(colors: [item.tint.opacity(0.95), WasmHomeTheme.navy],
+					LinearGradient(colors: [item.tint.opacity(0.95), item.tint.opacity(0.55), .black.opacity(0.88)],
 								   startPoint: .topLeading, endPoint: .bottomTrailing)
 					if let image {
 						if _heroArtworkStyle == .icons {
@@ -3257,8 +3288,7 @@ struct HomeView: View {
 	/// own tint field, clean — never its icon enlarged.
 	private func _heroTintField(_ entry: Entry, pageWidth: CGFloat) -> some View {
 		LinearGradient(
-			colors: [_heroFallbackColor(entry).opacity(0.95),
-					 WasmHomeTheme.navy],
+			colors: _heroGradientColors(entry),
 			startPoint: .topLeading, endPoint: .bottomTrailing)
 			.frame(width: pageWidth, height: _heroHeight)
 			.clipped()
@@ -3270,8 +3300,7 @@ struct HomeView: View {
 	private func _heroIconField(_ entry: Entry, pageWidth: CGFloat) -> some View {
 		ZStack {
 			LinearGradient(
-				colors: [_heroFallbackColor(entry).opacity(0.95),
-						 WasmHomeTheme.navy],
+				colors: _heroGradientColors(entry),
 				startPoint: .topLeading, endPoint: .bottomTrailing)
 			_HeroIcon(entry: entry, pageWidth: pageWidth, height: _heroHeight)
 		}
@@ -5267,8 +5296,8 @@ private struct _HeroLetterTile: View {
 		// title/description/GET zone, grouped with it,
 		// clear of the greeting header — no empty void
 		// between tile and title.
-		let tile: CGFloat = height < 560 ? 118 : 140
-		let centerOffset: CGFloat = height < 560 ? -height * 0.08 : height * 0.08
+		let tile: CGFloat = height < 560 ? 120 : 140
+		let centerOffset: CGFloat = height < 560 ? -height * 0.09 : height * 0.04
 		return Text(String(name.prefix(1)).uppercased())
 			.font(.wasm(size: tile * 0.46, weight: .heavy))
 			.foregroundStyle(.white.opacity(0.92))
@@ -5286,14 +5315,12 @@ private struct _HeroLetterTile: View {
 
 /// The icon treatment shared by Icons style, the Full
 /// Artwork icon fallback, and the restored snapshot: the
-/// app icon as a tile on the tint field underneath (the
-/// caller paints that field), seated just above the
-/// title block so icon + title + description + GET read
-/// as one group. The old quarter-size icon scaled up 4x
-/// as a "colour field" behind the tile is gone: it read
-/// as a second, giant ghost icon filling the page (the
-/// screenshot fault) and cost a full-screen scaled
-/// layer on every page.
+/// app icon as a huge tile on its own colour field
+/// underneath (the caller paints that field), centred in
+/// the generous gradient space above the title block,
+/// exactly as the reference screenshots. No enlarged
+/// ghost icon behind the tile: the soft colour field
+/// comes from the ambient layer, not a scaled-up icon.
 private struct _HeroIconTileImage: View {
 	let image: UIImage
 	let pageWidth: CGFloat
@@ -5301,21 +5328,19 @@ private struct _HeroIconTileImage: View {
 
 	var body: some View {
 		Image(uiImage: image).resizable().scaledToFit()
-			.frame(width: height < 560 ? 118 : 140,
-				   height: height < 560 ? 118 : 140)
+			.frame(width: height < 560 ? 120 : 140,
+				   height: height < 560 ? 120 : 140)
 			.clipShape(RoundedRectangle(cornerRadius: height < 560 ? 28 : 34, style: .continuous))
 			.overlay(RoundedRectangle(cornerRadius: height < 560 ? 28 : 34, style: .continuous)
 				.strokeBorder(.white.opacity(0.22), lineWidth: 0.7))
 			.shadow(color: .black.opacity(0.3), radius: 12, y: 6)
-			// Full Screen (700pt): tile centre ~58% down,
-			// bottom edge ~476pt, just above the
-			// title/description/GET block (top ~500pt),
-			// top edge ~336pt, well clear of the greeting
-			// header (ends ~190pt). Cards (500pt): centre
-			// ~42% down, bottom ~269pt above the same
-			// block. Either way the tile is grouped with
-			// the title, not stranded over a void.
-			.offset(y: height < 560 ? -height * 0.08 : height * 0.08)
+			// Full Screen (700pt): 140pt tile (36% of a
+			// 390pt page, as pictured), centre ~54% down
+			// the page with clear gradient space between
+			// tile and title. Cards (500pt): 120pt tile
+			// (36% of the card), centre ~41% down, same
+			// composition inside the peek card.
+			.offset(y: height < 560 ? -height * 0.09 : height * 0.04)
 			.frame(width: pageWidth, height: height)
 			.clipped()
 			.allowsHitTesting(false)

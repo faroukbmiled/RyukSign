@@ -68,6 +68,9 @@ struct RyukSignApp: App {
             DownloadManager.keepRecentKey: true
         ])
         Trash.purge()
+        // Built-in TryBox source: seeded once, before the
+        // launch catalog load below so it paints with the rest.
+        BuiltInSources.seedIfNeeded()
         // Categories must exist before any background notification is
         // posted, or iOS collapses them into the generic summary.
         NotificationRouter.registerCategories()
@@ -211,7 +214,16 @@ struct RyukSignApp: App {
             }
             .onChange(of: scenePhase) { newPhase in
                 if newPhase != .inactive { Task { await WidgetManager.shared.refresh() } }
-                if newPhase == .background { WidgetManager.scheduleRefresh() }
+                if newPhase == .background {
+                    WidgetManager.scheduleRefresh()
+                    // One immediate self-update check on the way
+                    // out, inside iOS's background grace: catches a
+                    // release published just before backgrounding
+                    // and notifies now instead of at the next wake.
+                    if UpdateNotifications.backgroundChecksEnabled {
+                        Task { await SelfUpdateManager.shared.checkInBackground() }
+                    }
+                }
                 if newPhase == .active {
                     Task {
                         await SourcesViewModel.shared.loadOnLaunch(
@@ -222,6 +234,14 @@ struct RyukSignApp: App {
                 }
                 if newPhase == .active {
                     Task { await UpdateNotifications.checkOnOpen() }
+                    // The full check above is throttled to once a
+                    // minute; the self-update check is one small
+                    // conditional request, so it runs immediately
+                    // on every return to the foreground and the
+                    // card can open without waiting out the throttle.
+                    if selfUpdate.isAutoCheckEnabled {
+                        Task { await selfUpdate.check(autoPrompt: true) }
+                    }
                     SharedImportInbox.drain()
                 }
             }
@@ -894,8 +914,6 @@ struct WasmSplashView: View {
                 .scaledToFit()
                 .frame(width: 260, height: 208)
                 .scaleEffect(_reduceMotion ? 1 : (_animated ? 1.05 : 1))
-                .shadow(color: Self._teal.opacity(_glow ? 0.45 : 0),
-                        radius: _glow ? 32 : 0)
             Text("WasmSign")
                 .font(.system(.title, design: .rounded).weight(.bold))
                 .foregroundStyle(.primary)

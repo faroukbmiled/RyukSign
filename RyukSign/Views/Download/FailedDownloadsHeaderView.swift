@@ -43,6 +43,5 @@ struct FailedDownloadsHeaderView: View {
 		.clipShape(RoundedRectangle(cornerRadius: 12))
 		.padding(.horizontal)
 		.padding(.top, 6)
-		.animation(.spring(response: 0.3, dampingFraction: 0.8), value: failed.map(\.id))
 	}
 }

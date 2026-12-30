@@ -74,7 +74,7 @@ private struct _WatusiFeature: Identifiable {
 			} else {
 				features.append(_WatusiFeature(id: features.count, title: line, detail: ""))
 			}
-			if features.count >= 5 { break }
+			if features.count >= 3 { break }
 		}
 		return features
 	}
@@ -159,7 +159,7 @@ private struct _WatusiCard<Footer: View>: View {
 	@Environment(\.colorScheme) private var _scheme
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: 14) {
+		VStack(alignment: .leading, spacing: 10) {
 			_header
 			VStack(alignment: .leading, spacing: 3) {
 				if let eyebrow {
@@ -169,15 +169,15 @@ private struct _WatusiCard<Footer: View>: View {
 				}
 				Text(eyebrow != nil && !notes.isEmpty
 					? String.localized("What's New") : title)
-					.font(.wasm(.title2).bold())
+					.font(.wasm(.title3).bold())
 			}
 			if !notes.isEmpty {
 				_WatusiFeatureRows(notes: notes, maxHeight: notesMaxHeight)
 			}
 			footer()
 		}
-		.padding(22)
-		.frame(maxWidth: 340)
+		.padding(16)
+		.frame(maxWidth: 320)
 		.background { _glassBackground }
 		.clipShape(RoundedRectangle(cornerRadius: 38, style: .continuous))
 		.overlay(
@@ -196,7 +196,7 @@ private struct _WatusiCard<Footer: View>: View {
 
 	private var _header: some View {
 		HStack(alignment: .top, spacing: 12) {
-			Image.currentAppIcon.appIconStyle(size: 54)
+			Image.currentAppIcon.appIconStyle(size: 44)
 				.shadow(color: .black.opacity(0.25), radius: 10, y: 4)
 			VStack(alignment: .leading, spacing: 2) {
 				Text(verbatim: "WasmSign")
@@ -220,7 +220,7 @@ private struct _WatusiCard<Footer: View>: View {
 				Button(action: onClose) {
 					Image(systemName: "xmark")
 						.font(.wasm(.caption).weight(.bold))
-						.frame(width: 30, height: 30)
+						.frame(width: 26, height: 26)
 						.background(.ultraThinMaterial, in: Circle())
 						.overlay(Circle().strokeBorder(Color.white.opacity(0.45), lineWidth: 0.8))
 				}
@@ -251,16 +251,6 @@ private struct _WatusiCard<Footer: View>: View {
 				.frame(height: 150)
 				.offset(y: -95)
 				.blur(radius: 18)
-			// Glass bubble, top trailing corner.
-			Circle()
-				.fill(RadialGradient(
-					colors: [.white.opacity(0.75), .white.opacity(0.08)],
-					center: UnitPoint(x: 0.35, y: 0.3),
-					startRadius: 2, endRadius: 26))
-				.frame(width: 44, height: 44)
-				.overlay(Circle().strokeBorder(Color.white.opacity(0.55), lineWidth: 0.8))
-				.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-				.offset(x: -14, y: 10)
 		}
 	}
 }
@@ -292,7 +282,7 @@ private struct _WatusiGreenPill: View {
 			}
 			.foregroundStyle(.white)
 			.frame(maxWidth: .infinity)
-			.frame(height: 58)
+			.frame(height: 50)
 			.background(
 				ZStack {
 					Capsule().fill(LinearGradient(
@@ -328,8 +318,8 @@ private struct _FloatingCard<Content: View>: View {
 					.onTapGesture { onTapOutside() }
 
 				content(geometry.size.height)
-					.frame(width: min(340, geometry.size.width - 40))
-					.frame(maxHeight: min(620, geometry.size.height - 48))
+					.frame(width: min(320, geometry.size.width - 48))
+					.frame(maxHeight: min(520, geometry.size.height - 96))
 					.scaleEffect(_appeared ? 1 : 0.92)
 					.offset(y: _appeared ? 0 : 24)
 					.opacity(_appeared ? 1 : 0)
@@ -444,7 +434,7 @@ struct SelfUpdateSheet: View {
 			.transition(.opacity)
 		} else {
 			_WatusiCard(title: _title, subtitle: _subtitle, notes: release.notes,
-			            notesMaxHeight: 196,
+			            notesMaxHeight: 118,
 			            eyebrow: release.change == .update
 			            	? String.localized("Update Available") : nil,
 			            versionChip: "v\(release.version)",
@@ -461,7 +451,7 @@ struct SelfUpdateSheet: View {
 			Label(String.localized("Hide"), systemImage: "eye.slash")
 				.font(.wasm(.subheadline).weight(.semibold))
 				.frame(maxWidth: .infinity)
-				.frame(height: 46)
+				.frame(height: 40)
 				.background(.ultraThinMaterial, in: Capsule())
 				.overlay(Capsule().strokeBorder(Color.white.opacity(0.45), lineWidth: 0.8))
 		}
@@ -555,7 +545,7 @@ struct PostUpdateSheet: View {
 				title: .localized("You're on the latest version"),
 				subtitle: "WasmSign v\(info.version)",
 				notes: info.notes,
-				notesMaxHeight: 196,
+				notesMaxHeight: 118,
 				eyebrow: String.localized("You're on the latest version"),
 				versionChip: "v\(info.version)",
 				onClose: { _close() }

@@ -45,10 +45,20 @@ final class BackgroundKeepAlive: NSObject, ObservableObject, CLLocationManagerDe
 	static let enabledKey = "RyukSign.notifications.keepAlive"
 	static let methodKey = "RyukSign.notifications.keepAlive.method"
 
-	/// How often the kept-alive app re-runs the notification checks
-	/// (library updates, source/GitHub releases, certificates,
-	/// watchlist, pinned Telegram channels, self-update).
-	private static let _checkInterval: UInt64 = 15 * 60 * 1_000_000_000
+	/// Fast tick: the kept-alive app re-checks WasmSign's own
+	/// update about every minute (one conditional ETag request,
+	/// normally a 304), so a release published while the app sits
+	/// in the background notifies within about a minute instead
+	/// of up to a quarter hour later.
+	private static let _fastCheckInterval: UInt64 = 60 * 1_000_000_000
+	/// The full notification check (library updates, source/GitHub
+	/// releases, certificates, watchlist, pinned Telegram
+	/// channels) still runs only every ~15 fast ticks: refreshing
+	/// every catalog each minute would burn battery/radio and,
+	/// for GitHub-backed sources, the shared unauthenticated API
+	/// quota. Their conditional requests already make the
+	/// 15-minute pass cheap when nothing changed.
+	private static let _fullCheckEveryTicks = 15
 
 	@Published private(set) var isRunning = false
 	@Published private(set) var lastError: String?
@@ -116,10 +126,24 @@ final class BackgroundKeepAlive: NSObject, ObservableObject, CLLocationManagerDe
 		_observeInterruptions()
 		guard _checkLoop == nil else { return }
 		_checkLoop = Task { @MainActor [weak self] in
+			var ticksSinceFullCheck = 0
 			while !Task.isCancelled {
-				try? await Task.sleep(nanoseconds: Self._checkInterval)
-				guard !Task.isCancelled, self?.isRunning == true else { break }
-				await UpdateNotifications.check(background: true)
+				guard let self, self.isRunning else { break }
+				// Immediate first fast check on start (no more
+				// 15-minute blind window), then every tick. While
+				// the app is in the foreground the watch loop owns
+				// the self-update check and prompts with the card,
+				// so the fast path only notifies from background.
+				if UIApplication.shared.applicationState != .active,
+				   UpdateNotifications.backgroundChecksEnabled {
+					await SelfUpdateManager.shared.checkInBackground()
+				}
+				ticksSinceFullCheck += 1
+				if ticksSinceFullCheck >= Self._fullCheckEveryTicks {
+					ticksSinceFullCheck = 0
+					await UpdateNotifications.check(background: true)
+				}
+				try? await Task.sleep(nanoseconds: Self._fastCheckInterval)
 			}
 		}
 	}

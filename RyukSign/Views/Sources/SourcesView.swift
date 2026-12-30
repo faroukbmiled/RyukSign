@@ -29,6 +29,7 @@ struct SourcesView: View {
 	@State private var _groupEditor: GroupEditor?
 	@State private var _isChoosingFavoriteSources = false
 	@State private var _isShowingHiddenApps = false
+	@State private var _isShowingRepoMaker = false
 	@State private var _favorites = SourceCollections.Matches()
 	@State private var _collection: Collection?
 	@AppStorage(SourcesLayoutPicker.key) private var _isGrid = false
@@ -202,7 +203,8 @@ struct SourcesView: View {
 		// No full-screen empty overlay: it covered the Telegram
 		// shelf (and its taps) whenever no source matched. The
 		// empty/search states render as rows under the shelf.
-		.animation(.snappy, value: _isEditMode)
+		.wasmAnimated(_isEditMode)
+		.wasmAnimated(_isGrid)
 		.tabPage()
 		.toolbar {
 			toolbarContent
@@ -222,6 +224,16 @@ struct SourcesView: View {
 		}
 		.navigationDestination(isPresented: $_isShowingHiddenApps) {
 			HiddenAppsView()
+		}
+		.sheet(isPresented: $_isShowingRepoMaker) {
+			NBNavigationView(String.localized("Repo Maker")) {
+				RepoMakerView()
+					.toolbar {
+						ToolbarItem(placement: .cancellationAction) {
+							Button(String.localized("Done")) { _isShowingRepoMaker = false }
+						}
+					}
+			}
 		}
 		.navigationDestination(isPresented: Binding(get: { _collection != nil }, set: { if !$0 { _collection = nil } })) {
 			_collection.map(_destination)
@@ -361,7 +373,8 @@ struct SourcesView: View {
 			Button(action: open) {
 				CollectionTile(title: title, caption: count.map(ASRepository.countTitle), previews: previews, isWide: isWide) { icon(44) }
 			}
-			.buttonStyle(.plain)
+			.buttonStyle(.wasmPress(scale: 0.97))
+			.wasmScrollAppear()
 		} else {
 			CollectionRow(title: title, subtitle: subtitle, count: count, action: open) { icon(54) }
 		}
@@ -455,12 +468,16 @@ struct SourcesView: View {
 	@ViewBuilder
 	private func _rows(_ sources: [AltSource]) -> some View {
 		if !_isGrid {
-			ForEach(sources) { _row(for: $0) }
+			ForEach(Array(sources.enumerated()), id: \.element.id) { index, source in
+				_row(for: source)
+					.wasmRowAppear(index: index)
+			}
 		} else if sources.count == 1, !_fillsRow(1) {
 			_row(for: sources[0], isWide: true)
+				.wasmScrollAppear()
 		} else {
 			CollectionTileGrid {
-				ForEach(sources) { _row(for: $0) }
+				ForEach(sources) { _row(for: $0).wasmScrollAppear() }
 			}
 		}
 	}
@@ -510,9 +527,11 @@ struct SourcesView: View {
 				Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
 					.font(.wasm(.title3))
 					.foregroundColor(isSelected ? .accentColor : .secondary)
+					.scaleEffect(isSelected ? 1.12 : 1)
+					.wasmAnimated(isSelected)
 			}
 		}
-		.buttonStyle(.plain)
+		.buttonStyle(.wasmPress(scale: 0.85))
 		.disabled(isPremium)
 	}
 
@@ -541,7 +560,7 @@ struct SourcesView: View {
 		} label: {
 			SourcesCellView(source: source, isWide: isWide)
 		}
-		.buttonStyle(.plain)
+		.buttonStyle(.wasmPress(scale: 0.98))
 	}
 
 	@ViewBuilder
@@ -649,6 +668,9 @@ struct SourcesView: View {
 					Button(String.localized("Hidden Apps"), systemImage: "eye.slash") {
 						_isShowingHiddenApps = true
 					}
+				}
+				Button(String.localized("Repo Maker"), systemImage: "shippingbox") {
+					_isShowingRepoMaker = true
 				}
 			}
 		} label: {

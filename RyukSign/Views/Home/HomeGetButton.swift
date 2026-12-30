@@ -80,6 +80,25 @@ enum WasmGlassTone {
         case .updateYellow: Color.orange.opacity(0.55)
         }
     }
+
+    /// UPDATE green / Library yellow are signals, not
+    /// decoration: the clarity slider thins them too, but
+    /// never past the point where the signal disappears.
+    var isSignal: Bool {
+        self == .updateGreen || self == .updateYellow
+    }
+
+    /// Wash at a glass clarity (see GlassTransparency):
+    /// identical to `wash` at the default clarity, gone at
+    /// fully clear, stronger towards frosted.
+    func wash(clarity: Double) -> Color {
+        let scale = GlassTransparency.washScale(clarity)
+        return wash.opacity(isSignal ? max(scale, 0.45) : scale)
+    }
+
+    func edge(clarity: Double) -> Color {
+        edge.opacity(GlassTransparency.edgeScale(clarity))
+    }
 }
 
 extension Color {
@@ -209,6 +228,7 @@ struct HomeGetButton: View {
 				DownloadProgressButton(download: download)
 					.frame(minWidth: 72, minHeight: 34)
 					.wasmGlassButton(flat: style == .standard)
+					.transition(.scale(scale: 0.85).combined(with: .opacity))
 			} else if let update, !_checker.isAutomatic(update) {
 				// Several sources offer it and no rule picks one:
 				// UPDATE opens the picker instead of guessing.
@@ -218,6 +238,7 @@ struct HomeGetButton: View {
 					_pill(String.localized("UPDATE"))
 				}
 				.buttonStyle(PressableStyle(scale: 0.94))
+				.transition(.scale(scale: 0.85).combined(with: .opacity))
 			} else {
 				Button {
 					TelegramHaptics.tap()
@@ -226,8 +247,13 @@ struct HomeGetButton: View {
 					_pill(title)
 				}
 				.buttonStyle(PressableStyle(scale: 0.94))
+				.transition(.scale(scale: 0.85).combined(with: .opacity))
 			}
 		}
+		// GET -> progress -> OPEN/UPDATE morphs with the
+		// shared spring (scale/opacity + pill colour only).
+		.wasmAnimated(title)
+		.wasmAnimated(download != nil)
 		.onAppear { _syncSignature() }
 		.onReceive(DownloadManager.shared.$downloads.dropFirst()) { _ in _syncSignature() }
 		.onReceive(AppUpdateChecker.shared.$updates.dropFirst()) { _ in _syncSignature() }
@@ -257,21 +283,22 @@ struct HomeGetButton: View {
 		HStack(spacing: 6) {
 			if _update == nil && !_isInstalled {
 				Image(systemName: "arrow.down.circle.fill")
-					.font(.wasm(style == .onImage ? .subheadline : .footnote).weight(.bold))
+					.font(.wasm(size: style == .onImage ? 17 : 13, weight: .bold))
 			}
 			Text(title)
-				.font(.wasm(style == .onImage ? .subheadline : .footnote).weight(.bold))
+				.font(.wasm(size: style == .onImage ? 17 : 13, weight: .bold))
 		}
 			.lineLimit(1)
 			.fixedSize(horizontal: true, vertical: false)
 			.foregroundStyle(_update != nil || style == .onImage ? Color.white : Color.primary)
-			.padding(.horizontal, style == .onImage ? 20 : 14)
-			.frame(minWidth: style == .onImage ? 88 : 72,
-				   minHeight: style == .onImage ? 42 : 34)
+			.padding(.horizontal, style == .onImage ? 22 : 14)
+			.frame(minWidth: style == .onImage ? 96 : 72,
+				   minHeight: style == .onImage ? 46 : 34)
 			// Row pills are flat (they scroll by the dozen);
 			// the hero pill keeps real clear glass.
 			.wasmGlassButton(tone: _update != nil ? .updateGreen : (style == .onImage ? .onDark : .adaptive),
 							 flat: style == .standard)
+			.wasmAnimated(title)
 	}
 
 	private func _primaryAction() {
@@ -285,8 +312,11 @@ struct HomeGetButton: View {
 		}
 	}
 
-	/// OPEN: private workspace first, then the app's URL schemes;
-	/// failure shows the exact reason.
+	/// OPEN via AppOpener (verified private workspace, then
+	/// the injected wasmopen- scheme, then the app's own
+	/// schemes); failure shows the exact reason. Matches are
+	/// the Library entries, so AppOpener tries the signed/PPQ
+	/// ID before the source bundleID passed as extra.
 	private func _openInstalled() {
 		guard let bundleID = app.id else { return }
 		let matches = Storage.shared.getAllApps().filter {
@@ -404,6 +434,15 @@ struct WasmGlassButton: ViewModifier {
 	/// backdrop blur pass per row, which hitches scrolling.
 	var flat: Bool = false
 
+	/// Glass Transparency slider (Settings > Appearance):
+	/// 0 frosted, 1 fully clear. Injected at the root, so
+	/// every glass button/container restyles live.
+	@Environment(\.glassClarity) private var _clarity
+
+	private var _shape: RoundedRectangle {
+		RoundedRectangle(cornerRadius: corner, style: .continuous)
+	}
+
 	func body(content: Content) -> some View {
 		if flat || !interactive {
 			// Scrolling containers (cards/rows) get a flat
@@ -412,28 +451,52 @@ struct WasmGlassButton: ViewModifier {
 			// blur+refraction pass for every visible row,
 			// which is what made browsing hitch on
 			// iPhone 12. Buttons (interactive) keep the
-			// real clear Liquid Glass below.
+			// real clear Liquid Glass below. The frost
+			// layer is a plain fill, so the slider's
+			// frosted end costs no blur pass either; at
+			// fully clear only the rim remains.
 			content
 				.foregroundStyle(tone.foreground)
-				.background(tone.wash,
-							in: RoundedRectangle(cornerRadius: corner, style: .continuous))
-				.overlay(RoundedRectangle(cornerRadius: corner, style: .continuous)
-					.strokeBorder(tone.edge, lineWidth: 0.7))
+				.background {
+					ZStack {
+						_shape.fill(Color(.systemBackground)
+							.opacity(GlassTransparency.frostOpacity(_clarity)))
+						_shape.fill(tone.wash(clarity: _clarity))
+					}
+				}
+				.overlay(_shape.strokeBorder(tone.edge(clarity: _clarity), lineWidth: 0.7))
 				.overlay(_ring)
-				.contentShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+				.contentShape(_shape)
 		} else {
 		#if compiler(>=6.2)
 		if #available(iOS 26.0, *) {
+			// Real Liquid Glass, driven continuously by
+			// the slider: `.regular` tinted towards the
+			// page colour on the frosted half, `.clear`
+			// on the clear half, and the continuous
+			// surface frost underneath either way (plain
+			// fill, no extra blur pass), so every step
+			// of the slider visibly changes the button —
+			// `.clear` alone is constant and read as a
+			// dead slider.
+			let glass: Glass = _clarity < 0.5
+				? .regular.tint(Color(.systemBackground)
+					.opacity((0.5 - _clarity) * 0.9))
+				: .clear
 			content
 				.foregroundStyle(tone.foreground)
-				.background(tone.wash,
-							in: RoundedRectangle(cornerRadius: corner, style: .continuous))
-				.glassEffect(interactive ? Glass.clear.interactive() : Glass.clear,
+				.background {
+					ZStack {
+						_shape.fill(Color(.systemBackground)
+							.opacity(tone.isSignal ? 0 : GlassTransparency.surfaceFrost(_clarity)))
+						_shape.fill(tone.wash(clarity: _clarity))
+					}
+				}
+				.glassEffect(interactive ? glass.interactive() : glass,
 							 in: .rect(cornerRadius: corner))
-				.overlay(RoundedRectangle(cornerRadius: corner, style: .continuous)
-					.strokeBorder(tone.edge, lineWidth: 0.7))
+				.overlay(_shape.strokeBorder(tone.edge(clarity: _clarity), lineWidth: 0.7))
 				.overlay(_ring)
-				.contentShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+				.contentShape(_shape)
 		} else { _material(content) }
 		#else
 		_material(content)
@@ -444,8 +507,7 @@ struct WasmGlassButton: ViewModifier {
 	@ViewBuilder
 	private var _ring: some View {
 		if emphasized {
-			RoundedRectangle(cornerRadius: corner, style: .continuous)
-				.strokeBorder(tone.foreground.opacity(0.55), lineWidth: 1.5)
+			_shape.strokeBorder(tone.foreground.opacity(0.55), lineWidth: 1.5)
 		}
 	}
 
@@ -454,16 +516,15 @@ struct WasmGlassButton: ViewModifier {
 			.foregroundStyle(tone.foreground)
 			.background {
 				ZStack {
-					RoundedRectangle(cornerRadius: corner, style: .continuous)
-						.fill(.ultraThinMaterial)
-					RoundedRectangle(cornerRadius: corner, style: .continuous)
-						.fill(tone.wash)
+					if let material = GlassTransparency.material(_clarity) {
+						_shape.fill(material)
+					}
+					_shape.fill(tone.wash(clarity: _clarity))
 				}
 			}
-			.overlay(RoundedRectangle(cornerRadius: corner, style: .continuous)
-				.strokeBorder(tone.edge, lineWidth: 0.7))
+			.overlay(_shape.strokeBorder(tone.edge(clarity: _clarity), lineWidth: 0.7))
 			.overlay(_ring)
-			.contentShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+			.contentShape(_shape)
 	}
 }
 
@@ -500,10 +561,11 @@ struct WasmGlassActionStyle: ButtonStyle {
 			.padding(.horizontal, padded ? 16 : 0)
 			.padding(.vertical, padded ? 10 : 0)
 			.wasmGlassButton(corner: corner, emphasized: emphasized, tone: tone)
+			// No press scale/opacity animation (post-v6.8:
+			// the shared motion pass is off app-wide, see
+			// WasmMotion.swift). Disabled dimming stays —
+			// it is state, not motion.
 			.opacity(_isEnabled ? 1 : 0.35)
-			.scaleEffect(configuration.isPressed ? 0.97 : 1)
-			.animation(.spring(response: 0.28, dampingFraction: 0.7),
-					   value: configuration.isPressed)
 	}
 }
 
@@ -527,14 +589,26 @@ struct ClearGlassCircle: ViewModifier {
 	var interactive: Bool = true
 	var tone: WasmGlassTone = .adaptive
 
+	@Environment(\.glassClarity) private var _clarity
+
 	func body(content: Content) -> some View {
 		#if compiler(>=6.2)
 		if #available(iOS 26.0, *) {
+			let glass: Glass = _clarity < 0.5
+				? .regular.tint(Color(.systemBackground)
+					.opacity((0.5 - _clarity) * 0.9))
+				: .clear
 			content
 				.foregroundStyle(tone.foreground)
-				.background(tone.wash, in: Circle())
-				.glassEffect(interactive ? Glass.clear.interactive() : Glass.clear, in: .circle)
-				.overlay(Circle().strokeBorder(tone.edge, lineWidth: 0.7))
+				.background {
+					ZStack {
+						Circle().fill(Color(.systemBackground)
+							.opacity(GlassTransparency.surfaceFrost(_clarity)))
+						Circle().fill(tone.wash(clarity: _clarity))
+					}
+				}
+				.glassEffect(interactive ? glass.interactive() : glass, in: .circle)
+				.overlay(Circle().strokeBorder(tone.edge(clarity: _clarity), lineWidth: 0.7))
 		} else { _material(content) }
 		#else
 		_material(content)
@@ -545,11 +619,13 @@ struct ClearGlassCircle: ViewModifier {
 			.foregroundStyle(tone.foreground)
 			.background {
 				ZStack {
-					Circle().fill(.ultraThinMaterial)
-					Circle().fill(tone.wash)
+					if let material = GlassTransparency.material(_clarity) {
+						Circle().fill(material)
+					}
+					Circle().fill(tone.wash(clarity: _clarity))
 				}
 			}
-			.overlay(Circle().strokeBorder(tone.edge, lineWidth: 0.7))
-			.shadow(color: .black.opacity(0.12), radius: 8, y: 4)
+			.overlay(Circle().strokeBorder(tone.edge(clarity: _clarity), lineWidth: 0.7))
+			.shadow(color: .black.opacity(0.12 * GlassTransparency.edgeScale(_clarity)), radius: 8, y: 4)
 	}
 }

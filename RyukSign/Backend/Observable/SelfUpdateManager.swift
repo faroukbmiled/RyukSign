@@ -97,6 +97,7 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		static let pendingVersion = "wasm.selfUpdate.pendingVersion"
 		static let pendingNotes = "wasm.selfUpdate.pendingNotes"
 		static let preDownload = "wasm.selfUpdate.preDownload"
+		static let releasesETag = "wasm.selfUpdate.releasesETag"
 	}
 
 	private var _continuations: [Int: CheckedContinuation<URL, Error>] = [:]
@@ -137,6 +138,24 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 	/// session: foreground polling must not reopen it every cycle.
 	/// A newer release still auto-opens.
 	private var _dismissedPromptTag: String?
+	/// GitHub said 403/429 with no quota left: fast polling pauses
+	/// until the reset time instead of hammering the API every
+	/// minute and keeping the limit exhausted. Guarded by
+	/// _downloadLock because the fetch itself runs off-main.
+	private var _rateLimitedUntil: Date?
+
+	private var _isRateLimitedNow: Bool {
+		_downloadLock.lock()
+		defer { _downloadLock.unlock() }
+		guard let until = _rateLimitedUntil else { return false }
+		return Date() < until
+	}
+
+	private func _noteRateLimit(until: Date) {
+		_downloadLock.lock()
+		_rateLimitedUntil = until
+		_downloadLock.unlock()
+	}
 
 	private override init() {
 		super.init()
@@ -224,18 +243,29 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		await check(autoPrompt: true)
 	}
 
-	/// While the app stays open, keep watching for a release
-	/// published mid-session: the floating update card opens by
-	/// itself, no close/reopen needed. Polls every 3 minutes and
-	/// only prompts while the app is actually in the foreground.
+	/// While the process stays alive, keep watching for a release
+	/// published mid-session, ticking every 60 seconds. The request
+	/// is conditional (ETag), so an unchanged answer is a 304 that
+	/// GitHub does not count against the unauthenticated rate limit.
+	/// Foreground: the floating update card opens by itself, no
+	/// close/reopen needed. Background/inactive but still alive
+	/// (recently backgrounded, a download/audio session holding the
+	/// process, …): post the local notification instead, when the
+	/// background-notification toggles allow it. When keep-alive is
+	/// running its own loop owns the background tick, so this loop
+	/// stands down there instead of double-checking.
 	@MainActor
 	func watchWhileOpen() async {
 		while !Task.isCancelled {
-			try? await Task.sleep(nanoseconds: 180_000_000_000)
-			guard !Task.isCancelled, isAutoCheckEnabled,
-			      UIApplication.shared.applicationState == .active
+			try? await Task.sleep(nanoseconds: 60_000_000_000)
+			guard !Task.isCancelled, isAutoCheckEnabled, !_isRateLimitedNow
 			else { continue }
-			await check(autoPrompt: true)
+			if UIApplication.shared.applicationState == .active {
+				await check(autoPrompt: true)
+			} else if UpdateNotifications.backgroundChecksEnabled,
+			          !BackgroundKeepAlive.shared.isRunning {
+				await checkInBackground()
+			}
 		}
 	}
 
@@ -358,7 +388,7 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 	func promptFromNotification() async {
 		await check()
 		hiddenRelease = nil
-		prompted = available ?? latest
+		prompted = available
 	}
 
 	/// Background wake: same fork-release check, but the local
@@ -366,7 +396,7 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 	/// (the caller already gates on the background toggle).
 	@MainActor
 	func checkInBackground() async {
-		guard isAutoCheckEnabled else { return }
+		guard isAutoCheckEnabled, !_isRateLimitedNow else { return }
 		await check()
 		guard let available, UpdateNotifications.isEnabled else { return }
 		let defaults = UserDefaults.standard
@@ -395,9 +425,14 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		defer { isChecking = false }
 
 		do {
-			let releases = try await fetchReleases(page: 1)
-			latest = releases.first { $0.downloadURL != nil } ?? releases.first
-			latestSemver = releases.first { $0.isSemver && !$0.isPrerelease }
+			// Nil means GitHub answered 304 Not Modified: the
+			// releases we already hold are still current, so keep
+			// latest/available as they are and still run the
+			// prompt/pre-download logic below.
+			if let releases = try await _fetchLatestForCheck() {
+				latest = releases.first { $0.downloadURL != nil } ?? releases.first
+				latestSemver = releases.first { $0.isSemver && !$0.isPrerelease }
+			}
 			UserDefaults.standard.set(Date(), forKey: Keys.lastCheck)
 			recomputeAvailable()
 			maybePreDownload()
@@ -447,6 +482,17 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		guard Self.isSemver(Bundle.main.version) else { available = nil; return }
 		let isNewer = SelfUpdateManager.compare(candidate.version, Bundle.main.version) == .orderedDescending
 		available = isNewer ? candidate : nil
+		if !isNewer {
+			// Already on this version (or newer): never keep showing
+			// its update card/pill after a successful update.
+			if let prompted, SelfUpdateManager.compare(prompted.version, Bundle.main.version) != .orderedDescending {
+				self.prompted = nil
+			}
+			if let hiddenRelease, SelfUpdateManager.compare(hiddenRelease.version, Bundle.main.version) != .orderedDescending {
+				self.hiddenRelease = nil
+			}
+			_dismissedPromptTag = candidate.tag
+		}
 	}
 
 	static func parseBuildDate(_ raw: String) -> Date? {
@@ -542,26 +588,89 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 
 	// MARK: - Releases fetch (paginated)
 
+	/// Full page for All Versions: always unconditional, so
+	/// pagination sees the real list. Cache is bypassed — a stale
+	/// URLCache copy must never hide a just-published release.
 	func fetchReleases(page: Int) async throws -> [SelfUpdateRelease] {
+		let result = try await _requestReleases(page: page, perPage: _perPage, etag: nil, timeout: 20)
+		return result.releases ?? []
+	}
+
+	/// The update check's own fetch: only the newest few releases
+	/// (the check needs the latest, not the archive), cache
+	/// bypassed, and conditional on the stored ETag so the
+	/// 60-second polling tick is normally a 304 — which GitHub
+	/// does not count against the 60/hour unauthenticated limit.
+	/// Returns nil on 304 (unchanged). The ETag is only sent when
+	/// this process already holds the releases it describes: after
+	/// a relaunch `latest` is empty, so the first check fetches
+	/// for real instead of trusting a 304 against nothing.
+	@MainActor
+	private func _fetchLatestForCheck() async throws -> [SelfUpdateRelease]? {
+		let etag = latest != nil
+			? UserDefaults.standard.string(forKey: Keys.releasesETag)
+			: nil
+		let result = try await _requestReleases(page: 1, perPage: 10, etag: etag, timeout: 10)
+		if let newETag = result.etag {
+			UserDefaults.standard.set(newETag, forKey: Keys.releasesETag)
+		}
+		return result.releases
+	}
+
+	/// One releases request. `releases` is nil exactly when GitHub
+	/// answered 304 to the conditional request. A 403/429 with the
+	/// quota exhausted records the reset time so fast polling
+	/// backs off instead of keeping the limit pinned at zero.
+	private func _requestReleases(
+		page: Int, perPage: Int, etag: String?, timeout: TimeInterval
+	) async throws -> (releases: [SelfUpdateRelease]?, etag: String?) {
 		var comps = URLComponents(string: "https://api.github.com/repos/\(_repo)/releases")!
 		comps.queryItems = [
-			URLQueryItem(name: "per_page", value: String(_perPage)),
+			URLQueryItem(name: "per_page", value: String(perPage)),
 			URLQueryItem(name: "page", value: String(page))
 		]
-		var request = URLRequest(url: comps.url!, timeoutInterval: 20)
+		var request = URLRequest(url: comps.url!, timeoutInterval: timeout)
+		request.cachePolicy = .reloadIgnoringLocalCacheData
 		request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+		if let etag {
+			request.setValue(etag, forHTTPHeaderField: "If-None-Match")
+		}
 		if let token = GitHubTokenStore.token {
 			request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
 		}
 
 		let (data, response) = try await URLSession.shared.data(for: request)
-		guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-			throw NSError(domain: "SelfUpdate", code: (response as? HTTPURLResponse)?.statusCode ?? -1,
+		guard let http = response as? HTTPURLResponse else {
+			throw NSError(domain: "SelfUpdate", code: -1,
+						  userInfo: [NSLocalizedDescriptionKey: String.localized("Couldn't reach GitHub releases.")])
+		}
+		if http.statusCode == 304 {
+			return (nil, http.value(forHTTPHeaderField: "ETag") ?? etag)
+		}
+		guard (200..<300).contains(http.statusCode) else {
+			if http.statusCode == 403 || http.statusCode == 429 {
+				_noteRateLimitIfExhausted(http)
+			}
+			throw NSError(domain: "SelfUpdate", code: http.statusCode,
 						  userInfo: [NSLocalizedDescriptionKey: String.localized("Couldn't reach GitHub releases.")])
 		}
 
 		let raw = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] ?? []
-		return raw.compactMap(Self.parse)
+		return (raw.compactMap(Self.parse), http.value(forHTTPHeaderField: "ETag"))
+	}
+
+	private func _noteRateLimitIfExhausted(_ http: HTTPURLResponse) {
+		let remaining = http.value(forHTTPHeaderField: "X-RateLimit-Remaining")
+		guard http.statusCode == 429 || remaining == "0" else { return }
+		if let retryAfter = http.value(forHTTPHeaderField: "Retry-After"),
+		   let seconds = TimeInterval(retryAfter) {
+			_noteRateLimit(until: Date(timeIntervalSinceNow: seconds))
+		} else if let reset = http.value(forHTTPHeaderField: "X-RateLimit-Reset"),
+		          let epoch = TimeInterval(reset) {
+			_noteRateLimit(until: Date(timeIntervalSince1970: epoch))
+		} else {
+			_noteRateLimit(until: Date(timeIntervalSinceNow: 5 * 60))
+		}
 	}
 
 	private static func parse(_ json: [String: Any]) -> SelfUpdateRelease? {

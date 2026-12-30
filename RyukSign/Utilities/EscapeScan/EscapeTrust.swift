@@ -112,7 +112,7 @@ enum EscapeTrust {
 	private static func _bundledFingerprints() async -> Set<EscapeFingerprint> {
 		var fingerprints = pastGuards
 
-		if let guardURL = Bundle.main.url(forResource: "SandboxEscapeBlock", withExtension: "dylib") {
+		if let guardURL = BundledDylib.url(named: "SandboxEscapeBlock.dylib") {
 			fingerprints.formUnion(EscapeScanner.fingerprints(of: guardURL))
 		}
 

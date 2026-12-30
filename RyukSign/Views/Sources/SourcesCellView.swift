@@ -107,6 +107,9 @@ extension SourcesCellView {
 					subtitle: _host,
 					iconUrl: source.iconURL
 				)
+				if _sourceIdentifier == BuiltInSources.tryBoxIdentifier {
+					NewTag(setting: "sources.tryBox")
+				}
 				if let _badge {
 					Image(systemName: _badge)
 						.font(.wasm(.caption))

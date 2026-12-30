@@ -21,6 +21,21 @@ private extension EnvironmentValues {
 }
 
 extension TabEnum {
+	/// Extra bottom clearance past the system's own tab-bar
+	/// safe area. On iOS 26 the floating glass bar (plus the
+	/// separate circle beside it) overlays content by
+	/// design, and the last rows/buttons ended up covered
+	/// by it with nowhere left to scroll; pre-26 the docked
+	/// bar only needs breathing room. iPad's sidebar needs
+	/// none. Applied as a bottom safe-area inset on every
+	/// tab page, so scroll views gain the matching content
+	/// inset and fixed bottom bars sit clear of the bar.
+	static var tabBarBottomClearance: CGFloat {
+		guard TabBarPreferences.isPhone else { return 0 }
+		if #available(iOS 26.0, *) { return 18 }
+		return 10
+	}
+
 	@ViewBuilder
 	func barPage(sizeClass: UserInterfaceSizeClass?) -> some View {
 		// No floating tab ever: every visible tab (six maximum)
@@ -28,6 +43,9 @@ extension TabEnum {
 		Self.view(for: self)
 			.environment(\.horizontalSizeClass, sizeClass)
 			.background { HomeTabLongPressSetup() }
+			.safeAreaInset(edge: .bottom, spacing: 0) {
+				Color.clear.frame(height: Self.tabBarBottomClearance)
+			}
 	}
 
 	var sheetPage: some View {
@@ -78,6 +96,8 @@ private struct TabPageSetup: UIViewRepresentable {
 	final class SetupView: UIView {
 		private weak var _container: UIViewController?
 		private var _changes: AnyCancellable?
+		private var _glassChanges: AnyCancellable?
+		private var _lastClarity: Double?
 
 		override func didMoveToWindow() {
 			super.didMoveToWindow()
@@ -96,6 +116,17 @@ private struct TabPageSetup: UIViewRepresentable {
 			_changes = TabBarPreferences.shared.objectWillChange
 				.receive(on: DispatchQueue.main)
 				.sink { [weak self] in self?._updateBar() }
+			// Glass Transparency slider: restyle the native
+			// bar live while the user drags it in Settings.
+			// Guarded on the value actually changing, since
+			// defaults change for many unrelated reasons.
+			_glassChanges = NotificationCenter.default
+				.publisher(for: UserDefaults.didChangeNotification)
+				.receive(on: DispatchQueue.main)
+				.sink { [weak self] _ in
+					guard let self, GlassTransparency.stored != self._lastClarity else { return }
+					self._updateBar()
+				}
 		}
 
 		override func traitCollectionDidChange(_ previous: UITraitCollection?) {
@@ -105,12 +136,72 @@ private struct TabPageSetup: UIViewRepresentable {
 
 
 		/// The bar is the stock system bar again; clear any size-class
-		/// override an older build left on it.
+		/// override an older build left on it, keep its items
+		/// evenly spaced, and apply the Glass Transparency
+		/// slider to it.
 		private func _updateBar() {
-			guard #available(iOS 17.0, *), let bar = _container?.tabBarController?.tabBar else { return }
-			if bar.traitOverrides.contains(UITraitHorizontalSizeClass.self) {
+			guard let bar = _container?.tabBarController?.tabBar else { return }
+			if #available(iOS 17.0, *), bar.traitOverrides.contains(UITraitHorizontalSizeClass.self) {
 				bar.traitOverrides.remove(UITraitHorizontalSizeClass.self)
 			}
+
+			// Even icon spacing at every tab count: items
+			// share the bar's width equally instead of
+			// clustering around their intrinsic widths
+			// (the crowded/overlapping look with five tabs
+			// plus the separate circle).
+			bar.itemPositioning = .fill
+			bar.itemWidth = 0
+			bar.itemSpacing = 0
+
+			_applyGlass(to: bar)
+		}
+
+		/// Glass Transparency for the native bar. iOS 26+
+		/// keeps its real Liquid Glass (assigning a
+		/// UITabBarAppearance there replaces the glass with
+		/// a flat material bar): the slider's frosted half
+		/// lays a page-coloured wash over the glass, and
+		/// from the default clarity up the wash is gone, so
+		/// the top end is the system's own fully clear
+		/// glass with nothing added. Before iOS 26 there is
+		/// no glass to preserve, so the appearance itself
+		/// carries the slider: material blur + wash,
+		/// thinning to fully transparent at the top end.
+		private func _applyGlass(to bar: UITabBar) {
+			let clarity = GlassTransparency.stored
+			_lastClarity = clarity
+
+			if #available(iOS 26.0, *) {
+				let frost = GlassTransparency.frostOpacity(clarity)
+				if frost > 0.01 {
+					let wash = UIColor.systemBackground.withAlphaComponent(CGFloat(frost))
+					bar.backgroundColor = wash
+					bar.barTintColor = wash
+				} else {
+					bar.backgroundColor = .clear
+					bar.barTintColor = nil
+				}
+				return
+			}
+
+			let appearance = UITabBarAppearance()
+			if let blur = GlassTransparency.blurStyle(clarity) {
+				appearance.configureWithDefaultBackground()
+				appearance.backgroundEffect = UIBlurEffect(style: blur)
+				appearance.backgroundColor = UIColor.systemBackground
+					.withAlphaComponent(CGFloat((1 - clarity) * 0.45))
+				appearance.shadowColor = UIColor.separator.withAlphaComponent(0.5)
+			} else {
+				// Fully clear end of the slider.
+				appearance.configureWithTransparentBackground()
+				appearance.backgroundColor = .clear
+				appearance.shadowColor = .clear
+			}
+			bar.standardAppearance = appearance
+			bar.scrollEdgeAppearance = appearance
+			bar.backgroundColor = .clear
+			bar.barTintColor = nil
 		}
 
 	}

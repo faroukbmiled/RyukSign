@@ -56,7 +56,6 @@ struct DownloadHeaderView: View {
                     )
                 }
             }
-            .animation(.spring(response: 0.35, dampingFraction: 0.85), value: viewState)
         }
     }
 }
@@ -86,10 +85,8 @@ struct MinimizedDownloadHeader: View {
             Spacer()
 
             Button {
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
                     viewState = .collapsed
                     savedState = .collapsed
-                }
             } label: {
                 Image(systemName: "chevron.down")
                     .accessibilityLabel(String.localized("Hide Details"))
@@ -104,7 +101,6 @@ struct MinimizedDownloadHeader: View {
         .clipShape(Capsule())
         .padding(.horizontal)
         .contentShape(Rectangle())
-        .offset(y: dragOffset)
         .gesture(
             DragGesture(minimumDistance: 1)
                 .onChanged { value in
@@ -113,13 +109,11 @@ struct MinimizedDownloadHeader: View {
                     }
                 }
                 .onEnded { value in
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
                         if value.translation.height > 15 {
                             viewState = .collapsed
                             savedState = .collapsed
                         }
                         dragOffset = 0
-                    }
                 }
         )
         .onAppear {
@@ -172,10 +166,8 @@ struct CollapsedDownloadHeader: View {
 
             HStack(spacing: 8) {
                 Button {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
                         viewState = .minimized
                         savedState = .minimized
-                    }
                 } label: {
                     Image(systemName: "chevron.up.circle.fill")
                         .accessibilityLabel(String.localized("Hide Details"))
@@ -185,10 +177,8 @@ struct CollapsedDownloadHeader: View {
                 .buttonStyle(.borderless)
                 
                 Button {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
                         viewState = .expanded
                         savedState = .expanded
-                    }
                 } label: {
                     Image(systemName: "chevron.down.circle.fill")
                         .accessibilityLabel(String.localized("Show Details"))
@@ -204,14 +194,12 @@ struct CollapsedDownloadHeader: View {
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .padding(.horizontal)
         .contentShape(Rectangle())
-        .offset(y: dragOffset)
         .gesture(
             DragGesture(minimumDistance: 1)
                 .onChanged { value in
                     dragOffset = max(-100, min(100, value.translation.height))
                 }
                 .onEnded { value in
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
                         if value.translation.height < -15 {
                             viewState = .minimized
                             savedState = .minimized
@@ -220,7 +208,6 @@ struct CollapsedDownloadHeader: View {
                             savedState = .expanded
                         }
                         dragOffset = 0
-                    }
                 }
         )
         .onAppear {
@@ -284,9 +271,7 @@ struct ExpandedDownloadHeader: View {
 
 					if !showAllDownloads {
 						Button {
-							withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
 								showAllDownloads = true
-							}
 						} label: {
 							HStack {
 								Image(systemName: "chevron.down")
@@ -310,16 +295,10 @@ struct ExpandedDownloadHeader: View {
 						VStack(spacing: 8) {
 							ForEach(downloads.dropFirst(), id: \.id) { download in
 								DownloadItemView(download: download)
-									.transition(.asymmetric(
-										insertion: .push(from: .top).combined(with: .opacity),
-										removal: .push(from: .bottom).combined(with: .opacity)
-									))
 							}
 							
 							Button {
-								withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
 									showAllDownloads = false
-								}
 							} label: {
 								HStack {
 									Image(systemName: "chevron.up")
@@ -351,7 +330,6 @@ struct ExpandedDownloadHeader: View {
 			}
 		}
         .contentShape(Rectangle())
-        .offset(y: dragOffset)
         .gesture(
             DragGesture(minimumDistance: 1)
                 .onChanged { value in
@@ -360,16 +338,13 @@ struct ExpandedDownloadHeader: View {
                     }
                 }
                 .onEnded { value in
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
                         if value.translation.height < -15 {
                             viewState = .collapsed
                             savedState = .collapsed
                         }
                         dragOffset = 0
-                    }
                 }
         )
-		.animation(.spring(response: 0.3, dampingFraction: 0.8), value: showAllDownloads)
 		.onAppear {
 			model.bind(to: downloads)
 		}

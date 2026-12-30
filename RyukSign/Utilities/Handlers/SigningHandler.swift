@@ -115,7 +115,8 @@ final class SigningHandler: NSObject {
 			}
 			appIcon = nil
 			_options.removeFiles = _options.removeFiles.filter {
-				!["Assets.car", "Info.plist"].contains($0)
+				!["Assets.car", "Info.plist", "FilePickerFix.dylib", "SandboxEscapeBlock.dylib",
+				  "Frameworks/FilePickerFix.dylib", "Frameworks/SandboxEscapeBlock.dylib"].contains($0)
 					&& !$0.hasPrefix("AppIcon")
 					&& !$0.hasPrefix("Wasm")
 			}
@@ -135,21 +136,16 @@ final class SigningHandler: NSObject {
 		// the final signed bundle ID, so AppOpener can launch
 		// this exact copy through public UIApplication.open
 		// even if the app ships no scheme and iOS refuses the
-		// private workspace call. Respect an explicit removal.
-		if !isSelf, !_options.removeURLScheme,
-		   !(_options.infoPlistRemovals ?? []).contains("CFBundleURLTypes"),
-		   let finalID = infoDictionary["CFBundleIdentifier"] as? String, !finalID.isEmpty {
-			let scheme = AppOpener.openScheme(for: finalID)
-			var types = (infoDictionary["CFBundleURLTypes"] as? [[String: Any]]) ?? []
-			let declared = types.flatMap { ($0["CFBundleURLSchemes"] as? [String]) ?? [] }
-			if !declared.contains(scheme) {
-				types.append([
-					"CFBundleURLName": finalID,
-					"CFBundleURLSchemes": [scheme],
-				])
-				infoDictionary["CFBundleURLTypes"] = types
-				try infoDictionary.write(to: movedAppPath.appendingPathComponent("Info.plist"))
-			}
+		// private workspace call. This runs on every signing
+		// path (manual, library re-sign, batch, auto, held,
+		// self-update's non-self apps) because they all funnel
+		// through here, and it is NOT skipped for
+		// removeURLScheme / a CFBundleURLTypes removal: those
+		// strip the app's own schemes in _modifyDict above,
+		// and our per-app scheme is unique, so re-adding only
+		// it keeps OPEN working without reviving the originals.
+		if !isSelf {
+			try _ensureOpenScheme(in: infoDictionary, at: movedAppPath)
 		}
 
 		if isSelf {
@@ -201,7 +197,10 @@ final class SigningHandler: NSObject {
 		// guard) an earlier sign injected when their option has
 		// since been turned off. With nothing to do it returns
 		// without touching the bundle.
-		try await _inject(for: movedAppPath, with: _options)
+		try await _inject(for: movedAppPath, with: _options, isSelf: isSelf)
+		if isSelf {
+			_restoreBundledDylibs(in: movedAppPath)
+		}
 		
 		if _options.escapeScan {
 			try await EscapeScanGate.review(movedAppPath, appName: _options.appName ?? _app.name ?? movedAppPath.lastPathComponent, bundleIdentifier: _originalBundleIdentifier ?? _app.originalIdentifier ?? _app.identifier, review: _escapeReview)
@@ -222,7 +221,18 @@ final class SigningHandler: NSObject {
 			try await _isolateKeychainGroups(for: movedAppPath)
 		}
 
-		let handler = ZsignHandler(appUrl: movedAppPath, options: _options, cert: appCertificate)
+		// Final OPEN guarantee, re-read from disk right before
+		// signing: whatever the icon/name/file-removal/tweak
+		// steps above did to Info.plist, the copy that gets
+		// signed declares the scheme for its on-disk bundle ID.
+		if !isSelf,
+		   let finalInfo = NSDictionary(
+			contentsOf: movedAppPath.appendingPathComponent("Info.plist")
+		   )?.mutableCopy() as? NSMutableDictionary {
+			try _ensureOpenScheme(in: finalInfo, at: movedAppPath)
+		}
+
+		let handler = ZsignHandler(appUrl: movedAppPath, options: _options, cert: appCertificate, isSelfBundle: isSelf)
 		try await handler.disinject()
 		
 		if
@@ -307,6 +317,60 @@ final class SigningHandler: NSObject {
 }
 
 extension SigningHandler {
+	/// Declares AppOpener's unique scheme for the bundle ID
+	/// currently in this Info.plist, preserving the app's own
+	/// URL types and dropping stale wasmopen- schemes left by
+	/// an earlier sign under a different ID (re-sign with a new
+	/// PPQ/custom ID would otherwise accumulate them, and the
+	/// old one would open this copy under the wrong identity).
+	/// Parsed element-wise: the plist bridges to
+	/// NSArray/NSDictionary, and a deep cast to
+	/// [[String: Any]] failing must not wipe the app's own
+	/// schemes by overwriting CFBundleURLTypes with only ours.
+	private func _ensureOpenScheme(in infoDictionary: NSMutableDictionary, at app: URL) throws {
+		guard let finalID = infoDictionary["CFBundleIdentifier"] as? String, !finalID.isEmpty else {
+			SigningLog.shared.error("OPEN scheme not declared: Info.plist has no CFBundleIdentifier")
+			return
+		}
+		let scheme = AppOpener.openScheme(for: finalID)
+		var types: [Any] = []
+		var declared = false
+		var changed = false
+		for entry in (infoDictionary["CFBundleURLTypes"] as? [Any]) ?? [] {
+			guard let type = entry as? [String: Any] else {
+				types.append(entry)
+				continue
+			}
+			let schemes = ((type["CFBundleURLSchemes"] as? [Any]) ?? [])
+				.compactMap { $0 as? String }
+			let kept = schemes.filter {
+				!$0.lowercased().hasPrefix("wasmopen-") || $0.lowercased() == scheme
+			}
+			if kept.contains(where: { $0.lowercased() == scheme }) { declared = true }
+			if kept.count != schemes.count { changed = true }
+			if kept.isEmpty { continue }
+			if kept.count == schemes.count {
+				types.append(entry)
+			} else {
+				var copy = type
+				copy["CFBundleURLSchemes"] = kept
+				types.append(copy)
+			}
+		}
+		if !declared {
+			types.append([
+				"CFBundleTypeRole": "Editor",
+				"CFBundleURLName": finalID,
+				"CFBundleURLSchemes": [scheme],
+			])
+			changed = true
+		}
+		guard changed else { return }
+		infoDictionary["CFBundleURLTypes"] = types
+		try infoDictionary.write(to: app.appendingPathComponent("Info.plist"))
+		SigningLog.shared.info("OPEN scheme \(scheme) declared for \(finalID)")
+	}
+
 	private func _mergeEntitlements(for app: URL) throws {
 		guard
 			_options.appEntitlementsFile == nil,
@@ -671,9 +735,37 @@ extension SigningHandler {
 		}
 	}
 	
-	private func _inject(for app: URL, with options: Options) async throws {
-		let handler = TweakHandler(app: app, options: options)
+	private func _inject(for app: URL, with options: Options, isSelf: Bool) async throws {
+		let handler = TweakHandler(app: app, options: options, isSelfBundle: isSelf)
 		try await handler.getInputFiles()
+	}
+
+	/// A WasmSign copy signed by an older build may arrive here with
+	/// its bundled fixes already stripped from the root (the old
+	/// tweak pass deleted/relocated them). Put back any that the
+	/// running app still has, in both places the build embeds them,
+	/// so the newly signed copy can find them again.
+	private func _restoreBundledDylibs(in app: URL) {
+		for name in ["FilePickerFix.dylib", "SandboxEscapeBlock.dylib"] {
+			guard let source = BundledDylib.url(named: name) else { continue }
+			for directory in [app, app.appendingPathComponent("Frameworks")] {
+				let destination = directory.appendingPathComponent(name)
+				// Keep any non-empty copy already in the bundle:
+				// during a self-update it may be NEWER than the
+				// running app's. Only a missing or empty (stripped/
+				// truncated) copy is restored.
+				let existingSize = (try? _fileManager.attributesOfItem(atPath: destination.path))?[.size] as? NSNumber
+				guard (existingSize?.intValue ?? 0) == 0 else { continue }
+				do {
+					try _fileManager.createDirectoryIfNeeded(at: directory)
+					try? _fileManager.removeItem(at: destination)
+					try _fileManager.copyItem(at: source, to: destination)
+					SigningLog.shared.info("Restored bundled \(name) to \(directory.lastPathComponent == "Frameworks" ? "Frameworks/" : "bundle root")")
+				} catch {
+					SigningLog.shared.error("Could not restore bundled \(name): \(error.localizedDescription)")
+				}
+			}
+		}
 	}
 	
 	private func _locateMachosAndChangeToSDK26(for app: URL) async throws {

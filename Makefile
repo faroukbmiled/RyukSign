@@ -38,6 +38,17 @@ $(SCHEMES):
 
 	mv "$(APP)/$@.app" "$(STAGE)/Payload/$@.app"
 
+	# Bundled fixes must ship in BOTH the bundle root and Frameworks/:
+	# self-signing once stripped/relocated the root copy and the app
+	# then failed every sign with "Missing file: FilePickerFix.dylib".
+	@for dylib in FilePickerFix.dylib SandboxEscapeBlock.dylib; do \
+	    for dir in "$(STAGE)/Payload/$@.app" "$(STAGE)/Payload/$@.app/Frameworks"; do \
+	        test -s "$$dir/$$dylib" || { echo "error: $$dylib missing from $$dir" >&2; exit 1; }; \
+	    done; \
+	done
+	@echo "Bundled dylibs verified in bundle root and Frameworks/"
+	python3 scripts/verify-bundled-dylibs.py "$(STAGE)/Payload/$@.app"
+
 	chmod -R 0755 "$(STAGE)/Payload/$@.app"
 	codesign --force --sign - --timestamp=none "$(STAGE)/Payload/$@.app"
 
@@ -46,6 +57,16 @@ $(SCHEMES):
 	
 	mkdir -p packages
 	zip -r9 "packages/WasmSign.ipa" Payload
+
+	@for entry in \
+	    "Payload/$@.app/FilePickerFix.dylib" \
+	    "Payload/$@.app/Frameworks/FilePickerFix.dylib" \
+	    "Payload/$@.app/SandboxEscapeBlock.dylib" \
+	    "Payload/$@.app/Frameworks/SandboxEscapeBlock.dylib"; do \
+	    unzip -l "packages/WasmSign.ipa" "$$entry" >/dev/null 2>&1 \
+	        || { echo "error: $$entry missing from packages/WasmSign.ipa" >&2; exit 1; }; \
+	done
+	@echo "Bundled dylibs verified inside packages/WasmSign.ipa"
 
 maccatalyst:
 	xcodebuild \

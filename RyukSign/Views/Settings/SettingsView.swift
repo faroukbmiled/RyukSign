@@ -116,7 +116,7 @@ struct SettingsView: View {
         }
         .listStyle(.insetGrouped)
         .environment(\.defaultMinListRowHeight, 44)
-        .animation(.snappy, value: _search.isEmpty)
+        .wasmAnimated(_search.isEmpty)
         .toolbar {
             if let onClose {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -381,36 +381,4 @@ extension SettingsView {
         }
     }
     
-}
-
-
-// MARK: - v6.7 animation helpers (referenced by Settings/Signing views)
-extension View {
-    func wasmAnimated<V: Equatable>(_ value: V) -> some View {
-        animation(.snappy, value: value)
-    }
-    func wasmRowAppear() -> some View {
-        modifier(WasmRowAppearModifier())
-    }
-}
-private struct WasmRowAppearModifier: ViewModifier {
-    @State private var _appeared = false
-    func body(content: Content) -> some View {
-        content
-            .opacity(_appeared ? 1 : 0)
-            .offset(y: _appeared ? 0 : 6)
-            .onAppear { withAnimation(.snappy) { _appeared = true } }
-    }
-}
-
-struct WasmPressButtonStyle: ButtonStyle {
-    var scale: CGFloat = 0.96
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? scale : 1)
-            .animation(.snappy, value: configuration.isPressed)
-    }
-}
-extension ButtonStyle where Self == WasmPressButtonStyle {
-    static func wasmPress(scale: CGFloat = 0.96) -> Self { WasmPressButtonStyle(scale: scale) }
 }

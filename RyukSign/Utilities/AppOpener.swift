@@ -2,24 +2,41 @@
 //  AppOpener.swift
 //  WasmSign
 //
-//  OPEN that actually opens — the same mechanism Feather /
-//  RyukSign use: LSApplicationWorkspace's private
-//  openApplicationWithBundleID: with the EXACT installed
-//  bundle ID (signed/PPQ ID first, never the source ID).
-//  That call is not guaranteed on current iOS and can report
-//  success without launching, so it is not trusted alone.
-//  Fallback chain, most reliable first:
-//  1. our own unique scheme, injected into the app's
+//  OPEN that actually opens. No single route is trustworthy on
+//  current iOS, so every route is tried, most exact first, and
+//  a route only counts when iOS confirms it:
+//
+//  1. Our own unique scheme, injected into the app's
 //     Info.plist at signing time (wasmopen-<bundle-id>):
 //     public UIApplication.open, system-confirmed, works
 //     even when the app declares no scheme of its own and
-//     opens the signed copy, not an App Store duplicate
-//  2. private workspace open by exact installed ID
-//  3. the app's own URL schemes from its Library Info.plist
-//  Failure reports the exact reason instead of failing silently.
+//     opens the signed copy, not an App Store duplicate.
+//     Both the scheme derived from each installed ID and
+//     any wasmopen- scheme actually declared in the Library
+//     copy's Info.plist are tried, so a stale database ID
+//     cannot break it. UIApplication.open needs no
+//     LSApplicationQueriesSchemes entry (that key only
+//     gates canOpenURL, which is never used here, and it
+//     cannot wildcard the per-app wasmopen- schemes).
+//  2. LSApplicationWorkspace's private
+//     openApplicationWithBundleID: with the EXACT installed
+//     bundle ID (signed/PPQ ID first, never the source ID) —
+//     the Feather/RyukSign route, and the only one that can
+//     open apps signed before the injected scheme existed
+//     (route 1 simply refuses for those, then this runs).
+//     Its Bool can lie (true, nothing launches), so success
+//     is verified by WasmSign actually resigning active;
+//     a lying true falls through instead of failing silently
+//     and claiming success, which is how OPEN used to die.
+//  3. The app's own URL schemes from its Library Info.plist.
+//  4. LSApplicationWorkspace openURL: with the same schemes,
+//     verified the same way as route 2.
+//  Failure reports the exact IDs/scheme tried instead of
+//  failing silently.
 //
 
 import UIKit
+import NimbleExtensions
 
 enum AppOpener {
 	/// The one installed-check every surface must use.
@@ -42,26 +59,40 @@ enum AppOpener {
 		let installedIDs: [String]
 		let triedIDs: [String]
 		let schemes: [String]
+		var openScheme: String?
 		var message: String {
+			let base: String
 			if installedIDs.isEmpty {
-				return .localized("iOS says this app is not installed under %@. Install it again, then OPEN will work.", arguments: triedIDs.joined(separator: ", "))
+				base = .localized("iOS says this app is not installed under %@. Install it again, then OPEN will work.", arguments: triedIDs.joined(separator: ", "))
+			} else if schemes.isEmpty {
+				base = .localized("This app is installed (%@) but was signed before WasmSign could guarantee OPEN. Re-sign and reinstall it once, then OPEN will work. Until then, open it from your Home Screen.", arguments: installedIDs.joined(separator: ", "))
+			} else {
+				base = .localized("This app is installed (%@) but iOS refused to open it. Re-sign and reinstall it once so OPEN is guaranteed, or open it from your Home Screen.", arguments: installedIDs.joined(separator: ", "))
 			}
-			if schemes.isEmpty {
-				return .localized("This app is installed (%@) but was signed before WasmSign could guarantee OPEN. Re-sign and reinstall it once, then OPEN will work. Until then, open it from your Home Screen.", arguments: installedIDs.joined(separator: ", "))
-			}
-			return .localized("This app is installed (%@) but iOS refused to open it. Re-sign and reinstall it once so OPEN is guaranteed, or open it from your Home Screen.", arguments: installedIDs.joined(separator: ", "))
+			// Verbatim diagnostic so a failure screenshot shows
+			// exactly which scheme iOS refused.
+			guard let openScheme else { return base }
+			return base + "\n\nOPEN scheme: \(openScheme)"
 		}
 	}
 
-	/// URL schemes declared by the library copy's Info.plist.
-	static func schemes(for entry: AppInfoPresentable) -> [String] {
-		guard let dir = Storage.shared.getAppDirectory(for: entry),
-		      let plist = NSDictionary(contentsOf: dir.appendingPathComponent("Info.plist")) as? [String: Any],
-		      let types = plist["CFBundleURLTypes"] as? [[String: Any]]
-		else { return [] }
+	/// The Library copy's Info.plist, the ground truth for what
+	/// was actually signed (database IDs can be stale).
+	private static func libraryInfoPlist(for entry: AppInfoPresentable) -> [String: Any]? {
+		guard let dir = Storage.shared.getAppDirectory(for: entry) else { return nil }
+		return NSDictionary(contentsOf: dir.appendingPathComponent("Info.plist")) as? [String: Any]
+	}
+
+	/// Every URL scheme declared by the library copy's
+	/// Info.plist, parsed element-wise: the plist bridges to
+	/// NSArray/NSDictionary, and a single deep cast to
+	/// [[String: Any]] is not guaranteed to survive it.
+	private static func declaredSchemes(for entry: AppInfoPresentable) -> [String] {
+		guard let plist = libraryInfoPlist(for: entry) else { return [] }
 		var seen: [String] = []
-		for type in types {
-			for scheme in (type["CFBundleURLSchemes"] as? [String]) ?? [] {
+		for case let type as [String: Any] in (plist["CFBundleURLTypes"] as? [Any]) ?? [] {
+			for scheme in (type["CFBundleURLSchemes"] as? [Any]) ?? [] {
+				guard let scheme = scheme as? String else { continue }
 				let s = scheme.lowercased()
 				// Skip schemes that would bounce elsewhere or are
 				// claimed by system/other apps generically.
@@ -72,20 +103,48 @@ enum AppOpener {
 		return seen
 	}
 
+	/// The app's own URL schemes (ours are tried separately).
+	static func schemes(for entry: AppInfoPresentable) -> [String] {
+		declaredSchemes(for: entry).filter { !$0.hasPrefix("wasmopen-") }
+	}
+
 	/// Menu surfaces have no alert state; never fail silently.
 	static func presentFailure(_ failure: Failure) {
+		DispatchQueue.main.async { _presentFailure(failure, attempt: 0) }
+	}
+
+	private static func _presentFailure(_ failure: Failure, attempt: Int) {
+		let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+		let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+		let window = scene?.windows.first(where: \.isKeyWindow)
+			?? scene?.windows.first { !$0.isHidden }
+			?? scene?.windows.first
+		guard let root = window?.rootViewController else {
+			if attempt < 2 {
+				DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+					_presentFailure(failure, attempt: attempt + 1)
+				}
+			}
+			return
+		}
+		var top = root
+		while let presented = top.presentedViewController { top = presented }
+		// Presenting onto a controller that is mid-dismissal
+		// (the menu/card that was just tapped) drops the alert.
+		if top.isBeingDismissed || top.view.window == nil {
+			if attempt < 2 {
+				DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+					_presentFailure(failure, attempt: attempt + 1)
+				}
+			}
+			return
+		}
 		let alert = UIAlertController(
 			title: .localized("Couldn't open that app"),
 			message: failure.message,
 			preferredStyle: .alert
 		)
 		alert.addAction(UIAlertAction(title: .localized("OK"), style: .default))
-		guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-		      let root = scene.windows.first(where: \.isKeyWindow)?.rootViewController
-		      ?? scene.windows.first?.rootViewController
-		else { return }
-		var top = root
-		while let presented = top.presentedViewController { top = presented }
 		top.present(alert, animated: true)
 	}
 
@@ -99,56 +158,206 @@ enum AppOpener {
 
 	/// Try every route; completion(nil) on success.
 	static func open(entries: [AppInfoPresentable], extraIDs: [String] = [], completion: @escaping (Failure?) -> Void) {
+		// UIKit open calls and the resign-active verification
+		// both belong on the main queue, whoever called us.
+		DispatchQueue.main.async {
+			_open(entries: entries, extraIDs: extraIDs, completion: completion)
+		}
+	}
+
+	private static func _open(entries: [AppInfoPresentable], extraIDs: [String], completion: @escaping (Failure?) -> Void) {
 		var ids: [String] = []
 		for entry in entries.sorted(by: { $0.isSigned && !$1.isSigned }) {
-			for id in [entry.identifier, entry.originalIdentifier] {
+			// Signed/PPQ ID first, then the ID actually written
+			// in the signed copy's Info.plist, original last:
+			// OPEN must launch the installed signed copy, not
+			// an App Store duplicate under the original ID.
+			let plistID = libraryInfoPlist(for: entry)?["CFBundleIdentifier"] as? String
+			for id in [entry.identifier, plistID, entry.originalIdentifier] {
 				if let id, !id.isEmpty, !ids.contains(id) { ids.append(id) }
 			}
 		}
 		for id in extraIDs where !id.isEmpty && !ids.contains(id) { ids.append(id) }
 		let installed = ids.filter { isInstalled($0) }
-		let ordered = installed + ids.filter { !installed.contains($0) }
-		var allSchemes: [String] = []
-		for scheme in entries.flatMap({ schemes(for: $0) }) where !allSchemes.contains(scheme) {
-			allSchemes.append(scheme)
-		}
+		// When iOS confirms an installed copy, only its IDs
+		// are candidates: trying the original/source ID too
+		// could launch an App Store duplicate instead of the
+		// signed copy. When nothing reads as installed the
+		// check may have false-negatived, so try every ID.
+		let candidates = installed.isEmpty ? ids : installed
 
-		// 1. Our injected scheme: system-confirmed public open,
-		// exact signed copy. Older installs signed before this
-		// existed simply fail here and fall through.
-		trySchemes(ordered.map { openScheme(for: $0) }) { opened in
+		var declared: [String] = []
+		for scheme in entries.flatMap({ declaredSchemes(for: $0) }) where !declared.contains(scheme) {
+			declared.append(scheme)
+		}
+		var openSchemes: [String] = []
+		for scheme in candidates.map({ openScheme(for: $0) })
+			+ declared.filter({ $0.hasPrefix("wasmopen-") })
+		where !openSchemes.contains(scheme) {
+			openSchemes.append(scheme)
+		}
+		let ownSchemes = declared.filter { !$0.hasPrefix("wasmopen-") }
+
+		FileLogger.log(
+			"open ids=\(ids.joined(separator: ",")) installed=\(installed.joined(separator: ",")) schemes=\(openSchemes.joined(separator: ","))",
+			category: "open"
+		)
+
+		// 1. Our injected scheme: system-confirmed public
+		// open of the exact signed copy.
+		_trySchemes(openSchemes) { opened in
 			if opened { completion(nil); return }
-			// 2. Private workspace open, installed IDs first —
-			// the Feather/RyukSign route.
-			for id in ordered where UIApplication.openApp(with: id) {
-				completion(nil); return
-			}
-			// 3. The app's own declared schemes.
-			trySchemes(allSchemes) { opened in
-				completion(opened ? nil : Failure(installedIDs: installed, triedIDs: ids, schemes: allSchemes))
+			// 2. Private workspace, exact installed ID first —
+			// the only route for apps signed before the
+			// scheme existed, verified so a lying Bool
+			// cannot claim success.
+			_tryPrivate(candidates) { opened in
+				if opened { completion(nil); return }
+				// 3. The app's own declared schemes.
+				_trySchemes(ownSchemes) { opened in
+					if opened { completion(nil); return }
+					// 4. Workspace openURL with the same schemes.
+					_tryWorkspaceURLs(openSchemes + ownSchemes) { opened in
+						if opened { completion(nil); return }
+						FileLogger.error(
+							"open failed ids=\(ids.joined(separator: ",")) installed=\(installed.joined(separator: ","))",
+							category: "open"
+						)
+						completion(Failure(
+							installedIDs: installed,
+							triedIDs: ids,
+							schemes: ownSchemes,
+							openScheme: openSchemes.first
+						))
+					}
+				}
 			}
 		}
 	}
 
-	private static func trySchemes(_ schemes: [String], completion: @escaping (Bool) -> Void) {
+	/// Private workspace open, verified: the Bool alone can
+	/// report success without launching anything, which is
+	/// exactly how OPEN used to fail silently.
+	private static func _tryPrivate(_ ids: [String], completion: @escaping (Bool) -> Void) {
+		guard let id = ids.first else {
+			completion(false); return
+		}
+		let rest = Array(ids.dropFirst())
+		guard UIApplication.openApp(with: id) else {
+			FileLogger.log("workspace open refused \(id)", category: "open")
+			_tryPrivate(rest, completion: completion)
+			return
+		}
+		_awaitResignActive { resigned in
+			FileLogger.log("workspace open \(id) resigned=\(resigned)", category: "open")
+			if resigned { completion(true) }
+			else { _tryPrivate(rest, completion: completion) }
+		}
+	}
+
+	private static func _tryWorkspaceURLs(_ schemes: [String], completion: @escaping (Bool) -> Void) {
+		guard let scheme = schemes.first, let url = URL(string: "\(scheme)://") else {
+			completion(false); return
+		}
+		let rest = Array(schemes.dropFirst())
+		guard _openWorkspaceURL(url) else {
+			_tryWorkspaceURLs(rest, completion: completion)
+			return
+		}
+		_awaitResignActive { resigned in
+			if resigned { completion(true) }
+			else { _tryWorkspaceURLs(rest, completion: completion) }
+		}
+	}
+
+	/// LSApplicationWorkspace openURL:withOptions:error:,
+	/// called dynamically — no compile-time reference to
+	/// the private class/selector. The Bool can lie, so
+	/// callers verify via _awaitResignActive.
+	private static func _openWorkspaceURL(_ url: URL) -> Bool {
+		let classNameBase64 = "TFNBcHBsaWNhdGlvbldvcmtzcGFjZQ==" // LSApplicationWorkspace
+		let defaultSelectorBase64 = "ZGVmYXVsdFdvcmtzcGFjZQ==" // defaultWorkspace
+		let openSelectorBase64 = "b3BlblVSTDp3aXRoT3B0aW9uczplcnJvcjo=" // openURL:withOptions:error:
+
+		guard
+			let classNameData = Data(base64Encoded: classNameBase64),
+			let defaultSelectorData = Data(base64Encoded: defaultSelectorBase64),
+			let openSelectorData = Data(base64Encoded: openSelectorBase64),
+			let className = String(data: classNameData, encoding: .utf8),
+			let defaultSelector = String(data: defaultSelectorData, encoding: .utf8),
+			let openSelector = String(data: openSelectorData, encoding: .utf8),
+			let workspaceClass = NSClassFromString(className) as? NSObject.Type,
+			let workspace = workspaceClass.perform(NSSelectorFromString(defaultSelector))?.takeUnretainedValue() as? NSObject
+		else {
+			return false
+		}
+
+		let selector = NSSelectorFromString(openSelector)
+		guard workspace.responds(to: selector) else { return false }
+		typealias Function = @convention(c) (AnyObject, Selector, NSURL, NSDictionary?, AutoreleasingUnsafeMutablePointer<NSError?>?) -> Bool
+		let function = unsafeBitCast(workspace.method(for: selector), to: Function.self)
+		return function(workspace, selector, url as NSURL, nil, nil)
+	}
+
+	/// True only if WasmSign actually leaves the foreground,
+	/// i.e. another app really came forward. If we were not
+	/// active to begin with the signal cannot be observed,
+	/// so the caller's Bool is taken at face value.
+	private static func _awaitResignActive(completion: @escaping (Bool) -> Void) {
+		guard UIApplication.shared.applicationState == .active else {
+			completion(true); return
+		}
+		var finished = false
+		var observer: NSObjectProtocol?
+		var timeout: DispatchWorkItem?
+		func finish(_ resigned: Bool) {
+			guard !finished else { return }
+			finished = true
+			if let observer { NotificationCenter.default.removeObserver(observer) }
+			timeout?.cancel()
+			completion(resigned)
+		}
+		observer = NotificationCenter.default.addObserver(
+			forName: UIApplication.willResignActiveNotification,
+			object: nil,
+			queue: .main
+		) { _ in finish(true) }
+		// willResignActive fires as the switch begins, long
+		// before the other app finishes launching.
+		let item = DispatchWorkItem {
+			finish(UIApplication.shared.applicationState != .active)
+		}
+		timeout = item
+		DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: item)
+	}
+
+	private static func _trySchemes(_ schemes: [String], completion: @escaping (Bool) -> Void) {
 		guard let scheme = schemes.first else {
 			completion(false); return
 		}
 		// Some apps only answer the bare "scheme:" form.
 		let urls = ["\(scheme)://", "\(scheme):"].compactMap(URL.init(string:))
-		tryURLs(urls) { opened in
-			if opened { completion(true) }
-			else { trySchemes(Array(schemes.dropFirst()), completion: completion) }
+		_tryURLs(urls) { opened in
+			if opened {
+				FileLogger.log("scheme open succeeded \(scheme)", category: "open")
+				completion(true)
+			} else {
+				_trySchemes(Array(schemes.dropFirst()), completion: completion)
+			}
 		}
 	}
 
-	private static func tryURLs(_ urls: [URL], completion: @escaping (Bool) -> Void) {
+	private static func _tryURLs(_ urls: [URL], completion: @escaping (Bool) -> Void) {
 		guard let url = urls.first else {
 			completion(false); return
 		}
+		// No canOpenURL gate: that would need every per-app
+		// wasmopen- scheme declared in LSApplicationQueriesSchemes
+		// (no wildcards), while open itself needs no declaration
+		// and reports refusal through this completion.
 		UIApplication.shared.open(url, options: [:]) { success in
 			if success { completion(true) }
-			else { tryURLs(Array(urls.dropFirst()), completion: completion) }
+			else { _tryURLs(Array(urls.dropFirst()), completion: completion) }
 		}
 	}
 }

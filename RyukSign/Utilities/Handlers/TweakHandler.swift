@@ -15,6 +15,13 @@ class TweakHandler {
 
 	private let _app: URL
 	private var _options: Options
+	/// Signing WasmSign itself: the bundled fixes in the bundle root /
+	/// Frameworks are our resources, not injected tweaks. The removal
+	/// pass below used to delete (fix off) or relocate to Frameworks/
+	/// (fix on) that root copy, so the installed app could no longer
+	/// find FilePickerFix.dylib at all ("Missing file" on every sign).
+	/// For self, leave both copies exactly where the build put them.
+	private let _isSelfBundle: Bool
 	/// Legacy injection files + ellekit when needed.
 	private var _urls: [URL]
 	/// Placed this sign, so same-named tweaks get numbered instead of replaced
@@ -30,10 +37,12 @@ class TweakHandler {
 
 	init(
 		app: URL,
-		options: Options = OptionsManager.shared.options
+		options: Options = OptionsManager.shared.options,
+		isSelfBundle: Bool = false
 	) {
 		self._app = app
 		self._options = options
+		self._isSelfBundle = isSelfBundle
 		self._urls = options.injectionFiles
 	}
 
@@ -46,16 +55,27 @@ class TweakHandler {
 		!_options.injectionFiles.isEmpty || !_enabledSpecs.isEmpty
 	}
 
+	/// Bundled dylibs live in the bundle root and Frameworks/; a copy
+	/// signed by an older build may only have one of them left, and
+	/// Bundle.main.url(forResource:) never looks in Frameworks/.
+	private func _bundledDylib(named name: String) throws -> URL {
+		guard let url = BundledDylib.url(named: name) else {
+			// The user explicitly turned this on: failing the sign is
+			// honest, silently signing without the fix is not. Log
+			// where we looked so the next report is conclusive.
+			let checked = BundledDylib.candidateURLs(named: name)
+				.map(\.path).joined(separator: ", ")
+			SigningLog.shared.error("Missing bundled \(name); bundle: \(Bundle.main.bundleURL.path); checked: \(checked)")
+			throw TweakHandlerError.missingFile(name)
+		}
+		return url
+	}
+
 	/// Bundled document picker fix
 	private var _filePickerFixURL: URL? {
 		get throws {
 			guard _options.fixFilePicker else { return nil }
-			guard let url = Bundle.main.url(forResource: "FilePickerFix", withExtension: "dylib") else {
-				// The user explicitly turned this on: failing the sign is
-				// honest, silently signing without the fix is not.
-				throw TweakHandlerError.missingFile("FilePickerFix.dylib")
-			}
-			return url
+			return try _bundledDylib(named: "FilePickerFix.dylib")
 		}
 	}
 
@@ -63,10 +83,7 @@ class TweakHandler {
 	private var _sandboxEscapeBlockURL: URL? {
 		get throws {
 			guard _options.blockSandboxEscape else { return nil }
-			guard let url = Bundle.main.url(forResource: "SandboxEscapeBlock", withExtension: "dylib") else {
-				throw TweakHandlerError.missingFile("SandboxEscapeBlock.dylib")
-			}
-			return url
+			return try _bundledDylib(named: "SandboxEscapeBlock.dylib")
 		}
 	}
 
@@ -139,6 +156,16 @@ class TweakHandler {
 	}
 
 	public func getInputFiles() async throws {
+		// Signing WasmSign itself (self-update): never inject,
+		// never remove, never require a bundled dylib. The global
+		// signing options (Fix File Picker, user tweaks, ellekit)
+		// are for other apps; applying them here is what stripped
+		// the bundled copies and then failed every later sign
+		// with "Missing file: FilePickerFix.dylib".
+		// SigningHandler._restoreBundledDylibs puts back any
+		// bundled copy an older build already stripped.
+		guard !_isSelfBundle else { return }
+
 		Logger.misc.info("Attempting to inject")
 
 		let filePickerFix = try _filePickerFixURL

@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import UIKit
 import UserNotifications
 import AltSourceKit
 
@@ -153,19 +154,28 @@ enum UpdateNotifications {
 
 		let authorized = await ensureAuthorization()
 
+		// WasmSign's own update goes FIRST: it is one small
+		// conditional request, and its notification/card must not
+		// wait behind refreshing every source catalog (which can
+		// take most of a background wake). Baseline/dedupe
+		// semantics below are untouched — the self-update path
+		// claims nothing in the app-version ledger.
+		// A "background" check that happens to run while the app
+		// is actually in the foreground (keep-alive's timer)
+		// prompts with the card instead of posting a banner over
+		// the app the user is looking at.
+		if background, UIApplication.shared.applicationState != .active {
+			await SelfUpdateManager.shared.checkInBackground()
+		} else if SelfUpdateManager.shared.isAutoCheckEnabled {
+			await SelfUpdateManager.shared.check(autoPrompt: true)
+		}
+
 		if !forceRefresh, background || !(UserDefaults.standard.object(forKey: AppUpdateChecker.launchCheckKey) as? Bool ?? true) {
 			await SourcesViewModel.shared.refreshStale(Storage.shared.getSources())
 		} else {
 			await SourcesViewModel.shared.fetchSources(Storage.shared.getSources(), refresh: true)
 		}
 		await AppUpdateChecker.shared.recompute()
-
-		// RyukSign's own fork releases ride the same check/settings.
-		if background {
-			await SelfUpdateManager.shared.checkInBackground()
-		} else if SelfUpdateManager.shared.isAutoCheckEnabled {
-			await SelfUpdateManager.shared.check(autoPrompt: true)
-		}
 		// Baselines advance even while a category is toggled off, so
 		// turning it back on never floods alerts for everything that
 		// landed meanwhile.
