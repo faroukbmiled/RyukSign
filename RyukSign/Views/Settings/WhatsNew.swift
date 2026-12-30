@@ -19,6 +19,26 @@ struct WhatsNewItem {
 extension WhatsNewItem {
 	// Tags expire on their own once the app moves two releases past `release`, so this list never needs pruning. Every NewTag(setting:) in the UI needs an entry here, or it can never show.
 	static let all: [WhatsNewItem] = [
+		// v6.10 emergency batch: everything below was prepared
+		// for v6.6-v6.9 but dropped from those uploads, so it
+		// only actually ships now — retagged 6.10 or the NEW
+		// marks would already be expired on arrival.
+		WhatsNewItem(page: .sources, setting: "sources.repoMaker", release: "6.10"),
+		WhatsNewItem(page: .sources, setting: "sources.tryBox", release: "6.10"),
+		WhatsNewItem(page: .appearance, setting: "glass.transparency", release: "6.10"),
+		WhatsNewItem(page: .tabBar, setting: "glass.transparency", release: "6.10"),
+		WhatsNewItem(page: .notifications, setting: "keepAlive", release: "6.10"),
+		WhatsNewItem(page: .notifications, setting: "keepAliveMethod", release: "6.10"),
+		WhatsNewItem(page: .sources, setting: "heroSources", release: "6.10"),
+		WhatsNewItem(page: .sources, setting: "top10Sources", release: "6.10"),
+		WhatsNewItem(page: .selfUpdates, release: "6.10"),
+		// v6.7 batch: Repo Maker (build your own AltStore
+		// source on-device) in Settings > Sources and the
+		// Sources tab options menu.
+		WhatsNewItem(page: .sources, setting: "sources.repoMaker", release: "6.7"),
+		// v6.7 batch: built-in TryBox source (seeded once,
+		// updates probed from its official release URLs).
+		WhatsNewItem(page: .sources, setting: "sources.tryBox", release: "6.7"),
 		// v6.6 batch: glass transparency slider, tab bar
 		// rework (spacing / overlap / separate tab), the
 		// keep-alive audio/location rows and Hero Sources
@@ -35,8 +55,8 @@ extension WhatsNewItem {
 		},
 		WhatsNewItem(page: .notifications, setting: "keepAlive", release: "6.6"),
 		WhatsNewItem(page: .notifications, setting: "keepAliveMethod", release: "6.6"),
-		WhatsNewItem(page: .appearance, setting: "heroSources", release: "6.6"),
-		WhatsNewItem(page: .appearance, setting: "top10Sources", release: "6.6"),
+		WhatsNewItem(page: .sources, setting: "heroSources", release: "6.6"),
+		WhatsNewItem(page: .sources, setting: "top10Sources", release: "6.6"),
 		WhatsNewItem(page: .sources, setting: "sourceHealth", release: "6.6"),
 		WhatsNewItem(page: .appUpdates, setting: "notifications.checkNow", release: "6.6"),
 		// v5.7: every new/changed settings item gets a NEW tag
