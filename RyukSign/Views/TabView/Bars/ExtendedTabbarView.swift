@@ -12,6 +12,16 @@ import NukeUI
 @available(iOS 18, *)
 struct ExtendedTabbarView: View {
     @Environment(\.horizontalSizeClass) var horizontalSizeClass
+    @Environment(\.verticalSizeClass) var verticalSizeClass
+
+    /// Phone landscape is compact-height even when its width
+    /// class turns regular (Plus/Max): the bar keeps the
+    /// phone set — in-bar tabs plus the separate circle —
+    /// and never grows sidebar-only tabs on rotation. Pages
+    /// still receive the real horizontal class via barPage.
+    private var _isCompactBar: Bool {
+        horizontalSizeClass == .compact || verticalSizeClass == .compact
+    }
     @AppStorage("Feather.tabCustomization") var customization = TabViewCustomization()
     // Not observed: every catalog publish used to re-evaluate
     // the whole TabView. SourceAppsView observes it itself.
@@ -53,7 +63,9 @@ struct ExtendedTabbarView: View {
                 if newValue == _selectableTab, case .main(.home) = newValue {
                     tabSelection.homeRetapped.toggle()
                 }
-                selectedTab = newValue
+                withAnimation(WasmMotion.tab) {
+                    selectedTab = newValue
+                }
             }
         )
     }
@@ -63,7 +75,7 @@ struct ExtendedTabbarView: View {
         let tab: TabEnum
         switch selectedTab {
         case .main(let main): tab = main
-        case _ where horizontalSizeClass != .compact: return selectedTab
+        case _ where !_isCompactBar: return selectedTab
         case .customizable(let customizable): tab = customizable
         case .allRepositories, .favorites, .group, .source: tab = .sources
         }
@@ -96,14 +108,28 @@ struct ExtendedTabbarView: View {
                     Tab(value: TabSelection.main(placed.tab), role: .prominent) {
                         placed.tab.barPage(sizeClass: horizontalSizeClass)
                     } label: {
-                        Label(placed.tab.title, systemImage: placed.tab.roundIcon)
+                        // Same filled-when-selected glyph as
+                        // the in-bar tabs (TabLabel).
+                        Label {
+                            Text(placed.tab.title)
+                        } icon: {
+                            Image(systemName: placed.tab.roundIcon)
+                                .symbolVariant(tabSelection.selectedTab == placed.tab ? .fill : .none)
+                        }
                     }
                     .badge(_badges.count(for: placed.tab, downloads: _downloads.state))
                 } else if rendered.isSeparate {
                     Tab(value: TabSelection.main(placed.tab), role: .search) {
                         placed.tab.barPage(sizeClass: horizontalSizeClass)
                     } label: {
-                        Label(placed.tab.title, systemImage: placed.tab.roundIcon)
+                        // Same filled-when-selected glyph as
+                        // the in-bar tabs (TabLabel).
+                        Label {
+                            Text(placed.tab.title)
+                        } icon: {
+                            Image(systemName: placed.tab.roundIcon)
+                                .symbolVariant(tabSelection.selectedTab == placed.tab ? .fill : .none)
+                        }
                     }
                     .badge(_badges.count(for: placed.tab, downloads: _downloads.state))
                 } else {
@@ -116,17 +142,17 @@ struct ExtendedTabbarView: View {
                 }
             }
 
-            ForEach(horizontalSizeClass == .compact ? [] : TabEnum.customizableTabs, id: \.self) { tab in
+            ForEach(_isCompactBar ? [] : TabEnum.customizableTabs, id: \.self) { tab in
                 Tab(tab.title, systemImage: tab.icon, value: TabSelection.customizable(tab)) {
                     TabEnum.view(for: tab)
                 }
                 .customizationID("tab.\(tab.rawValue)")
                 .defaultVisibility(.hidden, for: .tabBar)
                 .customizationBehavior(.reorderable, for: .tabBar, .sidebar)
-                .hidden(horizontalSizeClass == .compact)
+                .hidden(_isCompactBar)
             }
 
-            if horizontalSizeClass != .compact {
+            if !_isCompactBar {
             TabSection("Sources") {
                 Tab(String.localized("All Repositories"), systemImage: TabEnum.sources.icon, value: TabSelection.allRepositories) {
                     NavigationStack {
@@ -200,7 +226,7 @@ struct ExtendedTabbarView: View {
         .onChange(of: _tabPrefs.separateTabChoice) { _, _ in _syncSeparate() }
         .onChange(of: tabSelection.selectedTab) { _, newValue in
             guard _tab(of: selectedTab) != newValue else { return }
-            withAnimation(.easeInOut(duration: 0.3)) {
+            withAnimation(WasmMotion.tab) {
                 selectedTab = _selection(for: newValue)
             }
         }
@@ -223,14 +249,14 @@ struct ExtendedTabbarView: View {
     }
 
     private var _renderedTabs: [RenderedTab] {
-        let separate = horizontalSizeClass == .compact ? _tabPrefs.separateTab : nil
+        let separate = _isCompactBar ? _tabPrefs.separateTab : nil
         // Held copy delays hiding the open tab (UIKit aborts
         // otherwise), but the separate tab is appended from
         // preferences regardless, so a stale held copy can
         // never make the circle disappear.
         let source = _visibleDefaultTabs
         let regular = Array(source.filter { $0 != separate }
-            .prefix(horizontalSizeClass == .compact ? TabBarPreferences.maxInBarTabs : TabBarPreferences.maxVisibleTabs))
+            .prefix(_isCompactBar ? TabBarPreferences.maxInBarTabs : TabBarPreferences.maxVisibleTabs))
         let ordered = regular + (separate.map { [$0] } ?? [])
         return ordered.compactMap { tab in
             _tabPrefs.placedTabs.first { $0.tab == tab }
