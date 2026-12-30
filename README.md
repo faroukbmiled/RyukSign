@@ -75,8 +75,10 @@ Version <strong>6.13</strong> · personal fork of <a href="https://github.com/fa
 
 ### ✍️ Signing & Library
 
+<p align="center"><img src=".github/images/library-redesign.jpg" width="320"></p>
+
 - On-device signing with your `.p12` + `.mobileprovision`, batch sign/install, tweak injection (`.dylib` / `.deb` / `.framework` / `.appex`), per-app remembered settings, Fix File Picker built in
-- Library with updates, active installs and certificate health, plus a certificate card on Home
+- Library with updates, active installs and certificate health,
 - Library layouts (native / cards / chips), old → new version updates, Escape Scan safety check, revoke rescue to a new certificate in one tap
 - Local server or pairing install, background downloads with Live Activity, floating downloads card
 
