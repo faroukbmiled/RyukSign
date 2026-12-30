@@ -23,6 +23,7 @@ struct TweakFolderView: View {
 	@State private var _sheet: Sheet?
 	@State private var _isRenaming = false
 	@State private var _renameText = ""
+	@State private var _pullRefresh = HomePullRefreshModel()
 
 	private func _show(_ sheet: Sheet) { Presentation.afterDismiss { _sheet = sheet } }
 
@@ -62,6 +63,7 @@ struct TweakFolderView: View {
 				)
 			} else {
 				TweakList {
+					WasmPullMarker(model: _pullRefresh, space: "wasmTweakFolderScroll")
 					NBSection(String.localized("Tweaks"), secondary: "\(_tweaks.count)") {
 						ForEach(_tweaks) { _row($0) }
 						if _tweaks.isEmpty {
@@ -72,6 +74,7 @@ struct TweakFolderView: View {
 					}
 				}
 				.searchable(text: $_query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: Text(verbatim: .localized("Search tweaks")))
+				.wasmPullRefresh(model: _pullRefresh, space: "wasmTweakFolderScroll") { manager.reload() }
 			}
 		}
 		.navigationTitle(_navTitle)
