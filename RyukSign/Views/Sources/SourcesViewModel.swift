@@ -101,6 +101,10 @@ final class SourcesViewModel: ObservableObject {
 		await preloadCachedSources(sourcesArray)
 		if refresh {
 			await refreshStale(sourcesArray)
+			// Warm jailbreak sources behind the app-source
+			// refresh (stale-only, bounded, utility): the
+			// Tweak Store then opens from the unified cache.
+			TweakStoreService.warmConfiguredSources()
 		} else {
 			// Cache-only launch still fills sources that have no
 			// usable cached catalog at all.
