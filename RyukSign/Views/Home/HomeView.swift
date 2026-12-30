@@ -119,13 +119,13 @@ private struct _HeroPageTransition: ViewModifier {
 			// rule); amount/direction are inlined, Reduce
 			// Motion collapses both to zero.
 			return view
-				.opacity(1 - (reduceMotion ? 0 : min(abs(phase.value), 1)) * (card ? 0.20 : 0.16))
-				.scaleEffect(1 - (reduceMotion ? 0 : min(abs(phase.value), 1)) * (card ? 0.07 : 0.018))
+				.opacity(1 - (reduceMotion ? 0 : min(abs(phase.value), 1)) * (card ? 0.14 : 0.10))
+				.scaleEffect(1 - (reduceMotion ? 0 : min(abs(phase.value), 1)) * (card ? 0.045 : 0.010))
 				.rotation3DEffect(
-					.degrees(Double(reduceMotion ? 0 : phase.value) * (card ? -16 : -4)),
+					.degrees(Double(reduceMotion ? 0 : phase.value) * (card ? -8 : -1.5)),
 					axis: (x: 0, y: 1, z: 0),
-					perspective: 0.55)
-				.offset(x: (reduceMotion ? 0 : phase.value) * (card ? -14 : -16))
+					perspective: 0.35)
+				.offset(x: (reduceMotion ? 0 : phase.value) * (card ? -10 : -12))
 		}
 	}
 }
@@ -168,6 +168,9 @@ private struct _HomeUpdatesGate<Content: View>: View {
 /// circle only.
 private struct _HomeNotificationsBell: View {
 	let onHero: Bool
+	/// 44 portrait; compact in landscape so the greeting
+	/// header stays short over the shorter hero.
+	var size: CGFloat = 44
 	@ObservedObject private var _general = GeneralUpdatesModel.shared
 	@Environment(\.layoutDirection) private var _layoutDirection
 
@@ -176,9 +179,9 @@ private struct _HomeNotificationsBell: View {
 			HomeUpdatesView()
 		} label: {
 			Image(systemName: "bell.fill")
-				.font(.wasm(size: 19, weight: .medium))
+				.font(.wasm(size: size * 0.43, weight: .medium))
 				.foregroundStyle(onHero ? Color.white : Color.wasmAction)
-				.frame(width: 44, height: 44)
+				.frame(width: size, height: size)
 				.modifier(ClearGlassCircle(tone: onHero ? .onDark : .adaptive))
 				.overlay(alignment: .topTrailing) {
 					if _general.badgeCount > 0 {
@@ -284,6 +287,28 @@ struct HomeView: View {
 	/// to the description's ideal (unwrapped) width and the text
 	/// ran off both edges of the screen instead of wrapping.
 	@State private var _viewportWidth: CGFloat = UIScreen.main.bounds.width
+	/// Measured window height + side safe-area insets,
+	/// tracked beside the width for landscape: hero height
+	/// adapts to the short side, and content width excludes
+	/// the notch side(s) so nothing interactive sits under
+	/// the notch / Dynamic Island after rotation.
+	@State private var _viewportHeight: CGFloat = UIScreen.main.bounds.height
+	@State private var _leadingSafeInset: CGFloat = 0
+	@State private var _trailingSafeInset: CGFloat = 0
+	/// Landscape = wider than tall, from measured geometry
+	/// (never the device orientation API, which lags the
+	/// actual window during rotation / split view).
+	private var _isLandscape: Bool {
+		_viewportHeight > 0 && _viewportWidth > _viewportHeight
+	}
+	/// Width actually usable by Home content: full window
+	/// minus side safe areas. Portrait side insets are 0,
+	/// so portrait layout is byte-for-byte the old width;
+	/// landscape drops the notch side instead of letting
+	/// the fixed-width stack overflow/clip on both edges.
+	private var _contentWidth: CGFloat {
+		max(0, _viewportWidth - _leadingSafeInset - _trailingSafeInset)
+	}
 	/// Finger-on-Home flag (reference box, deliberately not
 	/// @State/@Published: flipping it must not re-render Home
 	/// at the exact moment a scroll starts).
@@ -1760,8 +1785,8 @@ struct HomeView: View {
 				// chip, source name) used to widen the whole
 				// stack past the viewport, and the ScrollView
 				// centred it — rows clipped on BOTH edges.
-				.frame(width: _viewportWidth)
-				.padding(.bottom, 110)
+				.frame(width: _contentWidth)
+				.padding(.bottom, _isLandscape ? 104 : 150)
 			}
 			.ignoresSafeArea(edges: _showsHero && _heroStyle == .fullBleed ? .top : [])
 			.background { HomeHeroBackgroundHost(model: _heroTransition) { _homeBackground(fractionalPage: $0, live: $1) } }
@@ -1842,9 +1867,15 @@ struct HomeView: View {
 					.onAppear {
 						_topSafeInset = proxy.safeAreaInsets.top
 						_viewportWidth = proxy.size.width
+						_viewportHeight = proxy.size.height
+						_leadingSafeInset = proxy.safeAreaInsets.leading
+						_trailingSafeInset = proxy.safeAreaInsets.trailing
 					}
 					.onChange(of: proxy.safeAreaInsets.top) { _topSafeInset = $0 }
 					.onChange(of: proxy.size.width) { _viewportWidth = $0 }
+					.onChange(of: proxy.size.height) { _viewportHeight = $0 }
+					.onChange(of: proxy.safeAreaInsets.leading) { _leadingSafeInset = $0 }
+					.onChange(of: proxy.safeAreaInsets.trailing) { _trailingSafeInset = $0 }
 			}
 		}
 		// Light status-bar content over the hero artwork.
@@ -1961,8 +1992,12 @@ struct HomeView: View {
 		// plain header (no hero) follows the mode.
 		let onField = onHero || _showsHero
 		let ink: Color = onField || _colorScheme == .dark ? .white : .black
+		// Landscape: same header, one size step down and
+		// tighter, so it clears the tile/artwork zone of
+		// the much shorter hero. Still never truncates.
+		let compact = _isLandscape
 		return HStack(alignment: .top, spacing: 12) {
-			VStack(alignment: .leading, spacing: 4) {
+			VStack(alignment: .leading, spacing: compact ? 2 : 4) {
 				HStack(spacing: 5) {
 					Image(systemName: _colorScheme == .dark
 						  ? "moon.stars.fill" : "sun.max.fill")
@@ -1970,15 +2005,18 @@ struct HomeView: View {
 						.accessibilityHidden(true)
 					Text(verbatim: Date.now.formatted(
 						.dateTime.weekday(.wide).day().month(.wide)))
-						.font(.wasm(size: 12, weight: .bold))
+						.font(.wasm(size: compact ? 11 : 12, weight: .bold))
 						.textCase(.uppercase)
 						.kerning(0.8)
 						.fixedSize(horizontal: false, vertical: true)
 				}
 				.foregroundStyle(ink.opacity(0.85))
 				Text(verbatim: _greetingTitle)
-					.font(.wasm(size: _greetingTitle.count <= 14 ? 32
-								: _greetingTitle.count <= 20 ? 28 : 24,
+					.font(.wasm(size: compact
+								? (_greetingTitle.count <= 14 ? 24
+									: _greetingTitle.count <= 20 ? 22 : 20)
+								: (_greetingTitle.count <= 14 ? 32
+									: _greetingTitle.count <= 20 ? 28 : 24),
 								weight: .heavy))
 					.kerning(-0.6)
 					.foregroundStyle(ink)
@@ -1989,11 +2027,11 @@ struct HomeView: View {
 						.font(.wasm(size: 11, weight: .semibold))
 						.accessibilityHidden(true)
 					Text(verbatim: _greetingName)
-						.font(.wasm(size: 15, weight: .semibold))
+						.font(.wasm(size: compact ? 13 : 15, weight: .semibold))
 						.fixedSize(horizontal: false, vertical: true)
 				}
 				.foregroundStyle(ink)
-				.padding(.horizontal, 11).padding(.vertical, 4)
+				.padding(.horizontal, 11).padding(.vertical, compact ? 3 : 4)
 				.background(
 					onField || _colorScheme == .dark
 						? Color.black.opacity(0.30)
@@ -2025,7 +2063,7 @@ struct HomeView: View {
 	/// Above the Cards hero, like the approved mockup.
 	private var _greetingRow: some View {
 		_greetingHeader(onHero: true)
-			.padding(.top, 10)
+			.padding(.top, _isLandscape ? 6 : 10)
 			.padding(.bottom, 2)
 	}
 
@@ -2034,7 +2072,7 @@ struct HomeView: View {
 	/// straight into chips and sections.
 	private var _header: some View {
 		_greetingHeader(onHero: false)
-			.padding(.top, 10)
+			.padding(.top, _isLandscape ? 6 : 10)
 	}
 
 	/// Full-bleed hero shows only on For You, and only while the
@@ -2061,7 +2099,7 @@ struct HomeView: View {
 	/// Notifications bell; opens the Updates page. Badge counts
 	/// installed updates + unseen new versions.
 	private func _notificationsBell(onHero: Bool = false) -> some View {
-		_HomeNotificationsBell(onHero: onHero)
+		_HomeNotificationsBell(onHero: onHero, size: _isLandscape ? 38 : 44)
 	}
 
 	/// Circular profile avatar next to the bell, exact App Store
@@ -2072,8 +2110,9 @@ struct HomeView: View {
 			TelegramHaptics.tap()
 			_showProfileSettings = true
 		} label: {
-			WasmProfileAvatarView(size: 44)
-				.frame(width: 44, height: 44)
+			WasmProfileAvatarView(size: _isLandscape ? 38 : 44)
+				.frame(width: _isLandscape ? 38 : 44,
+					   height: _isLandscape ? 38 : 44)
 				.overlay(Circle().strokeBorder(.white.opacity(0.35), lineWidth: 0.7))
 		}
 		.buttonStyle(PressableStyle(scale: 0.92))
@@ -2096,8 +2135,8 @@ struct HomeView: View {
 			HStack(spacing: 9) {
 				ForEach(["For You", "Updates", "GitHub", "Telegram"], id: \.self) { f in
 					Button { _filter = f; TelegramHaptics.tap() } label: {
-						Text(verbatim: .localized(f)).font(.wasm(size: 16, weight: .semibold)).foregroundStyle(_fieldInk)
-							.padding(.horizontal, 20).frame(minHeight: 48)
+						Text(verbatim: .localized(f)).font(.wasm(size: _isLandscape ? 15 : 16, weight: .semibold)).foregroundStyle(_fieldInk)
+							.padding(.horizontal, _isLandscape ? 16 : 20).frame(minHeight: _isLandscape ? 38 : 48)
 							// Flat, not live glass: chips scroll
 							// with Home, a material blur per chip
 							// is a backdrop pass per chip.
@@ -2109,10 +2148,10 @@ struct HomeView: View {
 			}
 			.padding(.vertical, 8)
 		}
-		.frame(height: 60)
+		.frame(height: _isLandscape ? 48 : 60)
 		// Straight from the hero into the chips with one clean
 		// gap; tighter under the compact bell/profile row.
-		.padding(.top, _showsHero ? 18 : 8)
+		.padding(.top, _isLandscape ? 10 : (_showsHero ? 18 : 8))
 	}
 
 	// MARK: - Certificate card
@@ -2557,7 +2596,17 @@ struct HomeView: View {
 	/// follows the layout direction), glass bell/profile in the
 	/// top corners, headline + GET at the bottom. Midnight
 	/// Odysseus sections continue below.
-	private var _heroHeight: CGFloat { _heroStyle == .card ? 500 : 700 }
+		private var _heroHeight: CGFloat {
+		// Portrait unchanged. Landscape: the hero takes
+		// (nearly) the short viewport instead of 700/500pt
+		// of vertical scroll — Full Screen ~96% of height
+		// capped 440, Cards ~88% capped 380 (greeting row
+		// above the card still scrolls into view).
+		guard _isLandscape else { return _heroStyle == .card ? 500 : 700 }
+		return _heroStyle == .card
+			? min(380, _viewportHeight * 0.88)
+			: min(440, _viewportHeight * 0.96)
+	}
 
 	/// The ONE finite width every hero page is built at. The old
 	/// chain (TabView page -> ZStack -> VStack -> Text) could
@@ -2567,7 +2616,7 @@ struct HomeView: View {
 	/// now gets this exact width, so clipping is impossible by
 	/// construction, whatever the source text contains.
 	private func _heroPageWidth(horizontalInset: CGFloat) -> CGFloat {
-		max(0, _viewportWidth - horizontalInset - (_heroStyle == .card ? 56 : 0))
+		max(0, _contentWidth - horizontalInset - (_heroStyle == .card ? 56 : 0))
 	}
 
 	/// Native paging hero. TabView(.page) was the weak link:
@@ -2602,10 +2651,10 @@ struct HomeView: View {
 				model: feedsBackground ? _heroTransition : nil,
 				pageWidth: pageWidth + (_heroStyle == .card ? 12 : 0),
 				leadingInset: _heroStyle == .card
-					? max(0, (_viewportWidth - pageWidth - 12) / 2) : 0))
-			.frame(width: _heroStyle == .card ? _viewportWidth : pageWidth, height: _heroHeight)
+					? max(0, (_contentWidth - pageWidth - 12) / 2) : 0))
+			.frame(width: _heroStyle == .card ? _contentWidth : pageWidth, height: _heroHeight)
 			.modifier(_HeroSnap(card: _heroStyle == .card,
-								peek: max(0, (_viewportWidth - pageWidth - 12) / 2)))
+								peek: max(0, (_contentWidth - pageWidth - 12) / 2)))
 			.onAppear {
 				if _heroScrollID == nil, ids.indices.contains(_heroPage) {
 					_heroScrollID = ids[_heroPage]
@@ -2626,7 +2675,7 @@ struct HomeView: View {
 					_heroWrapSnap = false
 					_heroScrollID = ids[page]
 				} else {
-					withAnimation(_reduceMotion ? nil : .spring(response: 0.5, dampingFraction: 0.84)) {
+					withAnimation(_reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.90)) {
 						_heroScrollID = ids[page]
 					}
 				}
@@ -2676,7 +2725,7 @@ struct HomeView: View {
 			// (showsChrome false) carries neither.
 			if showsChrome, _heroStyle != .card {
 				_greetingHeader(onHero: true)
-					.padding(.top, extendsIntoStatusBar ? _topSafeInset * 2 + 8 : 16)
+					.padding(.top, _isLandscape ? 8 : (extendsIntoStatusBar ? _topSafeInset * 2 + 8 : 16))
 			}
 
 			// Page dots, bottom centre over the scrim.
@@ -2689,7 +2738,7 @@ struct HomeView: View {
 							.frame(width: index == _heroPage ? 22 : 7, height: 7)
 					}
 				}
-				.padding(.bottom, 16)
+				.padding(.bottom, _isLandscape ? 8 : 16)
 				// No spring on the dots (shared motion pass
 				// is off); the active dot swaps instantly
 				// with the page.
@@ -2699,7 +2748,7 @@ struct HomeView: View {
 			.allowsHitTesting(false)
 			.accessibilityHidden(true)
 		}
-		.frame(width: _heroStyle == .card ? _viewportWidth : pageWidth)
+		.frame(width: _heroStyle == .card ? _contentWidth : pageWidth)
 		.frame(height: _heroHeight)
 		.padding(.top, _heroStyle == .card ? 12 : 0)
 		// Pull the hero up behind the status bar: the ScrollView
@@ -2719,6 +2768,13 @@ struct HomeView: View {
 		// ignores this and follows scroll geometry exactly.
 		.onChange(of: _heroPage) { _heroBackgroundPage = $0 }
 		.onChange(of: _heroStyleRaw) { _ in _heroTransition.invalidate() }
+		// Rotation: page stride changed under the pager, so
+		// the stored fractional page was measured against
+		// the old width — invalidate like a style change
+		// and let the geometry feed (new pageWidth) re-
+		// measure. _heroPage/_heroScrollID are untouched,
+		// so the settled page survives rotation.
+		.onChange(of: _viewportWidth) { _ in _heroTransition.invalidate() }
 		// Precompute palettes for current +/- neighbours
 		// BEFORE any swipe, so no icon fetch or extraction
 		// ever happens during the gesture.
@@ -2774,18 +2830,39 @@ struct HomeView: View {
 				}
 			}
 		}
-		guard !Task.isCancelled, _heroArtworkStyle == .fullArtwork
-		else { return }
-		for entry in entries {
-			guard !Task.isCancelled else { return }
-			var urls = _heroArtworkCandidates(entry)
-			if urls.isEmpty, let bundleID = entry.app.id,
-			   let banner = await AppStoreHelper.bannerURL(for: bundleID) {
-				urls = [banner]
+		guard !Task.isCancelled else { return }
+		// Artwork/icon predecode in parallel too, with the
+		// exact requests the pages themselves make (2400px
+		// artwork cap, 560px icon tile) so a neighbour page
+		// built mid-swipe hits memory cache — no decode or
+		// texture upload on the gesture path. The old serial
+		// loop let a fast swipe outrun it and hitch.
+		let artwork = _heroArtworkStyle == .fullArtwork
+		// Resolve candidate URLs here (sync, main actor);
+		// only URLs/ids cross into the parallel tasks.
+		let jobs: [(artwork: URL?, bundleID: String?, icon: URL?)] =
+			entries.map { entry in
+				(artwork ? _heroArtworkCandidates(entry).first : nil,
+				 entry.app.id, entry.app.iconURL)
 			}
-			if let first = urls.first {
-				_ = try? await ImagePipeline.shared.image(
-					for: ImageRequest(url: first))
+		await withTaskGroup(of: Void.self) { group in
+			for job in jobs {
+				group.addTask {
+					var first = job.artwork
+					if artwork, first == nil, let bundleID = job.bundleID {
+						first = await AppStoreHelper.bannerURL(for: bundleID)
+					}
+					if let first {
+						_ = try? await ImagePipeline.shared.image(
+							for: ImageRequest(url: first,
+											  processors: [.resize(width: 2400)]))
+					}
+					if let iconURL = job.icon {
+						_ = try? await ImagePipeline.shared.image(
+							for: ImageRequest(url: iconURL,
+											  processors: [.resize(width: 560)]))
+					}
+				}
 			}
 		}
 	}
@@ -2796,6 +2873,7 @@ struct HomeView: View {
 	private var _heroAutoAdvanceKey: String {
 		"\(_heroPage)-\(_heroRotation)-\(_hero.count)-"
 			+ "\(_hero.first?.id ?? "")-\(_showProfileSettings)-\(_showSelfUpdate)"
+		+ "-\(_selfUpdate.prompted?.id ?? "")-\(_selfUpdate.postUpdate?.id ?? "")"
 	}
 
 	/// Advance one card; at the end of the visible ~10, jump back
@@ -2804,6 +2882,7 @@ struct HomeView: View {
 	/// Paused for Reduce Motion and while a sheet covers Home.
 	private func _autoAdvanceHero() async {
 		guard !_reduceMotion, !_showProfileSettings, !_showSelfUpdate,
+			_selfUpdate.prompted == nil, _selfUpdate.postUpdate == nil,
 			_hero.count > 1 else { return }
 		try? await Task.sleep(nanoseconds: 60_000_000_000)
 		// Never turn the page (and crossfade the whole-page
@@ -3169,22 +3248,33 @@ struct HomeView: View {
 		name: String, subtitle: String, pageWidth: CGFloat,
 		@ViewBuilder get: () -> GET
 	) -> some View {
-		let textWidth = max(0, pageWidth - 48)
+		// Landscape text may use more of the wide page but
+		// stays capped so lines don't run edge to edge.
+		let textWidth = _isLandscape
+			? min(max(0, pageWidth - 96), 640)
+			: max(0, pageWidth - 48)
+		let compact = _isLandscape
 		// One clean bottom zone in both styles: title (max
 		// 2 lines), description (max 2 lines), GET — sized
 		// so the whole block always ends clear above the
 		// page dots (16pt + 7pt) with a real gap, and never
 		// grows up into the greeting header / icon tile.
-		return VStack(alignment: .center, spacing: 8) {
+		return VStack(alignment: .center, spacing: compact ? 4 : 8) {
 			Text(name.uppercased())
 				// Steps down by length, then shrinks to fit
 				// two full lines — a hero title is never
 				// truncated to one line with an ellipsis.
-				.font(.wasm(size: name.count <= 10 ? 44
-					: name.count <= 18 ? 37
-					: name.count <= 30 ? 29
-					: name.count <= 45 ? 24
-					: name.count <= 60 ? 20 : 18, weight: .heavy))
+				.font(.wasm(size: compact
+					? (name.count <= 10 ? 32
+						: name.count <= 18 ? 28
+						: name.count <= 30 ? 23
+						: name.count <= 45 ? 20
+						: name.count <= 60 ? 17 : 16)
+					: (name.count <= 10 ? 44
+						: name.count <= 18 ? 37
+						: name.count <= 30 ? 29
+						: name.count <= 45 ? 24
+						: name.count <= 60 ? 20 : 18), weight: .heavy))
 				.kerning(-0.5)
 				.lineSpacing(-3)
 				.foregroundStyle(.white)
@@ -3193,25 +3283,25 @@ struct HomeView: View {
 				.minimumScaleFactor(0.45)
 				.fixedSize(horizontal: false, vertical: true)
 				.frame(width: textWidth)
-				.shadow(color: .black.opacity(0.35), radius: 6, y: 3)
+				.shadow(color: .black.opacity(0.35), radius: 3, y: 2)
 				.allowsHitTesting(false)
 			if !subtitle.isEmpty {
 				Text(subtitle)
-					.font(.wasm(size: 18, weight: .semibold))
+					.font(.wasm(size: compact ? 15 : 18, weight: .semibold))
 					.foregroundStyle(.white.opacity(0.92))
 					.multilineTextAlignment(.center)
 					.lineLimit(2)
 					.minimumScaleFactor(0.7)
 					.fixedSize(horizontal: false, vertical: true)
 					.frame(width: textWidth)
-					.shadow(color: .black.opacity(0.35), radius: 4, y: 2)
+					.shadow(color: .black.opacity(0.35), radius: 2, y: 1)
 					.allowsHitTesting(false)
 			}
 			get()
-				.padding(.top, 12)
+				.padding(.top, compact ? 6 : 12)
 		}
 		.frame(width: textWidth)
-		.padding(.bottom, _heroStyle == .card ? 38 : 48)
+		.padding(.bottom, compact ? 28 : (_heroStyle == .card ? 38 : 48))
 	}
 
 
@@ -3272,6 +3362,7 @@ struct HomeView: View {
 				.frame(width: pageWidth, height: _heroHeight)
 				.clipped()
 			}
+			.drawingGroup()
 			.allowsHitTesting(false)
 
 			_heroTextStack(name: item.name,
@@ -3279,9 +3370,10 @@ struct HomeView: View {
 				// Visual twin of the live GET pill; the real,
 				// tappable button replaces it with the catalog.
 				Text(verbatim: "GET")
-					.font(.wasm(size: 15, weight: .bold))
+					.font(.wasm(size: _isLandscape ? 13 : 15, weight: .bold))
 					.foregroundStyle(.white)
-					.frame(minWidth: 82, minHeight: 40)
+					.frame(minWidth: _isLandscape ? 76 : 82,
+						   minHeight: _isLandscape ? 34 : 40)
 					.wasmGlassButton(tone: .onDark)
 					.allowsHitTesting(false)
 			}
@@ -3327,6 +3419,7 @@ struct HomeView: View {
 				// which read as a weak, stuttering transition.
 				_heroArtwork(entry, pageWidth: pageWidth)
 			}
+			.drawingGroup()
 			.allowsHitTesting(false)
 
 			// Tap the hero artwork/title area opens the app.
@@ -3401,10 +3494,10 @@ struct HomeView: View {
 				? String(format: .localized("%d new versions"), newVersions.count)
 				: String(format: .localized("%d installed updates"), updates.count),
 			section: .updates,
-			seeAll: AnyView(HomeUpdatesView())
+			seeAll: { AnyView(HomeUpdatesView()) }
 		) {
 			ScrollView(.horizontal, showsIndicators: false) {
-				LazyHStack(spacing: 14) {
+				LazyHStack(alignment: .top, spacing: 14) {
 					ForEach(updates) { update in
 						_updateCard(update)
 					}
@@ -3413,7 +3506,7 @@ struct HomeView: View {
 					}
 				}
 				.padding(.horizontal, 20)
-				.padding(.vertical, 4)
+				.padding(.vertical, 8)
 			}
 			.padding(.horizontal, -20)
 		}
@@ -3435,16 +3528,20 @@ struct HomeView: View {
 					Text(update.best.sourceName)
 						.font(.wasm(.caption)).foregroundStyle(_fieldInkSecondary).lineLimit(2).minimumScaleFactor(0.85).fixedSize(horizontal: false, vertical: true)
 				}
-				.frame(width: 150, alignment: .leading)
+				.frame(width: 148, alignment: .leading)
 				.contentShape(Rectangle())
 			}
 			.buttonStyle(.plain)
+			Spacer(minLength: 10)
 			HomeGetButton(app: update.best.app, source: update.best.repository,
 						  sourceID: update.best.sourceID,
 						  style: _showsHero ? .onField : .standard)
 		}
 		.padding(14)
+		.frame(width: 176, alignment: .topLeading)
+		.frame(minHeight: 248, alignment: .topLeading)
 		.homeGlass(corner: 20, tone: _showsHero ? .onDarkSurface : .adaptiveSurface)
+		.clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
 	}
 
 	private func _newVersionCard(_ item: GeneralUpdatesModel.NewVersion) -> some View {
@@ -3471,14 +3568,18 @@ struct HomeView: View {
 					Text(item.sourceName)
 						.font(.wasm(.caption)).foregroundStyle(_fieldInkSecondary).lineLimit(2).minimumScaleFactor(0.85).fixedSize(horizontal: false, vertical: true)
 				}
-				.frame(width: 150, alignment: .leading)
+				.frame(width: 148, alignment: .leading)
 				.contentShape(Rectangle())
 			}
 			.buttonStyle(.plain)
+			Spacer(minLength: 10)
 			HomeGetButton(app: item.app, source: item.source, sourceID: item.sourceID, style: _showsHero ? .onField : .standard)
 		}
 		.padding(14)
+		.frame(width: 176, alignment: .topLeading)
+		.frame(minHeight: 248, alignment: .topLeading)
 		.homeGlass(corner: 20, tone: _showsHero ? .onDarkSurface : .adaptiveSurface)
+		.clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
 	}
 
 	// MARK: - Games to Try (AresSign-style dense rows)
@@ -3495,13 +3596,13 @@ struct HomeView: View {
 				? .localized("From your games sources")
 				: .localized("The most important games in your sources"),
 			section: .gamesToTry,
-			seeAll: AnyView(_seeAllPage(title: HomeSectionID.gamesToTry.title,
-										entries: _visible(_sections.gamesToTry)))
+			seeAll: { AnyView(_seeAllPage(title: HomeSectionID.gamesToTry.title,
+										entries: _visible(_sections.gamesToTry))) }
 		) {
 			ScrollView(.horizontal, showsIndicators: false) {
-				LazyHGrid(rows: [GridItem(.fixed(100), spacing: 0),
-								 GridItem(.fixed(100), spacing: 0),
-								 GridItem(.fixed(100), spacing: 0)],
+				LazyHGrid(rows: [GridItem(.fixed(112), spacing: 0),
+								 GridItem(.fixed(112), spacing: 0),
+								 GridItem(.fixed(112), spacing: 0)],
 						  spacing: 18) {
 					ForEach(_gamesToTry) { entry in
 						_gameRow(entry)
@@ -3550,7 +3651,7 @@ struct HomeView: View {
 			_getButton(entry)
 				.fixedSize(horizontal: true, vertical: false)
 		}
-		.frame(width: 340, height: 100)
+		.frame(width: _isLandscape ? 380 : 340, height: 112)
 		.overlay(alignment: .bottom) { Divider().opacity(0.5) }
 		.contextMenu { _rowMenu(entry) }
 	}
@@ -3579,17 +3680,17 @@ struct HomeView: View {
 			HomeSectionID.suggested.title,
 			subtitle: .localized("Featured and newest from your sources"),
 			section: .suggested,
-			seeAll: AnyView(_seeAllPage(title: HomeSectionID.suggested.title,
-										entries: _visible(_sections.suggested)))
+			seeAll: { AnyView(_seeAllPage(title: HomeSectionID.suggested.title,
+										entries: _visible(_sections.suggested))) }
 		) {
 			ScrollView(.horizontal, showsIndicators: false) {
-				LazyHStack(spacing: 14) {
+				LazyHStack(alignment: .top, spacing: 14) {
 					ForEach(_suggested) { entry in
 						_suggestedCard(entry)
 					}
 				}
 				.padding(.horizontal, 20)
-				.padding(.vertical, 4)
+				.padding(.vertical, 8)
 			}
 			.padding(.horizontal, -20)
 		}
@@ -3601,18 +3702,23 @@ struct HomeView: View {
 				SourceAppsDetailView(source: entry.source, app: entry.app)
 			} label: {
 				VStack(alignment: .leading, spacing: 10) {
-					if let shot = entry.app.firstScreenshotURL {
-						LazyImage(url: shot) { state in
-							if let image = state.image {
-								image.resizable().scaledToFill()
-							} else {
-								Color.secondary.opacity(0.15)
+					ZStack {
+						Color.white.opacity(_showsHero ? 0.10 : 0.35)
+						if let shot = entry.app.firstScreenshotURL {
+							LazyImage(url: shot) { state in
+								if let image = state.image {
+									image.resizable().scaledToFit()
+								} else {
+									HomeAppIcon(url: entry.app.iconURL, size: 72)
+								}
 							}
+							.processors([.resize(width: 512)])
+						} else {
+							HomeAppIcon(url: entry.app.iconURL, size: 72)
 						}
-						.processors([.resize(width: 384)])
-						.frame(width: 256, height: 132)
-						.clipped()
 					}
+					.frame(width: _isLandscape ? 288 : 264, height: 150)
+					.clipped()
 					HStack(spacing: 10) {
 						HomeAppIcon(url: entry.app.iconURL, size: 46)
 						VStack(alignment: .leading, spacing: 1) {
@@ -3627,6 +3733,7 @@ struct HomeView: View {
 				.contentShape(Rectangle())
 			}
 			.buttonStyle(.plain)
+			Spacer(minLength: 8)
 			HStack {
 				Text(_tileMeta(entry))
 					.font(.wasm(.caption)).foregroundStyle(_fieldInkSecondary).lineLimit(2).minimumScaleFactor(0.85).fixedSize(horizontal: false, vertical: true)
@@ -3637,7 +3744,8 @@ struct HomeView: View {
 			.padding(.top, 8)
 			.padding(.bottom, 12)
 		}
-		.frame(width: 256)
+		.frame(width: _isLandscape ? 288 : 264, alignment: .top)
+		.frame(minHeight: 292, alignment: .top)
 		.homeGlass(corner: 20, tone: _showsHero ? .onDarkSurface : .adaptiveSurface)
 		.clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
 		.contextMenu { _rowMenu(entry) }
@@ -3650,15 +3758,15 @@ struct HomeView: View {
 			HomeSectionID.recentlyAdded.title,
 			subtitle: .localized("Newest across your sources"),
 			section: .recentlyAdded,
-			seeAll: AnyView(_seeAllPage(title: HomeSectionID.recentlyAdded.title,
-										entries: _visible(_sections.recent)))
+			seeAll: { AnyView(_seeAllPage(title: HomeSectionID.recentlyAdded.title,
+										entries: _visible(_sections.recent))) }
 		) {
 			// App Store style: 3 rows stacked, scrolling sideways,
 			// next column peeking.
 			ScrollView(.horizontal, showsIndicators: false) {
-				LazyHGrid(rows: [GridItem(.fixed(94), spacing: 0),
-								 GridItem(.fixed(94), spacing: 0),
-								 GridItem(.fixed(94), spacing: 0)],
+				LazyHGrid(rows: [GridItem(.fixed(108), spacing: 0),
+								 GridItem(.fixed(108), spacing: 0),
+								 GridItem(.fixed(108), spacing: 0)],
 						  spacing: 18) {
 					ForEach(_recentlyAdded) { entry in
 						_appStoreRow(entry)
@@ -3709,7 +3817,7 @@ struct HomeView: View {
 			_getButton(entry)
 				.fixedSize(horizontal: true, vertical: false)
 		}
-		.frame(width: 320, height: 94)
+		.frame(width: _isLandscape ? 360 : 320, height: 108)
 		.overlay(alignment: .bottom) { Divider().opacity(0.5) }
 		.contextMenu { _rowMenu(entry) }
 	}
@@ -3750,9 +3858,9 @@ struct HomeView: View {
 							}
 						}
 						ScrollView(.horizontal, showsIndicators: false) {
-							LazyHGrid(rows: [GridItem(.fixed(94), spacing: 0),
-											 GridItem(.fixed(94), spacing: 0),
-											 GridItem(.fixed(94), spacing: 0)],
+							LazyHGrid(rows: [GridItem(.fixed(108), spacing: 0),
+											 GridItem(.fixed(108), spacing: 0),
+											 GridItem(.fixed(108), spacing: 0)],
 									  spacing: 18) {
 								ForEach(row.apps) { entry in
 									_appStoreRow(entry)
@@ -3775,8 +3883,8 @@ struct HomeView: View {
 			HomeSectionID.gitHub.title,
 			subtitle: .localized("Newest first"),
 			section: .gitHub,
-			seeAll: AnyView(_seeAllPage(title: HomeSectionID.gitHub.title,
-										entries: _visible(_sections.gitHub)))
+			seeAll: { AnyView(_seeAllPage(title: HomeSectionID.gitHub.title,
+										entries: _visible(_sections.gitHub))) }
 		) {
 			_entryList(_gitHubReleases, badge: { $0.app.beta == true ? "BETA" : nil })
 		}
@@ -3789,7 +3897,7 @@ struct HomeView: View {
 			HomeSectionID.telegram.title,
 			subtitle: .localized("Important channels — pinned first"),
 			section: .telegram,
-			seeAll: AnyView(TelegramFilesView())
+			seeAll: { AnyView(TelegramFilesView()) }
 		) {
 			// Isolated: Telegram download-progress/chat updates
 			// re-render only this strip, never the whole Home.
@@ -3861,7 +3969,6 @@ struct HomeView: View {
 				.background(base, in: UnevenRoundedRectangle(topLeadingRadius: 24, bottomLeadingRadius: 0, bottomTrailingRadius: 16, topTrailingRadius: 0, style: .continuous))
 		}
 		.clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-		.shadow(color: .black.opacity(0.16), radius: 6, y: 3)
 		// Link sits behind the card so the Get pill stays tappable.
 		if let linkedApp {
 			card.background {
@@ -3885,8 +3992,8 @@ struct HomeView: View {
 			HomeSectionID.top10.title,
 			subtitle: .localized("Newest from your sources"),
 			section: .top10,
-			seeAll: AnyView(_seeAllPage(title: HomeSectionID.top10.title,
-										entries: _top10, ranked: true))
+			seeAll: { AnyView(_seeAllPage(title: HomeSectionID.top10.title,
+										entries: _top10, ranked: true)) }
 		) {
 			ScrollView(.horizontal, showsIndicators: false) {
 				LazyHStack(alignment: .top, spacing: 16) {
@@ -3895,7 +4002,7 @@ struct HomeView: View {
 					}
 				}
 				.padding(.horizontal, 20)
-				.padding(.vertical, 4)
+				.padding(.vertical, 8)
 			}
 			.padding(.horizontal, -20)
 		}
@@ -3929,7 +4036,7 @@ struct HomeView: View {
 			Text("\(rank)")
 				.font(.wasm(size: 64, weight: .black))
 				.foregroundStyle(.white)
-				.shadow(color: .black.opacity(0.55), radius: 7, y: 2)
+				.shadow(color: .black.opacity(0.35), radius: 3, y: 1)
 				.padding(.leading, 14)
 				.frame(maxWidth: .infinity, maxHeight: .infinity,
 					   alignment: .topLeading)
@@ -4033,7 +4140,7 @@ struct HomeView: View {
 			_categoryTileGrid(_browseCategories)
 				.padding(.horizontal, 20)
 				.padding(.top, 8)
-				.padding(.bottom, 110)
+				.padding(.bottom, _isLandscape ? 104 : 150)
 		}
 		.navigationTitle(HomeSectionID.categories.title)
 		.navigationBarTitleDisplayMode(.large)
@@ -4043,8 +4150,11 @@ struct HomeView: View {
 		_ categories: [BrowseCategory]
 	) -> some View {
 		LazyVGrid(
-			columns: [GridItem(.flexible(), spacing: 12),
-					  GridItem(.flexible(), spacing: 12)],
+			// Landscape uses the width: 4 tile columns
+			// (the 8 home categories become two rows)
+			// instead of two stretched tiles.
+			columns: Array(repeating: GridItem(.flexible(), spacing: 12),
+						   count: _isLandscape ? 4 : 2),
 			spacing: 12
 		) {
 			ForEach(categories) { category in
@@ -4169,7 +4279,7 @@ struct HomeView: View {
 		.overlay(RoundedRectangle(cornerRadius: size * 0.24,
 								  style: .continuous)
 			.strokeBorder(.white.opacity(0.55), lineWidth: 0.8))
-		.shadow(color: .black.opacity(0.35), radius: 7, y: 4)
+		.shadow(color: .black.opacity(0.25), radius: 3, y: 2)
 	}
 
 	// MARK: - Categories + top apps
@@ -4179,10 +4289,10 @@ struct HomeView: View {
 			_category ?? HomeSectionID.topApps.title,
 			subtitle: .localized("Newest from your sources"),
 			section: .topApps,
-			seeAll: AnyView(_seeAllPage(
+			seeAll: { AnyView(_seeAllPage(
 				title: _category ?? HomeSectionID.topApps.title,
 				entries: _visible(_category.flatMap { _sections.topByCategory[$0] } ?? _sections.topAll),
-				ranked: true))
+				ranked: true)) }
 		) {
 			VStack(alignment: .leading, spacing: 12) {
 				if !_categories.isEmpty { _categoriesRow }
@@ -4241,7 +4351,7 @@ struct HomeView: View {
 		_ title: String,
 		subtitle: String?,
 		section: HomeSectionID? = nil,
-		seeAll: AnyView? = nil,
+		seeAll: (() -> AnyView)? = nil, // lazy: destination page built only on tap, not every Home render
 		@ViewBuilder content: () -> Content
 	) -> some View {
 		VStack(alignment: .leading, spacing: 10) {
@@ -4264,7 +4374,7 @@ struct HomeView: View {
 				.frame(maxWidth: .infinity, alignment: .leading)
 				if let seeAll {
 					NavigationLink {
-						seeAll
+						seeAll()
 					} label: {
 						Text(verbatim: .localized("See All"))
 							.font(.wasm(.subheadline).weight(.semibold))
@@ -4285,6 +4395,7 @@ struct HomeView: View {
 		.padding(.top, 30)
 	}
 
+	@ViewBuilder
 	private func _entryList(
 		_ entries: [Entry],
 		ranked: Bool = false,
@@ -4294,6 +4405,22 @@ struct HomeView: View {
 		// Clean App Store rows: no collection box, hairlines only.
 		// onField: white ink on the Home colour field; See
 		// All pages pass false (plain page, adaptive ink).
+		// Landscape: two row columns side by side so the
+		// wide viewport shows twice the entries per screen;
+		// portrait keeps the single hairlined list exactly.
+		if _isLandscape {
+			LazyVGrid(
+				columns: [GridItem(.flexible(), spacing: 28, alignment: .topLeading),
+						  GridItem(.flexible(), spacing: 28, alignment: .topLeading)],
+				alignment: .leading, spacing: 0
+			) {
+				ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+					_appRow(entry, rank: ranked ? index + 1 : nil, badge: badge?(entry),
+							onField: onField ?? _showsHero)
+				}
+			}
+			.padding(.vertical, 2)
+		} else {
 		LazyVStack(spacing: 0) {
 			ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
 				_appRow(entry, rank: ranked ? index + 1 : nil, badge: badge?(entry),
@@ -4304,6 +4431,7 @@ struct HomeView: View {
 			}
 		}
 		.padding(.vertical, 2)
+		}
 	}
 
 	private func _appRow(_ entry: Entry, rank: Int? = nil, badge: String? = nil, onField: Bool = true) -> some View {
@@ -4409,6 +4537,7 @@ struct HomeView: View {
 		HomeGetButton(
 			app: entry.app, source: entry.source, sourceID: entry.sourceID,
 			style: style ?? (_showsHero ? .onField : .standard),
+			compact: _isLandscape && style == .onImage,
 			onHideFromHome: { _prefs.hideApp(appKey: entry.appKey, name: entry.name) },
 			onHideSourceFromHome: {
 				_prefs.hideSource(sourceKey: entry.sourceKey, name: entry.source.name ?? "")
@@ -4444,7 +4573,7 @@ struct HomeView: View {
 				_entryList(entries, ranked: ranked, onField: false)
 			}
 			.padding(.horizontal, 20)
-			.padding(.bottom, 110)
+			.padding(.bottom, _isLandscape ? 104 : 150)
 		}
 		.navigationTitle(title)
 		.navigationBarTitleDisplayMode(.inline)
@@ -4577,7 +4706,7 @@ private struct HomeTelegramContent: View {
 					}
 				}
 				.padding(.horizontal, 20)
-				.padding(.vertical, 4)
+				.padding(.vertical, 8)
 			}
 			.padding(.horizontal, -20)
 		}
@@ -5274,7 +5403,7 @@ struct WasmProfileCropView: View {
 /// the remaining space, and never upscaled past native
 /// pixels — a small image shows at native-ish size
 /// (pixels / screen scale) instead of stretched blur.
-/// Readability scrims top/bottom for header/title/GET.
+/// Top readability fade for the header only; no bottom scrim.
 private struct _HeroWholeImage: View {
 	let image: UIImage
 	let pageWidth: CGFloat
@@ -5293,11 +5422,13 @@ private struct _HeroWholeImage: View {
 				.interpolation(.high)
 				.scaledToFit()
 				.frame(width: width, height: displayHeight)
+			// Top readability fade only — NO bottom
+			// scrim/shadow: the colour field continues
+			// seamlessly past the hero into chips/sections.
 			LinearGradient(stops: [
 				.init(color: .black.opacity(0.28), location: 0),
 				.init(color: .clear, location: 0.30),
-				.init(color: .clear, location: 0.62),
-				.init(color: .black.opacity(0.48), location: 1),
+				.init(color: .clear, location: 1),
 			], startPoint: .top, endPoint: .bottom)
 		}
 		.frame(width: pageWidth, height: height)
@@ -5385,14 +5516,14 @@ private struct _HeroArtworkImage: View {
 	private func _load() async {
 		// Artwork candidates at hero decode size; the icon
 		// last, at tile size, as the icon-on-tint fallback.
-		// Banner/screenshot at ORIGINAL resolution (no
-		// resize processor): highest quality, cached as
-		// fetched, displayed aspect-fit at most native
-		// size — never downscaled-then-upscaled, never
-		// cropped, never pixelated. Only the icon tile
-		// fallback decodes at tile size.
+		// Banner/screenshot capped at 2400px wide: above
+		// the @3x display width in portrait AND landscape,
+		// so on screen it is still full quality, aspect-fit,
+		// never cropped or upscaled past native — but a
+		// 4000px+ original no longer uploads a giant
+		// texture mid-swipe. Icon tile decodes at 560px.
 		var queue: [(url: URL, width: CGFloat?)] =
-			candidates.map { ($0, nil) }
+			candidates.map { ($0, 2400) }
 		if let iconURL, !candidates.contains(iconURL) {
 			queue.append((iconURL, 560))
 		}
@@ -5428,7 +5559,7 @@ private struct _HeroArtworkImage: View {
 		   let banner = await AppStoreHelper.bannerURL(for: bundleID),
 		   !queue.contains(where: { $0.url == banner }),
 		   let image = try? await ImagePipeline.shared.image(
-				for: ImageRequest(url: banner)),
+				for: ImageRequest(url: banner, processors: [.resize(width: 2400)])),
 		   !Task.isCancelled, !Self.isIconLike(image) {
 			_image = image
 			_isIconLike = false
@@ -5526,8 +5657,17 @@ private struct _HeroLetterTile: View {
 		// title/description/GET zone, grouped with it,
 		// clear of the greeting header — no empty void
 		// between tile and title.
-		let tile: CGFloat = height < 560 ? 120 : 140
-		let centerOffset: CGFloat = height < 560 ? -height * 0.09 : height * 0.04
+		// Tile scales with hero height: portrait Full 140 /
+		// Cards 120; landscape (~343-440pt hero) ~24% of
+		// height so tile + compact title/GET + greeting all
+		// fit without overlap. Landscape page is wider
+		// than tall, which is how the tile knows.
+		let landscape = pageWidth > height
+		let tile: CGFloat = landscape
+			? max(72, min(104, height * 0.24))
+			: (height < 560 ? 120 : 140)
+		let centerOffset: CGFloat = landscape ? -height * 0.18
+			: (height < 560 ? -height * 0.09 : height * 0.04)
 		return Text(String(name.prefix(1)).uppercased())
 			.font(.wasm(size: tile * 0.46, weight: .heavy))
 			.foregroundStyle(.white.opacity(0.92))
@@ -5536,7 +5676,7 @@ private struct _HeroLetterTile: View {
 						in: RoundedRectangle(cornerRadius: tile * 0.24, style: .continuous))
 			.overlay(RoundedRectangle(cornerRadius: tile * 0.24, style: .continuous)
 				.strokeBorder(.white.opacity(0.22), lineWidth: 0.7))
-			.shadow(color: .black.opacity(0.3), radius: 12, y: 6)
+			.shadow(color: .black.opacity(0.3), radius: 8, y: 4)
 			.frame(width: pageWidth, height: height)
 			.offset(y: centerOffset)
 			.allowsHitTesting(false)
@@ -5557,20 +5697,28 @@ private struct _HeroIconTileImage: View {
 	let height: CGFloat
 
 	var body: some View {
-		Image(uiImage: image).resizable().scaledToFit()
-			.frame(width: height < 560 ? 120 : 140,
-				   height: height < 560 ? 120 : 140)
-			.clipShape(RoundedRectangle(cornerRadius: height < 560 ? 28 : 34, style: .continuous))
-			.overlay(RoundedRectangle(cornerRadius: height < 560 ? 28 : 34, style: .continuous)
+		// Same height-scaled tile as _HeroLetterTile:
+		// landscape (page wider than tall) ~24% of the
+		// short hero height, seated above the compact
+		// title/GET zone and clear of the greeting.
+		let landscape = pageWidth > height
+		let tile: CGFloat = landscape
+			? max(72, min(104, height * 0.24))
+			: (height < 560 ? 120 : 140)
+		let radius: CGFloat = landscape ? tile * 0.24 : (height < 560 ? 28 : 34)
+		return Image(uiImage: image).resizable().scaledToFit()
+			.frame(width: tile, height: tile)
+			.clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+			.overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)
 				.strokeBorder(.white.opacity(0.22), lineWidth: 0.7))
-			.shadow(color: .black.opacity(0.3), radius: 12, y: 6)
+			.shadow(color: .black.opacity(0.3), radius: 8, y: 4)
 			// Full Screen (700pt): 140pt tile (36% of a
 			// 390pt page, as pictured), centre ~54% down
 			// the page with clear gradient space between
 			// tile and title. Cards (500pt): 120pt tile
 			// (36% of the card), centre ~41% down, same
 			// composition inside the peek card.
-			.offset(y: height < 560 ? -height * 0.09 : height * 0.04)
+			.offset(y: landscape ? -height * 0.18 : (height < 560 ? -height * 0.09 : height * 0.04))
 			.frame(width: pageWidth, height: height)
 			.clipped()
 			.allowsHitTesting(false)
@@ -5804,7 +5952,7 @@ private struct _HeroColourField: View, Equatable {
 		let center = _adjusted(palette.center, palette: palette,
 							   dark: (0.34, 0.58), lightRange: (0.40, 0.60))
 		let bottom = _adjusted(palette.bottom, palette: palette,
-							   dark: (0.07, 0.20), lightRange: (0.22, 0.40))
+							   dark: (0.30, 0.48), lightRange: (0.34, 0.52))
 		return ZStack {
 			LinearGradient(stops: [
 				.init(color: topLeading, location: 0),
@@ -5824,16 +5972,16 @@ private struct _HeroColourField: View, Equatable {
 				.init(color: .black.opacity(0.26), location: 0),
 				.init(color: .clear, location: 0.34),
 			], startPoint: .top, endPoint: .bottom)
-			// Deepen only towards the bottom (title/chips/tab
-			// zone), gradually — no cutoff, no white wash.
-			LinearGradient(stops: [
-				.init(color: .clear, location: 0.42),
-				.init(color: bottom.opacity(0.55), location: 0.78),
-				.init(color: bottom, location: 1),
-			], startPoint: .top, endPoint: .bottom)
+			// NO bottom deepening/shadow band: the field
+			// stays one even colour family from hero into
+			// chips/sections, no dark slab at hero bottom.
 		}
 		.frame(maxWidth: .infinity, maxHeight: .infinity)
 		.clipped()
+		// Flatten the five gradients into one texture:
+		// the swipe crossfade then moves opacity only,
+		// never re-renders gradient stacks per frame.
+		.drawingGroup()
 		// No palette-change animation: the swipe crossfade
 		// already blends by exact finger fraction, and a
 		// 0.35s ease on a palette landing mid-swipe read
