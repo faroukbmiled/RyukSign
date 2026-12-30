@@ -19,6 +19,26 @@ struct WhatsNewItem {
 extension WhatsNewItem {
 	// Tags expire on their own once the app moves two releases past `release`, so this list never needs pruning. Every NewTag(setting:) in the UI needs an entry here, or it can never show.
 	static let all: [WhatsNewItem] = [
+		// v6.14 batch: full landscape support everywhere
+		// (hero included), lighter What's New card (smooth
+		// movement, no placeholder entries, readable in
+		// light mode), clipped Home cards fixed, hero
+		// animation + Home scroll lightened (no lag, no
+		// bottom shadow band), Repo Maker jailbreak
+		// sources, flexible portrait/landscape screenshot
+		// previews, pull-to-refresh everywhere, and real
+		// private in-app sign-in for jailbreak stores.
+		WhatsNewItem(page: .appearance, setting: "heroStyle", release: "6.14"),
+		WhatsNewItem(page: .appearance, setting: "heroAutoAdvance", release: "6.14"),
+		WhatsNewItem(page: .selfUpdates, release: "6.14"),
+		// Next batch: Repo Maker also builds jailbreak
+		// (APT) sources — .deb packages, Release/Packages
+		// export, import, add to Tweak Store to test.
+		WhatsNewItem(page: .sources, setting: "sources.repoMakerJailbreak", release: "6.14"),
+		// Next batch: real in-app store sign-in for
+		// jailbreak sources (Chariz/Havoc payment
+		// providers), purchased tweaks via signed links.
+		WhatsNewItem(page: .tweaks, setting: "tweakStore.storeSignIn", release: "6.14"),
 		// v6.13 batch: all Home text unified white on the
 		// colour field (GET included, no truncated titles),
 		// app banner as hero at full quality (no crop, no

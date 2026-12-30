@@ -122,11 +122,11 @@ enum SettingsPage: CaseIterable {
 		if self == .confirmations { return Confirmation.allCases.map(\.title) + [.localized("Single Items")] }
 		let keys: [String] = switch self {
 		case .about, .confirmations: []
-		case .appearance: ["Glass Transparency", "Hero Style", "Hero Sources", "Top 10 Sources", "Custom Background", "Dynamic Icons", "Tinted Icons", "Menu Items", "Enable Liquid Glass"]
+		case .appearance: ["Glass Transparency", "Hero Style", "Hero Auto-Change", "Custom Background", "Dynamic Icons", "Tinted Icons", "Menu Items", "Enable Liquid Glass"]
 		case .appIcon, .language: []
 		case .tabBar: ["Glass Transparency", "Open On Launch", "Separate Tab", "Separate Circular Tab", "Update Count Badge", "Show Names", "Home Tab", "Profile Button", "Long-Press Home for Settings", "Home", "Sources", "Library", "Tweaks", "Files", "Downloads", "Settings"] + (TabBarPreferences.isPhone ? ["Shrink While Scrolling"] : []) + ["Reset to Default"]
 		case .notifications: ["Keep WasmSign Running", "Method", "Finished", "Needs Review", "Failed or Paused", "Success", "Info", "Errors", "Undo", "Color", "Shape", "Size", "Position", "Icon", "Countdown", "Duration", "When Busy", "Haptics", "History"]
-		case .sources: ["Layout", "Store Cell Appearance", "Default View", "Hidden Apps", "Show App Counts", "News in All Repositories", "GitHub Token", "User-Agent", "Keep Sources Offline", "Refresh"]
+		case .sources: ["Hero Sources", "Top 10 Sources", "Layout", "Store Cell Appearance", "Default View", "Hidden Apps", "Show App Counts", "News in All Repositories", "GitHub Token", "User-Agent", "Keep Sources Offline", "Refresh"]
 		case .downloads: ["Show Progress", "Icon Size", "Menu Color", "Fit Menu to Downloads", "Starts As", "Show in Sources Tab", "Downloads Tab", "Keep Recent Downloads"]
 		case .selfUpdates: ["All Versions", "Automatic Update Checks", "Install Method", "Signing Certificate"]
 		case .appUpdates: ["Check on Launch", "Show in Library", "Show Updates as Tab", "Keep Updates Tab on Top", "Update Count Badge", "Update From", "Skip Choice for One Source", "Group by App", "Show Update All", "Update Notifications", "Library App Updates", "New Source Releases", "GitHub Source Releases", "Background Notifications", "Ignored Updates"]
