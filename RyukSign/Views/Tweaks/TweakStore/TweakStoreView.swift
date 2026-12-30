@@ -31,6 +31,9 @@ struct TweakStoreView: View {
 	/// only when packages/query/category change, never on
 	/// every body pass while scrolling/paginating.
 	@State private var _filteredCache: [StorePackage] = []
+	/// Unique package count (versions collapsed) for
+	/// the list header; _packages keeps every version.
+	@State private var _uniqueTotal = 0
 	@State private var _loading = false
 	@State private var _loadGeneration = 0
 	@State private var _error: String?
@@ -80,8 +83,42 @@ struct TweakStoreView: View {
 	var body: some View { _content(filtered: _filteredCache) }
 
 	private func _refreshFiltered() {
+		// One row per package (Mustafa, 2026-12-31):
+		// every version used to list separately (Aerial
+		// v3.5, v3.6, v3.6.1…). The list shows only the
+		// latest build; all versions live on the package
+		// page, where any of them can be downloaded.
+		_uniqueTotal = Set(_packages.map { $0.packageID.lowercased() }).count
+		var latest: [String: StorePackage] = [:]
+		for package in _filtered {
+			let key = package.packageID.lowercased()
+			if let current = latest[key] {
+				if StorePackage.newestFirst(package, current) {
+					latest[key] = package
+				}
+			} else {
+				latest[key] = package
+			}
+		}
+		_filteredCache = latest.values.sorted {
+			let order = $0.name.localizedCaseInsensitiveCompare($1.name)
+			if order != .orderedSame { return order == .orderedAscending }
+			return $0.packageID.lowercased() < $1.packageID.lowercased()
+		}
+	}
+
+	/// Every known version of a package, newest first,
+	/// exact duplicates (same source/version/arch/file)
+	/// collapsed — for the package page picker.
+	private func _versions(of package: StorePackage) -> [StorePackage] {
 		var seen = Set<String>()
-		_filteredCache = _filtered.filter { seen.insert($0.id).inserted }
+		return _packages
+			.filter { $0.packageID.lowercased() == package.packageID.lowercased() }
+			.filter {
+				seen.insert($0.source.name + "|" + $0.version + "|"
+					+ $0.architecture + "|" + $0.filename).inserted
+			}
+			.sorted(by: StorePackage.newestFirst)
 	}
 
 	// MARK: - Content (split for typechecker)
@@ -114,7 +151,8 @@ struct TweakStoreView: View {
 			set: { if !$0 { _selected = nil } }
 		)) {
 			if let package = _selected {
-				_TweakPackageDetailView(package: package)
+				_TweakPackageDetailView(package: package,
+										versions: _versions(of: package))
 			}
 		}
 		.sheet(isPresented: $_showAddSource) {
@@ -295,9 +333,9 @@ struct TweakStoreView: View {
 		HStack(alignment: .firstTextBaseline) {
 			Text("Essential Tweaks").font(.title3.bold())
 			Spacer()
-			Text(filteredCount == _packages.count
-				? "\(_packages.count) packages"
-				: "\(filteredCount) of \(_packages.count) packages")
+			Text(filteredCount == _uniqueTotal
+				? "\(_uniqueTotal) packages"
+				: "\(filteredCount) of \(_uniqueTotal) packages")
 				.font(.caption).foregroundStyle(.secondary)
 				.lineLimit(1)
 				.fixedSize()
@@ -786,15 +824,16 @@ struct TweakStoreView: View {
 			// then every source refreshed with bounded
 			// concurrency (4), publishing incrementally as
 			// each lands instead of waiting for the slowest
-			// repo. Cap each source at 300 so one giant repo
+			// repo. Cap each source at 300 packages so one giant repo
 			// (BigBoss) cannot swamp the list or render; a
 			// dead source never blocks the rest.
 			let sources = _sources
 			func merged(_ perSource: [[StorePackage]]) -> [StorePackage] {
-				var seen = Set<String>()
-				return perSource.flatMap { $0 }
+				// Keep every version: the list collapses
+				// to latest per package, the package page
+				// offers all of them for download.
+				perSource.flatMap { $0 }
 					.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-					.filter { seen.insert($0.packageID.lowercased()).inserted }
 			}
 			let cachedAll = await withTaskGroup(of: [StorePackage].self) { group in
 				for source in sources {
@@ -819,9 +858,23 @@ struct TweakStoreView: View {
 						group.addTask {
 							let packages = (try? await TweakStoreService.fetchPackages(
 								source: source, forceRefresh: forceRefresh)) ?? []
-							return (source.id.uuidString, Array(packages
-								.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-								.prefix(300)))
+							// Cap by unique packages, keeping
+							// every version of each kept one.
+							let sorted = packages.sorted {
+								$0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+							}
+							var seen = Set<String>()
+							var kept: [StorePackage] = []
+							for package in sorted {
+								let key = package.packageID.lowercased()
+								if seen.contains(key) {
+									kept.append(package)
+								} else if seen.count < 300 {
+									seen.insert(key)
+									kept.append(package)
+								}
+							}
+							return (source.id.uuidString, kept)
 						}
 					}
 					var results: [(String, [StorePackage])] = []
@@ -1087,12 +1140,20 @@ private struct _ScreenshotView: View {
 /// metadata only — every package downloads normally whatever
 /// its architecture (Mustafa, 2026-12-30).
 private struct _TweakPackageDetailView: View {
-	let package: StorePackage
+	/// All versions of this package, newest first;
+	/// `package` is the one currently chosen (starts
+	/// at the latest, the row that was tapped).
+	let versions: [StorePackage]
+	@State private var _chosen: StorePackage
+	private var package: StorePackage { _chosen }
 	@Environment(\.openURL) private var _openURL
 	@Environment(\.verticalSizeClass) private var _verticalSizeClass
 	private var _isLandscape: Bool { _verticalSizeClass == .compact }
 	@State private var _downloading = false
-	@State private var _saved = false
+	/// Saved version ids: downloading v3.5 must not
+	/// mark v4.3 saved, and switching back keeps it.
+	@State private var _savedIDs: Set<String> = []
+	private var _saved: Bool { _savedIDs.contains(package.versionRowID) }
 	@State private var _copied = false
 	@State private var _error: String?
 	/// Screenshot URLs: APT/GitHub ones immediately,
@@ -1105,9 +1166,23 @@ private struct _TweakPackageDetailView: View {
 	@State private var _viewerIndex: Int?
 	@State private var _pullRefresh = HomePullRefreshModel()
 
-	init(package: StorePackage) {
-		self.package = package
+	init(package: StorePackage, versions: [StorePackage] = []) {
+		self.versions = versions.isEmpty ? [package] : versions
+		__chosen = State(initialValue: package)
 		__screenshots = State(initialValue: package.screenshotURLs)
+	}
+
+	/// Pick another version: the whole page (chips,
+	/// details, screenshots, download) follows it.
+	private func _choose(_ version: StorePackage) {
+		guard version.versionRowID != package.versionRowID, !_downloading else { return }
+		_chosen = version
+		_error = nil
+		_storeInfo = nil
+		_screenshots = version.screenshotURLs
+		_depictionLoaded = false
+		Task { await _loadDepictionImages() }
+		Task { await _loadStoreInfo() }
 	}
 
 	var body: some View {
@@ -1117,6 +1192,7 @@ private struct _TweakPackageDetailView: View {
 				WasmPullMarker(model: _pullRefresh, space: "wasmTweakPackageScroll")
 				_header
 				_infoChips
+				_versionsSection
 				_screenshotsSection
 				if !package.description.isEmpty {
 					_section("Description") {
@@ -1241,6 +1317,71 @@ private struct _TweakPackageDetailView: View {
 		}
 	}
 
+	// MARK: Versions
+
+	/// Every version, newest first: tap to choose it,
+	/// GET downloads that exact version. The sticky
+	/// bar downloads the chosen one.
+	@ViewBuilder
+	private var _versionsSection: some View {
+		if versions.count > 1 {
+			_section("Versions (\(versions.count))") {
+				VStack(spacing: 0) {
+					ForEach(versions, id: \.versionRowID) { (version: StorePackage) in
+						_versionRow(version)
+					}
+				}
+			}
+		}
+	}
+
+	private func _versionRow(_ version: StorePackage) -> some View {
+		let selected: Bool = version.versionRowID == package.versionRowID
+		return HStack(spacing: 12) {
+			Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+				.foregroundStyle(selected ? Color.blue : Color.secondary)
+			VStack(alignment: .leading, spacing: 2) {
+				Text("v\(version.version)")
+					.font(.subheadline.weight(selected ? .bold : .regular))
+					.lineLimit(1)
+				Text(_versionMeta(version))
+					.font(.caption).foregroundStyle(.secondary)
+					.lineLimit(1).minimumScaleFactor(0.75)
+			}
+			Spacer(minLength: 8)
+			if _savedIDs.contains(version.versionRowID) {
+				Text("SAVED")
+					.font(.caption.bold()).foregroundStyle(.green)
+					.lineLimit(1).fixedSize()
+			} else {
+				Button {
+					_choose(version)
+					Task { await _download(version) }
+				} label: {
+					Text("GET")
+						.font(.caption.bold())
+						.lineLimit(1).fixedSize()
+						.padding(.horizontal, 14).padding(.vertical, 7)
+						.background(Color.blue.opacity(0.16), in: Capsule())
+						.foregroundStyle(.blue)
+				}
+				.buttonStyle(.plain)
+				.disabled(_downloading)
+				.accessibilityLabel("Download version \(version.version)")
+			}
+		}
+		.padding(.vertical, 9)
+		.contentShape(Rectangle())
+		.onTapGesture { _choose(version) }
+		.overlay(alignment: .bottom) { Divider() }
+	}
+
+	private func _versionMeta(_ version: StorePackage) -> String {
+		[version.source.name, version.sizeText, version.architecture]
+			.filter { !$0.isEmpty }
+			.joined(separator: " · ")
+	}
+
 	// MARK: Screenshots
 
 	@ViewBuilder
@@ -1309,17 +1450,22 @@ private struct _TweakPackageDetailView: View {
 	}
 
 	private func _loadStoreInfo() async {
-		guard package.isCommercial || package.source.requiresLogin else { return }
-		_storeInfo = await TweakStorePayment.packageInfo(for: package)
+		let target = package
+		guard target.isCommercial || target.source.requiresLogin else { return }
+		let info = await TweakStorePayment.packageInfo(for: target)
+		guard target.versionRowID == package.versionRowID else { return }
+		_storeInfo = info
 	}
 
 	private func _loadDepictionImages() async {
-		guard package.sileoDepictionURL != nil else {
+		let target = package
+		guard target.sileoDepictionURL != nil else {
 			_depictionLoaded = true
 			return
 		}
-		let images = await TweakStoreService.fetchDepictionImages(package)
-		guard !Task.isCancelled else { return }
+		let images = await TweakStoreService.fetchDepictionImages(target)
+		guard !Task.isCancelled,
+			target.versionRowID == package.versionRowID else { return }
 		var seen = Set(_screenshots.map { $0.absoluteString })
 		_screenshots += images.filter { seen.insert($0.absoluteString).inserted }
 		_screenshots = Array(_screenshots.prefix(12))
@@ -1468,12 +1614,13 @@ private struct _TweakPackageDetailView: View {
 		.padding(.vertical, 10)
 	}
 
-	private func _download() async {
+	private func _download(_ target: StorePackage? = nil) async {
+		let target = target ?? package
 		_downloading = true
 		_error = nil
 		do {
-			_ = try await TweakStoreService.downloadAndSave(package)
-			_saved = true
+			_ = try await TweakStoreService.downloadAndSave(target)
+			_savedIDs.insert(target.versionRowID)
 		} catch {
 			_error = error.localizedDescription
 		}
@@ -1977,7 +2124,10 @@ private struct _TweakStoreLoginView: View {
 			}
 		}
 		session.presentationContextProvider = _AuthContext.shared
-		session.prefersEphemeralWebBrowserSession = false
+		// Ephemeral: no shared cookies/session are
+		// kept, so after sign-out any account can
+		// sign in fresh (Mustafa, 2026-12-31).
+		session.prefersEphemeralWebBrowserSession = true
 		_authSession = session
 		if !session.start() {
 			_authSession = nil
@@ -2002,7 +2152,10 @@ private struct _TweakStoreLoginView: View {
 	private func _signOut() async {
 		_busy = true
 		await TweakStorePayment.signOut(for: source)
+		// Nothing of the account stays in memory either.
 		_summary = nil
+		_manualToken = ""
+		_showManual = false
 		_error = nil
 		_busy = false
 	}
