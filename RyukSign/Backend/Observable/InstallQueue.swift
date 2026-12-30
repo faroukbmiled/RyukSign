@@ -25,6 +25,10 @@ final class InstallQueue: ObservableObject {
 
 	private var _failures: [(name: String, error: Error)] = []
 	private var _hasInstalled = false
+	/// App whose Install & Open succeeded; launched
+	/// (verified) when the queue finishes, never mid-queue
+	/// while other installs still need the foreground.
+	private var _pendingOpen: AppInfoPresentable?
 	private var _promptTimeout: Task<Void, Never>?
 	private let _keepAlive = BackgroundTaskManager(
 		taskName: "InstallQueue",
@@ -52,10 +56,17 @@ final class InstallQueue: ObservableObject {
 		if isFinished { clear() }
 	}
 
-	func enqueue(_ app: AppInfoPresentable, exporting: Bool = false) {
+	func enqueue(_ app: AppInfoPresentable, exporting: Bool = false, openAfterInstall: Bool = false) {
 		guard !AppOffload.shared.contains(app) else { return Toast.error(OffloadedError().localizedDescription) }
-		let entry = AnyApp(base: app, archive: exporting)
-		guard !apps.contains(where: { $0.id == entry.id }) else { return }
+		let entry = AnyApp(base: app, archive: exporting, openAfterInstall: openAfterInstall)
+		guard !apps.contains(where: { $0.id == entry.id }) else {
+			// Already queued: Install & Open still counts.
+			if openAfterInstall,
+			   let queued = apps.firstIndex(where: { $0.id == entry.id }) {
+				apps[queued].openAfterInstall = true
+			}
+			return
+		}
 
 		if isFinished { _reset() }
 		apps.append(entry)
@@ -120,7 +131,12 @@ final class InstallQueue: ObservableObject {
 			}
 		case .success:
 			_hasInstalled = true
-			if let app = installer?.app { InstallCleanup.stage(app) }
+			if let app = installer?.app {
+				InstallCleanup.stage(app)
+				if current?.openAfterInstall == true {
+					_pendingOpen = app
+				}
+			}
 			_advanceAfterResult()
 		case .failure(let error):
 			_failures.append((installer?.app.name ?? String.localized("App"), error))
@@ -158,9 +174,34 @@ final class InstallQueue: ObservableObject {
 		}
 	}
 
+	/// Install & Open: dismiss the finished card, then
+	/// launch only the verified installed copy (bundle ID
+	/// + installed path re-checked at open time, waiting
+	/// briefly for installd to commit). A failure anywhere
+	/// in the run keeps the card/report instead of
+	/// launching away from it. Returns true when handled.
+	private func _finishOpeningIfPending() -> Bool {
+		guard let app = _pendingOpen, _failures.isEmpty else {
+			_pendingOpen = nil
+			return false
+		}
+		_pendingOpen = nil
+		isFinished = true
+		isSheetPresented = false
+		DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
+			// A new run started meanwhile owns the queue now.
+			if self?.isFinished == true { self?.clear() }
+			AppOpener.openVerified(entries: [app], waitForInstall: true) { failure in
+				if let failure { AppOpener.presentFailure(failure) }
+			}
+		}
+		return true
+	}
+
 	/// Keeps the last app on screen so its finished state and Open button survive.
 	private func _advance() {
 		guard index + 1 < apps.count else {
+			if _finishOpeningIfPending() { return }
 			isFinished = true
 			if !_failures.isEmpty {
 				isSheetPresented = true
@@ -180,6 +221,7 @@ final class InstallQueue: ObservableObject {
 	/// Dismiss first so the card doesn't blank out mid animation.
 	private func _abandon() {
 		guard index + 1 < apps.count else {
+			if _finishOpeningIfPending() { return }
 			guard _failures.isEmpty else {
 				installer?.stop()
 				isFinished = true
@@ -210,6 +252,7 @@ final class InstallQueue: ObservableObject {
 		_end()
 		_failures.removeAll()
 		_hasInstalled = false
+		_pendingOpen = nil
 
 		InstallCleanup.flush()
 	}
