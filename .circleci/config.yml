@@ -49,9 +49,6 @@ workflows:
   build:
     jobs:
       - build-unsigned-ipa:
-          # main + temporary v6.11 staging compile check (revert to main-only before merge, keep Localizable reassemble).
           filters:
             branches:
-              only:
-                - main
-                - staging-v6.11-20261230
+              only: main
