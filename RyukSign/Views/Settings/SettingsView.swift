@@ -402,3 +402,15 @@ private struct WasmRowAppearModifier: ViewModifier {
             .onAppear { withAnimation(.snappy) { _appeared = true } }
     }
 }
+
+struct WasmPressButtonStyle: ButtonStyle {
+    var scale: CGFloat = 0.96
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? scale : 1)
+            .animation(.snappy, value: configuration.isPressed)
+    }
+}
+extension ButtonStyle where Self == WasmPressButtonStyle {
+    static func wasmPress(scale: CGFloat = 0.96) -> Self { WasmPressButtonStyle(scale: scale) }
+}
