@@ -154,6 +154,7 @@ struct TelegramChatSummary: Identifiable, Hashable, Codable {
 	let isChannel: Bool
 	var fileCount: Int
 	var photoPath: String? = nil   // cached original channel photo (small variant)
+	var latestFileDate: Date? = nil   // newest IPA/deb/dylib message date, for Sort By date
 }
 
 enum TelegramKeychain {
@@ -483,7 +484,9 @@ final class LiveTelegramClient: TelegramClientAdapter {
 			case .chatTypeSupergroup, .chatTypeBasicGroup:
 				let found = (try? await files(in: id)) ?? []
 				if !found.isEmpty {
-					out.append(.init(id: id, title: chat.title, isChannel: false, fileCount: found.count))
+					var summary = TelegramChatSummary(id: id, title: chat.title, isChannel: false, fileCount: found.count)
+					summary.latestFileDate = found.map(\.date).max()
+					out.append(summary)
 					photos[id] = chat.photo
 				}
 			default:
@@ -493,22 +496,35 @@ final class LiveTelegramClient: TelegramClientAdapter {
 		// Real file count per channel/group: only .ipa/.deb/.dylib
 		// documents count (not PDFs/ZIPs/etc). TDLib totalCount per
 		// extension query, summed, fetched in parallel.
-		await withTaskGroup(of: (Int64, Int).self) { group in
+		await withTaskGroup(of: (Int64, Int, Date?).self) { group in
 			for summary in out {
 				group.addTask {
 					var total = 0
 					var any = false
+					var latest: Date?
 					for ext in [".ipa", ".deb", ".dylib"] {
 						if let page = try? await api.searchChatMessages(chatId: summary.id, filter: .searchMessagesFilterDocument, fromMessageId: 0, limit: 1, offset: 0, query: ext, senderId: nil, topicId: nil) {
 							total += page.totalCount
 							any = true
+							// Newest matching message dates the channel
+							// for Sort By date (same query, no extra calls).
+							for message in page.messages {
+								guard case .messageDocument(let md) = message.content,
+								      TelegramFileKind.of(filename: md.document.fileName) != nil
+								else { continue }
+								let date = Date(timeIntervalSince1970: TimeInterval(message.date))
+								if latest == nil || date > latest! { latest = date }
+							}
 						}
 					}
-					return (summary.id, any ? total : summary.fileCount)
+					return (summary.id, any ? total : summary.fileCount, latest)
 				}
 			}
-			for await (chatId, count) in group {
-				if let i = out.firstIndex(where: { $0.id == chatId }) { out[i].fileCount = count }
+			for await (chatId, count, latest) in group {
+				if let i = out.firstIndex(where: { $0.id == chatId }) {
+					out[i].fileCount = count
+					if let latest { out[i].latestFileDate = latest }
+				}
 			}
 		}
 		// Original channel photos (small 160px variant), cached on device.
