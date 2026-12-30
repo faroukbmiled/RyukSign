@@ -51,9 +51,10 @@ Version <strong>6.13</strong> · personal fork of <a href="https://github.com/fa
 
 ### 📚 Sources, GitHub & Search
 
+- AltStore repositories + GitHub repos (paste `owner/repo`, its Releases become apps) + Telegram, one unified cache (app + jailbreak sources), offline-ready, favorites, groups, hidden apps
+
 <p align="center"><img src=".github/images/github-sources.jpg" width="320"></p>
 
-- AltStore repositories + GitHub repos (paste `owner/repo`, its Releases become apps) + Telegram + TryBox built-in source with updates tracked automatically, one unified cache (app + jailbreak sources), offline-ready, favorites, groups, hidden apps
 - **Repo Maker** — build your own source from Library apps, GitHub releases or IPA links, validate/auto-repair, export JSON or add links
 - Spotlight-style Search across sources, Telegram and tweaks
 
@@ -99,7 +100,6 @@ Version <strong>6.13</strong> · personal fork of <a href="https://github.com/fa
 | Section | What you get |
 |---|---|
 | ✍️ **Signing** | On-device, batch, tweak injection, per-app settings |
-| 📚 **Sources** | AltStore + GitHub + Telegram + TryBox, unified cache, Repo Maker |
 | 🏠 **Home** | App Store hero/banner, Top 10, categories, instant snapshot |
 | 🧩 **Tweaks** | Tweak Store, Sileo package pages, Icon Themes |
 | 🔔 **Updates** | Smart notifications, Keep Running, self-update, What's New card |
