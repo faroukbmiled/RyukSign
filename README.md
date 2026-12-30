@@ -40,7 +40,7 @@ Version <strong>6.13</strong> · personal fork of <a href="https://github.com/fa
 
 | Cards hero — background melts from the app's own colours | Suggested, updates & newest from your top sources | Browse Categories with certificate health |
 |---|---|---|
-| <img src=".github/images/hero-cards.jpg" width="360"> |  |  |
+| <img src=".github/images/hero-cards-nightsky.jpg" width="300"> | <img src=".github/images/hero-cards-flighttracker.jpg" width="300"> |  |
 
 | Top 10 posters | Games To Try & Recently Added |
 |---|---|
