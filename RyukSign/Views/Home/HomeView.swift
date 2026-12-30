@@ -32,12 +32,25 @@ final class HomeHeroTransitionModel: ObservableObject {
 
 	func update(fractionalPage value: CGFloat) {
 		let clamped = max(0, value)
-		// 1%-of-a-page steps: the ambient blend still moves
-		// ~100 times per page, but the full-screen background
-		// host no longer re-renders ~500 times per swipe.
-		guard !isLive || abs(clamped - fractionalPage) >= 0.01 else { return }
+		// Exact finger-following: every scroll-geometry tick
+		// lands (only true duplicates are dropped). The old
+		// 1%-of-a-page quantization made the background move
+		// in visible steps behind the finger. Per-frame cost
+		// stays tiny because the two gradient fields are
+		// equatable — only their opacity changes per tick.
+		guard !isLive || abs(clamped - fractionalPage) >= 0.0005 else { return }
 		fractionalPage = clamped
 		isLive = true
+	}
+
+	/// Batch/style changed under the pager: the stored
+	/// fractional page was measured against the OLD pages
+	/// (or old stride/inset), so it must not paint until
+	/// the next geometry tick re-measures it. Until then
+	/// the background shows the settled entry exactly —
+	/// identical behaviour in every hero shape.
+	func invalidate() {
+		if isLive { isLive = false }
 	}
 }
 
@@ -56,11 +69,20 @@ private struct HomeHeroBackgroundHost<Content: View>: View {
 /// keep the settled-page crossfade in the background.
 private struct _HeroGeometryFeed: ViewModifier {
 	let model: HomeHeroTransitionModel?
+	/// Page stride (page width + inter-page spacing).
 	let pageWidth: CGFloat
+	/// Leading content margin (Cards peek). At rest on page i
+	/// the visible rect starts at i * stride - peek, so the
+	/// peek must be added back or a settled page reads as
+	/// i - peek/stride and the background keeps ~12% of the
+	/// previous app's colour forever (inaccurate settle).
+	var leadingInset: CGFloat = 0
 	func body(content: Content) -> some View {
 		if #available(iOS 18.0, *), let model {
 			content.onScrollGeometryChange(for: CGFloat.self) { geometry in
-				pageWidth > 0 ? geometry.visibleRect.minX / pageWidth : 0
+				pageWidth > 0
+					? (geometry.visibleRect.minX + leadingInset) / pageWidth
+					: 0
 			} action: { _, fractional in
 				model.update(fractionalPage: fractional)
 			}
@@ -914,12 +936,14 @@ struct HomeView: View {
 		// sources right away, with no catalog change needed.
 		_catalogRevision &* 31 &+ SourceCollections.shared.hiddenApps.count
 			&+ _top10SourcesRaw.hashValue
+			&+ _heroArtworkStyleRaw.hashValue
 	}
 
 	private func _rebuildSections() async {
 		let revision = _sourcesVM.revision &* 31
 			&+ SourceCollections.shared.hiddenApps.count
 			&+ _top10SourcesRaw.hashValue
+			&+ _heroArtworkStyleRaw.hashValue
 		if revision == _lastBuiltRevision, !_sections.isSnapshot { return }
 		// Coalesce refresh bursts: catalogs publish one by one,
 		// and rebuilding + redrawing all of Home for each one
@@ -970,6 +994,7 @@ struct HomeView: View {
 		// sources. Filtering a whole-catalog pool down to 3
 		// sources afterwards starved the hero to a handful
 		// of apps.
+		let artworkMode = _heroArtworkStyle == .fullArtwork
 		let heroPicked = Set(_heroSourcesRaw.split(separator: ",")
 			.prefix(3).map(String.init))
 		let built = await Task.detached(priority: .userInitiated) { () -> Sections in
@@ -1161,10 +1186,23 @@ struct HomeView: View {
 				var base = 0.0
 				if e.isFeatured { base += 12 }
 				// Real screenshot artwork leads the pool: in
-				// Full Artwork style it IS the hero picture
-				// (no icon is ever blown up as artwork), so
-				// screenshot-less apps only fill in behind.
-				if e.hasScreenshots { base += 18 } else { base -= 20 }
+				// Full Artwork style it IS the hero picture,
+				// so apps with a real screenshot (not the
+				// icon re-listed as one) strongly lead and
+				// screenshot-less apps only fill in behind
+				// (their page shows the big icon tile, never
+				// an empty gradient). Icons mode keeps the
+				// gentler preference.
+				let realScreenshot = e.app.bannerURL != nil
+					|| e.app.currentScreenshotURLs
+						.contains { $0 != e.app.iconURL }
+				if realScreenshot {
+					base += artworkMode ? 60 : 18
+				} else if e.hasScreenshots {
+					base += artworkMode ? -10 : 6
+				} else {
+					base -= artworkMode ? 60 : 20
+				}
 				if artwork == nil { base -= 500 }
 				if e.date != .distantPast {
 					let ageDays = max(0, heroNow.timeIntervalSince(e.date) / 86_400)
@@ -1700,7 +1738,7 @@ struct HomeView: View {
 					if let update = _selfUpdate.available { _selfUpdateBanner(update) }
 					_filterChips
 					if _filter == "For You" {
-						HomeDownloadingSection()
+						HomeDownloadingSection(onField: _showsHero)
 						ForEach(_prefs.visibleSections) { section in
 							// Featured already rendered as the top hero.
 							if !(_showsHero && section == .featured) {
@@ -1869,14 +1907,18 @@ struct HomeView: View {
 					Text(verbatim: .localized("WasmSign Update Available"))
 						.font(.wasm(.subheadline).bold())
 						.foregroundStyle(_fieldInk)
+						.lineLimit(2).minimumScaleFactor(0.8)
+						.fixedSize(horizontal: false, vertical: true)
 					Text(update.version + (update.publishedAt.map { " · " + $0.formatted(date: .abbreviated, time: .shortened) } ?? ""))
 						.font(.wasm(.caption))
 						.foregroundStyle(_fieldInkSecondary)
-						.lineLimit(1)
+						.lineLimit(2).minimumScaleFactor(0.85)
+						.fixedSize(horizontal: false, vertical: true)
 				}
 				Spacer()
 				Text(verbatim: .localized("View"))
 					.font(.wasm(.subheadline).bold())
+					.foregroundStyle(_fieldInk)
 			}
 			.padding(14)
 			.wasmGlassButton(corner: 18, tone: _showsHero ? .onDarkSurface : .adaptiveSurface)
@@ -2013,7 +2055,7 @@ struct HomeView: View {
 		_showsHero ? .white.opacity(0.78) : .secondary
 	}
 	private var _seeAllInk: Color {
-		_showsHero ? .white.opacity(0.92) : Color.wasmSeeAll
+		_showsHero ? .white : Color.wasmSeeAll
 	}
 
 	/// Notifications bell; opens the Updates page. Badge counts
@@ -2054,7 +2096,7 @@ struct HomeView: View {
 			HStack(spacing: 9) {
 				ForEach(["For You", "Updates", "GitHub", "Telegram"], id: \.self) { f in
 					Button { _filter = f; TelegramHaptics.tap() } label: {
-						Text(verbatim: .localized(f)).font(.wasm(size: 16, weight: .semibold))
+						Text(verbatim: .localized(f)).font(.wasm(size: 16, weight: .semibold)).foregroundStyle(_fieldInk)
 							.padding(.horizontal, 20).frame(minHeight: 48)
 							// Flat, not live glass: chips scroll
 							// with Home, a material blur per chip
@@ -2090,12 +2132,14 @@ struct HomeView: View {
 					VStack(alignment: .leading, spacing: 3) {
 						Text(verbatim: .localized("Certificate").uppercased())
 							.font(.wasm(.caption2).weight(.bold))
-							.foregroundStyle(status.color)
+							.foregroundStyle(_showsHero ? Color.white : status.color)
 							.kerning(1.1)
 						Text(verbatim: cert == nil ? String.localized("Certificate")
 							 : (nickname?.isEmpty == false ? nickname! : String.localized("Your certificate")))
 							.font(.wasm(.title3).weight(.bold))
-							.lineLimit(1)
+							.foregroundStyle(_fieldInk)
+							.lineLimit(2).minimumScaleFactor(0.75)
+							.fixedSize(horizontal: false, vertical: true)
 						Text(status.subtitle)
 							.font(.wasm(.subheadline)).foregroundStyle(_fieldInkSecondary)
 							.lineLimit(2)
@@ -2109,7 +2153,7 @@ struct HomeView: View {
 					VStack(alignment: .trailing, spacing: 10) {
 						Text(status.pill)
 							.font(.wasm(.caption).weight(.bold))
-							.foregroundStyle(status.color)
+							.foregroundStyle(_showsHero ? Color.white : status.color)
 							.padding(.horizontal, 10).padding(.vertical, 4)
 							.background(status.color.opacity(0.16), in: Capsule())
 							.overlay(Capsule().strokeBorder(status.color.opacity(0.35), lineWidth: 0.7))
@@ -2119,7 +2163,7 @@ struct HomeView: View {
 							.frame(width: 28, height: 28)
 							// Decoration inside the card button:
 							// glass-on-glass must not both react.
-							.modifier(ClearGlassCircle(interactive: false, tone: .adaptiveSurface))
+							.modifier(ClearGlassCircle(interactive: false, tone: _showsHero ? .onDark : .adaptiveSurface))
 					}
 				}
 				.padding(14)
@@ -2181,7 +2225,7 @@ struct HomeView: View {
 			: min(1, max(0, Double(days ?? 0) / 365))
 		return ZStack {
 			Circle()
-				.stroke(Color.primary.opacity(0.12),
+				.stroke(_showsHero ? Color.white.opacity(0.25) : Color.primary.opacity(0.12),
 						style: StrokeStyle(lineWidth: 7, dash: cert == nil ? [4, 5] : []))
 			Circle()
 				.trim(from: 0, to: fraction)
@@ -2194,6 +2238,7 @@ struct HomeView: View {
 				VStack(spacing: -2) {
 					Text("\(days)")
 						.font(.wasm(size: 21, weight: .bold))
+						.foregroundStyle(_fieldInk)
 					Text(verbatim: .localized("days"))
 						.font(.wasm(.caption2).weight(.semibold))
 						.foregroundStyle(_fieldInkSecondary)
@@ -2239,8 +2284,10 @@ struct HomeView: View {
 		}
 	}
 
-	/// Full Artwork candidates, best first: the app's own
-	/// screenshots, then its source's header banner.
+	/// Full Artwork candidates, best first: the app's
+	/// BANNER first (source banner/header fields, then the
+	/// cached App Store banner), then real screenshots,
+	/// then its source's header banner.
 	/// A candidate that IS the app icon (same URL — plenty
 	/// of sources list the icon as their only
 	/// "screenshot") is skipped: blown up to fill the hero
@@ -2253,7 +2300,11 @@ struct HomeView: View {
 		let icon = entry.app.iconURL?.absoluteString
 		var seen = Set<String>()
 		var out: [URL] = []
-		for url in Array(entry.app.currentScreenshotURLs.prefix(3))
+		let cachedBanner = entry.app.id.flatMap {
+			AppStoreHelper.cachedBannerURL(for: $0)
+		}
+		for url in [entry.app.bannerURL, cachedBanner].compactMap({ $0 })
+			+ Array(entry.app.currentScreenshotURLs.prefix(3))
 			+ [entry.source.headerURL].compactMap({ $0 }) {
 			guard url.absoluteString != icon,
 				  seen.insert(url.absoluteString).inserted
@@ -2322,22 +2373,86 @@ struct HomeView: View {
 				let clamped = min(max(fractional, 0), CGFloat(_hero.count - 1))
 				let lower = Int(clamped.rounded(.down))
 				let upper = min(lower + 1, _hero.count - 1)
-				let raw = clamped - CGFloat(lower)
-				let blend = _reduceMotion ? (raw < 0.5 ? 0 : 1)
-					: raw * raw * (3 - 2 * raw)
-				_heroColourField(_hero[lower], light: light)
-				if upper != lower, blend > 0.001 {
-					_heroColourField(_hero[upper], light: light)
-						.opacity(blend)
+				// Linear blend = exact 1:1 with the finger. The
+				// old smoothstep eased at both ends, so the
+				// background lagged the swipe and then rushed.
+				let blend = _reduceMotion
+					? (clamped - CGFloat(lower) < 0.5 ? 0 : 1)
+					: clamped - CGFloat(lower)
+				// One field only at rest (exact settled colour,
+				// no neighbour bleed, half the compositing);
+				// two pre-rendered fields crossfading by
+				// opacity only while actually between pages.
+				// Identity per entry, never per position: the
+				// lower/upper slots are reused as pages turn,
+				// and a position-reused field kept the PREVIOUS
+				// app's palette in @State (init seeding is
+				// ignored after first mount, and _load()
+				// bailed on the non-nil stale palette) — the
+				// background sat on the old colour and only
+				// the incoming field faded over a wrong base.
+				// Cards masked it (each card carries its own
+				// per-page field); Full Screen Icons has ONLY
+				// this page field, so it read as no fast/
+				// smooth/accurate background interaction at
+				// all. Per-entry identity re-seeds synchronously
+				// from the prewarmed palette cache in the same
+				// frame the page becomes lower/upper.
+				if blend >= 0.999 || upper == lower {
+					_heroColourField(_hero[upper], light: light).equatable()
+						.id(_hero[upper].id)
+				} else {
+					_heroColourField(_hero[lower], light: light).equatable()
+						.id(_hero[lower].id)
+					if blend > 0.001 {
+						_heroColourField(_hero[upper], light: light).equatable()
+							.id(_hero[upper].id)
+							.opacity(blend)
+					}
 				}
 			} else if let entry = _backgroundHeroEntry {
-				_heroColourField(entry, light: light)
+				_heroColourField(entry, light: light).equatable()
 					.id(entry.id)
 					.transition(.opacity)
 			} else if _showsHero, let snapshot = _snapshot, !snapshot.items.isEmpty {
-				let index = min(max(_heroBackgroundPage, 0), snapshot.items.count - 1)
-				_snapshotColourField(snapshot.items[index],
-									 image: snapshot.images[index], light: light)
+				// Snapshot hero follows the finger too, same
+				// exact linear blend and same harmony guard
+				// as the live field. Before the first
+				// geometry tick (fractional still 0 while
+				// the restored page may be 8) the settled
+				// snapshot page paints exactly — the old
+				// blend painted item 0 on the first frame
+				// behind a later restored page.
+				let settled = CGFloat(min(max(_heroPage, 0),
+										  snapshot.items.count - 1))
+				let fractional = !live
+					|| abs(fractionalPage - settled) > 1.01
+					? settled : fractionalPage
+				let clamped = min(max(fractional, 0),
+								  CGFloat(snapshot.items.count - 1))
+				let lower = Int(clamped.rounded(.down))
+				let upper = min(lower + 1, snapshot.items.count - 1)
+				let blend = _reduceMotion
+					? (clamped - CGFloat(lower) < 0.5 ? 0 : 1)
+					: clamped - CGFloat(lower)
+				if blend >= 0.999 || upper == lower {
+					_snapshotColourField(snapshot.items[upper],
+										 image: snapshot.images[upper], light: light)
+						.equatable()
+						.id(snapshot.items[upper].id)
+				} else {
+					_snapshotColourField(snapshot.items[lower],
+										 image: snapshot.images[lower], light: light)
+						.equatable()
+						.id(snapshot.items[lower].id)
+					if blend > 0.001 {
+						_snapshotColourField(snapshot.items[upper],
+											 image: snapshot.images[upper], light: light)
+							.equatable()
+							.id(snapshot.items[upper].id)
+							.opacity(blend)
+					}
+				}
 			} else if _customBgShowing {
 				// Custom background only when no hero field is
 				// showing; it never fights/tints the hero colours.
@@ -2347,7 +2462,11 @@ struct HomeView: View {
 			}
 		}
 		.ignoresSafeArea()
-		.animation(_reduceMotion ? nil : .easeOut(duration: 0.25),
+		// Crossfade only on the non-live path (iOS 16 / no
+		// geometry feed). When live, opacity already follows
+		// the finger exactly — an extra eased animation on
+		// top read as lag and neighbour bleed after settle.
+		.animation(_reduceMotion || live ? nil : .easeOut(duration: 0.25),
 				   value: _backgroundHeroEntry?.id)
 		.allowsHitTesting(false)
 		.accessibilityHidden(true)
@@ -2475,8 +2594,11 @@ struct HomeView: View {
 				.scrollTargetLayout()
 			}
 			.scrollPosition(id: $_heroScrollID)
-			.modifier(_HeroGeometryFeed(model: feedsBackground ? _heroTransition : nil,
-									   pageWidth: pageWidth + (_heroStyle == .card ? 12 : 0)))
+			.modifier(_HeroGeometryFeed(
+				model: feedsBackground ? _heroTransition : nil,
+				pageWidth: pageWidth + (_heroStyle == .card ? 12 : 0),
+				leadingInset: _heroStyle == .card
+					? max(0, (_viewportWidth - pageWidth - 12) / 2) : 0))
 			.frame(width: _heroStyle == .card ? _viewportWidth : pageWidth, height: _heroHeight)
 			.modifier(_HeroSnap(card: _heroStyle == .card,
 								peek: max(0, (_viewportWidth - pageWidth - 12) / 2)))
@@ -2506,6 +2628,7 @@ struct HomeView: View {
 				}
 			}
 			.onChange(of: ids) { newIDs in
+				if feedsBackground { _heroTransition.invalidate() }
 				// Batch rotated / catalog rebuilt under us: if the
 				// scrolled id vanished, land on the current page
 				// of the new batch instead of a stale offset.
@@ -2587,12 +2710,15 @@ struct HomeView: View {
 		// Constantly changing hero: auto-advance every few seconds;
 		// a manual swipe restarts the timer (page is in the key).
 		.task(id: _heroAutoAdvanceKey) { await _autoAdvanceHero() }
-		// Background follows once the page settles, not mid-swipe.
-		.task(id: _heroPage) {
-			try? await Task.sleep(nanoseconds: 120_000_000)
-			guard !Task.isCancelled else { return }
-			_heroBackgroundPage = _heroPage
-		}
+		// Settled page for the non-live background path:
+		// immediate, no 120ms chase delay. The live path
+		// ignores this and follows scroll geometry exactly.
+		.onChange(of: _heroPage) { _heroBackgroundPage = $0 }
+		.onChange(of: _heroStyleRaw) { _ in _heroTransition.invalidate() }
+		// Precompute palettes for current +/- neighbours
+		// BEFORE any swipe, so no icon fetch or extraction
+		// ever happens during the gesture.
+		.task(id: _heroPrewarmKey) { await _prewarmHeroPalettes() }
 		// Mark only the page actually dwelt on. The old task
 		// marked the WHOLE batch seen after 15s on any page, so
 		// nine never-viewed apps were demoted as "seen" and the
@@ -2607,6 +2733,57 @@ struct HomeView: View {
 		}
 		.accessibilityElement(children: .contain)
 		.accessibilityLabel(String.localized("Featured"))
+	}
+
+	private var _heroPrewarmKey: String {
+		"\(_heroPage)-" + _hero.map(\.id).joined(separator: ",")
+	}
+
+	/// Warm memory+disk palettes for the current page and
+	/// its neighbours (the only fields a swipe can blend
+	/// between), off the gesture path. Already-cached
+	/// palettes return instantly inside prewarm.
+	private func _prewarmHeroPalettes() async {
+		guard !_hero.isEmpty else { return }
+		// Priority order: current, next (auto-advance /
+		// forward swipe), previous, then further neighbours
+		// a fast consecutive swipe can reach. Palettes for
+		// ALL of them first, in parallel — the old serial
+		// loop awaited each neighbour's original-resolution
+		// artwork download before warming the next palette,
+		// so a fast swipe outran the prewarm and the field
+		// landed slate-then-pop. Artwork warms after, in
+		// the same priority order, and can never block a
+		// palette again. Identical in all four shapes;
+		// artwork only matters in Full Artwork styles.
+		let offsets = [0, 1, -1, 2, -2, 3]
+		let indices = offsets.map { _heroPage + $0 }
+			.filter { _hero.indices.contains($0) }
+		let entries = indices.map { _hero[$0] }
+		await withTaskGroup(of: Void.self) { group in
+			for entry in entries {
+				let iconURL = entry.app.iconURL
+				let bundleID = entry.app.id
+				group.addTask {
+					await _HeroColourField.prewarm(
+						iconURL: iconURL, bundleID: bundleID)
+				}
+			}
+		}
+		guard !Task.isCancelled, _heroArtworkStyle == .fullArtwork
+		else { return }
+		for entry in entries {
+			guard !Task.isCancelled else { return }
+			var urls = _heroArtworkCandidates(entry)
+			if urls.isEmpty, let bundleID = entry.app.id,
+			   let banner = await AppStoreHelper.bannerURL(for: bundleID) {
+				urls = [banner]
+			}
+			if let first = urls.first {
+				_ = try? await ImagePipeline.shared.image(
+					for: ImageRequest(url: first))
+			}
+		}
 	}
 
 	/// Restart key for the auto-advance timer: any page change
@@ -3041,6 +3218,8 @@ struct HomeView: View {
 					if _heroStyle == .card {
 						_snapshotColourField(item, image: image,
 											 light: _colorScheme != .dark)
+							.equatable()
+							.id(item.id)
 							.frame(width: pageWidth, height: _heroHeight)
 							.clipped()
 					}
@@ -3063,10 +3242,10 @@ struct HomeView: View {
 							}
 						} else if !item.isIconArtwork,
 								  !_HeroArtworkImage.isIconLike(image) {
-							// Full Artwork: the real artwork image
-							// fills the hero, sharp, top-anchored.
-							Image(uiImage: image).resizable().interpolation(.high).scaledToFill()
-								.frame(width: pageWidth, height: _heroHeight, alignment: .top)
+							// Full Artwork: whole banner/screenshot,
+							// aspect-fit, never cropped/pixelated.
+							_HeroWholeImage(image: image,
+											pageWidth: pageWidth, height: _heroHeight)
 						} else {
 							// Saved "artwork" that is really the
 							// app icon (square, or flagged icon
@@ -3077,7 +3256,10 @@ struct HomeView: View {
 											   pageWidth: pageWidth,
 											   height: _heroHeight)
 						}
-					} else if _heroArtworkStyle == .icons {
+					} else {
+						// No saved picture at all: letter tile in
+						// BOTH styles — a snapshot page is never
+						// an empty gradient with a title.
 						_HeroLetterTile(name: item.name,
 										pageWidth: pageWidth,
 										height: _heroHeight)
@@ -3122,7 +3304,15 @@ struct HomeView: View {
 			// no black slab, no shadow edge, no rounded cut.
 			Group {
 				if _heroStyle == .card {
+					// Per-entry identity + equatable, same
+					// as the page field: a card slot reused
+					// by batch rotation must re-seed from
+					// the prewarmed palette in the same
+					// frame, never paint the previous
+					// app's colour inside the new card.
 					_heroColourField(entry, light: _colorScheme != .dark)
+						.equatable()
+						.id(entry.id)
 						.frame(width: pageWidth, height: _heroHeight)
 						.clipped()
 				}
@@ -3186,6 +3376,7 @@ struct HomeView: View {
 			_HeroArtworkImage(
 				candidates: _heroArtworkCandidates(entry),
 				iconURL: entry.app.iconURL,
+				name: entry.name, bundleID: entry.app.id,
 				pageWidth: pageWidth, height: _heroHeight)
 				.frame(width: pageWidth, height: _heroHeight)
 				.clipped()
@@ -3231,19 +3422,22 @@ struct HomeView: View {
 			} label: {
 				VStack(alignment: .leading, spacing: 8) {
 					HomeAppIcon(url: update.best.app.iconURL, size: 52)
-					Text(update.name).font(.wasm(.headline)).foregroundStyle(_fieldInk).lineLimit(1)
+					Text(update.name).font(.wasm(.headline)).foregroundStyle(_fieldInk).lineLimit(3).minimumScaleFactor(0.75).fixedSize(horizontal: false, vertical: true)
 					Text("\(update.installedVersion) → \(update.best.version)")
 						.font(.wasm(.caption).weight(.semibold))
-						.foregroundStyle(Color.accentColor)
+						.foregroundStyle(_fieldInk)
+						.lineLimit(2).minimumScaleFactor(0.8)
+						.fixedSize(horizontal: false, vertical: true)
 					Text(update.best.sourceName)
-						.font(.wasm(.caption)).foregroundStyle(_fieldInkSecondary).lineLimit(1)
+						.font(.wasm(.caption)).foregroundStyle(_fieldInkSecondary).lineLimit(2).minimumScaleFactor(0.85).fixedSize(horizontal: false, vertical: true)
 				}
 				.frame(width: 150, alignment: .leading)
 				.contentShape(Rectangle())
 			}
 			.buttonStyle(.plain)
 			HomeGetButton(app: update.best.app, source: update.best.repository,
-						  sourceID: update.best.sourceID)
+						  sourceID: update.best.sourceID,
+						  style: _showsHero ? .onField : .standard)
 		}
 		.padding(14)
 		.homeGlass(corner: 20, tone: _showsHero ? .onDarkSurface : .adaptiveSurface)
@@ -3256,26 +3450,28 @@ struct HomeView: View {
 			} label: {
 				VStack(alignment: .leading, spacing: 8) {
 					HomeAppIcon(url: item.app.iconURL, size: 52)
-					Text(item.app.currentName).font(.wasm(.headline)).foregroundStyle(_fieldInk).lineLimit(1)
+					Text(item.app.currentName).font(.wasm(.headline)).foregroundStyle(_fieldInk).lineLimit(3).minimumScaleFactor(0.75).fixedSize(horizontal: false, vertical: true)
 					HStack(spacing: 6) {
 						Text(verbatim: item.isGitHub ? String.localized("GITHUB") : String.localized("NEW"))
 							.font(.wasm(.caption2).weight(.bold))
 							.padding(.horizontal, 6).padding(.vertical, 2)
 							.background((item.isGitHub ? Color.purple : Color.blue).opacity(0.16), in: Capsule())
-							.foregroundStyle(item.isGitHub ? Color.purple : Color.blue)
+							.foregroundStyle(_showsHero ? Color.white : (item.isGitHub ? Color.purple : Color.blue))
 						if let version = item.app.currentVersion {
 							Text("v\(version)").font(.wasm(.caption).weight(.semibold))
-								.foregroundStyle(Color.accentColor)
+								.foregroundStyle(_fieldInk)
+								.lineLimit(2).minimumScaleFactor(0.8)
+								.fixedSize(horizontal: false, vertical: true)
 						}
 					}
 					Text(item.sourceName)
-						.font(.wasm(.caption)).foregroundStyle(_fieldInkSecondary).lineLimit(1)
+						.font(.wasm(.caption)).foregroundStyle(_fieldInkSecondary).lineLimit(2).minimumScaleFactor(0.85).fixedSize(horizontal: false, vertical: true)
 				}
 				.frame(width: 150, alignment: .leading)
 				.contentShape(Rectangle())
 			}
 			.buttonStyle(.plain)
-			HomeGetButton(app: item.app, source: item.source, sourceID: item.sourceID)
+			HomeGetButton(app: item.app, source: item.source, sourceID: item.sourceID, style: _showsHero ? .onField : .standard)
 		}
 		.padding(14)
 		.homeGlass(corner: 20, tone: _showsHero ? .onDarkSurface : .adaptiveSurface)
@@ -3299,9 +3495,9 @@ struct HomeView: View {
 										entries: _visible(_sections.gamesToTry)))
 		) {
 			ScrollView(.horizontal, showsIndicators: false) {
-				LazyHGrid(rows: [GridItem(.fixed(82), spacing: 0),
-								 GridItem(.fixed(82), spacing: 0),
-								 GridItem(.fixed(82), spacing: 0)],
+				LazyHGrid(rows: [GridItem(.fixed(100), spacing: 0),
+								 GridItem(.fixed(100), spacing: 0),
+								 GridItem(.fixed(100), spacing: 0)],
 						  spacing: 18) {
 					ForEach(_gamesToTry) { entry in
 						_gameRow(entry)
@@ -3325,16 +3521,18 @@ struct HomeView: View {
 						Text(entry.name)
 							.font(.wasm(.body).weight(.semibold))
 							.foregroundStyle(_fieldInk)
-							.lineLimit(1)
-							.truncationMode(.tail)
+							.lineLimit(2).minimumScaleFactor(0.8)
+							.fixedSize(horizontal: false, vertical: true)
 						if !entry.subtitle.isEmpty {
 							Text(entry.subtitle)
 								.font(.wasm(.footnote)).foregroundStyle(_fieldInkSecondary)
-								.lineLimit(1).truncationMode(.tail)
+								.lineLimit(2).minimumScaleFactor(0.85)
+								.fixedSize(horizontal: false, vertical: true)
 						}
 						Text(_gameMeta(entry))
 							.font(.wasm(.caption)).foregroundStyle(_fieldInkSecondary)
-							.lineLimit(1).truncationMode(.tail)
+							.lineLimit(2).minimumScaleFactor(0.85)
+							.fixedSize(horizontal: false, vertical: true)
 							.environment(\.layoutDirection, .leftToRight)
 					}
 					// Bounded column: long names/versions
@@ -3348,7 +3546,7 @@ struct HomeView: View {
 			_getButton(entry)
 				.fixedSize(horizontal: true, vertical: false)
 		}
-		.frame(width: 340, height: 82)
+		.frame(width: 340, height: 100)
 		.overlay(alignment: .bottom) { Divider().opacity(0.5) }
 		.contextMenu { _rowMenu(entry) }
 	}
@@ -3414,9 +3612,9 @@ struct HomeView: View {
 					HStack(spacing: 10) {
 						HomeAppIcon(url: entry.app.iconURL, size: 46)
 						VStack(alignment: .leading, spacing: 1) {
-							Text(entry.name).font(.wasm(.subheadline).weight(.semibold)).foregroundStyle(_fieldInk).lineLimit(1)
+							Text(entry.name).font(.wasm(.subheadline).weight(.semibold)).foregroundStyle(_fieldInk).lineLimit(3).minimumScaleFactor(0.8).fixedSize(horizontal: false, vertical: true)
 							Text(entry.subtitle)
-								.font(.wasm(.caption)).foregroundStyle(_fieldInkSecondary).lineLimit(1)
+								.font(.wasm(.caption)).foregroundStyle(_fieldInkSecondary).lineLimit(2).minimumScaleFactor(0.85).fixedSize(horizontal: false, vertical: true)
 						}
 						Spacer(minLength: 4)
 					}
@@ -3427,7 +3625,7 @@ struct HomeView: View {
 			.buttonStyle(.plain)
 			HStack {
 				Text(_tileMeta(entry))
-					.font(.wasm(.caption)).foregroundStyle(_fieldInkSecondary).lineLimit(1)
+					.font(.wasm(.caption)).foregroundStyle(_fieldInkSecondary).lineLimit(2).minimumScaleFactor(0.85).fixedSize(horizontal: false, vertical: true)
 				Spacer()
 				_getButton(entry)
 			}
@@ -3454,9 +3652,9 @@ struct HomeView: View {
 			// App Store style: 3 rows stacked, scrolling sideways,
 			// next column peeking.
 			ScrollView(.horizontal, showsIndicators: false) {
-				LazyHGrid(rows: [GridItem(.fixed(74), spacing: 0),
-								 GridItem(.fixed(74), spacing: 0),
-								 GridItem(.fixed(74), spacing: 0)],
+				LazyHGrid(rows: [GridItem(.fixed(94), spacing: 0),
+								 GridItem(.fixed(94), spacing: 0),
+								 GridItem(.fixed(94), spacing: 0)],
 						  spacing: 18) {
 					ForEach(_recentlyAdded) { entry in
 						_appStoreRow(entry)
@@ -3490,8 +3688,8 @@ struct HomeView: View {
 						Text(entry.name)
 							.font(.wasm(.body).weight(.semibold))
 							.foregroundStyle(_fieldInk)
-							.lineLimit(1)
-							.truncationMode(.tail)
+							.lineLimit(2).minimumScaleFactor(0.8)
+							.fixedSize(horizontal: false, vertical: true)
 						_metaChips(entry, includeCategory: false)
 					}
 					// The text column takes exactly the space
@@ -3507,7 +3705,7 @@ struct HomeView: View {
 			_getButton(entry)
 				.fixedSize(horizontal: true, vertical: false)
 		}
-		.frame(width: 320, height: 74)
+		.frame(width: 320, height: 94)
 		.overlay(alignment: .bottom) { Divider().opacity(0.5) }
 		.contextMenu { _rowMenu(entry) }
 	}
@@ -3526,7 +3724,8 @@ struct HomeView: View {
 						HStack(spacing: 10) {
 							HomeAppIcon(url: row.source.iconURL, size: 32)
 							Text(row.source.name ?? "").font(.wasm(.headline)).foregroundStyle(_fieldInk)
-								.lineLimit(1).truncationMode(.tail)
+								.lineLimit(2).minimumScaleFactor(0.8)
+								.fixedSize(horizontal: false, vertical: true)
 								.frame(maxWidth: .infinity, alignment: .leading)
 							Text(String(format: .localized("%d apps"), row.source.apps.count))
 								.font(.wasm(.caption)).foregroundStyle(_fieldInkSecondary)
@@ -3547,9 +3746,9 @@ struct HomeView: View {
 							}
 						}
 						ScrollView(.horizontal, showsIndicators: false) {
-							LazyHGrid(rows: [GridItem(.fixed(74), spacing: 0),
-											 GridItem(.fixed(74), spacing: 0),
-											 GridItem(.fixed(74), spacing: 0)],
+							LazyHGrid(rows: [GridItem(.fixed(94), spacing: 0),
+											 GridItem(.fixed(94), spacing: 0),
+											 GridItem(.fixed(94), spacing: 0)],
 									  spacing: 18) {
 								ForEach(row.apps) { entry in
 									_appStoreRow(entry)
@@ -3590,7 +3789,7 @@ struct HomeView: View {
 		) {
 			// Isolated: Telegram download-progress/chat updates
 			// re-render only this strip, never the whole Home.
-			HomeTelegramContent()
+			HomeTelegramContent(onField: _showsHero)
 		}
 	}
 
@@ -3632,7 +3831,7 @@ struct HomeView: View {
 						Text((source.name ?? "").uppercased())
 							.font(.wasm(.caption).weight(.bold)).foregroundStyle(.white.opacity(0.75))
 						Text(item.title)
-							.font(.wasm(size: 24, weight: .bold)).foregroundStyle(.white).lineLimit(3)
+							.font(.wasm(size: 24, weight: .bold)).foregroundStyle(.white).lineLimit(4).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true)
 						if !item.caption.isEmpty {
 							Text(item.caption).font(.wasm(.body)).foregroundStyle(.white.opacity(0.8)).lineLimit(2)
 						}
@@ -3641,9 +3840,9 @@ struct HomeView: View {
 				HStack(spacing: 14) {
 					HomeAppIcon(url: linkedApp?.iconURL ?? source.iconURL, size: 58)
 					VStack(alignment: .leading, spacing: 2) {
-						Text(linkedApp?.currentName ?? source.name ?? "").font(.wasm(.headline)).foregroundStyle(.white).lineLimit(1)
+						Text(linkedApp?.currentName ?? source.name ?? "").font(.wasm(.headline)).foregroundStyle(.white).lineLimit(2).minimumScaleFactor(0.8).fixedSize(horizontal: false, vertical: true)
 						Text(linkedApp?.subtitle ?? item.date?.date.formatted(.relative(presentation: .named)) ?? "")
-							.font(.wasm(.subheadline)).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+							.font(.wasm(.subheadline)).foregroundStyle(.white.opacity(0.85)).lineLimit(2).minimumScaleFactor(0.85).fixedSize(horizontal: false, vertical: true)
 					}
 					Spacer(minLength: 8)
 					if let linkedApp {
@@ -3751,8 +3950,8 @@ struct HomeView: View {
 									: entry.name.count <= 44 ? 15 : 13,
 								weight: .bold))
 							.foregroundStyle(.white)
-							.lineLimit(2).lineSpacing(-1)
-							.minimumScaleFactor(0.72)
+							.lineLimit(3).lineSpacing(-1)
+							.minimumScaleFactor(0.55)
 							.fixedSize(horizontal: false, vertical: true)
 							.multilineTextAlignment(.leading)
 							.frame(minHeight: 40, alignment: .topLeading)
@@ -3916,7 +4115,7 @@ struct HomeView: View {
 								weight: .bold))
 					.foregroundStyle(.white)
 					.lineLimit(2).lineSpacing(-1)
-					.minimumScaleFactor(0.75)
+					.minimumScaleFactor(0.6)
 					.fixedSize(horizontal: false, vertical: true)
 					.multilineTextAlignment(.leading)
 					.shadow(color: .black.opacity(0.22), radius: 4, y: 1)
@@ -4015,9 +4214,11 @@ struct HomeView: View {
 		Button(action: action) {
 			HStack(spacing: 6) {
 				Text(title).font(.wasm(.subheadline).weight(.semibold))
+					.foregroundStyle(_fieldInk)
+					.fixedSize(horizontal: true, vertical: false)
 				Text("\(count)")
 					.font(.wasm(.caption).weight(.bold))
-					.foregroundStyle(_showsHero ? Color.white.opacity(selected ? 0.85 : 0.65) : Color.wasmAction.opacity(selected ? 0.65 : 0.55))
+					.foregroundStyle(_showsHero ? Color.white : Color.wasmAction.opacity(selected ? 0.65 : 0.55))
 			}
 			.padding(.horizontal, 16).frame(minHeight: 40)
 			.wasmGlassButton(corner: 15, emphasized: selected,
@@ -4049,7 +4250,7 @@ struct HomeView: View {
 						.font(.wasm(size: title.count <= 22 ? 24 : 20, weight: .bold))
 						.foregroundStyle(_fieldInk)
 						.lineLimit(2).lineSpacing(-2)
-						.minimumScaleFactor(0.7)
+						.minimumScaleFactor(0.6)
 						.fixedSize(horizontal: false, vertical: true)
 					if let subtitle {
 						Text(subtitle).font(.wasm(.footnote)).foregroundStyle(_fieldInkSecondary)
@@ -4083,12 +4284,16 @@ struct HomeView: View {
 	private func _entryList(
 		_ entries: [Entry],
 		ranked: Bool = false,
-		badge: ((Entry) -> String?)? = nil
+		badge: ((Entry) -> String?)? = nil,
+		onField: Bool? = nil
 	) -> some View {
 		// Clean App Store rows: no collection box, hairlines only.
+		// onField: white ink on the Home colour field; See
+		// All pages pass false (plain page, adaptive ink).
 		LazyVStack(spacing: 0) {
 			ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-				_appRow(entry, rank: ranked ? index + 1 : nil, badge: badge?(entry))
+				_appRow(entry, rank: ranked ? index + 1 : nil, badge: badge?(entry),
+						onField: onField ?? _showsHero)
 				if index < entries.count - 1 {
 					Divider().padding(.leading, ranked ? 104 : 74)
 				}
@@ -4097,7 +4302,7 @@ struct HomeView: View {
 		.padding(.vertical, 2)
 	}
 
-	private func _appRow(_ entry: Entry, rank: Int? = nil, badge: String? = nil) -> some View {
+	private func _appRow(_ entry: Entry, rank: Int? = nil, badge: String? = nil, onField: Bool = true) -> some View {
 		HStack(spacing: 14) {
 			NavigationLink {
 				SourceAppsDetailView(source: entry.source, app: entry.app)
@@ -4106,7 +4311,7 @@ struct HomeView: View {
 					if let rank {
 						Text("\(rank)")
 							.font(.wasm(.title3).weight(.bold))
-							.foregroundStyle(rank <= 3 ? (_showsHero ? Color.white : Color.accentColor) : _fieldInkSecondary)
+							.foregroundStyle(onField ? Color.white : (rank <= 3 ? Color.accentColor : Color.secondary))
 							.frame(width: 30)
 					}
 					HomeAppIcon(url: entry.app.iconURL, size: 60)
@@ -4114,8 +4319,9 @@ struct HomeView: View {
 						HStack(spacing: 6) {
 							Text(entry.name)
 								.font(.wasm(.body).weight(.semibold))
-								.lineLimit(1)
-								.truncationMode(.tail)
+								.foregroundStyle(onField ? Color.white : Color.primary)
+								.lineLimit(3).minimumScaleFactor(0.8)
+								.fixedSize(horizontal: false, vertical: true)
 							if let badge {
 								// Never wrap "BETA" onto two lines
 								// when the name is long: the badge
@@ -4127,15 +4333,17 @@ struct HomeView: View {
 									.fixedSize(horizontal: true, vertical: false)
 									.padding(.horizontal, 6).padding(.vertical, 2)
 									.background(.orange.opacity(0.2), in: Capsule())
-									.foregroundStyle(.orange)
+									.foregroundStyle(onField ? Color.white : Color.orange)
 							}
 						}
 						if !entry.subtitle.isEmpty {
 							Text(entry.subtitle)
-								.font(.wasm(.footnote)).foregroundStyle(_fieldInkSecondary)
-								.lineLimit(1).truncationMode(.tail)
+								.font(.wasm(.footnote))
+								.foregroundStyle(onField ? Color.white.opacity(0.85) : Color.secondary)
+								.lineLimit(2).minimumScaleFactor(0.85)
+								.fixedSize(horizontal: false, vertical: true)
 						}
-						_metaChips(entry, includeCategory: true)
+						_metaChips(entry, includeCategory: true, onField: onField)
 					}
 					// Bounded text column (see _appStoreRow):
 					// long version chips truncate inside the
@@ -4146,7 +4354,7 @@ struct HomeView: View {
 				.contentShape(Rectangle())
 			}
 			.buttonStyle(.plain)
-			_getButton(entry)
+			_getButton(entry, style: onField ? .onField : .standard)
 				.fixedSize(horizontal: true, vertical: false)
 		}
 		.frame(maxWidth: .infinity)
@@ -4170,7 +4378,7 @@ struct HomeView: View {
 	/// no glass/material/shadow per chip, so shelves and lists
 	/// stay smooth on iPhone 12. Category truncates first.
 	@ViewBuilder
-	private func _metaChips(_ entry: Entry, includeCategory: Bool) -> some View {
+	private func _metaChips(_ entry: Entry, includeCategory: Bool, onField: Bool? = nil) -> some View {
 		HStack(spacing: 5) {
 			// No fixedSize: a GitHub version like
 			// "vios-v1.1.0-beta.10-build244" as an unbreakable
@@ -4178,24 +4386,25 @@ struct HomeView: View {
 			// Version truncates first, then category; the date
 			// chip keeps its width.
 			if let version = entry.version {
-				AppMetaChip(text: "v\(version)", onDark: _showsHero).equatable()
+				AppMetaChip(text: "v\(version)", onDark: onField ?? _showsHero).equatable()
 					.layoutPriority(-1)
 			}
 			if entry.date != .distantPast, let dateText = entry.dateText, !dateText.isEmpty {
-				AppMetaChip(text: dateText, onDark: _showsHero).equatable()
+				AppMetaChip(text: dateText, onDark: onField ?? _showsHero).equatable()
 					.fixedSize(horizontal: true, vertical: false)
 			}
 			if includeCategory, let category = entry.app.category, !category.isEmpty {
-				AppMetaChip(text: category, onDark: _showsHero).equatable()
+				AppMetaChip(text: category, onDark: onField ?? _showsHero).equatable()
 					.layoutPriority(-2)
 			}
 		}
 		.environment(\.layoutDirection, .leftToRight)
 	}
 
-	private func _getButton(_ entry: Entry, style: HomeGetButton.Style = .standard) -> some View {
+	private func _getButton(_ entry: Entry, style: HomeGetButton.Style? = nil) -> some View {
 		HomeGetButton(
-			app: entry.app, source: entry.source, sourceID: entry.sourceID, style: style,
+			app: entry.app, source: entry.source, sourceID: entry.sourceID,
+			style: style ?? (_showsHero ? .onField : .standard),
 			onHideFromHome: { _prefs.hideApp(appKey: entry.appKey, name: entry.name) },
 			onHideSourceFromHome: {
 				_prefs.hideSource(sourceKey: entry.sourceKey, name: entry.source.name ?? "")
@@ -4224,11 +4433,11 @@ struct HomeView: View {
 				// section/source names.
 				Text(title.uppercased())
 					.font(.wasm(size: title.count <= 22 ? 28 : 23, weight: .bold))
-					.lineLimit(2).lineSpacing(-2)
-					.minimumScaleFactor(0.7)
+					.lineLimit(3).lineSpacing(-2)
+					.minimumScaleFactor(0.6)
 					.fixedSize(horizontal: false, vertical: true)
 					.padding(.top, 8).padding(.bottom, 6)
-				_entryList(entries, ranked: ranked)
+				_entryList(entries, ranked: ranked, onField: false)
 			}
 			.padding(.horizontal, 20)
 			.padding(.bottom, 110)
@@ -4240,10 +4449,13 @@ struct HomeView: View {
 	private var _emptyState: some View {
 		VStack(spacing: 10) {
 			Image(systemName: "square.stack.3d.up.slash")
-				.font(.wasm(.largeTitle)).foregroundStyle(.secondary)
+				.font(.wasm(.largeTitle)).foregroundStyle(_fieldInkSecondary)
 			Text(verbatim: .localized("No sources yet")).font(.wasm(.headline))
+				.foregroundStyle(_fieldInk)
+				.lineLimit(2).minimumScaleFactor(0.85)
+				.fixedSize(horizontal: false, vertical: true)
 			Text(verbatim: .localized("Add a source and its apps, news and releases will fill this page."))
-				.font(.wasm(.subheadline)).foregroundStyle(.secondary)
+				.font(.wasm(.subheadline)).foregroundStyle(_fieldInkSecondary)
 				.multilineTextAlignment(.center)
 			Button(String.localized("Go to Sources")) {
 				TabSelectionObserver.shared.selectedTab = .sources
@@ -4252,7 +4464,7 @@ struct HomeView: View {
 		}
 		.frame(maxWidth: .infinity)
 		.padding(28)
-		.homeGlass(corner: 24)
+		.homeGlass(corner: 24, tone: _showsHero ? .onDarkSurface : .adaptiveSurface)
 		.padding(.top, 22)
 	}
 }
@@ -4261,6 +4473,7 @@ struct HomeView: View {
 /// model's frequent publishes (chat sync, download progress)
 /// never re-render the hero/shelves while scrolling.
 private struct HomeTelegramContent: View {
+	var onField: Bool = false
 	@ObservedObject private var _telegram = TelegramFilesModel.shared
 	@ObservedObject private var _prefs = HomePreferences.shared
 	@AppStorage("telegramPinnedChatIds") private var _pinnedRaw = ""
@@ -4293,21 +4506,29 @@ private struct HomeTelegramContent: View {
 			} label: {
 				HStack(spacing: 12) {
 					Image(systemName: "paperplane.circle.fill")
-						.font(.wasm(.largeTitle)).foregroundStyle(.blue)
+						.font(.wasm(.largeTitle))
+						.foregroundStyle(onField ? Color.white : Color.blue)
 					VStack(alignment: .leading, spacing: 2) {
 						Text(verbatim: .localized("IPAs from Telegram")).font(.wasm(.headline))
+							.foregroundStyle(onField ? Color.white : Color.primary)
+							.lineLimit(2).minimumScaleFactor(0.85)
+							.fixedSize(horizontal: false, vertical: true)
 						Text(_telegram.isRestoring
 							 ? String.localized("Loading channels…")
 							 : _telegram.isConnected
 							 ? String.localized("Pin channels to see them here")
 							 : String.localized("Connect to browse channel files"))
-							.font(.wasm(.subheadline)).foregroundStyle(.secondary)
+							.font(.wasm(.subheadline))
+							.foregroundStyle(onField ? Color.white.opacity(0.85) : Color.secondary)
+							.lineLimit(2).minimumScaleFactor(0.85)
+							.fixedSize(horizontal: false, vertical: true)
 					}
 					Spacer()
-					Image(systemName: "chevron.right").foregroundStyle(.secondary)
+					Image(systemName: "chevron.right")
+						.foregroundStyle(onField ? Color.white.opacity(0.85) : Color.secondary)
 				}
 				.padding(16)
-				.homeGlass(corner: 20)
+				.homeGlass(corner: 20, tone: onField ? .onDarkSurface : .adaptiveSurface)
 			}
 			.buttonStyle(PressableStyle())
 		} else {
@@ -4332,13 +4553,16 @@ private struct HomeTelegramContent: View {
 								}
 								Text(chat.title)
 									.font(.wasm(.caption).weight(.semibold))
-									.lineLimit(1)
-									.frame(width: 76)
+									.foregroundStyle(onField ? Color.white : Color.primary)
+									.lineLimit(2).minimumScaleFactor(0.75)
+									.fixedSize(horizontal: false, vertical: true)
+									.frame(width: 76, height: 30, alignment: .top)
 								Text(String(format: .localized("%d files"), chat.fileCount))
-									.font(.wasm(.caption2)).foregroundStyle(.secondary)
+									.font(.wasm(.caption2))
+									.foregroundStyle(onField ? Color.white.opacity(0.85) : Color.secondary)
 							}
 							.padding(12)
-							.homeGlass(corner: 20)
+							.homeGlass(corner: 20, tone: onField ? .onDarkSurface : .adaptiveSurface)
 						}
 						.buttonStyle(PressableStyle())
 						.contextMenu {
@@ -4461,6 +4685,7 @@ struct EditHomeView: View {
 // Isolated so download progress ticks re-render only this strip,
 // never the whole Home page.
 private struct HomeDownloadingSection: View {
+	var onField: Bool = false
 	@ObservedObject private var _downloads = DownloadManager.shared
 	var body: some View {
 		let active = _downloads.downloads.filter { $0.phase != .completed }
@@ -4468,16 +4693,24 @@ private struct HomeDownloadingSection: View {
 			VStack(alignment: .leading, spacing: 12) {
 				Divider()
 				Text(verbatim: .localized("Downloading")).font(.wasm(.title2).weight(.bold))
+					.foregroundStyle(onField ? Color.white : Color.primary)
 				ForEach(active) { d in
 					Button { TabSelectionObserver.shared.selectedTab = .downloads } label: {
 						HStack(spacing: 12) {
-							Image(systemName: "arrow.down.circle.fill").font(.wasm(.title)).foregroundStyle(Color.accentColor)
+							Image(systemName: "arrow.down.circle.fill").font(.wasm(.title))
+								.foregroundStyle(onField ? Color.white : Color.accentColor)
 							VStack(alignment: .leading, spacing: 4) {
-								Text(d.fileName).font(.wasm(.headline)).lineLimit(1)
-								ProgressView(value: d.phaseProgress).tint(Color.accentColor)
+								Text(d.fileName).font(.wasm(.headline))
+									.foregroundStyle(onField ? Color.white : Color.primary)
+									.lineLimit(2).minimumScaleFactor(0.8)
+									.fixedSize(horizontal: false, vertical: true)
+								ProgressView(value: d.phaseProgress)
+									.tint(onField ? Color.white : Color.accentColor)
 							}
-							Text("\(Int(d.phaseProgress * 100))%").font(.wasm(.subheadline).weight(.bold)).foregroundStyle(Color.accentColor)
-						}.padding(14).homeGlass(corner: 20)
+							Text("\(Int(d.phaseProgress * 100))%").font(.wasm(.subheadline).weight(.bold))
+								.foregroundStyle(onField ? Color.white : Color.accentColor)
+						}.padding(14)
+						.homeGlass(corner: 20, tone: onField ? .onDarkSurface : .adaptiveSurface)
 					}.buttonStyle(PressableStyle())
 				}
 			}
@@ -5032,6 +5265,43 @@ struct WasmProfileCropView: View {
 }
 
 
+/// Whole banner/screenshot at highest quality: aspect-fit
+/// (NO crop), centred over the colour field which fills
+/// the remaining space, and never upscaled past native
+/// pixels — a small image shows at native-ish size
+/// (pixels / screen scale) instead of stretched blur.
+/// Readability scrims top/bottom for header/title/GET.
+private struct _HeroWholeImage: View {
+	let image: UIImage
+	let pageWidth: CGFloat
+	let height: CGFloat
+
+	var body: some View {
+		let nativeW = CGFloat(image.cgImage?.width ?? Int(image.size.width))
+		let nativeH = CGFloat(image.cgImage?.height ?? Int(image.size.height))
+		let scale = max(UIScreen.main.scale, 1)
+		let aspect = nativeH > 0 ? nativeW / nativeH : 1
+		let width = max(1, min(pageWidth, height * aspect, nativeW / scale))
+		let displayHeight = max(1, min(height, width / max(aspect, 0.01),
+									   nativeH / scale))
+		return ZStack {
+			Image(uiImage: image).resizable()
+				.interpolation(.high)
+				.scaledToFit()
+				.frame(width: width, height: displayHeight)
+			LinearGradient(stops: [
+				.init(color: .black.opacity(0.28), location: 0),
+				.init(color: .clear, location: 0.30),
+				.init(color: .clear, location: 0.62),
+				.init(color: .black.opacity(0.48), location: 1),
+			], startPoint: .top, endPoint: .bottom)
+		}
+		.frame(width: pageWidth, height: height)
+		.clipped()
+		.allowsHitTesting(false)
+	}
+}
+
 /// Full Artwork picture: the real source artwork filling
 /// the hero, sharp (1170px decode = @3x page width,
 /// aspect-fill, top-anchored so a portrait screenshot's
@@ -5052,12 +5322,23 @@ struct WasmProfileCropView: View {
 private struct _HeroArtworkImage: View {
 	let candidates: [URL]
 	let iconURL: URL?
+	var name: String = ""
+	var bundleID: String?
 	let pageWidth: CGFloat
 	let height: CGFloat
 
 	@Environment(\.accessibilityReduceMotion) private var _reduceMotion
 	@State private var _image: UIImage?
 	@State private var _isIconLike = false
+	/// Which candidate set the stored image belongs to:
+	/// identity reuse must never show the previous app's
+	/// artwork/banner while the new one loads.
+	@State private var _imageKey: String?
+	private var _key: String {
+		candidates.map(\.absoluteString).joined(separator: "|")
+			+ "#" + (iconURL?.absoluteString ?? "")
+			+ "#" + (bundleID ?? "")
+	}
 
 	/// Square-ish decode = icon/logo, not artwork.
 	static func isIconLike(_ image: UIImage) -> Bool {
@@ -5069,39 +5350,52 @@ private struct _HeroArtworkImage: View {
 
 	var body: some View {
 		Group {
-			if let _image {
+			if let _image, _imageKey == _key {
 				if _isIconLike {
 					_HeroIconTileImage(image: _image,
 									   pageWidth: pageWidth, height: height)
 						.transition(.opacity)
 				} else {
-					Image(uiImage: _image).resizable()
-						.interpolation(.high).scaledToFill()
-						.frame(width: pageWidth, height: height, alignment: .top)
+					_HeroWholeImage(image: _image,
+									pageWidth: pageWidth, height: height)
 						.transition(.opacity)
 				}
+			} else {
+				// NEVER an empty gradient: while artwork
+				// loads — and forever if every candidate
+				// and the icon fail/are absent — the big
+				// letter tile holds the hero, exactly
+				// like Icons mode's last resort.
+				_HeroLetterTile(name: name,
+								pageWidth: pageWidth, height: height)
 			}
 		}
 		.frame(width: pageWidth, height: height)
 		.clipped()
 		.allowsHitTesting(false)
 		.animation(_reduceMotion ? nil : .easeOut(duration: 0.25),
-				   value: _image != nil)
-		.task(id: candidates.map(\.absoluteString).joined(separator: "|")
-			  + "#" + (iconURL?.absoluteString ?? "")) { await _load() }
+				   value: _image != nil && _imageKey == _key)
+		.task(id: _key) { await _load() }
 	}
 
 	private func _load() async {
 		// Artwork candidates at hero decode size; the icon
 		// last, at tile size, as the icon-on-tint fallback.
-		var queue: [(url: URL, width: CGFloat)] =
-			candidates.map { ($0, 1170) }
+		// Banner/screenshot at ORIGINAL resolution (no
+		// resize processor): highest quality, cached as
+		// fetched, displayed aspect-fit at most native
+		// size — never downscaled-then-upscaled, never
+		// cropped, never pixelated. Only the icon tile
+		// fallback decodes at tile size.
+		var queue: [(url: URL, width: CGFloat?)] =
+			candidates.map { ($0, nil) }
 		if let iconURL, !candidates.contains(iconURL) {
 			queue.append((iconURL, 560))
 		}
 		for item in queue {
-			let request = ImageRequest(
-				url: item.url, processors: [.resize(width: item.width)])
+			let request = item.width.map {
+				ImageRequest(url: item.url, processors: [.resize(width: $0)])
+			} ?? ImageRequest(url: item.url)
 			guard let image = try? await ImagePipeline.shared.image(for: request)
 			else { continue }
 			guard !Task.isCancelled else { return }
@@ -5109,15 +5403,49 @@ private struct _HeroArtworkImage: View {
 				// Icon in disguise: tile for now, keep
 				// walking — a later candidate may be
 				// real artwork.
-				if _image == nil {
+				if _image == nil || _imageKey != _key {
 					_image = image
 					_isIconLike = true
+					_imageKey = _key
 				}
 				continue
 			}
 			_image = image
 			_isIconLike = false
+			_imageKey = _key
+			break
+		}
+		// Banner priority: if no banner was cached/known
+		// when the queue was built, resolve the App Store
+		// banner now and let it replace a screenshot/icon/
+		// letter — the banner is the hero picture.
+		if let bundleID, !bundleID.isEmpty,
+		   AppStoreHelper.cachedBannerURL(for: bundleID) == nil,
+		   let banner = await AppStoreHelper.bannerURL(for: bundleID),
+		   !queue.contains(where: { $0.url == banner }),
+		   let image = try? await ImagePipeline.shared.image(
+				for: ImageRequest(url: banner)),
+		   !Task.isCancelled, !Self.isIconLike(image) {
+			_image = image
+			_isIconLike = false
+			_imageKey = _key
 			return
+		}
+		// Every candidate and the source icon failed (or
+		// none existed): the real App Store icon for the
+		// bundle ID becomes the tile before the letter
+		// tile has to carry the page alone.
+		if (_image == nil || _imageKey != _key),
+		   let bundleID, !bundleID.isEmpty,
+		   let artwork = await AppMetadataLookup.metadata(for: bundleID).artworkURL,
+		   !queue.contains(where: { $0.url == artwork }) {
+			let request = ImageRequest(url: artwork, processors: [.resize(width: 560)])
+			if let image = try? await ImagePipeline.shared.image(for: request),
+			   !Task.isCancelled {
+				_image = image
+				_isIconLike = true
+				_imageKey = _key
+			}
 		}
 	}
 }
@@ -5135,10 +5463,16 @@ private struct _HeroIcon: View {
 	let height: CGFloat
 	@State private var _image: UIImage?
 	@State private var _failed = false
+	/// Owner of the stored icon (entry + icon URL):
+	/// identity reuse never shows the previous app's icon.
+	@State private var _imageKey: String?
+	private var _key: String {
+		entry.id + "#" + (entry.app.iconURL?.absoluteString ?? "")
+	}
 
 	var body: some View {
 		Group {
-			if let _image {
+			if let _image, _imageKey == _key {
 				_HeroIconTileImage(image: _image,
 								   pageWidth: pageWidth, height: height)
 					.transition(.opacity)
@@ -5147,8 +5481,9 @@ private struct _HeroIcon: View {
 								pageWidth: pageWidth, height: height)
 			}
 		}
-		.animation(.easeOut(duration: 0.35), value: _image != nil)
-		.task(id: entry.id) { await _load() }
+		.animation(.easeOut(duration: 0.35),
+				   value: _image != nil && _imageKey == _key)
+		.task(id: _key) { await _load() }
 	}
 
 	private func _load() async {
@@ -5166,6 +5501,7 @@ private struct _HeroIcon: View {
 			if let image = try? await ImagePipeline.shared.image(for: request) {
 				guard !Task.isCancelled else { return }
 				_image = image
+				_imageKey = _key
 				return
 			}
 		}
@@ -5261,12 +5597,31 @@ private final class _HeroPaletteBox: NSObject {
 	init(_ palette: _HeroColourPalette) { self.palette = palette }
 }
 
-private struct _HeroColourField: View {
+private struct _HeroColourField: View, Equatable {
+	// Equatable so the background host can re-render at
+	// scroll-geometry rate while SwiftUI skips rebuilding
+	// these gradient stacks — only the opacity modifier
+	// outside changes per frame.
+	static func == (lhs: _HeroColourField, rhs: _HeroColourField) -> Bool {
+		lhs.iconURL == rhs.iconURL && lhs.bundleID == rhs.bundleID
+			&& lhs.light == rhs.light && lhs.fallback == rhs.fallback
+			&& lhs.seedPalette == rhs.seedPalette
+	}
+
 	let iconURL: URL?
 	let bundleID: String?
 	let fallback: Color
 	let light: Bool
+	let seedPalette: [Double]?
 	@State private var _palette: _HeroColourPalette?
+	/// Which icon the stored palette belongs to. A field
+	/// whose identity is reused for a different entry (slot
+	/// reuse in the background stack, batch rotation under
+	/// a card) must never paint the previous app's palette:
+	/// _active only honours a palette owned by the current
+	/// icon, and _load re-runs on owner mismatch instead
+	/// of bailing on any non-nil palette.
+	@State private var _paletteKey: String?
 	@State private var _failed = false
 
 	private static let cache = NSCache<NSString, _HeroPaletteBox>()
@@ -5277,6 +5632,7 @@ private struct _HeroColourField: View {
 		self.bundleID = bundleID
 		self.fallback = fallback
 		self.light = light
+		self.seedPalette = seedPalette
 		// Synchronous cache hit: the page field and the card
 		// field are separate instances of this view for the
 		// same app — both must start from the SAME palette
@@ -5293,13 +5649,19 @@ private struct _HeroColourField: View {
 		let seeded = cached
 			?? seedPalette.flatMap(Self.palette(fromComponents:))
 			?? seedImage.flatMap(Self.extract)
-		if let seeded, let iconURL {
+		// Only a freshly seeded palette needs storing. This
+		// init runs on every background-host render during a
+		// swipe; re-storing an already-cached palette each
+		// tick was pure per-frame waste.
+		if cached == nil, let seeded, let iconURL {
 			Self.cache.setObject(_HeroPaletteBox(seeded),
 								 forKey: iconURL.absoluteString as NSString)
 			HeroPaletteDiskCache.store(Self.components(of: seeded),
 									   for: iconURL.absoluteString)
 		}
 		__palette = State(initialValue: seeded)
+		__paletteKey = State(initialValue: seeded == nil
+			? nil : (iconURL?.absoluteString ?? bundleID))
 	}
 
 	/// Persisted-palette components for the hero snapshot
@@ -5309,6 +5671,57 @@ private struct _HeroColourField: View {
 			return components(of: cached.palette)
 		}
 		return HeroPaletteDiskCache.components(for: iconURL.absoluteString)
+	}
+
+	/// Load + extract + persist one palette ahead of time
+	/// (current/neighbour hero pages), so a swipe never
+	/// waits on an icon fetch or extraction mid-gesture.
+	/// No-op when memory or disk already has it.
+	static func prewarm(iconURL: URL?, bundleID: String?) async {
+		var urls: [URL] = []
+		if let iconURL { urls.append(iconURL) }
+		for url in urls {
+			let key = url.absoluteString as NSString
+			if cache.object(forKey: key) != nil { return }
+			if let persisted = HeroPaletteDiskCache
+				.components(for: url.absoluteString)
+				.flatMap(palette(fromComponents:)) {
+				cache.setObject(_HeroPaletteBox(persisted), forKey: key)
+				return
+			}
+		}
+		if let bundleID, !bundleID.isEmpty,
+		   let artwork = await AppMetadataLookup.metadata(for: bundleID).artworkURL,
+		   !urls.contains(artwork) {
+			urls.append(artwork)
+		}
+		for url in urls {
+			let key = url.absoluteString as NSString
+			if cache.object(forKey: key) != nil { return }
+			let request = ImageRequest(url: url, processors: [.resize(width: 128)])
+			guard let image = try? await ImagePipeline.shared.image(for: request)
+			else { continue }
+			// Extraction off the main actor: prewarm must
+			// never hitch the scroll it is preparing for.
+			let palette = await Task.detached(priority: .utility) {
+				_HeroColourField.extract(image)
+			}.value
+			guard let palette else { continue }
+			cache.setObject(_HeroPaletteBox(palette), forKey: key)
+			// Also under the owner key (icon URL, else
+			// bundle ID) so _active can find it
+			// synchronously even when the palette came
+			// from the App Store artwork URL.
+			if let owner = iconURL?.absoluteString ?? bundleID {
+				cache.setObject(_HeroPaletteBox(palette),
+								forKey: owner as NSString)
+			}
+			if let iconURL {
+				HeroPaletteDiskCache.store(components(of: palette),
+										  for: iconURL.absoluteString)
+			}
+			return
+		}
 	}
 
 	static func components(of palette: _HeroColourPalette) -> [Double] {
@@ -5336,7 +5749,33 @@ private struct _HeroColourField: View {
 	}
 
 	private var _active: _HeroColourPalette {
-		if let _palette { return _palette }
+		if let _palette,
+		   _paletteKey == (iconURL?.absoluteString ?? bundleID) {
+			return _palette
+		}
+		// Synchronous cache hit for the CURRENT icon even
+		// when @State still holds another app's palette
+		// (identity reuse): exact colour this frame, no
+		// waiting on the async load.
+		if let owner = iconURL?.absoluteString ?? bundleID,
+		   let cached = Self.cache.object(
+			forKey: owner as NSString)?.palette {
+			return cached
+		}
+		// Persisted palette synchronously too (in-memory
+		// dictionary after first load): an identity-reused
+		// or memory-evicted field paints the exact colour
+		// this frame in every shape, never slate-then-pop.
+		if let iconURL,
+		   let persisted = HeroPaletteDiskCache
+			.components(for: iconURL.absoluteString)
+			.flatMap(Self.palette(fromComponents:)) {
+			return persisted
+		}
+		if let seedPalette,
+		   let seeded = Self.palette(fromComponents: seedPalette) {
+			return seeded
+		}
 		// Neutral slate while loading AND on failure — never
 		// the source tint (Telegram flashed magenta; a tint
 		// failure fallback also made the page saturated blue
@@ -5391,7 +5830,10 @@ private struct _HeroColourField: View {
 		}
 		.frame(maxWidth: .infinity, maxHeight: .infinity)
 		.clipped()
-		.animation(.easeOut(duration: 0.35), value: _palette)
+		// No palette-change animation: the swipe crossfade
+		// already blends by exact finger fraction, and a
+		// 0.35s ease on a palette landing mid-swipe read
+		// as the background lagging behind the hero.
 		.task(id: iconURL?.absoluteString ?? bundleID ?? "none") { await _load() }
 		.allowsHitTesting(false)
 		.accessibilityHidden(true)
@@ -5431,7 +5873,13 @@ private struct _HeroColourField: View {
 	}
 
 	private func _load() async {
-		guard _palette == nil else { return }
+		// Re-run when the stored palette belongs to a
+		// different icon (identity reuse); only a palette
+		// owned by the current icon counts as loaded.
+		guard _palette == nil
+			|| _paletteKey != (iconURL?.absoluteString ?? bundleID)
+		else { return }
+		let ownerKey = iconURL?.absoluteString ?? bundleID
 		var urls: [URL] = []
 		if let iconURL { urls.append(iconURL) }
 		if let bundleID, !bundleID.isEmpty,
@@ -5443,6 +5891,7 @@ private struct _HeroColourField: View {
 			let key = url.absoluteString as NSString
 			if let cached = Self.cache.object(forKey: key) {
 				_palette = cached.palette
+				_paletteKey = ownerKey
 				return
 			}
 			if let persisted = HeroPaletteDiskCache
@@ -5450,17 +5899,28 @@ private struct _HeroColourField: View {
 				.flatMap(Self.palette(fromComponents:)) {
 				Self.cache.setObject(_HeroPaletteBox(persisted), forKey: key)
 				_palette = persisted
+				_paletteKey = ownerKey
 				return
 			}
 			let request = ImageRequest(url: url, processors: [.resize(width: 128)])
-			guard let image = try? await ImagePipeline.shared.image(for: request),
-				  let palette = Self.extract(image)
+			guard let image = try? await ImagePipeline.shared.image(for: request)
 			else { continue }
-			guard !Task.isCancelled else { return }
+			// Extraction off the main actor, same as
+			// prewarm: several card fields landing at
+			// once must never hitch the swipe.
+			let palette = await Task.detached(priority: .utility) {
+				_HeroColourField.extract(image)
+			}.value
+			guard let palette, !Task.isCancelled else { continue }
 			Self.cache.setObject(_HeroPaletteBox(palette), forKey: key)
+			if let ownerKey {
+				Self.cache.setObject(_HeroPaletteBox(palette),
+									 forKey: ownerKey as NSString)
+			}
 			HeroPaletteDiskCache.store(Self.components(of: palette),
 									   for: url.absoluteString)
 			_palette = palette
+			_paletteKey = ownerKey
 			return
 		}
 		_failed = true
