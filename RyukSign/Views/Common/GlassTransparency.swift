@@ -9,9 +9,9 @@
 //  injected into the environment at the root
 //  (`wasmRootEnvironment`), and read by the shared glass
 //  helpers (`WasmGlassButton`, `ClearGlassCircle`) and by
-//  the native tab bar setup, so moving the slider restyles
-//  the tab bar, glass buttons and glass containers live,
-//  everywhere, with no per-screen wiring.
+//  the native tab bar setup, so committing the slider
+//  restyles the tab bar, glass buttons and glass
+//  containers everywhere, with no per-screen wiring.
 //
 
 import SwiftUI
@@ -65,9 +65,20 @@ enum GlassTransparency {
 	/// glass surfaces, so the frosted end reads frosted
 	/// without a backdrop-blur pass per scrolling row.
 	static func frostOpacity(_ clarity: Double) -> Double {
-		let clarity = clamp(clarity)
-		guard clarity < defaultClarity else { return 0 }
-		return (defaultClarity - clarity) / defaultClarity * 0.62
+		surfaceFrost(clarity)
+	}
+
+	/// Continuous page-coloured frost laid under the real
+	/// glass on every surface. This is what makes the
+	/// slider real across its whole travel: iOS 26
+	/// `.clear` Liquid Glass is constant, and the tone
+	/// wash is only 5-8%, so above the old 0.34 switch
+	/// nothing visibly moved. Now frost runs smoothly
+	/// from 0.72 at Frosted to exactly 0 at Clear, on the
+	/// preview and on the actual buttons/bar alike. A
+	/// plain fill, so it costs no blur pass.
+	static func surfaceFrost(_ clarity: Double) -> Double {
+		pow(1 - clamp(clarity), 1.35) * 0.72
 	}
 
 	/// Material for the pre-iOS 26 fallback, and for how
@@ -128,9 +139,40 @@ extension View {
 /// settings, with a live preview (mini tab bar + separate
 /// circle + glass pill over colour, so the transparency
 /// change is visible before leaving Settings).
+///
+/// Light by design: dragging only moves a local `@State`
+/// draft, which the preview reads directly, so the preview
+/// tracks the thumb instantly while nothing else in the app
+/// is touched. The stored value (and with it the root
+/// `glassClarity` environment every glass helper reads, and
+/// the UserDefaults change the native tab bar restyles on)
+/// is written once, when the finger lifts — writing
+/// `@AppStorage` on every tick invalidated the whole view
+/// tree and restyled the native bar per tick, which is
+/// what made this slider feel heavy.
 struct GlassTransparencySlider: View {
 	@AppStorage(GlassTransparency.key)
-	private var _clarity = GlassTransparency.defaultClarity
+	private var _stored = GlassTransparency.defaultClarity
+
+	/// In-flight drag value; nil when not dragging.
+	@State private var _draft: Double?
+
+	private var _clarity: Double { _draft ?? _stored }
+
+	private var _binding: Binding<Double> {
+		Binding(
+			get: { _clarity },
+			set: { _draft = GlassTransparency.clamp($0) }
+		)
+	}
+
+	private func _commit() {
+		guard let draft = _draft else { return }
+		_draft = nil
+		if abs(draft - _stored) > 0.0001 {
+			_stored = draft
+		}
+	}
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: 12) {
@@ -140,9 +182,11 @@ struct GlassTransparencySlider: View {
 				Spacer()
 				if abs(_clarity - GlassTransparency.defaultClarity) > 0.01 {
 					Button {
-						withAnimation(.easeOut(duration: 0.2)) {
-							_clarity = GlassTransparency.defaultClarity
-						}
+						// One stored write, no animation: animating
+						// the stored value would re-invalidate the
+						// whole tree on every animation frame.
+						_draft = nil
+						_stored = GlassTransparency.defaultClarity
 					} label: {
 						Image(systemName: "arrow.counterclockwise")
 							.accessibilityLabel(String.localized("Reset"))
@@ -155,25 +199,42 @@ struct GlassTransparencySlider: View {
 					.monospacedDigit()
 			}
 
-			_preview
+			_preview(clarity: _clarity)
 
 			HStack(spacing: 10) {
 				Text(verbatim: .localized("Frosted"))
 					.font(.wasm(.caption))
 					.foregroundStyle(.secondary)
-				Slider(value: $_clarity, in: 0...1)
-					.accessibilityLabel(String.localized("Glass Transparency"))
-					.accessibilityValue("\(Int((_clarity * 100).rounded()))%")
+				Slider(value: _binding, in: 0...1, onEditingChanged: { editing in
+					if !editing { _commit() }
+				})
+				.accessibilityLabel(String.localized("Glass Transparency"))
+				.accessibilityValue("\(Int((_clarity * 100).rounded()))%")
 				Text(verbatim: .localized("Clear"))
 					.font(.wasm(.caption))
 					.foregroundStyle(.secondary)
 			}
 		}
 		.padding(.vertical, 4)
+		// Leaving the page mid-drag still lands the value
+		// the preview was showing.
+		.onDisappear { _commit() }
 	}
 
-	private var _preview: some View {
-		ZStack {
+	/// The preview reads the local draft value directly and
+	/// paints its own frost tint from it: the shared glass
+	/// helpers alone barely move across most of the range
+	/// (a 5-8% wash, and `.clear` Liquid Glass is constant
+	/// above 0.34), so the change read as dead. The tint
+	/// below runs continuously from near-opaque page colour
+	/// at Frosted to nothing at Clear, over the real glass
+	/// helpers (kept, fed the same local value through the
+	/// environment, scoped to this preview only). No
+	/// animation on the value: the preview must sit exactly
+	/// where the thumb is, every tick.
+	private func _preview(clarity: Double) -> some View {
+		let tint = Color(.systemBackground).opacity(GlassTransparency.surfaceFrost(clarity))
+		return ZStack {
 			LinearGradient(
 				colors: [.teal, .blue, .purple, .pink],
 				startPoint: .topLeading,
@@ -189,27 +250,36 @@ struct GlassTransparencySlider: View {
 				}
 				.padding(.horizontal, 8)
 				.frame(height: 52)
+				.background(
+					RoundedRectangle(cornerRadius: 26, style: .continuous)
+						.fill(tint)
+				)
 				.wasmGlassSurface(corner: 26)
 
 				Image(systemName: "magnifyingglass")
 					.font(.wasm(size: 17, weight: .semibold))
 					.frame(width: 52, height: 52)
+					.background(Circle().fill(tint))
 					.modifier(ClearGlassCircle(interactive: false))
 
 				Text(verbatim: .localized("GET"))
 					.font(.wasm(.headline).bold())
 					.padding(.horizontal, 14)
 					.frame(height: 38)
+					.background(
+						RoundedRectangle(cornerRadius: 19, style: .continuous)
+							.fill(tint)
+					)
 					.wasmGlassButton(corner: 19)
 			}
 			.padding(.horizontal, 12)
 		}
 		.frame(height: 84)
 		.clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-		// Explicit, so the preview tracks the slider even in
-		// a sheet whose root environment has not caught up.
-		.environment(\.glassClarity, _clarity)
-		.animation(.easeOut(duration: 0.15), value: _clarity)
+		// Local value, scoped to the preview subtree only:
+		// dragging restyles these three shapes and nothing
+		// else in the app until the value is committed.
+		.environment(\.glassClarity, clarity)
 		.accessibilityHidden(true)
 	}
 }
