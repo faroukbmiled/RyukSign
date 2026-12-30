@@ -23,6 +23,7 @@ struct CertificatesView: View {
 	@State private var _searchText = ""
 	@State private var _searchNames: [String: String] = [:]
 	@State private var _isReordering = false
+	@State private var _pullRefresh = HomePullRefreshModel()
 
 	// MARK: Fetch
 	@FetchRequest(
@@ -56,6 +57,7 @@ struct CertificatesView: View {
 		Group {
 			if _isReordering {
 				List {
+					WasmPullMarker(model: _pullRefresh, space: "wasmCertificatesScroll")
 					ForEach(_certificates, id: \.uuid) { cert in
 						CertificatesCellView(cert: cert)
 							.contextMenu { _moveToTopButton(for: cert) }
@@ -65,6 +67,7 @@ struct CertificatesView: View {
 				.environment(\.editMode, .constant(.active))
 			} else {
 				NBGrid {
+					WasmPullMarker(model: _pullRefresh, space: "wasmCertificatesScroll")
 					let selected = _certificates.selected(_selectedCertBinding.wrappedValue)
 					ForEach(_filteredCertificates, id: \.uuid) { cert in
 						_cellButton(for: cert, isSelected: cert == selected)
@@ -75,6 +78,10 @@ struct CertificatesView: View {
 					}
 				}
 			}
+		}
+		.wasmPullRefresh(model: _pullRefresh, space: "wasmCertificatesScroll") {
+			_searchNames = await _loadSearchNames()
+			CertificateReminders.reschedule()
 		}
 		.navigationTitle(String.localized("Certificates"))
 		.if(_isSearchable && !_isReordering) {
@@ -130,7 +137,7 @@ struct CertificatesView: View {
 		}
 		.sheet(isPresented: $_isAddingPresenting) {
 			CertificatesAddView()
-				.presentationDetents([.medium])
+				.adaptiveSheetSizing(phone: [.medium])
 		}
 		.onChange(of: _remindersEnabled) { _ in
 			CertificateReminders.reschedule()

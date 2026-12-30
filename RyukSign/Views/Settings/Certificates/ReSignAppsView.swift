@@ -103,7 +103,7 @@ struct ReSignAppsView: View {
 			if let uuid = _certificates.first?.uuid { _targetCertificate = uuid }
 		}) {
 			CertificatesAddView()
-				.presentationDetents([.medium])
+				.adaptiveSheetSizing(phone: [.medium])
 		}
 		.sheet(isPresented: $_showProgress, onDismiss: { _runner = nil }) {
 			if let runner = _runner {
