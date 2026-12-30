@@ -3,7 +3,7 @@
 <h1 align="center">WasmSign</h1>
 
 <p align="center"><strong>Sign and install iOS apps on your device, with your own certificate — your mark, your apps.</strong><br>
-Version <strong>6.10</strong> · personal fork of <a href="https://github.com/faroukbmiled/RyukSign">RyukSign</a></p>
+Version <strong>6.11</strong> · personal fork of <a href="https://github.com/faroukbmiled/RyukSign">RyukSign</a></p>
 
 <p align="center">
   <a href="https://github.com/MustafaMohammed12/WasmSign/releases"><img alt="Release" src="https://img.shields.io/github/v/release/MustafaMohammed12/WasmSign?include_prereleases&label=release&color=0fb5ae"></a>
@@ -40,6 +40,8 @@ Version <strong>6.10</strong> · personal fork of <a href="https://github.com/fa
 | ✈️ **Telegram IPAs** | Browse your own channels/groups for `.ipa` / `.dylib` / `.deb`, pin what matters, download & import — your session never leaves your device |
 | 🐙 **GitHub as a source** | Paste `owner/repo` and its Releases become installable apps |
 | 🔄 **Self-update** | New WasmSign versions sign & install themselves from inside the app — no computer |
+| 🧩 **Tweak Store** | Jailbreak tweak sources with Sileo-style package pages, screenshots and icons — every tweak downloads whatever its architecture, then injects while signing |
+| 📰 **What's New card** | Floating glass update card with swipeable What's New / More Features / Fixes pages and Try It shortcuts |
 | 🛟 **Revoke rescue** | Certificate revoked? Move many apps to a new certificate in one tap, settings remembered per app |
 | 🔔 **Smart notifications** | Updates, source releases, Telegram files, certificate expiry — each deep-links to what it's about |
 | 🪟 **Clear Liquid Glass** | Real clear-glass buttons, Apple-style Settings with SF Symbols, alternate icons, custom backgrounds & fonts |
