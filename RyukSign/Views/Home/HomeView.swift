@@ -2881,7 +2881,7 @@ struct HomeView: View {
 	private var _heroAutoAdvanceKey: String {
 		"\(_heroPage)-\(_heroRotation)-\(_hero.count)-\(_heroAutoAdvanceRaw)-"
 			+ "\(_hero.first?.id ?? "")-\(_showProfileSettings)-\(_showSelfUpdate)"
-		+ "-\(_selfUpdate.prompted?.id ?? "")-\(_selfUpdate.postUpdate?.id ?? "")"
+		+ "-\(_selfUpdate.prompted.map { String($0.id) } ?? "")-\(_selfUpdate.postUpdate?.id ?? "")"
 	}
 
 	/// Advance one card; at the end of the visible ~10, jump back
