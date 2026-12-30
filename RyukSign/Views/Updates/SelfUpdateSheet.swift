@@ -27,8 +27,10 @@ import NimbleViews
 //    the default clarity, so over a saturated hero the app
 //    behind read straight through and collided with the
 //    card's own text (v6.11 screenshot). No live backdrop
-//    blur; rows and Try It pills are flat fills, never a
-//    material/glassEffect per row;
+//    blur; rows and every button in the card are flat fills,
+//    never a material/glassEffect per element — live
+//    interactive glass on Update/Previous/Hide was a
+//    backdrop pass per button on every paging/drag frame;
 //  - pages are parsed once when the card is built, no fetch
 //    or heavy work on present;
 //  - Try It / Previous Versions navigate only after the
@@ -88,7 +90,7 @@ private struct _Feature: Identifiable {
 		}
 	}
 
-	var destination: _TryDestination {
+	var destination: _TryDestination? {
 		let text = (title + " " + detail).lowercased()
 		switch true {
 		case text.contains("tweak") || text.contains("تويك"):
@@ -117,8 +119,14 @@ private struct _Feature: Identifiable {
 			return .tab(.downloads)
 		case text.contains("update") || text.contains("تحديث"):
 			return .settings(SettingsRoute(page: .selfUpdates))
-		default:
+		case text.contains("home") || text.contains("hero") || text.contains("banner")
+			|| text.contains("background") || text.contains("landscape")
+			|| text.contains("هيرو") || text.contains("خلفية") || text.contains("لاند"):
 			return .tab(.home)
+		default:
+			// No meaningful place to try it — hide Try It
+			// instead of dumping him on Home.
+			return nil
 		}
 	}
 }
@@ -165,7 +173,10 @@ private struct _Page: Identifiable {
 /// More Features — Watusi's exact split. Parsed once.
 private enum _NotesParser {
 	static func pages(from notes: String) -> [_Page] {
-		let features = _features(from: notes)
+		var seen = Set<String>()
+		let features = _features(from: notes).filter {
+			seen.insert($0.title.lowercased()).inserted
+		}
 		guard !features.isEmpty else { return [] }
 		var headline = features.filter { !$0.isFix && !$0.isMore }
 		var more = features.filter { $0.isMore && !$0.isFix }
@@ -205,12 +216,35 @@ private enum _NotesParser {
 			}
 			line = line.replacingOccurrences(of: "**", with: "")
 				.trimmingCharacters(in: .whitespaces)
-			if line.isEmpty { continue }
+			// Markdown separators (---, ***, ___, table rules)
+			// and punctuation-only lines are not features —
+			// a bare "---" shipped as a More Features row.
+			let meaningful = line.unicodeScalars.contains {
+				CharacterSet.alphanumerics.contains($0)
+			}
+			if line.isEmpty || !meaningful { continue }
+			if line.allSatisfy({ "-*_=#| ".contains($0) }) { continue }
 			let isArabic = line.unicodeScalars.contains { (0x0600...0x06FF).contains($0.value) }
 			let parts = line.components(separatedBy: " — ")
-			let title = parts[0].trimmingCharacters(in: .whitespaces)
-			let detail = parts.dropFirst().joined(separator: " — ")
+			var title = parts[0].trimmingCharacters(in: .whitespaces)
+			var detail = parts.dropFirst().joined(separator: " — ")
 				.trimmingCharacters(in: .whitespaces)
+			if detail.isEmpty, let colon = title.firstIndex(of: ":") {
+				detail = String(title[title.index(after: colon)...])
+					.trimmingCharacters(in: .whitespaces)
+				title = String(title[..<colon])
+					.trimmingCharacters(in: .whitespaces)
+			}
+			// Every row needs a real title; placeholder or
+			// punctuation titles never reach a page, so an
+			// otherwise-empty More Features page stays hidden.
+			guard title.count >= 3,
+			      title.unicodeScalars.contains(where: {
+				      CharacterSet.letters.contains($0)
+			      }) else { continue }
+			if detail.isEmpty {
+				detail = isArabic ? "ضمن هذا التحديث." : "Included in this update."
+			}
 			let text = line.lowercased()
 			let fixWords = ["fix", "fixed", "crash", "bug", "broken", "resolve", "repair",
 			                "corrected", "no longer", "إصلاح", "اتصلح", "مشكلة"]
@@ -252,7 +286,7 @@ private struct _FloatingGlassCard<Content: View>: View {
 	/// slider still moves it towards Frosted. Plain fill,
 	/// no blur pass, so paging stays free.
 	private var _readabilityFloor: Double {
-		min(0.92, 0.68 + GlassTransparency.surfaceFrost(_clarity) * 0.35)
+		min(0.97, 0.88 + GlassTransparency.surfaceFrost(_clarity) * 0.12)
 	}
 
 	var body: some View {
@@ -262,7 +296,7 @@ private struct _FloatingGlassCard<Content: View>: View {
 				// from the app behind it and keeps hero text
 				// from competing with the card's own text.
 				// Fades with the card, tap outside dismisses.
-				Color.black.opacity(_appeared && !_leaving ? 0.28 : 0)
+				Color.black.opacity(_appeared && !_leaving ? 0.38 : 0)
 					.contentShape(Rectangle())
 					.ignoresSafeArea()
 					.onTapGesture { _dismiss() }
@@ -271,9 +305,18 @@ private struct _FloatingGlassCard<Content: View>: View {
 					_grabber
 					content { then in _dismiss(then: then) }
 				}
-				.frame(width: min(560, geometry.size.width - 28))
-				.frame(height: fixedHeight ? min(760, geometry.size.height - 64) : nil)
-				.frame(maxHeight: min(760, geometry.size.height - 64))
+				// Landscape phone: only ~390pt tall, so the
+				// portrait margins (64) would starve the
+				// pager; the card takes height-24 and a
+				// wider 720 cap. Portrait is unchanged.
+				.frame(width: min(geometry.size.width > geometry.size.height ? 720 : 560,
+				                  geometry.size.width - 28))
+				.frame(height: fixedHeight
+					? min(760, geometry.size.height
+					      - (geometry.size.width > geometry.size.height ? 24 : 64))
+					: nil)
+				.frame(maxHeight: min(760, geometry.size.height
+					- (geometry.size.width > geometry.size.height ? 24 : 64)))
 				.background {
 					RoundedRectangle(cornerRadius: 36, style: .continuous)
 						.fill(Color(.systemBackground).opacity(_readabilityFloor))
@@ -284,7 +327,8 @@ private struct _FloatingGlassCard<Content: View>: View {
 					RoundedRectangle(cornerRadius: 36, style: .continuous)
 						.strokeBorder(Color.white.opacity(0.35), lineWidth: 0.8)
 				)
-				.shadow(color: .black.opacity(0.28), radius: 30, y: 16)
+				.compositingGroup()
+				.shadow(color: .black.opacity(0.18), radius: 12, y: 6)
 				.scaleEffect(_scale)
 				.offset(y: _offsetY)
 				.opacity(_appeared && !_leaving ? 1 : 0)
@@ -296,7 +340,7 @@ private struct _FloatingGlassCard<Content: View>: View {
 			if _reduceMotion {
 				withAnimation(.easeOut(duration: 0.2)) { _appeared = true }
 			} else {
-				withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
+				withAnimation(.spring(response: 0.32, dampingFraction: 0.92)) {
 					_appeared = true
 				}
 			}
@@ -305,12 +349,12 @@ private struct _FloatingGlassCard<Content: View>: View {
 
 	private var _scale: CGFloat {
 		if _reduceMotion { return 1 }
-		return _appeared && !_leaving ? 1 : 0.94
+		return _appeared && !_leaving ? 1 : 0.97
 	}
 
 	private var _offsetY: CGFloat {
-		if _leaving { return _reduceMotion ? 0 : 36 }
-		if !_appeared { return _reduceMotion ? 0 : 28 }
+		if _leaving { return _reduceMotion ? 0 : 20 }
+		if !_appeared { return _reduceMotion ? 0 : 16 }
 		return _dragY
 	}
 
@@ -322,15 +366,20 @@ private struct _FloatingGlassCard<Content: View>: View {
 			.frame(height: 22)
 			.contentShape(Rectangle())
 			.gesture(
-				DragGesture(minimumDistance: 4)
+				DragGesture(minimumDistance: 2)
 					.onChanged { value in
-						_dragY = max(0, value.translation.height)
+						// 1:1 finger-following downwards;
+						// slight rubber-band upwards so the
+						// card never feels stuck to a wall.
+						let y = value.translation.height
+						_dragY = y >= 0 ? y : y * 0.25
 					}
 					.onEnded { value in
-						if value.translation.height > 90 {
+						if value.translation.height > 80
+							|| value.predictedEndTranslation.height > 160 {
 							_dismiss()
 						} else {
-							withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+							withAnimation(.spring(response: 0.3, dampingFraction: 0.9)) {
 								_dragY = 0
 							}
 						}
@@ -353,34 +402,52 @@ private struct _FloatingGlassCard<Content: View>: View {
 			withAnimation(.easeOut(duration: 0.18)) { _dragY = 0 }
 			DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { finish() }
 		} else {
-			withAnimation(.spring(response: 0.34, dampingFraction: 0.9)) { _dragY = 0 }
-			DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { finish() }
+			withAnimation(.spring(response: 0.26, dampingFraction: 0.95)) { _dragY = 0 }
+			DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) { finish() }
 		}
 	}
 }
 
 // MARK: - Paged What's New content
 
-private struct _WhatsNewPager: View {
+private struct _WhatsNewPager: View, Equatable {
+	/// The pager is the heavy subtree (TabView + pages);
+	/// the card shell re-renders on every drag frame, so
+	/// equality on the content inputs lets SwiftUI skip
+	/// rebuilding it while the card moves. Internal page
+	/// state still updates normally.
+	static func == (lhs: _WhatsNewPager, rhs: _WhatsNewPager) -> Bool {
+		lhs.version == rhs.version
+			&& lhs.subtitle == rhs.subtitle
+			&& lhs.notes == rhs.notes
+			&& lhs.landscape == rhs.landscape
+	}
+
 	let version: String
 	let subtitle: String
 	let notes: String
+	/// Explicit (not environment) so rotation changes the
+	/// pager's equality and its layout actually rebuilds.
+	let landscape: Bool
 	let onTryIt: (_Feature) -> Void
 	/// Parsed once when the card is built — paging and
 	/// re-renders never re-parse the notes.
 	private let _pages: [_Page]
 
 	init(version: String, subtitle: String, notes: String,
+	     landscape: Bool = false,
 	     onTryIt: @escaping (_Feature) -> Void) {
 		self.version = version
 		self.subtitle = subtitle
 		self.notes = notes
+		self.landscape = landscape
 		self.onTryIt = onTryIt
 		_pages = _NotesParser.pages(from: notes)
 	}
 
 	@State private var _page = 0
-	@Environment(\.accessibilityReduceMotion) private var _reduceMotion
+	@Environment(\.sizeCategory) private var _sizeCategory
+	private var _isLandscape: Bool { landscape }
 
 	var body: some View {
 		let pages = _pages
@@ -409,39 +476,65 @@ private struct _WhatsNewPager: View {
 
 	private func _header(pages: [_Page]) -> some View {
 		let kind = pages.indices.contains(_page) ? pages[_page].kind : .whatsNew
-		return VStack(spacing: 6) {
-			Image.currentAppIcon.appIconStyle(size: 56)
+		return VStack(spacing: _isLandscape ? 2 : 6) {
+			Image.currentAppIcon.appIconStyle(size: _isLandscape ? 34 : 56)
 			HStack(spacing: 8) {
 				Image(systemName: kind.icon)
-					.font(.wasm(size: 22, weight: .semibold))
+					.font(.wasm(size: _isLandscape ? 17 : 22, weight: .semibold))
 				Text(verbatim: kind.title)
-					.font(.wasm(size: 28, weight: .bold))
+					.font(.wasm(size: _isLandscape ? 21 : 28, weight: .bold))
 					.lineLimit(1)
 					.minimumScaleFactor(0.75)
 			}
 			Text(verbatim: kind == .whatsNew ? subtitle : kind.subtitle)
 				.font(.wasm(.subheadline))
 				.foregroundStyle(.secondary)
-				.lineLimit(2)
+				.lineLimit(_isLandscape ? 1 : 2)
 				.multilineTextAlignment(.center)
 		}
 		.padding(.horizontal, 24)
-		.padding(.top, 10)
-		.padding(.bottom, 14)
-		.animation(_reduceMotion ? nil : .easeInOut(duration: 0.2), value: _page)
+		.padding(.top, _isLandscape ? 2 : 10)
+		.padding(.bottom, _isLandscape ? 6 : 14)
 	}
 
 	private func _pageView(_ page: _Page) -> some View {
-		ScrollView(showsIndicators: false) {
-			LazyVStack(alignment: .leading, spacing: 22) {
-				ForEach(page.features) { feature in
-					_row(feature)
+		// A page that fits needs no ScrollView and no lazy
+		// grid: nested vertical scroll inside the paging
+		// TabView was the heavy, fighty part of navigating
+		// the card. Only long pages (or accessibility text
+		// sizes) scroll; the rest is a plain stack the
+		// pager can move for free. Landscape reads two
+		// columns, portrait one — same as before.
+		let columns = _isLandscape ? 2 : 1
+		let rows = (page.features.count + columns - 1) / columns
+		let fits = !_sizeCategory.isAccessibilityCategory && rows <= (_isLandscape ? 3 : 5)
+		Group {
+			if fits {
+				_columns(page, columns: columns)
+					.frame(maxHeight: .infinity, alignment: .top)
+			} else {
+				ScrollView(showsIndicators: false) {
+					_columns(page, columns: columns)
 				}
 			}
-			.padding(.horizontal, 24)
-			.padding(.top, 4)
-			.padding(.bottom, 18)
 		}
+	}
+
+	private func _columns(_ page: _Page, columns: Int) -> some View {
+		let split = (page.features.count + columns - 1) / columns
+		return HStack(alignment: .top, spacing: 20) {
+			ForEach(0..<columns, id: \.self) { column in
+				VStack(alignment: .leading, spacing: _isLandscape ? 14 : 22) {
+					ForEach(Array(page.features.dropFirst(column * split).prefix(split))) { feature in
+						_row(feature)
+					}
+				}
+				.frame(maxWidth: .infinity, alignment: .leading)
+			}
+		}
+		.padding(.horizontal, 24)
+		.padding(.top, 4)
+		.padding(.bottom, _isLandscape ? 8 : 18)
 	}
 
 	private func _row(_ feature: _Feature) -> some View {
@@ -462,6 +555,7 @@ private struct _WhatsNewPager: View {
 				}
 			}
 			.frame(maxWidth: .infinity, alignment: .leading)
+			if feature.destination != nil {
 			Button {
 				onTryIt(feature)
 			} label: {
@@ -473,6 +567,7 @@ private struct _WhatsNewPager: View {
 			}
 			.buttonStyle(.plain)
 			.accessibilityLabel(String.localized("Try It: %@", arguments: feature.title))
+			}
 		}
 	}
 
@@ -483,15 +578,13 @@ private struct _WhatsNewPager: View {
 					.fill(Color.primary.opacity(index == _page ? 0.85 : 0.25))
 					.frame(width: index == _page ? 22 : 7, height: 7)
 					.onTapGesture {
-						withAnimation(_reduceMotion ? nil
-							: .spring(response: 0.4, dampingFraction: 0.9)) {
-							_page = index
-						}
+						// TabView springs its own paging;
+						// no second animation layered on.
+						_page = index
 					}
 			}
 		}
-		.padding(.vertical, 12)
-		.animation(_reduceMotion ? nil : .easeInOut(duration: 0.2), value: _page)
+		.padding(.vertical, _isLandscape ? 5 : 12)
 		.accessibilityHidden(true)
 	}
 }
@@ -528,7 +621,8 @@ private struct _PrimaryButton: View {
 			// glass tone with white text, harmonious in both
 			// modes. No parallel material invented here.
 			.wasmGlassButton(corner: 18, emphasized: !green,
-			                 tone: green ? .updateGreen : .onDarkSurface)
+			                 tone: green ? .updateGreen : .onDarkSurface,
+			                 flat: true)
 		}
 		.buttonStyle(PressableStyle(scale: 0.98))
 	}
@@ -543,7 +637,7 @@ private struct _PreviousVersionsButton: View {
 				.font(.wasm(.subheadline).weight(.semibold))
 				.frame(maxWidth: .infinity)
 				.frame(height: 44)
-				.wasmGlassButton(corner: 16)
+				.wasmGlassButton(corner: 16, flat: true)
 		}
 		.buttonStyle(.plain)
 	}
@@ -561,6 +655,8 @@ struct SelfUpdateSheet: View {
 
 	@ObservedObject private var _manager = SelfUpdateManager.shared
 	@Environment(\.dismiss) private var dismiss
+	@Environment(\.verticalSizeClass) private var _verticalSizeClass
+	private var _isLandscape: Bool { _verticalSizeClass == .compact }
 
 	private var _isWorking: Bool {
 		switch _manager.phase {
@@ -639,10 +735,12 @@ struct SelfUpdateSheet: View {
 			_WhatsNewPager(
 				version: release.version,
 				subtitle: _subtitle,
-				notes: release.notes
+				notes: release.notes,
+				landscape: _isLandscape
 			) { feature in
-				dismissCard { feature.destination.open() }
+				dismissCard { feature.destination?.open() }
 			}
+			.equatable()
 			_footer(dismissCard: dismissCard)
 				.padding(.horizontal, 20)
 				.padding(.bottom, 14)
@@ -677,7 +775,7 @@ struct SelfUpdateSheet: View {
 	private func _footer(
 		dismissCard: @escaping (@escaping () -> Void) -> Void
 	) -> some View {
-		VStack(spacing: 10) {
+		VStack(spacing: _isLandscape ? 6 : 10) {
 			if _manager.phase == .signedReady {
 				Label(
 					String.localized("Downloaded and signed with your remembered certificate. Set up pairing in Installation settings, then try again. Update files are deleted after use and never stay in the Library."),
@@ -704,21 +802,30 @@ struct SelfUpdateSheet: View {
 					.multilineTextAlignment(.center)
 			}
 
-			_PrimaryButton(
-				title: _failure == nil ? _actionTitle : String.localized("Try Again"),
-				trailing: release.assetSize > 0
-					? ByteCountFormatter.string(fromByteCount: release.assetSize, countStyle: .file)
-					: nil,
-				green: true
-			) {
-				_manager.beginUpdate(to: release)
-			}
+			// Landscape: Update + Previous Versions share one
+			// row so the pager keeps the height. AnyLayout
+			// swaps the container without rebuilding the
+			// buttons, so rotation loses no state.
+			let actions = _isLandscape
+				? AnyLayout(HStackLayout(spacing: 10))
+				: AnyLayout(VStackLayout(spacing: 10))
+			actions {
+				_PrimaryButton(
+					title: _failure == nil ? _actionTitle : String.localized("Try Again"),
+					trailing: release.assetSize > 0
+						? ByteCountFormatter.string(fromByteCount: release.assetSize, countStyle: .file)
+						: nil,
+					green: true
+				) {
+					_manager.beginUpdate(to: release)
+				}
 
-			_PreviousVersionsButton {
-				dismissCard {
-					AppNavigationManager.shared.openSettings(
-						SettingsRoute(page: .selfUpdates,
-						              focus: .localized("All Versions")))
+				_PreviousVersionsButton {
+					dismissCard {
+						AppNavigationManager.shared.openSettings(
+							SettingsRoute(page: .selfUpdates,
+							              focus: .localized("All Versions")))
+					}
 				}
 			}
 
@@ -729,7 +836,7 @@ struct SelfUpdateSheet: View {
 					Label(String.localized("Hide"), systemImage: "eye.slash")
 						.padding(.horizontal, 14)
 						.padding(.vertical, 8)
-						.wasmGlassButton(corner: 16)
+						.wasmGlassButton(corner: 16, flat: true)
 				}
 				if offersReminders, _failure == nil {
 					Button(String.localized("Remind Me Later")) { dismissCard {} }
@@ -770,6 +877,7 @@ struct PostUpdateSheet: View {
 	let info: PostUpdateInfo
 	var onClose: (() -> Void)? = nil
 	@Environment(\.dismiss) private var dismiss
+	@Environment(\.verticalSizeClass) private var _verticalSizeClass
 
 	var body: some View {
 		_FloatingGlassCard(onDismiss: { _close() }) { dismissCard in
@@ -777,11 +885,18 @@ struct PostUpdateSheet: View {
 				_WhatsNewPager(
 					version: info.version,
 					subtitle: String.localized("Version %@", arguments: info.version),
-					notes: info.notes
+					notes: info.notes,
+					landscape: _verticalSizeClass == .compact
 				) { feature in
-					dismissCard { feature.destination.open() }
+					dismissCard { feature.destination?.open() }
 				}
-				VStack(spacing: 6) {
+				.equatable()
+				// Landscape: Continue + Previous Versions in
+				// one row, pager keeps the height.
+				let actions = _verticalSizeClass == .compact
+					? AnyLayout(HStackLayout(spacing: 10))
+					: AnyLayout(VStackLayout(spacing: 6))
+				actions {
 					_PrimaryButton(title: .localized("Continue")) {
 						dismissCard {}
 					}
@@ -880,8 +995,8 @@ struct SelfUpdateHiddenPill: View {
 				}
 				.padding(.horizontal, 15)
 				.padding(.vertical, 11)
-				.wasmGlassButton(corner: 24)
-				.shadow(color: (_isFailed ? Color.red : _watusiGreen).opacity(0.3), radius: 14, y: 6)
+				.wasmGlassButton(corner: 24, flat: true)
+				.shadow(color: (_isFailed ? Color.red : _watusiGreen).opacity(0.22), radius: 8, y: 4)
 			}
 			.buttonStyle(PressableStyle(scale: 0.97))
 			.accessibilityLabel(String.localized("Show update card"))
