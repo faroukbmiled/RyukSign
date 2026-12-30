@@ -22,6 +22,7 @@ struct TweakStoreView: View {
 	@State private var _packages: [StorePackage] = []
 	@State private var _query = ""
 	@State private var _loading = false
+	@State private var _loadGeneration = 0
 	@State private var _error: String?
 	@State private var _selected: StorePackage?
 	@State private var _showAddSource = false
@@ -123,7 +124,7 @@ struct TweakStoreView: View {
 					VStack(spacing: 10) {
 						Image(systemName: "exclamationmark.triangle").font(.largeTitle)
 						Text(_error).multilineTextAlignment(.center).foregroundStyle(.secondary)
-						Button("Try Again") { Task { await _load() } }
+						Button("Try Again") { Task { await _load(forceRefresh: true) } }
 							.buttonStyle(.borderedProminent)
 					}
 					.frame(maxWidth: .infinity).padding(.vertical, 40)
@@ -150,7 +151,7 @@ struct TweakStoreView: View {
 			.padding()
 		}
 		.searchable(text: $_query, prompt: "Search tweaks & themes")
-		.refreshable { await _load() }
+		.refreshable { await _load(forceRefresh: true) }
 		.task {
 			_restoreSources()
 			if _packages.isEmpty { await _load() }
@@ -596,46 +597,96 @@ struct TweakStoreView: View {
 		.buttonStyle(.plain)
 	}
 
-	private func _load() async {
-		_loading = true
+	private func _load(forceRefresh: Bool = false) async {
+		_loadGeneration += 1
+		let generation = _loadGeneration
 		_error = nil
+		// Instant open (Mustafa, 2026-12-30): paint the
+		// cached snapshot first — no spinner wait when the
+		// unified cache has anything — then refresh behind
+		// it. Fresh indexes answer from cache with zero
+		// requests; stale ones revalidate conditionally.
 		if let source = _source {
+			let cached = await TweakStoreService.cachedPackages(source: source)
+			guard generation == _loadGeneration else { return }
+			if !cached.isEmpty { _packages = cached }
+			_loading = _packages.isEmpty
 			do {
-				_packages = try await TweakStoreService.fetchPackages(source: source)
+				let fresh = try await TweakStoreService.fetchPackages(
+					source: source, forceRefresh: forceRefresh)
 					.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+				guard generation == _loadGeneration else { return }
+				_packages = fresh
 			} catch {
-				_packages = []
-				_error = "Could not load \(source.name). Check the source URL and your connection, then try again."
+				guard generation == _loadGeneration else { return }
+				if _packages.isEmpty {
+					_error = "Could not load \(source.name). Check the source URL and your connection, then try again."
+				}
 			}
 		} else {
-			// All Sources: fetch every source concurrently,
-			// merge, dedupe by package, cap each source so
-			// one giant repo (BigBoss) cannot swamp the
-			// list or the render. A dead source never
-			// blocks the rest.
+			// All Sources: cached snapshots merged first,
+			// then every source refreshed with bounded
+			// concurrency (4), publishing incrementally as
+			// each lands instead of waiting for the slowest
+			// repo. Cap each source at 300 so one giant repo
+			// (BigBoss) cannot swamp the list or render; a
+			// dead source never blocks the rest.
 			let sources = _sources
-			let merged = await withTaskGroup(of: [StorePackage].self) { group in
+			func merged(_ perSource: [[StorePackage]]) -> [StorePackage] {
+				var seen = Set<String>()
+				return perSource.flatMap { $0 }
+					.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+					.filter { seen.insert($0.packageID.lowercased()).inserted }
+			}
+			let cachedAll = await withTaskGroup(of: [StorePackage].self) { group in
 				for source in sources {
-					group.addTask {
-						let packages = (try? await TweakStoreService.fetchPackages(source: source)) ?? []
-						return Array(packages
-							.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-							.prefix(300))
-					}
+					group.addTask { await TweakStoreService.cachedPackages(source: source) }
 				}
-				var all: [StorePackage] = []
-				for await packages in group { all += packages }
+				var all: [[StorePackage]] = []
+				for await packages in group { all.append(packages) }
 				return all
 			}
-			var seen = Set<String>()
-			_packages = merged
-				.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-				.filter { seen.insert($0.packageID.lowercased()).inserted }
+			guard generation == _loadGeneration else { return }
+			let cachedMerged = merged(cachedAll)
+			if !cachedMerged.isEmpty { _packages = cachedMerged }
+			_loading = _packages.isEmpty
+
+			var perSource: [String: [StorePackage]] = [:]
+			var index = 0
+			while index < sources.count {
+				let chunk = Array(sources[index..<min(index + 4, sources.count)])
+				let landed = await withTaskGroup(of: (String, [StorePackage]).self) { group in
+					for source in chunk {
+						group.addTask {
+							let packages = (try? await TweakStoreService.fetchPackages(
+								source: source, forceRefresh: forceRefresh)) ?? []
+							return (source.id.uuidString, Array(packages
+								.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+								.prefix(300)))
+						}
+					}
+					var results: [(String, [StorePackage])] = []
+					for await result in group { results.append(result) }
+					return results
+				}
+				for (id, packages) in landed { perSource[id] = packages }
+				guard generation == _loadGeneration else { return }
+				let soFar = merged(Array(perSource.values))
+				if !soFar.isEmpty { _packages = soFar }
+				_loading = _packages.isEmpty
+				index += chunk.count
+			}
+			guard generation == _loadGeneration else { return }
 			if _packages.isEmpty {
 				_error = "Could not load any source. Check your connection, then try again."
 			}
 		}
 		_loading = false
+		// Vice-versa warm-up: app sources revalidate behind
+		// the store (stale-only, coalesced by their loader).
+		Task.detached(priority: .utility) {
+			await SourcesViewModel.shared.refreshStale(Storage.shared.getSources())
+		}
 	}
 
 	private func _restoreSources() {

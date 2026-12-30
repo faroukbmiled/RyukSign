@@ -34,7 +34,7 @@ struct TweakSource: Codable, Identifiable, Equatable, Hashable {
 	]
 }
 
-struct StorePackage: Identifiable, Equatable {
+struct StorePackage: Identifiable, Equatable, Codable {
 	var packageID: String
 	var name: String
 	var version: String
@@ -198,22 +198,123 @@ enum TweakStoreAccount {
 // MARK: - Fetching
 
 enum TweakStoreService {
-	static func fetchPackages(source: TweakSource) async throws -> [StorePackage] {
-		// Detached: downloading + parsing a big APT index
-		// (BigBoss is thousands of stanzas) on the main
-		// actor froze the store while it loaded.
-		try await Task.detached(priority: .userInitiated) {
-			switch source.kind {
-			case .github:
-				return try await fetchGitHub(source: source)
-			case .cydia, .sileo, .iconThemes:
-				return try await fetchAPT(source: source)
-			}
+	// Unified cache (Mustafa, 2026-12-30): tweak indexes,
+	// GitHub release lists, depiction JSON and parsed
+	// snapshots live in the same SourceCache store as app
+	// catalogs — same directory, expiry and Clear Cache.
+	// Keys are namespace + URL; an authenticated source's
+	// index is namespaced apart from the public one, and
+	// the token itself is never cached (Keychain only).
+
+	private static let _inFlightLock = NSLock()
+	private static var _inFlight: [String: Task<[StorePackage], Error>] = [:]
+
+	private static func _namespace(for source: TweakSource) -> String {
+		let token = TweakStoreAccount.token(for: source)
+		return (token?.isEmpty == false) ? "tweak-auth-\(source.name)" : "tweak"
+	}
+
+	/// Parsed snapshot for instant open: the first 300
+	/// packages (name order, matching the All Sources cap)
+	/// decoded from the unified cache — no index download,
+	/// no APT parse. Empty when nothing is cached yet.
+	static func cachedPackages(source: TweakSource) async -> [StorePackage] {
+		await Task.detached(priority: .userInitiated) {
+			guard let hit = SourceCache.data(
+					for: source.url, namespace: _namespace(for: source) + "-snapshot"),
+				let packages = try? JSONDecoder().decode(
+					[StorePackage].self, from: hit.data)
+			else { return [] }
+			return packages
 		}.value
+	}
+
+	static func fetchPackages(
+		source: TweakSource, forceRefresh: Bool = false
+	) async throws -> [StorePackage] {
+		// Single-flight: warm-up, instant-open refresh and a
+		// source switch asking for the same source share one
+		// fetch instead of downloading the index two or
+		// three times. A forced pull-to-refresh never joins
+		// a non-forced task that may answer from cache.
+		let key = _namespace(for: source) + "|" + source.kind.rawValue
+			+ "|" + source.url.absoluteString + (forceRefresh ? "|force" : "")
+		_inFlightLock.lock()
+		if let running = _inFlight[key] {
+			_inFlightLock.unlock()
+			return try await running.value
+		}
+		let task = Task.detached(priority: .userInitiated) {
+			try await _fetchPackages(source: source, forceRefresh: forceRefresh)
+		}
+		_inFlight[key] = task
+		_inFlightLock.unlock()
+		defer {
+			_inFlightLock.lock()
+			_inFlight[key] = nil
+			_inFlightLock.unlock()
+		}
+		return try await task.value
+	}
+
+	/// Background warm-up (after app sources refresh):
+	/// stale/missing tweak indexes only — fresh cache is a
+	/// no-op — bounded to 3 at a time, utility priority.
+	static func warm(sources: [TweakSource]) {
+		Task.detached(priority: .utility) {
+			var index = 0
+			while index < sources.count {
+				let chunk = Array(sources[index..<min(index + 3, sources.count)])
+				await withTaskGroup(of: Void.self) { group in
+					for source in chunk {
+						group.addTask { _ = try? await fetchPackages(source: source) }
+					}
+				}
+				index += chunk.count
+			}
+		}
+	}
+
+	static func warmConfiguredSources() {
+		var sources = TweakSource.defaults
+		if let data = UserDefaults.standard.data(forKey: "WasmSign.tweakStoreSources"),
+			let decoded = try? JSONDecoder().decode([TweakSource].self, from: data),
+			!decoded.isEmpty {
+			sources = decoded
+		}
+		warm(sources: sources)
+	}
+
+	private static func _fetchPackages(
+		source: TweakSource, forceRefresh: Bool
+	) async throws -> [StorePackage] {
+		let packages: [StorePackage]
+		switch source.kind {
+		case .github:
+			packages = try await fetchGitHub(source: source, forceRefresh: forceRefresh)
+		case .cydia, .sileo, .iconThemes:
+			packages = try await fetchAPT(source: source, forceRefresh: forceRefresh)
+		}
+		// Refresh the instant-open snapshot beside the raw
+		// index. Name order + 300 cap matches what All
+		// Sources renders first; the full list still
+		// replaces it when the fetch lands.
+		let snapshot = Array(packages
+			.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+			.prefix(300))
+		if let data = try? JSONEncoder().encode(snapshot) {
+			SourceCache.store(data, for: source.url,
+							  namespace: _namespace(for: source) + "-snapshot")
+			SourceCache.protect([source.url],
+								namespace: _namespace(for: source) + "-snapshot")
+		}
+		return packages
 	}
 
 	private static func request(_ url: URL, source: TweakSource) -> URLRequest {
 		var r = URLRequest(url: url)
+		r.cachePolicy = .reloadIgnoringLocalCacheData
+		r.timeoutInterval = 30
 		r.setValue("Sileo/2.5 CFNetwork", forHTTPHeaderField: "User-Agent")
 		r.setValue("iphoneos-arm64", forHTTPHeaderField: "X-Machine")
 		if let token = TweakStoreAccount.token(for: source), !token.isEmpty {
@@ -222,12 +323,73 @@ enum TweakStoreService {
 		return r
 	}
 
-	private static func fetchAPT(source: TweakSource) async throws -> [StorePackage] {
+	/// One conditional fetch through the unified cache:
+	/// fresh cache answers with zero requests; stale cache
+	/// revalidates with ETag/Last-Modified (304 = no body
+	/// re-download); any network failure falls back to the
+	/// cached copy, which is never wiped here.
+	private static func cachedData(
+		_ url: URL, source: TweakSource, namespace: String,
+		forceRefresh: Bool, authenticated: Bool = true,
+		extraHeaders: [String: String] = [:]
+	) async -> Data? {
+		SourceCache.protect([url], namespace: namespace)
+		let cached = SourceCache.data(for: url, namespace: namespace)
+		if let cached, !forceRefresh, !SourceCache.isStale(cached.date) {
+			return cached.data
+		}
+		// Identical URL already fetched as an app source:
+		// same resource, one download serves both sides of
+		// the unified cache (public entries only — an
+		// authenticated index never reads the public copy).
+		if cached == nil, namespace == "tweak" || namespace == "tweak-github",
+			let shared = SourceCache.data(for: url),
+			!SourceCache.isStale(shared.date) {
+			SourceCache.store(shared.data, for: url, namespace: namespace)
+			return shared.data
+		}
+		var r = authenticated ? request(url, source: source) : URLRequest(url: url)
+		if !authenticated {
+			r.cachePolicy = .reloadIgnoringLocalCacheData
+			r.timeoutInterval = 30
+		}
+		for (field, value) in extraHeaders {
+			r.setValue(value, forHTTPHeaderField: field)
+		}
+		if cached != nil, let validators = SourceCache.validators(for: url, namespace: namespace) {
+			if let etag = validators.etag {
+				r.setValue(etag, forHTTPHeaderField: "If-None-Match")
+			}
+			if let lastModified = validators.lastModified {
+				r.setValue(lastModified, forHTTPHeaderField: "If-Modified-Since")
+			}
+		}
+		guard let (data, response) = try? await URLSession.shared.data(for: r),
+			let http = response as? HTTPURLResponse
+		else { return cached?.data }
+		let etag = http.value(forHTTPHeaderField: "ETag")
+		let lastModified = http.value(forHTTPHeaderField: "Last-Modified")
+		if http.statusCode == 304, let cached {
+			SourceCache.touch(for: url, namespace: namespace,
+							  etag: etag, lastModified: lastModified)
+			return cached.data
+		}
+		guard http.statusCode == 200, !data.isEmpty else { return cached?.data }
+		SourceCache.store(data, for: url, namespace: namespace,
+						  etag: etag, lastModified: lastModified)
+		return data
+	}
+
+	private static func fetchAPT(
+		source: TweakSource, forceRefresh: Bool
+	) async throws -> [StorePackage] {
 		// Prefer compressed index; fall back to plain Packages.
 		for name in ["Packages.gz", "Packages"] {
 			let url = source.url.appendingPathComponent(name)
-			guard let (data, response) = try? await URLSession.shared.data(for: request(url, source: source)),
-				(response as? HTTPURLResponse)?.statusCode == 200, !data.isEmpty
+			guard let data = await cachedData(
+					url, source: source, namespace: _namespace(for: source),
+					forceRefresh: forceRefresh),
+				!data.isEmpty
 			else { continue }
 			let text: String?
 			if name.hasSuffix(".gz") {
@@ -257,19 +419,20 @@ enum TweakStoreService {
 		var assets: [Asset]
 	}
 
-	private static func fetchGitHub(source: TweakSource) async throws -> [StorePackage] {
+	private static func fetchGitHub(
+		source: TweakSource, forceRefresh: Bool
+	) async throws -> [StorePackage] {
 		// Source URL is https://github.com/owner/repo
 		let parts = source.url.pathComponents.filter { $0 != "/" }
 		guard parts.count >= 2,
 			let api = URL(string: "https://api.github.com/repos/\(parts[0])/\(parts[1])/releases?per_page=20")
 		else { throw URLError(.badURL) }
-		var r = URLRequest(url: api)
-		r.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-		let (data, response) = try await URLSession.shared.data(for: r)
-		guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-			throw URLError(.badServerResponse)
-		}
-		let releases = try JSONDecoder().decode([GHRelease].self, from: data)
+		guard let data = await cachedData(
+				api, source: source, namespace: "tweak-github",
+				forceRefresh: forceRefresh, authenticated: false,
+				extraHeaders: ["Accept": "application/vnd.github+json"]),
+			let releases = try? JSONDecoder().decode([GHRelease].self, from: data)
+		else { throw URLError(.badServerResponse) }
 		var out: [StorePackage] = []
 		for rel in releases {
 			for asset in rel.assets where asset.name.hasSuffix(".deb") || asset.name.hasSuffix(".dylib") {
@@ -335,9 +498,10 @@ enum TweakStoreService {
 	/// Any failure returns [] and the section just hides.
 	static func fetchDepictionImages(_ package: StorePackage) async -> [URL] {
 		guard let depiction = package.sileoDepictionURL else { return [] }
-		guard let (data, response) = try? await URLSession.shared.data(
-				for: request(depiction, source: package.source)),
-			(response as? HTTPURLResponse)?.statusCode == 200,
+		guard let data = await cachedData(
+				depiction, source: package.source,
+				namespace: _namespace(for: package.source) + "-depiction",
+				forceRefresh: false),
 			let json = try? JSONSerialization.jsonObject(with: data)
 		else { return [] }
 		var screenshots: [URL] = []
