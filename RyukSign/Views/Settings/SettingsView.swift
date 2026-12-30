@@ -116,7 +116,7 @@ struct SettingsView: View {
         }
         .listStyle(.insetGrouped)
         .environment(\.defaultMinListRowHeight, 44)
-        .wasmAnimated(_search.isEmpty)
+        .animation(.snappy, value: _search.isEmpty)
         .toolbar {
             if let onClose {
                 ToolbarItem(placement: .topBarTrailing) {
