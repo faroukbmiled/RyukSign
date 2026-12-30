@@ -17,7 +17,7 @@ struct ExpandableText: View {
 	@State private var isTranslating: Bool = false
 	@State private var translated: String?
 	@State private var _expanded = false
-	private var _isLong: Bool { shown.count > 320 || shown.components(separatedBy: .newlines).count > 4 }
+	private var _isLong: Bool { shown.count > 600 || shown.components(separatedBy: .newlines).count > 8 }
 
 	private var shown: String { translated ?? text }
 
@@ -59,7 +59,7 @@ struct ExpandableText: View {
 	@ViewBuilder
 	private func _text(_ attributed: AttributedString) -> some View {
 		Text(attributed)
-			.lineLimit(_expanded || !_isLong ? nil : 4)
+			.lineLimit(_expanded || !_isLong ? nil : 8)
 			.fixedSize(horizontal: false, vertical: true)
 			.frame(maxWidth: .infinity, alignment: .leading)
 	}
@@ -247,7 +247,7 @@ struct TextTranslator: ViewModifier {
 
 		func body(content: Content) -> some View {
 			content
-				.onChange(of: isTranslating) { _, start in
+				.onChange(of: isTranslating) { start in
 					guard start, let languages else { return }
 					if configuration?.source == languages.source, configuration?.target == languages.target {
 						configuration?.invalidate()
