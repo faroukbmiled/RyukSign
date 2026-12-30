@@ -508,7 +508,7 @@ private struct _WhatsNewPager: View, Equatable {
 		let columns = _isLandscape ? 2 : 1
 		let rows = (page.features.count + columns - 1) / columns
 		let fits = !_sizeCategory.isAccessibilityCategory && rows <= (_isLandscape ? 3 : 5)
-		Group {
+		return Group {
 			if fits {
 				_columns(page, columns: columns)
 					.frame(maxHeight: .infinity, alignment: .top)
