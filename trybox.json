@@ -1,1 +1,42 @@
-{"name":"TryBox","identifier":"app.tv.trybox.source","subtitle":"TryBox updates","description":"TryBox iPhone releases","iconURL":"https://trybox.app/favicon.ico","website":"https://trybox.app","apps":[{"name":"TryBox","bundleIdentifier":"app.tv.trybox.ios","developerName":"TryBox","subtitle":"TryBox","version":"1.1.24","versionDate":"2026-12-29T00:00:00Z","versionDescription":"TryBox 1.1.24","downloadURL":"https://assets.trybox.app/releases/trybox-ios-1.1.24.ipa","localizedDescription":"TryBox","iconURL":"https://trybox.app/favicon.ico","size":62000000,"versions":[{"version":"1.1.24","date":"2026-12-29T00:00:00Z","localizedDescription":"TryBox 1.1.24","downloadURL":"https://assets.trybox.app/releases/trybox-ios-1.1.24.ipa","size":62000000}]}],"news":[]}
+{
+  "name": "TryBox",
+  "identifier": "app.tv.trybox.source",
+  "subtitle": "Official TryBox releases",
+  "description": "TryBox for iPhone and iPad. New versions are added here as they are released; the newest version is always first.",
+  "website": "https://trybox.app",
+  "iconURL": "https://trybox.app/__l5e/assets-v1/fa96f25f-e648-498f-b4f6-cf44857e2518/trybox-logo.png",
+  "tintColor": "1C1C1E",
+  "featuredApps": [
+    "app.tv.trybox.ios"
+  ],
+  "apps": [
+    {
+      "name": "TryBox",
+      "bundleIdentifier": "app.tv.trybox.ios",
+      "developerName": "TryBox",
+      "subtitle": "Movies and TV",
+      "localizedDescription": "TryBox is a fast, clean way to watch movies and TV shows on your iPhone or iPad in 4K, with zero ads. Currently in private beta (invite-only).",
+      "iconURL": "https://trybox.app/__l5e/assets-v1/fa96f25f-e648-498f-b4f6-cf44857e2518/trybox-logo.png",
+      "tintColor": "1C1C1E",
+      "category": "entertainment",
+      "screenshots": [],
+      "screenshotURLs": [],
+      "version": "1.1.24",
+      "versionDate": "2026-12-29T00:00:00Z",
+      "versionDescription": "TryBox 1.1.24",
+      "downloadURL": "https://assets.trybox.app/releases/trybox-ios-1.1.24.ipa",
+      "size": 62000000,
+      "versions": [
+        {
+          "version": "1.1.24",
+          "date": "2026-12-29T00:00:00Z",
+          "localizedDescription": "TryBox 1.1.24",
+          "downloadURL": "https://assets.trybox.app/releases/trybox-ios-1.1.24.ipa",
+          "size": 62000000,
+          "minOSVersion": "17.0"
+        }
+      ]
+    }
+  ],
+  "news": []
+}
