@@ -4234,7 +4234,7 @@ struct HomeView: View {
 		// app page inside WasmSign, never a browser/store.
 		let ownApp = item.appID.flatMap { id in
 			source.apps.first { $0.id == id }
-				?? source.apps.first { $0.id?.lowercased() == id.lowercased() }
+				?? source.apps.first { $0.id?.lowercased() == id?.lowercased() }
 		} ?? source.apps.first {
 			!$0.currentName.isEmpty
 				&& item.title.localizedCaseInsensitiveContains($0.currentName)
