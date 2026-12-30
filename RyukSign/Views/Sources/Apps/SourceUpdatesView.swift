@@ -50,13 +50,12 @@ struct SourceUpdatesView: View {
 			if _groupsByApp {
 				_sections(updates, name: \.name, date: \.best.date) { update in
 					if _checker.isAutomatic(update) {
-						_candidateRow(update.best, of: update)
+						_candidateRow(update.best, of: update, subtitle: update.summary)
 					} else {
 						AppUpdateRow(update: update) {
 							onSelect(update)
 						}
 						.contextMenu {
-							OtherSourcesButton(update: update) { onSelect(update) }
 							SourceAppMenu(app: update.best.app, repository: update.best.repository, sourceID: update.best.sourceID, updateKey: update.id)
 						}
 					}
@@ -64,7 +63,7 @@ struct SourceUpdatesView: View {
 			} else {
 				let rows = updates.flatMap { update in update.candidates.map { (update: update, candidate: $0) } }
 				_sections(rows, name: \.candidate.app.currentName, date: \.candidate.date) { row in
-					_candidateRow(row.candidate, of: row.update)
+					_candidateRow(row.candidate, of: row.update, subtitle: row.candidate.subtitle(detail: row.candidate.sourceName, row.candidate.app.currentDescription))
 				}
 			}
 		}
@@ -111,12 +110,11 @@ struct SourceUpdatesView: View {
 		}
 	}
 
-	private func _candidateRow(_ candidate: AppUpdate.Candidate, of update: AppUpdate) -> some View {
-		SourceAppsCellView(source: candidate.repository, app: candidate.app, subtitle: candidate.subtitle)
+	private func _candidateRow(_ candidate: AppUpdate.Candidate, of update: AppUpdate, subtitle: String) -> some View {
+		SourceAppsCellView(source: candidate.repository, app: candidate.app, subtitle: subtitle)
 			.contentShape(Rectangle())
 			.onTapGesture { onOpen(candidate) }
 			.contextMenu {
-				PinSourceButton(candidate: candidate, key: update.id)
 				OtherSourcesButton(update: update) { onSelect(update) }
 				SourceAppMenu(app: candidate.app, repository: candidate.repository, sourceID: candidate.sourceID, updateKey: update.id)
 			}
@@ -134,7 +132,7 @@ struct OtherSourcesButton: View {
 	}
 }
 
-extension View {
+private extension View {
 	@ViewBuilder
 	func compactTopMargin() -> some View {
 		if #available(iOS 17, *) {
@@ -166,16 +164,11 @@ struct AppUpdateRow: View {
 	let update: AppUpdate
 	var onSelect: () -> Void
 
-	private var _subtitle: String {
-		let sources = String.localized("%lld Sources", arguments: Set(update.candidates.map(\.sourceID)).count)
-		return "\(update.installedVersion) → \(update.best.version) • \(sources)"
-	}
-
 	var body: some View {
 		HStack(spacing: 2) {
 			HStack(spacing: NBSpacing.row) {
 				UpdateIcon(update: update)
-				NBTitleWithSubtitleView(title: update.name, subtitle: _subtitle, linelimit: 0)
+				NBTitleWithSubtitleView(title: update.name, subtitle: update.summary, linelimit: 0)
 			}
 
 			Spacer(minLength: 8)
@@ -240,25 +233,6 @@ struct SelectSourceButton: View {
 	}
 }
 
-struct PinSourceButton: View {
-	@ObservedObject private var _checker = AppUpdateChecker.shared
-
-	let candidate: AppUpdate.Candidate
-	let key: String
-
-	var body: some View {
-		let isPinned = _checker.isPinned(candidate, for: key)
-
-		Button(
-			.localized(isPinned ? "Unpin Source" : "Pin Source"),
-			systemImage: isPinned ? "pin.slash" : "pin"
-		) {
-			NBHaptic.selection()
-			_checker.pin(isPinned ? nil : candidate, for: key)
-		}
-	}
-}
-
 struct UpdatePickerView: View {
 	@Environment(\.dismiss) private var _dismiss
 	@ObservedObject private var _checker = AppUpdateChecker.shared
@@ -287,8 +261,13 @@ struct UpdatePickerView: View {
 				NBContentUnavailable(
 					.localized("Up to Date"),
 					systemImage: "checkmark.circle",
-					description: .localized("No newer version in your sources.")
-				) {}
+					description: .localized(_checker.activePin(for: route.key) == nil ? "No newer version in your sources." : "No newer version in the source you chose.")
+				) {
+					if _checker.pins[route.key] != nil {
+						Button(MenuAction.updateSource.title) { UpdateSourceView.present(for: route.key) }
+							.buttonStyle(.bordered)
+					}
+				}
 			}
 		}
 		.navigationTitle(.localized(selection == nil ? "Update" : "Choose Source"))
@@ -324,9 +303,17 @@ struct UpdatePickerView: View {
 			[candidate.sourceName, candidate.version, candidate.app.currentDescription ?? ""]
 				.contains { $0.localizedCaseInsensitiveContains(_searchText) }
 		}
-		let pinned = candidates.filter { _checker.isPinned($0, for: update.id) }
+		let app = _checker.libraryApp(for: update)
+		let origin = app?.uuid.flatMap { AppOrigins.shared.all[$0] }
+		let sameMod = candidates.filter { $0.isSameMod(as: origin) }
+		let showsSource = update.candidates.contains { $0.sourceID != update.best.sourceID }
+		let lookalikes = Dictionary(grouping: update.candidates) { [$0.app.name, $0.version, $0.sourceID] }.filter { $1.count > 1 }
+		let subtitle = { (candidate: AppUpdate.Candidate) in
+			let isLookalike = lookalikes[[candidate.app.name, candidate.version, candidate.sourceID]] != nil
+			return candidate.subtitle(detail: showsSource && !isLookalike ? candidate.sourceName : candidate.app.currentDescription)
+		}
 		let sections = _sort.sections(
-			candidates.filter { !_checker.isPinned($0, for: update.id) },
+			candidates.filter { !$0.isSameMod(as: origin) },
 			ascending: _ascending,
 			name: \.sourceName,
 			date: \.date
@@ -334,45 +321,51 @@ struct UpdatePickerView: View {
 
 		return NBFlatList(pinsHeaders: true) {
 			HStack(spacing: NBSpacing.row) {
-				if let app = _checker.libraryApp(for: update) {
+				if let app {
 					FRAppIconView(app: app, size: 54)
 				}
-				NBTitleWithSubtitleView(
-					title: update.name,
-					subtitle: .localized("Installed %@", arguments: update.installedVersion)
-				)
+				VStack(alignment: .leading, spacing: 2) {
+					Text(update.name)
+						.font(.headline)
+					Text(verbatim: .localized("Installed %@", arguments: update.installedVersion))
+						.font(.subheadline)
+						.foregroundStyle(.secondary)
+					if selection == nil {
+						LinkLabelButton(.localized("Update Source: %@", arguments: _checker.pinnedSource(for: update.id)?.name ?? .localized("All Sources"))) {
+							UpdateSourceView.present(for: update.id, app: app)
+						}
+					}
+				}
 			}
 			.listRowSeparator(.hidden, edges: .top)
 
-			if !pinned.isEmpty {
-				Section(.localized("Pinned")) {
-					ForEach(pinned) { _row($0, key: update.id) }
+			if !sameMod.isEmpty {
+				Section {
+					ForEach(sameMod) { _row($0, subtitle: subtitle($0), key: update.id) }
+				} header: {
+					Text(.localized("Same as Yours"))
+						.font(.headline)
 				}
 			}
 
 			ForEach(sections) { section in
 				Section {
-					ForEach(section.items) { _row($0, key: update.id) }
+					ForEach(section.items) { _row($0, subtitle: subtitle($0), key: update.id) }
 				} header: {
 					Text(section.title ?? .localized("Available"))
 						.font(.headline)
-				} footer: {
-					if pinned.isEmpty, section.id == sections.last?.id {
-						Text(.localized("Pin a source to update from it automatically."))
-							.font(.footnote)
-							.foregroundStyle(.secondary)
-					}
 				}
 			}
 		}
 	}
 
-	private func _row(_ candidate: AppUpdate.Candidate, key: String) -> some View {
+	private func _row(_ candidate: AppUpdate.Candidate, subtitle: String, key: String) -> some View {
 		HStack(spacing: 2) {
 			FRIconCellView(
 				title: candidate.app.currentName,
-				subtitle: candidate.subtitle,
-				iconUrl: candidate.app.iconURL
+				subtitle: subtitle,
+				iconUrl: candidate.app.iconURL,
+				titleLines: 2
 			)
 			Spacer(minLength: 8)
 			if let choice = _choice(candidate) {
@@ -388,12 +381,7 @@ struct UpdatePickerView: View {
 		.onTapGesture {
 			_route = candidate
 		}
-		.swipeActions(edge: .leading) {
-			PinSourceButton(candidate: candidate, key: key)
-				.tint(.accentColor)
-		}
 		.contextMenu {
-			PinSourceButton(candidate: candidate, key: key)
 			if !route.isInSources {
 				Button(.localized("View in Sources"), systemImage: TabEnum.sources.icon) {
 					_dismiss()
@@ -418,11 +406,19 @@ enum ViewInSources {
 	}
 }
 
+extension AppUpdate {
+	var summary: String {
+		let count = Set(candidates.map(\.sourceID)).count
+		let sources = count == 1 ? best.sourceName : .localized("%lld Sources", arguments: count)
+		return "\(installedVersion) → \(best.version) • \(sources)"
+	}
+}
+
 extension AppUpdate.Candidate {
 	var date: Date? { app.currentDate?.date }
 
-	var subtitle: String {
-		[version, sourceName, app.currentDescription]
+	func subtitle(detail: String?...) -> String {
+		([version] + detail)
 			.compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
 			.filter { !$0.isEmpty }
 			.joined(separator: " • ")

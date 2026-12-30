@@ -16,7 +16,6 @@ struct LibraryView: View {
     @ObservedObject private var _updateChecker = AppUpdateChecker.shared
     @AppStorage("RyukSign.libraryShowsUpdates") private var _showsUpdates = true
     @State private var _updateRoute: UpdateRoute?
-    @State private var _updateSourceApp: AnyApp?
     @State private var _isHistoryPresenting = false
     
     @State private var _selectedInfoAppPresenting: AnyApp?
@@ -180,9 +179,6 @@ struct LibraryView: View {
                             }
                     }
                 }
-                .sheet(item: $_updateSourceApp) { app in
-                    UpdateSourceView(app: app.base)
-                }
                 .sheet(isPresented: $_isHistoryPresenting) {
                     NavigationStack {
                         InstallHistoryView()
@@ -282,8 +278,7 @@ struct LibraryView: View {
             isHighlighted: app.uuid == tabSelection.highlightedAppUUID,
             update: _showsUpdates || _selectedScope == .updates ? _update(for: app) : nil,
             onUpdate: _startUpdate,
-            onSelectMore: { _beginSelection(with: app) },
-            onChooseSource: { _updateSourceApp = AnyApp(base: app) }
+            onSelectMore: { _beginSelection(with: app) }
         )
     }
 

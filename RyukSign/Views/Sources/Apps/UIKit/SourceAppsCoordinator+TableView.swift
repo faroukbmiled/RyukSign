@@ -215,6 +215,11 @@ extension SourceAppsTableRepresentableView.Coordinator {
                 ]))
             }
             if let key = AppUpdateChecker.shared.key(for: app) {
+                bottom.append(UIAction(
+                    title: MenuAction.updateSource.title,
+                    subtitle: AppUpdateChecker.shared.pinnedSource(for: key)?.name,
+                    image: UIImage(systemName: MenuAction.updateSource.systemImage)
+                ) { _ in UpdateSourceView.present(for: key, openedFrom: sourceID) })
                 let isIgnored = SkippedUpdatesManager.shared.isIgnored(key)
                 bottom.append(UIAction(
                     title: isIgnored ? .localized("Resume Updates") : .localized("Ignore Updates"),

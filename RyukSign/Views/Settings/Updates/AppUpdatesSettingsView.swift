@@ -57,7 +57,7 @@ struct AppUpdatesSettingsView: View {
 				Toggle(.localized("Show Update All"), isOn: $_showsUpdateAll)
 					.settingsAnchor(.localized("Show Update All"))
 			} footer: {
-				Text(.localized("Pinned sources and apps found in only one source update right away."))
+				Text(.localized("Skip Choice downloads right away when only one source has the app. Hold an app in Library to set its Update Source."))
 			}
 
 			Section {

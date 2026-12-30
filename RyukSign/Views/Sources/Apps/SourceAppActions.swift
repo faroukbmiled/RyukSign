@@ -165,6 +165,7 @@ struct SourceAppMenu: View {
 					}
 				}
 				if let key = updateKey ?? AppUpdateChecker.shared.key(for: app) {
+					UpdateSourceButton(key: key, sourceID: sourceID)
 					let isIgnored = SkippedUpdatesManager.shared.isIgnored(key)
 					Button(
 						isIgnored ? .localized("Resume Updates") : .localized("Ignore Updates"),

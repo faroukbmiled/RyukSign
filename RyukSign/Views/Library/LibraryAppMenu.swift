@@ -18,7 +18,6 @@ struct LibraryAppMenu: View {
 	@Binding var selectedSigningAppPresenting: AnyApp?
 	var onUpdate: ((AppUpdate) -> Void)?
 	var onSelectMore: (() -> Void)?
-	var onChooseSource: (() -> Void)?
 
 	var body: some View {
 		_infoActions
@@ -77,33 +76,30 @@ struct LibraryAppMenu: View {
 		}
 
 		// A pin keeps the item around so it can always be removed
-		if let bundleId = app.originalIdentifier ?? app.identifier, let onChooseSource,
-		   _updateChecker.pins[bundleId] != nil || (_shows(.updateSource) && _updateChecker.listings[bundleId] != nil) {
-			Button(MenuAction.updateSource.title, systemImage: MenuAction.updateSource.systemImage) {
-				Presentation.afterDismiss(onChooseSource)
-			}
+		if let key = _updateChecker.key(for: app), _shows(.updateSource) || _updateChecker.pins[key] != nil {
+			UpdateSourceButton(key: key, app: app)
 		}
 
-		if _shows(.ignoreUpdates), let bundleId = app.originalIdentifier ?? app.identifier, !bundleId.isEmpty {
-			let isIgnored = skippedUpdates.isIgnored(bundleId)
+		if _shows(.ignoreUpdates), let key = _updateChecker.key(for: app) {
+			let isIgnored = skippedUpdates.isIgnored(key)
 			Button(
 				.localized(isIgnored ? "Resume Updates" : "Ignore Updates"),
 				systemImage: isIgnored ? "bell" : "bell.slash"
 			) {
-				SkippedUpdatesManager.shared.toggle(bundleId)
+				SkippedUpdatesManager.shared.toggle(key)
 			}
 		}
 	}
 	
 	@ViewBuilder
 	private var _appActions: some View {
-		ControlGroup { _primaryActions }
-
 		if _offload.contains(app) {
+			_openButton
 			if _offload.canDownload(app) {
 				Button(.localized("Download Again"), systemImage: "arrow.down.circle") { _offload.download(app) }
 			}
 		} else {
+			ControlGroup { _primaryActions }
 			if _showsJIT { _signButton }
 			if app.isSigned, _shows(.exportApp) {
 				Button(.localized("Export"), systemImage: "square.and.arrow.up") {
@@ -117,26 +113,29 @@ struct LibraryAppMenu: View {
 	}
 
 	private var _showsJIT: Bool {
-		app.isSigned && app.identifier != nil && _shows(.openWithJIT) && !_offload.contains(app)
+		app.isSigned && app.identifier != nil && _shows(.openWithJIT)
 	}
 
 	/// Only three fit in a row
 	@ViewBuilder
 	private var _primaryActions: some View {
+		_openButton
+		if _showsJIT, let id = app.identifier {
+			Button("JIT", systemImage: MenuAction.openWithJIT.systemImage) { JIT.open(app, id) }
+				.accessibilityLabel(MenuAction.openWithJIT.title)
+		}
+		Button(.localized("Install"), systemImage: "square.and.arrow.down") {
+			InstallQueue.shared.enqueue(app)
+		}
+		if !_showsJIT { _signButton }
+	}
+
+	@ViewBuilder
+	private var _openButton: some View {
 		if app.isSigned, let id = app.identifier {
 			Button(.localized("Open"), systemImage: "app.badge.checkmark") {
 				UIApplication.openApp(with: id)
 			}
-			if _showsJIT {
-				Button("JIT", systemImage: MenuAction.openWithJIT.systemImage) { JIT.open(app, id) }
-					.accessibilityLabel(MenuAction.openWithJIT.title)
-			}
-		}
-		if !_offload.contains(app) {
-			Button(.localized("Install"), systemImage: "square.and.arrow.down") {
-				InstallQueue.shared.enqueue(app)
-			}
-			if !_showsJIT { _signButton }
 		}
 	}
 

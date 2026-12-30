@@ -181,19 +181,9 @@ struct UpdateAllView: View {
 	}
 
 	private func _sourceButton(_ update: AppUpdate, choice: AppUpdate.Candidate?) -> some View {
-		Button {
+		LinkLabelButton(choice?.sourceName ?? .localized("Choose Source"), isProminent: choice == nil) {
 			_selection.route = UpdateRoute(key: update.id, sourceIDs: _sourceIDs)
-		} label: {
-			HStack(spacing: 3) {
-				Text(choice?.sourceName ?? .localized("Choose Source"))
-					.lineLimit(1)
-				Image(systemName: "chevron.right")
-					.font(.caption2.weight(.semibold))
-			}
-			.font(.footnote.weight(choice == nil ? .semibold : .regular))
-			.foregroundStyle(choice == nil ? Color.accentColor : Color.secondary)
 		}
-		.buttonStyle(.borderless)
 	}
 
 	private func _start() {

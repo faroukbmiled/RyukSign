@@ -16,6 +16,7 @@ struct FRIconCellView: View {
 	var iconUrl: URL?
 	var size: CGFloat = 54
 	var isCircle: Bool = false
+	var titleLines: Int?
 	
 	// MARK: Body
 	var body: some View {
@@ -35,7 +36,8 @@ struct FRIconCellView: View {
 			NBTitleWithSubtitleView(
 				title: title,
 				subtitle: subtitle,
-				linelimit: 0
+				linelimit: 0,
+				titleLines: titleLines
 			)
 		}
 	}

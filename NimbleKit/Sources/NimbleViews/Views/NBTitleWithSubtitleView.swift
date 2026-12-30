@@ -11,11 +11,13 @@ public struct NBTitleWithSubtitleView: View {
 	private let _title: String
 	private let _subtitle: String
 	private var _linelimit: Int? = nil
+	private var _titleLines: Int? = nil
 	
-	public init(title: String, subtitle: String, linelimit: Int? = nil) {
+	public init(title: String, subtitle: String, linelimit: Int? = nil, titleLines: Int? = nil) {
 		self._title = title
 		self._subtitle = subtitle
 		self._linelimit = linelimit
+		self._titleLines = titleLines ?? linelimit
 	}
 	
 	public var body: some View {
@@ -23,6 +25,7 @@ public struct NBTitleWithSubtitleView: View {
 			Text(_title)
 				.font(.headline)
 				.foregroundColor(.primary)
+				.lineLimit(_titleLines)
 			Text(_subtitle)
 				.font(.subheadline)
 				.foregroundColor(.secondary)

@@ -31,7 +31,6 @@ struct LibraryCellView: View {
 	var update: AppUpdate?
 	var onUpdate: ((AppUpdate) -> Void)?
 	var onSelectMore: (() -> Void)?
-	var onChooseSource: (() -> Void)?
 	
 	// MARK: Selections
 	private var _isSelected: Bool {
@@ -125,8 +124,7 @@ struct LibraryCellView: View {
 					selectedInfoAppPresenting: $selectedInfoAppPresenting,
 					selectedSigningAppPresenting: $selectedSigningAppPresenting,
 					onUpdate: onUpdate,
-					onSelectMore: onSelectMore,
-					onChooseSource: onChooseSource
+					onSelectMore: onSelectMore
 				)
 			}
 		}

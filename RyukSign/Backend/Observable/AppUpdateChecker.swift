@@ -22,8 +22,31 @@ struct AppUpdate: Identifiable, Sendable {
 		func hash(into hasher: inout Hasher) { hasher.combine(id) }
 
 		func matches(_ pin: AppOrigin) -> Bool {
-			sourceID == pin.source && app.name == pin.name
+			sourceID == pin.source
+				&& (pin.name == nil || app.name == pin.name || Self.unversioned(app.name) == Self.unversioned(pin.name))
 		}
+
+		func isSameMod(as origin: AppOrigin?) -> Bool {
+			guard let origin, origin.name != nil else { return false }
+			return matches(origin)
+		}
+
+		/// "RyukGram 2.1.0" has to follow "RyukGram 2.0.0"
+		static func unversioned(_ name: String?) -> String {
+			let version = #"(?i)[-_ ]*(?<![a-z0-9])v?[0-9]+([._][0-9]+)+([-_ ]?(alpha|beta|rc|b)[0-9]+)?(?![a-z0-9])"#
+			let name = (name ?? "").lowercased()
+			let rest = name.replacingOccurrences(of: version, with: "", options: .regularExpression)
+				.trimmingCharacters(in: .whitespacesAndNewlines)
+			return rest.isEmpty ? name : rest
+		}
+	}
+
+	/// A source with the newest version of every name it lists the app under
+	struct Source: Identifiable, Hashable, Sendable {
+		let id: String
+		let name: String
+		let iconURL: URL?
+		var apps: [Candidate] = []
 	}
 
 	let id: String
@@ -32,21 +55,10 @@ struct AppUpdate: Identifiable, Sendable {
 	let libraryUUID: String
 	let libraryUUIDs: [String]
 	let candidates: [Candidate]
+	/// The chosen source leaves no doubt which file is next
 	let isPinned: Bool
-
-	/// A repo's entries under one name, which is all a pin can tell apart
-	struct Listing: Identifiable, Sendable {
-		/// Best first
-		let candidates: [Candidate]
-
-		var newest: Candidate { candidates[0] }
-		var id: [String] { [newest.sourceID, newest.app.name ?? ""] }
-
-		var versions: [String] {
-			var seen: Set<String> = []
-			return candidates.map(\.version).filter { !$0.isEmpty && seen.insert($0).inserted }
-		}
-	}
+	/// Nothing else lists the app, or it's the same mod from the same source
+	let isOnlyChoice: Bool
 
 	var best: Candidate { candidates[0] }
 
@@ -60,7 +72,8 @@ struct AppUpdate: Identifiable, Sendable {
 			libraryUUID: libraryUUID,
 			libraryUUIDs: libraryUUIDs,
 			candidates: scoped,
-			isPinned: isPinned && scoped[0].id == best.id
+			isPinned: isPinned && scoped[0].id == best.id,
+			isOnlyChoice: scoped.count == 1 && (isOnlyChoice || sourceIDs.count == 1)
 		)
 	}
 }
@@ -77,9 +90,10 @@ final class AppUpdateChecker: ObservableObject {
 	@Published private(set) var updates: [AppUpdate] = []
 	@Published private(set) var pins: [String: AppOrigin]
 
-	/// Every source entry per library app, whatever its version
-	private(set) var listings: [String: [AppUpdate.Listing]] = [:]
+	/// Everything the sources list for a library app, older versions too
+	private(set) var candidates: [String: [AppUpdate.Candidate]] = [:]
 	private var _libraryKeys: Set<String> = []
+	private var _unloaded: Set<String> = []
 	private var _byLibraryUUID: [String: AppUpdate] = [:]
 	private var _sourceIDs: [String: String] = [:]
 	private var _didPrune = false
@@ -124,7 +138,15 @@ final class AppUpdateChecker: ObservableObject {
 	}
 
 	func key(for app: ASRepository.App) -> String? {
-		[app.id, app.realIdentifier].compactMap { $0 }.first(where: _libraryKeys.contains)
+		Self._ids(of: app).first(where: _libraryKeys.contains)
+	}
+
+	func key(for app: AppInfoPresentable) -> String? {
+		Self._key(for: app, origin: app.uuid.flatMap { AppOrigins.shared.all[$0] })
+	}
+
+	func libraryApp(for key: String) -> AppInfoPresentable? {
+		Storage.shared.getAllApps().first { self.key(for: $0) == key }
 	}
 
 	func libraryApp(for update: AppUpdate) -> AppInfoPresentable? {
@@ -143,7 +165,7 @@ final class AppUpdateChecker: ObservableObject {
 		let defaults = UserDefaults.standard
 		return update.isPinned
 			|| defaults.bool(forKey: Self.newestKey)
-			|| (update.candidates.count == 1 && defaults.object(forKey: Self.singleSourceKey) as? Bool ?? true)
+			|| (update.isOnlyChoice && defaults.object(forKey: Self.singleSourceKey) as? Bool ?? true)
 	}
 
 	/// False when the caller should show the picker
@@ -154,16 +176,20 @@ final class AppUpdateChecker: ObservableObject {
 		return true
 	}
 
-	func pin(_ candidate: AppUpdate.Candidate?, for key: String) {
-		pins[key] = candidate.map {
-			AppOrigin(source: $0.sourceID, appID: $0.app.id, name: $0.app.name, version: nil)
-		}
+	/// `appID` finds apps the source lists under another bundle ID
+	func pin(source: String?, name: String? = nil, appID: String? = nil, for key: String) {
+		pins[key] = source.map { AppOrigin(source: $0, appID: appID, name: name, version: nil) }
 		UserDefaults.standard.set(try? JSONEncoder().encode(pins), forKey: Self._pinsKey)
 		_trigger.send()
 	}
 
-	func isPinned(_ candidate: AppUpdate.Candidate, for key: String) -> Bool {
-		pins[key].map(candidate.matches) ?? false
+	func activePin(for key: String) -> AppOrigin? {
+		Self._activePin(pins[key], in: candidates[key] ?? [], unloaded: _unloaded)
+	}
+
+	func pinnedSource(for key: String) -> AppUpdate.Source? {
+		guard let id = activePin(for: key)?.source, let source = Storage.shared.getSources().first(where: { $0.identifier == id }) else { return nil }
+		return AppUpdate.Source(id: id, name: source.name ?? id, iconURL: source.iconURL)
 	}
 
 	// MARK: Compute
@@ -173,10 +199,35 @@ final class AppUpdateChecker: ObservableObject {
 		await _task?.value
 	}
 
-	private func _recompute() {
-		let sources = SourcesViewModel.shared.sources.compactMap { source, repo in
-			source.identifier.map { SourceSnapshot(id: $0, name: source.name ?? repo.name ?? "", repository: repo) }
+	func find(_ name: String) async -> [AppUpdate.Candidate] {
+		let name = name.trimmingCharacters(in: .whitespaces)
+		guard !name.isEmpty else { return [] }
+		let sources = _loadedSources, hidden = SourceCollections.shared.hiddenApps
+
+		return await Task.detached(priority: .userInitiated) {
+			let matches = sources.flatMap { source in
+				source.repository.apps
+					.filter { $0.id != nil && $0.currentName.localizedCaseInsensitiveContains(name) && !SourceCollections.isHidden($0, in: source.repository, hidden: hidden) }
+					.map { AppUpdate.Candidate(sourceID: source.id, sourceName: source.name, repository: source.repository, app: $0) }
+			}
+			// Short names are the closest matches
+			let apps = Self.sources(from: matches).flatMap(\.apps).sorted {
+				($0.app.currentName.count, $0.sourceName, $0.id) < ($1.app.currentName.count, $1.sourceName, $1.id)
+			}
+			return Array(apps.prefix(100))
+		}.value
+	}
+
+	private var _loadedSources: [SourceSnapshot] {
+		SourcesViewModel.shared.sources.compactMap { source, repo in
+			source.identifier.map { SourceSnapshot(id: $0, name: source.name ?? repo.name ?? $0, repository: repo) }
 		}
+	}
+
+	private func _recompute() {
+		let sources = _loadedSources
+		_unloaded = Set(Storage.shared.getSources().compactMap(\.identifier))
+			.subtracting(sources.filter { !$0.repository.apps.isEmpty }.map(\.id))
 		let origins = AppOrigins.shared.all
 		let library = Storage.shared.getAllApps().compactMap { LibraryEntry($0, origins: origins) }
 
@@ -192,22 +243,35 @@ final class AppUpdateChecker: ObservableObject {
 			library: library,
 			ignored: SkippedUpdatesManager.shared.bundleIDs,
 			hidden: SourceCollections.shared.hiddenApps,
-			pins: pins
+			pins: pins,
+			unloaded: _unloaded
 		)
 
 		_task?.cancel()
 		_task = Task {
-			let result = await Task.detached(priority: .utility) { Self._compute(input) }.value
+			let result = await Task.detached(priority: .utility) { Self.compute(input) }.value
 			guard !Task.isCancelled else { return }
 
 			_sourceIDs = result.sourceIDs
 			_libraryKeys = result.libraryKeys
-			listings = result.listings
+			candidates = result.candidates
 			_byLibraryUUID = result.updates.reduce(into: [:]) { map, update in
 				for uuid in update.libraryUUIDs { map[uuid] = update }
 			}
 			updates = result.updates
 		}
+	}
+
+	// Nightly builds count in dates, so they only compare with each other
+	nonisolated private static func _key(for app: AppInfoPresentable, origin: AppOrigin?) -> String? {
+		if let appID = origin?.appID, GitHubSource.isNightly(appID) { return appID }
+		return (app.originalIdentifier ?? app.identifier).flatMap { $0.isEmpty ? nil : $0 }
+	}
+
+	nonisolated private static func _ids(of app: ASRepository.App) -> [String] {
+		guard let id = app.id else { return [] }
+		guard let real = app.realIdentifier, !GitHubSource.isNightly(id) else { return [id] }
+		return [id, real]
 	}
 
 	private static func _touchesLibrary(_ note: Notification) -> Bool {
@@ -234,17 +298,15 @@ final class AppUpdateChecker: ObservableObject {
 		init?(_ app: AppInfoPresentable, origins: [String: AppOrigin]) {
 			guard
 				let uuid = app.uuid,
-				let identifier = app.originalIdentifier ?? app.identifier, !identifier.isEmpty,
+				let key = AppUpdateChecker._key(for: app, origin: origins[uuid]),
 				let version = app.version
 			else {
 				return nil
 			}
 			let origin = origins[uuid]
-			let appID = origin?.appID ?? ""
 			self.uuid = uuid
-			// Nightly builds count in dates, so they only compare with each other
-			self.key = GitHubSource.isNightly(appID) ? appID : identifier
-			self.name = app.name ?? identifier
+			self.key = key
+			self.name = app.name ?? app.originalIdentifier ?? app.identifier ?? key
 			self.version = version
 			self.origin = origin
 		}
@@ -256,13 +318,14 @@ final class AppUpdateChecker: ObservableObject {
 		let ignored: Set<String>
 		let hidden: Set<String>
 		let pins: [String: AppOrigin]
+		let unloaded: Set<String>
 	}
 
 	struct Output: Sendable {
 		let updates: [AppUpdate]
 		let sourceIDs: [String: String]
 		let libraryKeys: Set<String>
-		let listings: [String: [AppUpdate.Listing]]
+		let candidates: [String: [AppUpdate.Candidate]]
 	}
 
 	private struct Group {
@@ -272,7 +335,7 @@ final class AppUpdateChecker: ObservableObject {
 		var candidates: [AppUpdate.Candidate] = []
 	}
 
-	nonisolated static func _compute(_ input: Input) -> Output {
+	nonisolated static func compute(_ input: Input) -> Output {
 		var groups: [String: Group] = Dictionary(grouping: input.library, by: \.key).mapValues { entries in
 			let top = entries.max { isNewerVersion($1.installedVersion, than: $0.installedVersion) }!
 			return Group(key: top.key, entries: entries, top: top)
@@ -280,7 +343,7 @@ final class AppUpdateChecker: ObservableObject {
 
 		var keysByAppID: [String: [String]] = [:]
 		for group in groups.values {
-			for id in Set([group.key] + group.entries.compactMap(\.origin?.appID)) {
+			for id in Set([group.key] + group.entries.compactMap(\.origin?.appID) + [input.pins[group.key]?.appID].compactMap { $0 }) {
 				keysByAppID[id, default: []].append(group.key)
 			}
 		}
@@ -290,10 +353,8 @@ final class AppUpdateChecker: ObservableObject {
 			for app in source.repository.apps {
 				sourceIDs[app.currentUniqueId] = source.id
 
-				guard
-					let keys = app.id.flatMap({ keysByAppID[$0] }),
-					!SourceCollections.isHidden(app, in: source.repository, hidden: input.hidden)
-				else { continue }
+				let keys = Set(_ids(of: app).flatMap { keysByAppID[$0] ?? [] })
+				guard !keys.isEmpty, !SourceCollections.isHidden(app, in: source.repository, hidden: input.hidden) else { continue }
 
 				let candidate = AppUpdate.Candidate(sourceID: source.id, sourceName: source.name, repository: source.repository, app: app)
 				for key in keys { groups[key]?.candidates.append(candidate) }
@@ -309,14 +370,14 @@ final class AppUpdateChecker: ObservableObject {
 				.filter { isNewerVersion($0.version, than: group.top.installedVersion) && seen.insert($0.id).inserted }
 				.sorted(by: _isPreferred)
 
-			let pin = input.pins[group.key]
-			let pinnedExists = pin.map { pin in group.candidates.contains { $0.matches(pin) } } ?? false
-			if let pin, pinnedExists {
-				guard let index = candidates.firstIndex(where: { $0.matches(pin) }) else { return nil }
-				candidates.insert(candidates.remove(at: index), at: 0)
-			}
+			let pin = _activePin(input.pins[group.key], in: group.candidates, unloaded: input.unloaded)
+			if let pin { candidates.removeAll { !$0.matches(pin) } }
+			guard let best = candidates.first else { return nil }
 
-			guard !candidates.isEmpty else { return nil }
+			// Several mods, or files that look the same, still need a choice
+			let isClear = Set(candidates.map { AppUpdate.Candidate.unversioned($0.app.name) }).count == 1
+				&& !candidates.dropFirst().contains { $0.app.name == best.app.name && $0.version == best.version }
+			let isOnlySource = group.candidates.allSatisfy { $0.sourceID == best.sourceID }
 
 			return AppUpdate(
 				id: group.key,
@@ -325,33 +386,43 @@ final class AppUpdateChecker: ObservableObject {
 				libraryUUID: group.top.uuid,
 				libraryUUIDs: group.entries.map(\.uuid),
 				candidates: candidates,
-				isPinned: pinnedExists
+				isPinned: pin != nil && isClear,
+				isOnlyChoice: candidates.count == 1 && (isOnlySource || best.isSameMod(as: group.top.origin))
 			)
 		}
 		.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
 
-		let listings = groups.compactMapValues { group in
-			group.candidates.isEmpty ? nil : _listings(group.candidates)
-		}
-
-		return Output(updates: updates, sourceIDs: sourceIDs, libraryKeys: Set(groups.keys), listings: listings)
+		return Output(
+			updates: updates,
+			sourceIDs: sourceIDs,
+			libraryKeys: Set(groups.keys),
+			candidates: groups.mapValues(\.candidates)
+		)
 	}
 
-	nonisolated private static func _listings(_ candidates: [AppUpdate.Candidate]) -> [AppUpdate.Listing] {
-		// Sources arrive unordered, so ties need a fixed order
-		let sorted = candidates.sorted {
-			if _isPreferred($0, $1) { return true }
-			if _isPreferred($1, $0) { return false }
-			return ($0.sourceName, $0.id) < ($1.sourceName, $1.id)
+	/// What a pin means right now, nil checks every source
+	nonisolated private static func _activePin(_ pin: AppOrigin?, in candidates: [AppUpdate.Candidate], unloaded: Set<String>) -> AppOrigin? {
+		guard let pin, let source = pin.source else { return nil }
+		if unloaded.contains(source) || candidates.contains(where: { $0.matches(pin) }) { return pin }
+		return candidates.contains { $0.sourceID == source } ? AppOrigin(source: source, appID: nil, name: nil, version: nil) : nil
+	}
+
+	nonisolated static func sources(from candidates: [AppUpdate.Candidate]) -> [AppUpdate.Source] {
+		Dictionary(grouping: candidates, by: \.sourceID).values.map { candidates in
+			var newest: [String: AppUpdate.Candidate] = [:]
+			for candidate in candidates {
+				let name = AppUpdate.Candidate.unversioned(candidate.app.name)
+				if let current = newest[name], !_isPreferred(candidate, current) { continue }
+				newest[name] = candidate
+			}
+			return AppUpdate.Source(
+				id: candidates[0].sourceID,
+				name: candidates[0].sourceName,
+				iconURL: candidates[0].repository.currentIconURL,
+				apps: newest.sorted { _isPreferred($0.value, $1.value) || (!_isPreferred($1.value, $0.value) && $0.key < $1.key) }.map(\.value)
+			)
 		}
-		var order: [[String]] = []
-		var entries: [[String]: [AppUpdate.Candidate]] = [:]
-		for candidate in sorted {
-			let key = [candidate.sourceID, candidate.app.name ?? ""]
-			if entries[key] == nil { order.append(key) }
-			entries[key, default: []].append(candidate)
-		}
-		return order.map { AppUpdate.Listing(candidates: entries[$0]!) }
+		.sorted { ($0.name.lowercased(), $0.id) < ($1.name.lowercased(), $1.id) }
 	}
 
 	nonisolated private static func _isPreferred(_ lhs: AppUpdate.Candidate, _ rhs: AppUpdate.Candidate) -> Bool {
@@ -391,7 +462,9 @@ final class AppUpdateChecker: ObservableObject {
 	}
 
 	nonisolated private static func _components(_ version: String) -> [Int] {
-		version
+		// "8b6e503" is a commit, not version 8
+		if [7, 40].contains(version.count), version.contains(where: \.isLetter), version.allSatisfy(\.isHexDigit) { return [] }
+		return version
 			.drop { !($0.isASCII && $0.isNumber) }
 			.prefix { ($0.isASCII && $0.isNumber) || $0 == "." }
 			.split(separator: ".")
