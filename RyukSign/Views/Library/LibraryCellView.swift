@@ -35,6 +35,7 @@ enum LibraryRowStyle: String, CaseIterable {
 // MARK: - View
 struct LibraryCellView: View {
 	@Environment(\.horizontalSizeClass) private var horizontalSizeClass
+	@Environment(\.verticalSizeClass) private var verticalSizeClass
 	@Environment(\.editMode) private var editMode
 	@AppStorage("RyukSign.libraryShowsBundleID") private var _showsBundleID = true
 
@@ -93,7 +94,11 @@ struct LibraryCellView: View {
 	
 	// MARK: Body
 	var body: some View {
+		// Landscape phones grid like regular width (see
+		// NBListAdaptable), so cells take the card padding
+		// and background there too; portrait unchanged.
 		let isRegular = horizontalSizeClass != .compact
+			|| verticalSizeClass == .compact
 		let isEditing = editMode?.wrappedValue == .active
 		let certificate = _certificate
 		
@@ -104,11 +109,13 @@ struct LibraryCellView: View {
 				} label: {
 					Image(systemName: _isSelected ? "checkmark.circle.fill" : "circle")
 						.foregroundColor(_isSelected ? .accentColor : .secondary)
+						.scaleEffect(_isSelected ? 1.12 : 1)
+						.wasmAnimated(_isSelected)
 						.font(.wasm(.title2))
 						.frame(width: 36, height: 44)
 						.contentShape(Rectangle())
 				}
-				.buttonStyle(.borderless)
+				.buttonStyle(.wasmPress(scale: 0.85))
 				.accessibilityLabel(app.name ?? String.localized("Unknown"))
 				.accessibilityAddTraits(_isSelected ? .isSelected : [])
 			}
@@ -468,6 +475,9 @@ extension LibraryCellView {
 				}
 			}
 		}
-		.buttonStyle(.borderless)
+		.buttonStyle(.wasmPress(scale: 0.94))
+		// Install -> OPEN / UPDATE pill flips spring.
+		.wasmAnimated(_isInstalled)
+		.wasmAnimated(update != nil)
 	}
 }
