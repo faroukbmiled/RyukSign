@@ -53,12 +53,14 @@ Version <strong>6.13</strong> · personal fork of <a href="https://github.com/fa
 
 - AltStore repositories + GitHub repos (paste `owner/repo`, its Releases become apps) + Telegram, one unified cache (app + jailbreak sources), offline-ready, favorites, groups, hidden apps
 
-<p align="center"><img src=".github/images/github-sources.jpg" width="320"></p>
+<p align="center"><img src=".github/images/github-sources.jpg" width="290"> <img src=".github/images/search.jpg" width="290"></p>
 
 - **Repo Maker** — build your own source from Library apps, GitHub releases or IPA links, validate/auto-repair, export JSON or add links
 - Spotlight-style Search across sources, Telegram and tweaks
 
 ### ✈️ Telegram
+
+<p align="center"><img src=".github/images/feature-telegram.jpg" width="320"></p>
 
 - Important channels pinned first, with file counts and sort by date
 - Browse your own channels/groups for `.ipa` / `.dylib` / `.deb`, pin what matters, download & import; session never leaves your device
