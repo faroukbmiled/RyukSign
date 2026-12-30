@@ -332,12 +332,55 @@ struct SearchTabView: View {
 
 	@ViewBuilder
 	private var _filterBar: some View {
-		// Landscape: scope chips and the filter menus
-		// share one row instead of stacking two rows into
-		// a ~390pt-tall screen. AnyLayout keeps identity.
-		let layout = _isLandscape
-			? AnyLayout(HStackLayout(alignment: .center, spacing: 12))
-			: AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+		if _isLandscape {
+			// Landscape (iPhone 12: 844x390, content
+			// ~718pt after safe areas + padding): two
+			// equal-width rows, NO horizontal scrolling.
+			// The old one-row layout gave the scope chips
+			// their natural width (~430pt) and squeezed
+			// the filter menus into the remainder inside
+			// a scroll view, so chips/menus were clipped
+			// at the edge. Now: 5 scope chips share the
+			// width (~139pt each), 3 filter menus share
+			// it below (~234pt each) — every chip fully
+			// visible, labels scale down instead of
+			// clipping. Rows are 36pt, clear of the
+			// inline navigation bar above.
+			VStack(spacing: 8) {
+				HStack(spacing: 8) {
+					ForEach(Scope.allCases, id: \.self) { scope in
+						Button {
+							withAnimation(.spring(response: 0.32, dampingFraction: 0.8)) {
+								_scope = scope
+							}
+						} label: {
+							Text(scope.title)
+								.font(.wasm(.subheadline).weight(.semibold))
+								.lineLimit(1).minimumScaleFactor(0.7)
+								.padding(.horizontal, 4)
+								.frame(maxWidth: .infinity, minHeight: 36)
+								.wasmGlassButton(corner: 18,
+											 tone: _scope == scope ? .adaptive : .adaptiveSurface)
+						}
+						.buttonStyle(.plain)
+						.frame(maxWidth: .infinity)
+						.accessibilityLabel(scope.title)
+					}
+				}
+				HStack(spacing: 8) {
+					_categoryMenu.frame(maxWidth: .infinity)
+					_sourceMenu.frame(maxWidth: .infinity)
+					_sortMenu.frame(maxWidth: .infinity)
+				}
+			}
+		} else {
+		_portraitFilterBar
+		}
+	}
+
+	@ViewBuilder
+	private var _portraitFilterBar: some View {
+		let layout = AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
 		layout {
 			// Scope chips: spacious glass pills at normal
 			// height with full labels (Apps / Sources /
@@ -367,64 +410,72 @@ struct SearchTabView: View {
 				}
 				.padding(.vertical, 2)
 			}
-			// Landscape has room for every chip: take the
-			// natural width and leave the rest to filters.
-			.fixedSize(horizontal: _isLandscape, vertical: false)
+			.fixedSize(horizontal: false, vertical: false)
 
 			ScrollView(.horizontal, showsIndicators: false) {
 				HStack(spacing: 8) {
-					Menu {
-						Button(String.localized("All Categories")) { _category = nil }
-						ForEach(_categories) { category in
-							Button {
-								_category = category.name
-								if _scope != .all { _scope = .apps }
-							} label: {
-								if _category == category.name {
-									Label("\(category.name) (\(category.count))", systemImage: "checkmark")
-								} else {
-									Text("\(category.name) (\(category.count))")
-								}
-							}
-						}
-					} label: {
-						_menuLabel(_category ?? String.localized("Category"), active: _category != nil)
-					}
-
-					Menu {
-						Button(String.localized("All Sources")) { _sourceKey = nil }
-						ForEach(Array(_sources), id: \.objectID) { alt in
-							Button {
-								_sourceKey = _key(for: alt)
-								if _scope != .all { _scope = .apps }
-							} label: {
-								if _sourceKey == _key(for: alt) {
-									Label(alt.name ?? String.localized("Unknown"), systemImage: "checkmark")
-								} else {
-									Text(verbatim: alt.name ?? String.localized("Unknown"))
-								}
-							}
-						}
-					} label: {
-						_menuLabel(_selectedSourceName ?? String.localized("Source"), active: _sourceKey != nil)
-					}
-
-					Menu {
-						ForEach(Sort.allCases, id: \.self) { sort in
-							Button { _sort = sort } label: {
-								if _sort == sort {
-									Label(sort.title, systemImage: "checkmark")
-								} else {
-									Text(sort.title)
-								}
-							}
-						}
-					} label: {
-						_menuLabel(_sort.title, active: _sort != .relevance)
-					}
+					_categoryMenu
+					_sourceMenu
+					_sortMenu
 				}
 				.padding(.vertical, 2)
 			}
+		}
+	}
+
+	private var _categoryMenu: some View {
+		Menu {
+			Button(String.localized("All Categories")) { _category = nil }
+			ForEach(_categories) { category in
+				Button {
+					_category = category.name
+					if _scope != .all { _scope = .apps }
+				} label: {
+					if _category == category.name {
+						Label("\(category.name) (\(category.count))", systemImage: "checkmark")
+					} else {
+						Text("\(category.name) (\(category.count))")
+					}
+				}
+			}
+		} label: {
+			_menuLabel(_category ?? String.localized("Category"), active: _category != nil)
+		}
+	}
+
+	private var _sourceMenu: some View {
+		Menu {
+			Button(String.localized("All Sources")) { _sourceKey = nil }
+			ForEach(Array(_sources), id: \.objectID) { alt in
+				Button {
+					_sourceKey = _key(for: alt)
+					if _scope != .all { _scope = .apps }
+				} label: {
+					if _sourceKey == _key(for: alt) {
+						Label(alt.name ?? String.localized("Unknown"), systemImage: "checkmark")
+					} else {
+						Text(verbatim: alt.name ?? String.localized("Unknown"))
+					}
+				}
+			}
+		} label: {
+			_menuLabel(_selectedSourceName ?? String.localized("Source"), active: _sourceKey != nil)
+		}
+	}
+
+	private var _sortMenu: some View {
+		Menu {
+			ForEach(Sort.allCases, id: \.self) { sort in
+				Button { _sort = sort } label: {
+					if _sort == sort {
+						Label(sort.title, systemImage: "checkmark")
+					} else {
+						Text(sort.title)
+					}
+				}
+			}
+		} label: {
+			_menuLabel(_sort.title, active: _sort != .relevance)
 		}
 	}
 
@@ -451,12 +502,14 @@ struct SearchTabView: View {
 
 	private func _menuLabel(_ title: String, active: Bool) -> some View {
 		HStack(spacing: 4) {
-			Text(title).lineLimit(1)
+			Text(title).lineLimit(1).minimumScaleFactor(0.7)
 			Image(systemName: "chevron.down").font(.wasm(.caption2).bold())
 		}
 		.font(.wasm(.subheadline).weight(.semibold))
 		.padding(.horizontal, 14)
 		.padding(.vertical, 8)
+		.frame(maxWidth: _isLandscape ? .infinity : 220,
+			   minHeight: _isLandscape ? 36 : nil)
 		.wasmGlassButton(corner: 16,
 						 tone: active ? .adaptive : .adaptiveSurface)
 	}
