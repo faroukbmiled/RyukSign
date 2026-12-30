@@ -20,6 +20,8 @@ struct SourceAppsDetailView: View {
 	@ObservedObject private var _watchlist = WatchlistManager.shared
     @Environment(\.dismiss) private var dismiss
 	@Environment(\.colorScheme) private var _colorScheme
+	@Environment(\.verticalSizeClass) private var _verticalSizeClass
+	private var _isLandscape: Bool { _verticalSizeClass == .compact }
 	@State private var _downloadProgress: Double = 0
 	@State var cancellable: AnyCancellable? // Combine
 	@State private var _isScreenshotPreviewPresented: Bool = false
@@ -31,6 +33,7 @@ struct SourceAppsDetailView: View {
 	@State private var _moreFromDeveloper: [RelatedApp] = []
 	@State private var _watchNotificationsDenied = false
 	@State private var _watchSettingsOff = false
+	@State private var _pullRefresh = HomePullRefreshModel()
 	/// Colours sampled from this app's own icon (dominant,
 	/// vibrant accent, secondary) — the page ambience.
 	@State private var _iconPalette: [Color] = []
@@ -98,12 +101,17 @@ struct SourceAppsDetailView: View {
 							+ geometry.safeAreaInsets.bottom)
 			.offset(y: -geometry.safeAreaInsets.top)
 			ScrollView {
+				WasmPullMarker(model: _pullRefresh, space: "wasmAppDetailScroll")
 				_bannerSection(width: geometry.size.width)
 				_bannerTaskAnchor
 				_detailContent(width: geometry.size.width)
 					.padding(.bottom, 130)
 			}
 		.flexibleHeaderScrollView()
+		.wasmPullRefresh(model: _pullRefresh, space: "wasmAppDetailScroll") {
+			await _loadRelatedAndMetadata()
+			await _loadIconPalette()
+		}
 		.frame(width: geometry.size.width)
 		.clipped()
 		.scrollContentBackground(.hidden)
@@ -271,6 +279,11 @@ extension SourceAppsDetailView {
 
 	@ViewBuilder
 	private func _legacyBanner(width: CGFloat) -> some View {
+		// 300pt of banner is most of a ~390pt landscape
+		// screen; landscape gets a 170pt strip instead.
+		// (iOS 18's flexible header already scales with
+		// window height: height/3.2.)
+		let bannerHeight: CGFloat = _isLandscape ? 170 : 300
 		ZStack {
 			Color(.secondarySystemBackground)
 			if let bannerURL = _bannerURL {
@@ -278,7 +291,7 @@ extension SourceAppsDetailView {
 					if let image = state.image {
 						image.resizable()
 							.aspectRatio(contentMode: .fill)
-							.frame(width: width, height: 300)
+							.frame(width: width, height: bannerHeight)
 							.clipped()
 					}
 				}
@@ -287,7 +300,7 @@ extension SourceAppsDetailView {
 			LinearGradient(colors: [.clear, .clear],
 				startPoint: .top, endPoint: .center)
 		}
-			.frame(width: width, height: 300)
+			.frame(width: width, height: bannerHeight)
 			.clipped()
 			.mask(
 			LinearGradient(
@@ -335,7 +348,12 @@ extension SourceAppsDetailView {
 					0
 				}
 			}())
-			.frame(width: width, alignment: .leading)
+			// Landscape: cap the reading column at 760 and
+		// centre it under the full-bleed banner instead of
+		// stretching text edge to edge. Portrait width is
+		// under the cap, so it is unchanged.
+		.frame(width: min(width, 760), alignment: .leading)
+		.frame(maxWidth: .infinity, alignment: .center)
 	}
 
 	@ViewBuilder
