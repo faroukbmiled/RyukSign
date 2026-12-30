@@ -232,7 +232,11 @@ struct RyukSignApp: App {
                     // audio paused by an interruption/route change
                     // and picks up a location grant made in
                     // Settings. No-op when the option is off.
-                    BackgroundKeepAlive.shared.startIfEnabled()
+                    // Keep-alive heal moved INTO the staggered
+                    // sequence below: activating the audio
+                    // session / location manager synchronously
+                    // in the scenePhase change blocked the
+                    // first frame back.
                     // Staggered, coalesced resume: everything used
                     // to fire in the first frame back — source
                     // refresh, notification check (which forced
@@ -251,7 +255,8 @@ struct RyukSignApp: App {
                             return !Task.isCancelled
                                 && UIApplication.shared.applicationState == .active
                         }
-                        guard await pause(350) else { return }
+                        guard await pause(600) else { return }
+                        BackgroundKeepAlive.shared.startIfEnabled()
                         SharedImportInbox.drain()
                         guard await pause(450) else { return }
                         // One small conditional request; the card
