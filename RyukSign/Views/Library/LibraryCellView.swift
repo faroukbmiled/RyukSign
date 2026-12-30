@@ -73,7 +73,16 @@ struct LibraryCellView: View {
 	}
 
 	private func _refreshInstalled() {
-		_isInstalled = AppOpener.isInstalled(anyOf: [app.identifier, app.originalIdentifier].compactMap { $0 })
+		// Off-main, coalesced: asking LaunchServices here
+		// synchronously from every visible cell on
+		// didBecomeActive was the resume hang. Last state
+		// stays on screen until the answer lands.
+		let uuid = app.uuid
+		AppOpener.refreshInstalled(
+			anyOf: [app.identifier, app.originalIdentifier].compactMap { $0 }
+		) { installed in
+			if app.uuid == uuid { _isInstalled = installed }
+		}
 	}
 	
 	// MARK: Selections
@@ -449,10 +458,9 @@ extension LibraryCellView {
 	/// (divider between, same glass). The chevron menu has
 	/// exactly three options — Install & Open, Open and
 	/// Delete; Install itself is never duplicated in the menu.
-	/// Open launches only a copy verified by bundle ID and
-	/// installed path, and says so honestly when there is
-	/// none; Install & Open installs first, then opens
-	/// that same verified copy.
+	/// Open is EXACTLY the context-menu Open code path
+	/// (AppOpener.open); Install & Open installs first,
+	/// then launches through that same path.
 	private var _splitInstallPill: some View {
 		HStack(spacing: 0) {
 			Button {
@@ -484,10 +492,7 @@ extension LibraryCellView {
 				}
 				Button {
 					NBHaptic.tap()
-					AppOpener.openVerified(entries: [app]) { failure in
-						if let failure { _openFailure = failure.message }
-						_refreshInstalled()
-					}
+					AppOpener.open(entries: [app]) { failure in if let failure { AppOpener.presentFailure(failure) } }
 				} label: {
 					Label(String.localized("Open"),
 						  systemImage: "arrow.up.forward.app")
