@@ -66,6 +66,17 @@ struct SettingsView: View {
                 EditHomeView()
             }
             .onAppear { _openPendingRoute(); _openPendingSettingsRoute() }
+            // Regular-width landscape swaps the stack for the
+            // split view (and back): carry the open page over
+            // instead of landing on the default About page.
+            .onChange(of: _sizeClass) { _, newClass in
+                if newClass == .regular, let linked = _linkedRoute {
+                    _route = linked
+                } else if newClass != .regular, let route = _route,
+                          route.page != .about || _linkedRoute != nil {
+                    _linkedRoute = route
+                }
+            }
             .onChange(of: _navigation.pendingRoute) { _ in _openPendingRoute() }
             .onChange(of: _navigation.pendingSettingsRoute) { _ in _openPendingSettingsRoute() }
     }
