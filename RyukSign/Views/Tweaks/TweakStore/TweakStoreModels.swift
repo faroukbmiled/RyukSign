@@ -267,7 +267,10 @@ enum TweakStoreService {
 				let chunk = Array(sources[index..<min(index + 3, sources.count)])
 				await withTaskGroup(of: Void.self) { group in
 					for source in chunk {
-						group.addTask { _ = try? await fetchPackages(source: source) }
+						group.addTask {
+							_ = await sourceIconData(for: source)
+							_ = try? await fetchPackages(source: source)
+						}
 					}
 				}
 				index += chunk.count
@@ -574,6 +577,111 @@ enum TweakStoreService {
 									   screenshots: &screenshots, header: &header)
 			}
 		}
+	}
+
+	// MARK: - Source pictures (Mustafa, 2026-12-30)
+
+	/// Real picture for a jailbreak source, shown in the
+	/// avatar row instead of the drawn letter circle:
+	/// the repo's own icon (Release `Icon:` field, then
+	/// the standard CydiaIcon.png / icon.png at the repo
+	/// root — Havoc, Chariz, Check0ver, Twickd, SparkDev,
+	/// BigBoss all serve one), or the GitHub owner's
+	/// avatar. Cached in the unified SourceCache, so a
+	/// fresh icon costs zero requests and Clear Cache
+	/// clears it with everything else. Nil = letter
+	/// fallback (loading or genuinely no picture).
+	private static var _iconInFlight: [String: Task<Data?, Never>] = [:]
+	private static var _iconFailed: Set<String> = []
+
+	static func sourceIconData(for source: TweakSource) async -> Data? {
+		let key = source.url.absoluteString
+		_inFlightLock.lock()
+		if _iconFailed.contains(key) {
+			_inFlightLock.unlock()
+			return nil
+		}
+		if let running = _iconInFlight[key] {
+			_inFlightLock.unlock()
+			return await running.value
+		}
+		let task = Task.detached(priority: .utility) {
+			await _fetchSourceIcon(source: source)
+		}
+		_iconInFlight[key] = task
+		_inFlightLock.unlock()
+		let data = await task.value
+		_inFlightLock.lock()
+		_iconInFlight[key] = nil
+		if data == nil { _iconFailed.insert(key) }
+		_inFlightLock.unlock()
+		return data
+	}
+
+	private static func _fetchSourceIcon(source: TweakSource) async -> Data? {
+		var candidates: [URL] = []
+		if source.kind == .github {
+			let parts = source.url.pathComponents.filter { $0 != "/" }
+			if let owner = parts.first,
+				let avatar = URL(string: "https://github.com/\(owner).png?size=156") {
+				candidates.append(avatar)
+			}
+		} else {
+			// The Release file's Icon: field is the repo
+			// declaring its own picture — try it first.
+			let releaseURL = source.url.appendingPathComponent("Release")
+			if let data = await cachedData(
+					releaseURL, source: source,
+					namespace: "tweak-source-icon-release",
+					forceRefresh: false, authenticated: false),
+				let text = String(data: data, encoding: .utf8) {
+				for line in text.split(separator: "\n") {
+					let parts = line.split(separator: ":", maxSplits: 1)
+					guard parts.count == 2,
+						parts[0].trimmingCharacters(in: .whitespaces)
+							.lowercased() == "icon",
+						let icon = APTParser.resolveImageURL(
+							String(parts[1]), base: source.url)
+					else { continue }
+					candidates.append(icon)
+					break
+				}
+			}
+			candidates.append(source.url.appendingPathComponent("CydiaIcon.png"))
+			candidates.append(source.url.appendingPathComponent("icon.png"))
+			// Repo in a subpath (BigBoss): the picture may
+			// live at the origin root instead.
+			if source.url.path != "/", !source.url.path.isEmpty,
+				let root = URL(string: "/", relativeTo: source.url)?.absoluteURL {
+				candidates.append(root.appendingPathComponent("CydiaIcon.png"))
+			}
+		}
+		var seen = Set<String>()
+		for candidate in candidates
+		where seen.insert(candidate.absoluteString).inserted {
+			guard let data = await cachedData(
+					candidate, source: source,
+					namespace: "tweak-source-icon",
+					forceRefresh: false, authenticated: false),
+				_isImageData(data)
+			else { continue }
+			return data
+		}
+		return nil
+	}
+
+	/// PNG/JPEG/GIF/WebP magic bytes, sane size — an HTML
+	/// error page served with 200 is not a picture.
+	private static func _isImageData(_ data: Data) -> Bool {
+		guard data.count > 100, data.count < 2_000_000 else { return false }
+		let head = [UInt8](data.prefix(12))
+		if head.starts(with: [0x89, 0x50, 0x4E, 0x47]) { return true }
+		if head.starts(with: [0xFF, 0xD8, 0xFF]) { return true }
+		if head.starts(with: [0x47, 0x49, 0x46, 0x38]) { return true }
+		if head.count == 12,
+			Array(head[0..<4]) == [0x52, 0x49, 0x46, 0x46],
+			Array(head[8..<12]) == [0x57, 0x45, 0x42, 0x50] { return true }
+		return false
 	}
 
 	/// Downloads the package file and saves it into the existing tweaks library.
