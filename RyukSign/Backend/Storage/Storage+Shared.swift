@@ -85,6 +85,9 @@ extension Storage {
 struct AnyApp: Identifiable {
 	let base: AppInfoPresentable
 	var archive: Bool = false
+	/// Split Install button's Install & Open: launch the
+	/// verified installed copy once the queue finishes.
+	var openAfterInstall: Bool = false
 	
 	var id: String {
 		base.uuid ?? UUID().uuidString
