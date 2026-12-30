@@ -18,6 +18,7 @@ struct DownloadsView: View {
 	@State private var _editMode = EditMode.inactive
 	@State private var _selection = Set<String>()
 	@State private var _isAddingURL = false
+	@State private var _pullRefresh = HomePullRefreshModel()
 
 	private var _isEditing: Bool { _editMode.isEditing }
 	private var _isEmpty: Bool { _manager.downloads.isEmpty && _history.records.isEmpty }
@@ -25,10 +26,12 @@ struct DownloadsView: View {
 	var body: some View {
 		NBNavigationView(String.localized("Downloads")) {
 			NBFlatList(selection: _isEditing ? $_selection : nil) {
+				WasmPullMarker(model: _pullRefresh, space: "wasmDownloadsScroll")
 				_active
 				_failures
 				_finished
 			}
+			.wasmPullRefresh(model: _pullRefresh, space: "wasmDownloadsScroll") { _history.reload() }
 			.pinnedSearch(text: $_search, prompt: .localized("Search")) {
 				if !_isEmpty { DownloadFilterBar(selection: $_filter, count: _count) }
 			}
