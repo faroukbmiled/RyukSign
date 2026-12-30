@@ -89,6 +89,33 @@ enum SourceAppActions {
 			collections.setHidden([key], hidden: false)
 		}, commit: {})
 	}
+
+	static func developer(of app: ASRepository.App) -> String? {
+		let name = app.developer?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+		return name.isEmpty ? nil : name
+	}
+
+	static func hide(developer: String, in repository: ASRepository) {
+		let filter = SourceFilter(keywords: [developer], fields: [.developer], isExact: true, sources: [SourceCollections.key(of: repository)])
+		SourceCollections.shared.save(filter)
+		Toast.undo(.localized("Hid %@", arguments: developer), systemImage: "eye.slash", restore: {
+			SourceCollections.shared.delete(filter)
+		}, commit: {})
+	}
+
+	static func delete(_ filter: SourceFilter) {
+		let collections = SourceCollections.shared
+		guard let saved = collections.hidden.filters.first(where: { $0.id == filter.id }) else { return }
+		collections.delete(saved)
+		Toast.undo(.localized("Deleted %@", arguments: saved.title), systemImage: "trash", restore: {
+			collections.save(saved)
+		}, commit: {})
+	}
+
+	static func addFilter(for app: ASRepository.App, in repository: ASRepository) {
+		let name = app.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+		SourceFilterEditorView.present(SourceFilter(keywords: name.isEmpty ? [] : [name], sources: [SourceCollections.key(of: repository)]))
+	}
 }
 
 struct SourceAppMenu: View {
@@ -148,17 +175,29 @@ struct SourceAppMenu: View {
 
 		if let bundleID = app.id {
 			Section {
-				if _collections.isHidden(app, in: repository) {
+				if let filter = _collections.hidden.filter(hiding: app, in: repository) {
+					Button(.localized("Edit Filter"), systemImage: "eye") {
+						SourceFilterEditorView.present(filter)
+					}
+				} else if _collections.hidden.contains(app, in: repository) {
 					Button(.localized("Unhide"), systemImage: "eye") {
 						_collections.unhide(app, in: repository)
 					}
 				} else {
 					Menu {
-						Button(.localized("In This Source"), systemImage: "eye.slash") {
+						Button(.localized("In This Source"), systemImage: "square.3.layers.3d.top.filled") {
 							SourceAppActions.hide(app, in: repository)
 						}
-						Button(.localized("In All Sources"), systemImage: "eye.slash.circle") {
+						Button(.localized("In All Sources"), systemImage: "square.3.layers.3d") {
 							SourceAppActions.hide(app, in: nil)
+						}
+						if let developer = SourceAppActions.developer(of: app) {
+							Button(String.localized("All from %@", arguments: developer), systemImage: "person.crop.circle.badge.xmark") {
+								SourceAppActions.hide(developer: developer, in: repository)
+							}
+						}
+						Button(.localized("New Filter"), systemImage: "text.magnifyingglass") {
+							SourceAppActions.addFilter(for: app, in: repository)
 						}
 					} label: {
 						Label(.localized("Hide App"), systemImage: "eye.slash")

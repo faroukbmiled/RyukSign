@@ -250,7 +250,7 @@ extension SourceAppsTableRepresentableView {
                 
                 if let cell = currentCell {
                     UIView.animate(withDuration: 0.2) {
-                        cell.backgroundColor = .clear
+                        cell.backgroundColor = .systemBackground
                     }
                 }
                 

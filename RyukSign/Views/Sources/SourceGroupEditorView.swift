@@ -82,20 +82,14 @@ struct SourceSelectRow: View {
 	let toggle: () -> Void
 
 	var body: some View {
-		Button(action: toggle) {
-			HStack {
-				FRIconCellView(
-					title: source.name ?? .localized("Unknown"),
-					subtitle: source.sourceURL?.host ?? "",
-					iconUrl: source.iconURL,
-					size: 36
-				)
-				Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-					.font(.title3)
-					.foregroundStyle(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-			}
+		SelectRow(isSelected: isSelected, toggle: toggle) {
+			FRIconCellView(
+				title: source.name ?? .localized("Unknown"),
+				subtitle: source.sourceURL?.host ?? "",
+				iconUrl: source.iconURL,
+				size: 36
+			)
 		}
-		.buttonStyle(.plain)
 		.disabled(source.identifier == nil)
 	}
 }

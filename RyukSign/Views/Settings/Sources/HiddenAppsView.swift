@@ -11,11 +11,15 @@ import NimbleViews
 
 struct HiddenAppsView: View {
 	@ObservedObject private var _collections = SourceCollections.shared
-	@State private var _apps: [String: ASRepository.App] = [:]
+	@State private var _hits: [String: Hit] = [:]
 	@State private var _sourceNames: [String: String] = [:]
-	@State private var _isAdding = false
-	@State private var _bundleID = ""
+	@State private var _counts: [UUID: Int] = [:]
 	@State private var _query = ""
+
+	private struct Hit {
+		let first: HiddenListing
+		var count = 0
+	}
 
 	private struct Entry: Identifiable {
 		let key: String
@@ -31,7 +35,7 @@ struct HiddenAppsView: View {
 	}
 
 	private var _sections: [SourceSection] {
-		let entries = _collections.hiddenApps.map { key -> Entry in
+		let entries = _collections.hidden.keys.map { key -> Entry in
 			let parts = key.split(separator: "|", maxSplits: 1).map(String.init)
 			return parts.count == 2
 				? Entry(key: key, bundleID: parts[1], source: parts[0])
@@ -50,48 +54,53 @@ struct HiddenAppsView: View {
 			.sorted { ($0.id.isEmpty ? 0 : 1, $0.title, $0.id) < ($1.id.isEmpty ? 0 : 1, $1.title, $1.id) }
 	}
 
+	private var _filters: [SourceFilter] {
+		_collections.hidden.filters.filter { $0.title.matches(search: _query) }
+	}
+
 	var body: some View {
 		NBList(.localized("Hidden Apps")) {
+			if !_filters.isEmpty {
+				NBSection(.localized("Filters"), secondary: "\(_filters.count)") {
+					ForEach(_filters) { filter in
+						_row(filter)
+					}
+				}
+			}
 			ForEach(_sections) { section in
 				NBSection(section.title, secondary: "\(section.entries.count)") {
 					ForEach(section.entries) { entry in
-						FRIconCellView(
-							title: _name(entry),
-							subtitle: entry.bundleID,
-							iconUrl: _apps[entry.bundleID]?.iconURL,
-							size: 40
-						)
-						.swipeActions {
-							_unhide(entry).tint(.accentColor)
-						}
-						.contextMenu {
-							_unhide(entry)
-						}
+						_row(entry)
+							.swipeActions {
+								_unhide(entry).tint(.accentColor)
+							}
+							.contextMenu {
+								_unhide(entry)
+							}
 					}
 				}
 			}
 		}
 		.searchable(text: $_query, placement: .navigationBarDrawer(displayMode: .automatic))
-		.noResults(!_query.isEmpty && _sections.isEmpty)
+		.noResults(!_query.isEmpty && _filters.isEmpty && _sections.isEmpty)
 		.overlay {
-			if _collections.hiddenApps.isEmpty {
+			if _collections.hidden.isEmpty {
 				NBContentUnavailable(
 					.localized("No Hidden Apps"),
 					systemImage: "eye.slash",
-					description: .localized("Hold an app in a source and choose Hide App, or add a bundle ID.")
+					description: .localized("Hold an app in a source and choose Hide App, or add a filter.")
 				)
 			}
 		}
 		.toolbar {
 			ToolbarItem(placement: .topBarTrailing) {
 				Menu {
-					Button(.localized("Hide a Bundle ID"), systemImage: "plus") {
-						_bundleID = ""
-						_isAdding = true
+					Button(.localized("New Filter"), systemImage: "text.magnifyingglass") {
+						SourceFilterEditorView.present(SourceFilter())
 					}
-					if !_collections.hiddenApps.isEmpty {
+					if !_collections.hidden.isEmpty {
 						Button(.localized("Unhide All"), systemImage: "eye", role: .destructive) {
-							_collections.setHidden(_collections.hiddenApps, hidden: false)
+							_unhideAll()
 						}
 					}
 				} label: {
@@ -100,40 +109,99 @@ struct HiddenAppsView: View {
 				}
 			}
 		}
-		.alert(.localized("Hide a Bundle ID"), isPresented: $_isAdding) {
-			TextField("com.example.app", text: $_bundleID)
-				.textInputAutocapitalization(.never)
-				.autocorrectionDisabled()
-			Button(.localized("Cancel"), role: .cancel) {}
-			Button(.localized("Hide")) {
-				let id = _bundleID.trimmingCharacters(in: .whitespacesAndNewlines)
-				if !id.isEmpty { _collections.setHidden([id], hidden: true) }
-			}
-		} message: {
-			Text(.localized("Hidden in every source."))
-		}
-		.task(id: _collections.hiddenApps) {
-			let bundleIDs = Set(_collections.hiddenApps.map { $0.split(separator: "|").last.map(String.init) ?? $0 })
+		.task(id: _collections.hidden) {
+			let filters = _collections.hidden.filters
+			let keys = _collections.hidden.keys
 			let repositories = Array(SourcesViewModel.shared.sources.values)
 			let found = await Task.detached(priority: .userInitiated) {
-				var apps: [String: ASRepository.App] = [:]
+				var hits: [String: Hit] = [:]
 				var names: [String: String] = [:]
+				var counts: [UUID: Int] = [:]
 				for repository in repositories {
-					names[repository.id ?? repository.name ?? ""] = repository.name
+					names[SourceCollections.key(of: repository)] = repository.name
 					for app in repository.apps {
-						guard let id = app.id, bundleIDs.contains(id), apps[id] == nil else { continue }
-						apps[id] = app
+						for filter in filters where filter.matches(app, in: repository) {
+							counts[filter.id, default: 0] += 1
+						}
+						guard !keys.isEmpty, let id = app.id else { continue }
+						for key in [id, SourceCollections.appKey(app, in: repository)] where keys.contains(key) {
+							hits[key, default: Hit(first: HiddenListing(app: app, repository: repository))].count += 1
+						}
 					}
 				}
-				return (apps, names)
+				return (hits, names, counts)
 			}.value
-			_apps = found.0
+			guard !Task.isCancelled else { return }
+			_hits = found.0
 			_sourceNames = found.1
+			_counts = found.2
+		}
+	}
+
+	private func _row(_ filter: SourceFilter) -> some View {
+		Button {
+			SourceFilterEditorView.present(filter)
+		} label: {
+			HStack {
+				NBTitleWithSubtitleView(
+					title: filter.title,
+					subtitle: [filter.fieldsTitle, filter.sourcesTitle { _sourceNames[$0] }].joined(separator: " • ")
+				)
+				Spacer()
+				if let count = _counts[filter.id] {
+					Text(verbatim: "\(count)")
+						.foregroundStyle(.secondary)
+				}
+			}
+			.contentShape(Rectangle())
+		}
+		.buttonStyle(.plain)
+		.swipeActions {
+			Button(.localized("Delete"), systemImage: "trash", role: .destructive) {
+				SourceAppActions.delete(filter)
+			}
+		}
+	}
+
+	@ViewBuilder
+	private func _row(_ entry: Entry) -> some View {
+		let hit = _hits[entry.key]
+		let label = FRIconCellView(title: _name(entry), subtitle: entry.bundleID, iconUrl: hit?.first.app.iconURL, size: 40)
+
+		if let hit {
+			NavigationLink {
+				if hit.count == 1 {
+					SourceAppsDetailView(source: hit.first.repository, app: hit.first.app)
+				} else {
+					HiddenListingsView(title: _name(entry), hidden: HiddenApps(keys: [entry.key]))
+				}
+			} label: {
+				HStack {
+					label
+					if hit.count > 1 {
+						Text(verbatim: "\(hit.count)")
+							.foregroundStyle(.secondary)
+					}
+				}
+			}
+		} else {
+			label
 		}
 	}
 
 	private func _name(_ entry: Entry) -> String {
-		_apps[entry.bundleID]?.currentName ?? entry.bundleID
+		_hits[entry.key]?.first.app.currentName ?? entry.bundleID
+	}
+
+	private func _unhideAll() {
+		let previous = _collections.hidden
+		_collections.hidden = HiddenApps()
+		Toast.undo(.localized("Unhid all apps"), systemImage: "eye", restore: {
+			var hidden = _collections.hidden
+			hidden.keys.formUnion(previous.keys)
+			hidden.filters = previous.filters + hidden.filters
+			_collections.hidden = hidden
+		}, commit: {})
 	}
 
 	private func _unhide(_ entry: Entry) -> some View {

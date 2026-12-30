@@ -29,7 +29,7 @@ extension SourceAppsTableRepresentableView.Coordinator {
         func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
             let cell = tableView.dequeueReusableCell(withIdentifier: "AppCell", for: indexPath)
 
-            cell.backgroundColor = .clear
+            cell.backgroundColor = .systemBackground
             cell.selectionStyle = .default
 
             guard let entry = getEntry(at: indexPath) else {
@@ -200,19 +200,32 @@ extension SourceAppsTableRepresentableView.Coordinator {
             guard let bundleID = app.id else { return UIMenu(children: top) }
 
             var bottom: [UIMenuElement] = []
-            if collections.isHidden(app, in: entry.source) {
+            if let filter = collections.hidden.filter(hiding: app, in: entry.source) {
+                bottom.append(UIAction(title: .localized("Edit Filter"), image: UIImage(systemName: "eye")) { _ in
+                    SourceFilterEditorView.present(filter)
+                })
+            } else if collections.hidden.contains(app, in: entry.source) {
                 bottom.append(UIAction(title: .localized("Unhide"), image: UIImage(systemName: "eye")) { _ in
                     collections.unhide(app, in: entry.source)
                 })
             } else {
-                bottom.append(UIMenu(title: .localized("Hide App"), image: UIImage(systemName: "eye.slash"), children: [
-                    UIAction(title: .localized("In This Source"), image: UIImage(systemName: "eye.slash")) { _ in
+                var hide = [
+                    UIAction(title: .localized("In This Source"), image: UIImage(systemName: "square.3.layers.3d.top.filled")) { _ in
                         SourceAppActions.hide(app, in: entry.source)
                     },
-                    UIAction(title: .localized("In All Sources"), image: UIImage(systemName: "eye.slash.circle")) { _ in
+                    UIAction(title: .localized("In All Sources"), image: UIImage(systemName: "square.3.layers.3d")) { _ in
                         SourceAppActions.hide(app, in: nil)
                     }
-                ]))
+                ]
+                if let developer = SourceAppActions.developer(of: app) {
+                    hide.append(UIAction(title: .localized("All from %@", arguments: developer), image: UIImage(systemName: "person.crop.circle.badge.xmark")) { _ in
+                        SourceAppActions.hide(developer: developer, in: entry.source)
+                    })
+                }
+                hide.append(UIAction(title: .localized("New Filter"), image: UIImage(systemName: "text.magnifyingglass")) { _ in
+                    SourceAppActions.addFilter(for: app, in: entry.source)
+                })
+                bottom.append(UIMenu(title: .localized("Hide App"), image: UIImage(systemName: "eye.slash"), children: hide))
             }
             if let key = AppUpdateChecker.shared.key(for: app) {
                 bottom.append(UIAction(

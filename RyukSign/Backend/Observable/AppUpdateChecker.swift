@@ -119,7 +119,7 @@ final class AppUpdateChecker: ObservableObject {
 			library.eraseToAnyPublisher(),
 			NotificationCenter.default.publisher(for: .skippedUpdatesChanged).map { _ in }.eraseToAnyPublisher(),
 			NotificationCenter.default.publisher(for: AppOrigins.didChange).map { _ in }.eraseToAnyPublisher(),
-			SourceCollections.shared.$hiddenApps.removeDuplicates().map { _ in }.eraseToAnyPublisher(),
+			SourceCollections.shared.$hidden.removeDuplicates().map { _ in }.eraseToAnyPublisher(),
 			_trigger.eraseToAnyPublisher()
 		)
 		.debounce(for: .milliseconds(300), scheduler: RunLoop.main)
@@ -202,12 +202,12 @@ final class AppUpdateChecker: ObservableObject {
 	func find(_ name: String) async -> [AppUpdate.Candidate] {
 		let name = name.trimmingCharacters(in: .whitespaces)
 		guard !name.isEmpty else { return [] }
-		let sources = _loadedSources, hidden = SourceCollections.shared.hiddenApps
+		let sources = _loadedSources, hidden = SourceCollections.shared.hidden
 
 		return await Task.detached(priority: .userInitiated) {
 			let matches = sources.flatMap { source in
 				source.repository.apps
-					.filter { $0.id != nil && $0.currentName.localizedCaseInsensitiveContains(name) && !SourceCollections.isHidden($0, in: source.repository, hidden: hidden) }
+					.filter { $0.id != nil && $0.currentName.localizedCaseInsensitiveContains(name) && !hidden.contains($0, in: source.repository) }
 					.map { AppUpdate.Candidate(sourceID: source.id, sourceName: source.name, repository: source.repository, app: $0) }
 			}
 			// Short names are the closest matches
@@ -242,7 +242,7 @@ final class AppUpdateChecker: ObservableObject {
 			sources: sources,
 			library: library,
 			ignored: SkippedUpdatesManager.shared.bundleIDs,
-			hidden: SourceCollections.shared.hiddenApps,
+			hidden: SourceCollections.shared.hidden,
 			pins: pins,
 			unloaded: _unloaded
 		)
@@ -316,7 +316,7 @@ final class AppUpdateChecker: ObservableObject {
 		let sources: [SourceSnapshot]
 		let library: [LibraryEntry]
 		let ignored: Set<String>
-		let hidden: Set<String>
+		let hidden: HiddenApps
 		let pins: [String: AppOrigin]
 		let unloaded: Set<String>
 	}
@@ -354,7 +354,7 @@ final class AppUpdateChecker: ObservableObject {
 				sourceIDs[app.currentUniqueId] = source.id
 
 				let keys = Set(_ids(of: app).flatMap { keysByAppID[$0] ?? [] })
-				guard !keys.isEmpty, !SourceCollections.isHidden(app, in: source.repository, hidden: input.hidden) else { continue }
+				guard !keys.isEmpty, !input.hidden.contains(app, in: source.repository) else { continue }
 
 				let candidate = AppUpdate.Candidate(sourceID: source.id, sourceName: source.name, repository: source.repository, app: app)
 				for key in keys { groups[key]?.candidates.append(candidate) }

@@ -565,10 +565,8 @@ struct SourcesView: View {
 				Button(.localized("New Group"), systemImage: "rectangle.stack.badge.plus") {
 					_groupEditor = GroupEditor()
 				}
-				if !_collections.hiddenApps.isEmpty {
-					Button(.localized("Hidden Apps"), systemImage: "eye.slash") {
-						_isShowingHiddenApps = true
-					}
+				Button(.localized("Hidden Apps"), systemImage: "eye.slash") {
+					_isShowingHiddenApps = true
 				}
 			}
 		} label: {

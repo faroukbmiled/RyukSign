@@ -107,6 +107,16 @@ struct SourceAppsView: View {
         _searchText.isEmpty ? _updates : _updates.filter { $0.name.localizedCaseInsensitiveContains(_searchText) }
     }
 
+    private var _showsEverySource: Bool {
+        viewModel.sources.keys.allSatisfy { object.contains($0) || RyukSignAPI.isSourceExcluded($0.identifier ?? "") }
+    }
+
+    private var _hidesEverything: Bool {
+        !_showsHiddenApps && !_collections.hidden.isEmpty
+            && _sources?.allSatisfy(\.apps.isEmpty) == true
+            && object.contains { viewModel.sources[$0]?.apps.isEmpty == false }
+    }
+
     private var _listTabs: SourceTabBarView? { _pinsTabs ? nil : _tabs }
 
     private var _tabs: SourceTabBarView? {
@@ -127,6 +137,17 @@ struct SourceAppsView: View {
                         .ignoresSafeArea(edges: .vertical)
                 }
                     .background(Color(.systemBackground))
+                    .overlay {
+                        if _hidesEverything {
+                            NBContentUnavailable(
+                                .localized("All Apps Hidden"),
+                                systemImage: "eye.slash",
+                                description: .localized("Your filters and hidden apps cover everything here.")
+                            ) {
+                                Button { _showsHiddenApps = true } label: { RowPill(title: .localized("Show Hidden")) }
+                            }
+                        }
+                    }
             } else if favoritesOnly && _sources != nil && !isLoading && viewModel.isFinished {
                 NBContentUnavailable(
                     .localized("No Favorite Apps"),
@@ -189,7 +210,7 @@ struct SourceAppsView: View {
         .onChange(of: appNavigationManager.pendingAppNavigation, perform: handlePendingNavigation)
         .onChange(of: _sources, perform: handleSourcesChange)
         .onChange(of: _uiReadyForNavigation, perform: handleUIReadyChange)
-        .onChange(of: _collections.hiddenApps) { _ in _load() }
+        .onChange(of: _collections.hidden) { _ in _load() }
         .onChange(of: _showsHiddenApps) { _ in _load() }
         .onChange(of: object.compactMap(\.identifier)) { _ in _load() }
         .onChange(of: _collections.favoriteApps) { _ in
@@ -239,10 +260,16 @@ struct SourceAppsView: View {
                     Label(.localized("Updates Only"), systemImage: "arrow.down.circle")
                 }
             }
-            if !_collections.hiddenApps.isEmpty {
+            if !_collections.hidden.isEmpty {
                 Toggle(isOn: $_showsHiddenApps) {
-                    Label(.localized("Show Hidden Apps"), systemImage: "eye")
+                    Label(.localized("Show Hidden"), systemImage: "eye.circle")
                 }
+            }
+            Button(.localized("New Filter"), systemImage: "text.magnifyingglass") {
+                SourceFilterEditorView.present(SourceFilter(
+                    keywords: _searchText.isEmpty ? [] : [_searchText],
+                    sources: _showsEverySource ? [] : Set(object.compactMap { viewModel.sources[$0] }.map(SourceCollections.key))
+                ))
             }
             if isSourcesRoot {
                 SourcesHomePicker(isInMenu: true)
@@ -483,7 +510,7 @@ struct SourceAppsView: View {
         _uiReadyForNavigation = false
 
         let repositories = object.compactMap { viewModel.sources[$0] }
-        let hidden = _showsHiddenApps ? [] : _collections.hiddenApps
+        let hidden = _showsHiddenApps ? HiddenApps() : _collections.hidden
         let favorites = favoritesOnly ? _collections.favoriteApps : nil
         _loadGeneration += 1
         let generation = _loadGeneration

@@ -48,7 +48,7 @@ struct SourcesSettingsView: View {
 					HiddenAppsView()
 				} label: {
 					LabeledContent {
-						Text(verbatim: "\(_collections.hiddenApps.count)")
+						Text(verbatim: "\(_collections.hidden.count)")
 					} label: {
 						HStack(spacing: 8) {
 							Text(.localized("Hidden Apps"))

@@ -50,6 +50,7 @@ final class SourceCollections: ObservableObject {
 		static let favoriteSources = "RyukSign.favoriteSources"
 		static let favoriteApps = "RyukSign.favoriteApps"
 		static let hiddenApps = "RyukSign.hiddenApps"
+		static let filters = "RyukSign.sourceFilters"
 		static let favoriteScope = "RyukSign.favoriteAppsSources"
 		static let groups = "RyukSign.sourceGroups"
 		static let home = "RyukSign.sourcesHome"
@@ -60,7 +61,12 @@ final class SourceCollections: ObservableObject {
 
 	@Published private(set) var favoriteSources: Set<String>
 	@Published private(set) var favoriteApps: Set<String>
-	@Published private(set) var hiddenApps: Set<String>
+	@Published var hidden: HiddenApps {
+		didSet {
+			_defaults.set(Array(hidden.keys), forKey: Key.hiddenApps)
+			_defaults.set(try? JSONEncoder().encode(hidden.filters), forKey: Key.filters)
+		}
+	}
 	@Published private(set) var groups: [SourceGroup]
 	@Published var favoriteScope: Set<String>? {
 		didSet { _defaults.set(favoriteScope.map(Array.init), forKey: Key.favoriteScope) }
@@ -72,7 +78,10 @@ final class SourceCollections: ObservableObject {
 	private init() {
 		favoriteSources = Set(_defaults.stringArray(forKey: Key.favoriteSources) ?? [])
 		favoriteApps = Set(_defaults.stringArray(forKey: Key.favoriteApps) ?? [])
-		hiddenApps = Set(_defaults.stringArray(forKey: Key.hiddenApps) ?? [])
+		hidden = HiddenApps(
+			keys: Set(_defaults.stringArray(forKey: Key.hiddenApps) ?? []),
+			filters: _defaults.data(forKey: Key.filters).flatMap { try? JSONDecoder().decode([SourceFilter].self, from: $0) } ?? []
+		)
 		groups = _defaults.data(forKey: Key.groups).flatMap { try? JSONDecoder().decode([SourceGroup].self, from: $0) } ?? []
 		favoriteScope = _defaults.stringArray(forKey: Key.favoriteScope).map(Set.init)
 
@@ -97,8 +106,12 @@ final class SourceCollections: ObservableObject {
 
 	// MARK: Apps
 
+	static func key(of repository: ASRepository) -> String {
+		repository.id ?? repository.name ?? ""
+	}
+
 	static func appKey(_ app: ASRepository.App, in repository: ASRepository) -> String {
-		"\(repository.id ?? repository.name ?? "")|\(app.id ?? app.name ?? "")"
+		"\(key(of: repository))|\(app.id ?? app.name ?? "")"
 	}
 
 	func isFavorite(_ app: ASRepository.App, in repository: ASRepository) -> Bool {
@@ -120,16 +133,6 @@ final class SourceCollections: ObservableObject {
 		_defaults.removeObject(forKey: Key.favoriteApps)
 	}
 
-	// Hidden keys are a bundle ID (every source) or an `appKey` (one source)
-	static func isHidden(_ app: ASRepository.App, in repository: ASRepository, hidden: Set<String>) -> Bool {
-		guard !hidden.isEmpty, let id = app.id else { return false }
-		return hidden.contains(id) || hidden.contains(appKey(app, in: repository))
-	}
-
-	func isHidden(_ app: ASRepository.App, in repository: ASRepository) -> Bool {
-		Self.isHidden(app, in: repository, hidden: hiddenApps)
-	}
-
 	func hide(_ app: ASRepository.App, in repository: ASRepository?) -> String? {
 		guard let id = app.id else { return nil }
 		let key = repository.map { Self.appKey(app, in: $0) } ?? id
@@ -141,28 +144,38 @@ final class SourceCollections: ObservableObject {
 		setHidden([app.id ?? "", Self.appKey(app, in: repository)], hidden: false)
 	}
 
-	func setHidden(_ keys: Set<String>, hidden: Bool) {
-		if hidden { hiddenApps.formUnion(keys) } else { hiddenApps.subtract(keys) }
-		_defaults.set(Array(hiddenApps), forKey: Key.hiddenApps)
+	func setHidden(_ keys: Set<String>, hidden isHidden: Bool) {
+		if isHidden { hidden.keys.formUnion(keys) } else { hidden.keys.subtract(keys) }
+	}
+
+	func save(_ filter: SourceFilter) {
+		if let index = hidden.filters.firstIndex(where: { $0.id == filter.id }) {
+			hidden.filters[index] = filter
+		} else {
+			hidden.filters.append(filter)
+		}
+	}
+
+	func delete(_ filter: SourceFilter) {
+		hidden.filters.removeAll { $0.id == filter.id }
 	}
 
 	// Repos with nothing hidden are returned as-is so huge catalogs aren't copied
-	static func visible(_ repositories: [ASRepository], hidden: Set<String>, favorites: Set<String>?) -> [ASRepository] {
+	static func visible(_ repositories: [ASRepository], hidden: HiddenApps, favorites: Set<String>?) -> [ASRepository] {
 		guard !hidden.isEmpty || favorites != nil else { return repositories }
 
 		return repositories.compactMap { repository in
-			let hides: (ASRepository.App) -> Bool = { isHidden($0, in: repository, hidden: hidden) }
-
 			guard let favorites else {
-				guard repository.apps.contains(where: hides) else { return repository }
+				let apps = repository.apps.filter { !hidden.contains($0, in: repository) }
+				guard apps.count < repository.apps.count else { return repository }
 				var filtered = repository
-				filtered.apps.removeAll(where: hides)
+				filtered.apps = apps
 				return filtered
 			}
 
 			var filtered = repository
 			filtered.news = nil
-			filtered.apps = repository.apps.filter { favorites.contains(appKey($0, in: repository)) && !hides($0) }
+			filtered.apps = repository.apps.filter { favorites.contains(appKey($0, in: repository)) && !hidden.contains($0, in: repository) }
 			return filtered.apps.isEmpty ? nil : filtered
 		}
 	}

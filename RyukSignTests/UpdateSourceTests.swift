@@ -93,11 +93,11 @@ final class UpdateSourceTests: XCTestCase {
 		let plus = try _source("plus", [("Example Plus", "32.5.20007")])
 		let hiddenEntry = SourceCollections.appKey(plus.repository.apps[0], in: plus.repository)
 
-		let oneHidden = try _compute([mods, plus], hidden: [hiddenEntry])
+		let oneHidden = try _compute([mods, plus], hidden: HiddenApps(keys: [hiddenEntry]))
 		XCTAssertEqual(_rows(oneHidden), [["mods", "Example Mod", "32.5"]])
 		XCTAssertTrue(oneHidden.updates.isEmpty)
 
-		let allHidden = try _compute([mods, plus], hidden: [_key])
+		let allHidden = try _compute([mods, plus], hidden: HiddenApps(keys: [_key]))
 		XCTAssertEqual(_rows(allHidden), [])
 	}
 
@@ -184,7 +184,7 @@ final class UpdateSourceTests: XCTestCase {
 		identifier: String = "com.example.app",
 		origins: [String: AppOrigin] = [:],
 		ignored: Set<String> = [],
-		hidden: Set<String> = [],
+		hidden: HiddenApps = HiddenApps(),
 		pins: [String: AppOrigin] = [:],
 		unloaded: Set<String> = []
 	) throws -> AppUpdateChecker.Output {
