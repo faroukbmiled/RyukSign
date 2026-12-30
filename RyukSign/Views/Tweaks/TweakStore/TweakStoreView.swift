@@ -84,135 +84,18 @@ struct TweakStoreView: View {
 		_filteredCache = _filtered.filter { seen.insert($0.id).inserted }
 	}
 
+	// MARK: - Content (split for typechecker)
+	//
+	// _content was one ~200-line expression: header +
+	// filters + state branches + paged rows + every
+	// modifier. The Swift typechecker timed out solving
+	// it as a single unit. Each piece below is its own
+	// small @ViewBuilder with typed parameters, so each
+	// is solved independently. Behaviour is unchanged.
+
+	@ViewBuilder
 	private func _content(filtered: [StorePackage]) -> some View {
-		ScrollView {
-			LazyVStack(alignment: .leading, spacing: 16) {
-				WasmPullMarker(model: _pullRefresh, space: "wasmTweakStoreScroll")
-				// Approved mockup header: date eyebrow over a
-				// big title, add-source trailing.
-				VStack(alignment: .leading, spacing: 2) {
-					Text(verbatim: Date.now.formatted(
-						.dateTime.weekday(.wide).day().month(.wide)))
-						.font(.subheadline.weight(.semibold))
-						.foregroundStyle(.secondary)
-					HStack(alignment: .firstTextBaseline, spacing: 8) {
-						Text("Tweak Store").font(.largeTitle.bold())
-						.lineLimit(1)
-						.minimumScaleFactor(0.8)
-						Text("NEW")
-							.font(.caption2.bold())
-							.lineLimit(1)
-							.fixedSize()
-							.padding(.horizontal, 6).padding(.vertical, 2)
-							.background(Color.blue, in: Capsule())
-							.foregroundStyle(.white)
-						Spacer()
-						NewTag(setting: "tweakStore.multiSource")
-						Button {
-							_showAddSource = true
-						} label: {
-							Image(systemName: "plus")
-								.font(.headline)
-								.frame(width: 38, height: 38)
-								.background(Color.primary.opacity(0.08), in: Circle())
-						}
-						.buttonStyle(.plain)
-						.accessibilityLabel("Add source")
-					}
-				}
-
-				// Filter rows: source avatars over category
-				// tiles, directly on the page — no box.
-				_filterCard
-
-				if let source = _source, source.requiresLogin || TweakStoreAccount.token(for: source) != nil {
-					Button {
-						_loginSource = source
-					} label: {
-						Label(
-							TweakStoreAccount.token(for: source) == nil
-								? "Sign in to \(source.name) for your purchased tweaks"
-								: "Signed in to \(source.name) — tap to update",
-							systemImage: "person.crop.circle")
-							.font(.subheadline)
-							.multilineTextAlignment(.leading)
-							.fixedSize(horizontal: false, vertical: true)
-					}
-				}
-
-				if _loading {
-					HStack { Spacer(); ProgressView("Loading \(_source?.name ?? "All Sources")…"); Spacer() }
-						.padding(.vertical, 40)
-				} else if let _error {
-					VStack(spacing: 10) {
-						Image(systemName: "exclamationmark.triangle").font(.largeTitle)
-						Text(_error).multilineTextAlignment(.center).foregroundStyle(.secondary)
-						Button("Try Again") { Task { await _load(forceRefresh: true) } }
-							.buttonStyle(.borderedProminent)
-					}
-					.frame(maxWidth: .infinity).padding(.vertical, 40)
-				} else if filtered.isEmpty {
-					Text("No packages. Pull a different source or clear the search.")
-						.foregroundStyle(.secondary).padding(.vertical, 30)
-				} else {
-					if _query.isEmpty, let featured = filtered.first {
-						_featuredCard(featured)
-					}
-					HStack(alignment: .firstTextBaseline) {
-						Text("Essential Tweaks").font(.title3.bold())
-						Spacer()
-						Text(filtered.count == _packages.count
-							? "\(_packages.count) packages"
-							: "\(filtered.count) of \(_packages.count) packages")
-							.font(.caption).foregroundStyle(.secondary)
-							.lineLimit(1)
-							.fixedSize()
-					}
-					// Rows live directly in the outer LazyVStack:
-					// a LazyVGrid nested inside it made scroll
-					// height estimation jump while scrolling
-					// (the glitch). Landscape pairs two fixed-
-					// height rows per line, same identity.
-					let visible: [StorePackage] = Array(filtered.prefix(_visibleCount))
-					let columns: Int = _isLandscape ? 2 : 1
-					let rowStarts: [Int] = Array(stride(from: 0, to: visible.count, by: columns))
-					ForEach(rowStarts, id: \.self) { (start: Int) in
-						HStack(alignment: .top, spacing: 12) {
-							let end: Int = min(start + columns, visible.count)
-							ForEach(visible[start..<end]) { package in
-								_PackageRow(package: package) { _selected = package }
-									.equatable()
-									.frame(maxWidth: .infinity)
-							}
-							if columns == 2, start + 1 >= visible.count {
-								Color.clear.frame(maxWidth: .infinity, height: 76)
-							}
-						}
-						.frame(height: 76)
-						.onAppear {
-							// Paginate early (15 rows before the
-							// end), not at a bottom spinner:
-							// appending while the end is off
-							// screen cannot shift scroll.
-							let threshold: Int = start + columns * 15
-							let visibleTotal: Int = visible.count
-							guard threshold >= visibleTotal else { return }
-							guard _visibleCount < filtered.count else { return }
-							let next = Array(filtered.dropFirst(_visibleCount).prefix(Self._pageSize))
-							_visibleCount += Self._pageSize
-							Task.detached(priority: .utility) {
-								for package in next {
-									if let url = package.iconURL {
-										_ = await _PackageIconCache.shared.image(for: url, maxPixel: 132)
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			.padding()
-		}
+		_scrollContent(filtered: filtered)
 		.searchable(text: $_query, prompt: "Search tweaks & themes")
 		.onChange(of: _query) { _ in _visibleCount = Self._pageSize; _refreshFiltered() }
 		.onChange(of: _category) { _ in _visibleCount = Self._pageSize; _refreshFiltered() }
@@ -282,6 +165,202 @@ struct TweakStoreView: View {
 		}
 	}
 
+	private func _scrollContent(filtered: [StorePackage]) -> some View {
+		ScrollView {
+			LazyVStack(alignment: .leading, spacing: 16) {
+				WasmPullMarker(model: _pullRefresh, space: "wasmTweakStoreScroll")
+				_header
+				// Filter rows: source avatars over category
+				// tiles, directly on the page — no box.
+				_filterCard
+				_loginButton
+				_stateContent(filtered: filtered)
+			}
+			.padding()
+		}
+	}
+
+	/// Approved mockup header: date eyebrow over a
+	/// big title, add-source trailing.
+	private var _header: some View {
+		VStack(alignment: .leading, spacing: 2) {
+			_headerDate
+			_headerTitleRow
+		}
+	}
+
+	private var _headerDate: some View {
+		Text(verbatim: Date.now.formatted(
+			.dateTime.weekday(.wide).day().month(.wide)))
+			.font(.subheadline.weight(.semibold))
+			.foregroundStyle(.secondary)
+	}
+
+	private var _headerTitleRow: some View {
+		HStack(alignment: .firstTextBaseline, spacing: 8) {
+			Text("Tweak Store").font(.largeTitle.bold())
+				.lineLimit(1)
+				.minimumScaleFactor(0.8)
+			_newBadge
+			Spacer()
+			NewTag(setting: "tweakStore.multiSource")
+			_addSourceButton
+		}
+	}
+
+	private var _newBadge: some View {
+		Text("NEW")
+			.font(.caption2.bold())
+			.lineLimit(1)
+			.fixedSize()
+			.padding(.horizontal, 6).padding(.vertical, 2)
+			.background(Color.blue, in: Capsule())
+			.foregroundStyle(.white)
+	}
+
+	private var _addSourceButton: some View {
+		Button {
+			_showAddSource = true
+		} label: {
+			Image(systemName: "plus")
+				.font(.headline)
+				.frame(width: 38, height: 38)
+				.background(Color.primary.opacity(0.08), in: Circle())
+		}
+		.buttonStyle(.plain)
+		.accessibilityLabel("Add source")
+	}
+
+	@ViewBuilder
+	private var _loginButton: some View {
+		if let source = _source, source.requiresLogin || TweakStoreAccount.token(for: source) != nil {
+			Button {
+				_loginSource = source
+			} label: {
+				Label(
+					TweakStoreAccount.token(for: source) == nil
+						? "Sign in to \(source.name) for your purchased tweaks"
+						: "Signed in to \(source.name) — tap to update",
+					systemImage: "person.crop.circle")
+					.font(.subheadline)
+					.multilineTextAlignment(.leading)
+					.fixedSize(horizontal: false, vertical: true)
+			}
+		}
+	}
+
+	@ViewBuilder
+	private func _stateContent(filtered: [StorePackage]) -> some View {
+		if _loading {
+			_loadingView
+		} else if let error = _error {
+			_errorView(error)
+		} else if filtered.isEmpty {
+			_emptyView
+		} else {
+			_packageList(filtered: filtered)
+		}
+	}
+
+	private var _loadingView: some View {
+		HStack { Spacer(); ProgressView("Loading \(_source?.name ?? "All Sources")…"); Spacer() }
+			.padding(.vertical, 40)
+	}
+
+	private func _errorView(_ message: String) -> some View {
+		VStack(spacing: 10) {
+			Image(systemName: "exclamationmark.triangle").font(.largeTitle)
+			Text(message).multilineTextAlignment(.center).foregroundStyle(.secondary)
+			Button("Try Again") { Task { await _load(forceRefresh: true) } }
+				.buttonStyle(.borderedProminent)
+		}
+		.frame(maxWidth: .infinity).padding(.vertical, 40)
+	}
+
+	private var _emptyView: some View {
+		Text("No packages. Pull a different source or clear the search.")
+			.foregroundStyle(.secondary).padding(.vertical, 30)
+	}
+
+	@ViewBuilder
+	private func _packageList(filtered: [StorePackage]) -> some View {
+		if _query.isEmpty, let featured: StorePackage = filtered.first {
+			_featuredCard(featured)
+		}
+		_listHeader(filteredCount: filtered.count)
+		_packageRows(filtered: filtered)
+	}
+
+	private func _listHeader(filteredCount: Int) -> some View {
+		HStack(alignment: .firstTextBaseline) {
+			Text("Essential Tweaks").font(.title3.bold())
+			Spacer()
+			Text(filteredCount == _packages.count
+				? "\(_packages.count) packages"
+				: "\(filteredCount) of \(_packages.count) packages")
+				.font(.caption).foregroundStyle(.secondary)
+				.lineLimit(1)
+				.fixedSize()
+		}
+	}
+
+	// Rows live directly in the outer LazyVStack:
+	// a LazyVGrid nested inside it made scroll
+	// height estimation jump while scrolling
+	// (the glitch). Landscape pairs two fixed-
+	// height rows per line, same identity.
+	private func _packageRows(filtered: [StorePackage]) -> some View {
+		let visible: [StorePackage] = Array(filtered.prefix(_visibleCount))
+		let columns: Int = _isLandscape ? 2 : 1
+		let rowStarts: [Int] = Array(stride(from: 0, to: visible.count, by: columns))
+		return ForEach(rowStarts, id: \.self) { (start: Int) in
+			_packageRowLine(start: start, visible: visible, columns: columns, filtered: filtered)
+		}
+	}
+
+	private func _packageRowLine(start: Int, visible: [StorePackage],
+								 columns: Int, filtered: [StorePackage]) -> some View {
+		// Extract the slice as a typed array first:
+		// ForEach over an ArraySlice with inferred
+		// identity was a typechecker hot spot.
+		let end: Int = min(start + columns, visible.count)
+		let rowPackages: [StorePackage] = Array(visible[start..<end])
+		return HStack(alignment: .top, spacing: 12) {
+			ForEach(rowPackages, id: \.id) { (package: StorePackage) in
+				_PackageRow(package: package) { _selected = package }
+					.equatable()
+					.frame(maxWidth: .infinity)
+			}
+			if columns == 2, start + 1 >= visible.count {
+				Color.clear.frame(maxWidth: .infinity, height: 76)
+			}
+		}
+		.frame(height: 76)
+		.onAppear {
+			_paginateIfNeeded(start: start, columns: columns,
+							  visibleCount: visible.count, filtered: filtered)
+		}
+	}
+
+	private func _paginateIfNeeded(start: Int, columns: Int,
+								   visibleCount: Int, filtered: [StorePackage]) {
+		// Paginate early (15 rows before the
+		// end), not at a bottom spinner:
+		// appending while the end is off
+		// screen cannot shift scroll.
+		let threshold: Int = start + columns * 15
+		guard threshold >= visibleCount else { return }
+		guard _visibleCount < filtered.count else { return }
+		let next: [StorePackage] = Array(filtered.dropFirst(_visibleCount).prefix(Self._pageSize))
+		_visibleCount += Self._pageSize
+		Task.detached(priority: .utility) {
+			for package in next {
+				if let url = package.iconURL {
+					_ = await _PackageIconCache.shared.image(for: url, maxPixel: 132)
+				}
+			}
+		}
+	}
 
 	// MARK: - Filter card (sources + categories)
 
@@ -312,102 +391,122 @@ struct TweakStoreView: View {
 		// side by side (each row scrolls in its half)
 		// instead of stacking ~150pt of filters into a
 		// ~390pt-tall screen. Portrait stacks as before.
-		let layout = _isLandscape
+		let layout: AnyLayout = _isLandscape
 			? AnyLayout(HStackLayout(alignment: .top, spacing: 6))
 			: AnyLayout(VStackLayout(spacing: 6))
 		return layout {
-			ScrollView(.horizontal, showsIndicators: false) {
-				HStack(alignment: .top, spacing: 11) {
-					_sourceAvatar(
-						name: "All Sources", selected: _source == nil,
-						symbol: "square.grid.2x2.fill", login: nil,
-						expanded: _sourcesExpanded
-					) {
-						// Every tap selects All Sources and
-						// toggles the other avatars: from a
-						// specific source the first tap selects
-						// All + collapses, the next expands.
-						let wasAll = _source == nil
-						_source = nil
-						withAnimation(_filterAnimation) {
-							_sourcesExpanded.toggle()
-						}
-						if !wasAll { Task { await _load() } }
-					}
-					.accessibilityValue(_sourcesExpanded ? "Expanded" : "Collapsed")
-					.accessibilityHint(_sourcesExpanded
-						? "Double tap to hide the other sources"
-						: "Double tap to show the other sources")
-					if _sourcesExpanded {
-						ForEach(_sources) { source in
-							_sourceAvatar(
-								source: source,
-								name: source.name,
-								selected: _source?.id == source.id,
-								symbol: nil,
-								login: source.requiresLogin
-									? (TweakStoreAccount.token(for: source) == nil
-										? "person.crop.circle.badge.questionmark"
-										: "person.crop.circle.badge.checkmark")
-									: nil
-							) {
-								_source = source
-								Task { await _load() }
-							}
-							.transition(_collapseTransition)
-							.contextMenu {
-								if source.requiresLogin {
-									Button("Sign in to \(source.name)") { _loginSource = source }
-								}
-								Button("Remove source", role: .destructive) { _remove(source) }
-							}
-						}
-					}
-					// Add-source circle at the end of the row,
-					// same sheet as the header plus.
-					Button {
-						_showAddSource = true
-					} label: {
-						VStack(spacing: 4) {
-							Image(systemName: "plus")
-								.font(.headline.weight(.semibold))
-								.frame(width: 52, height: 52)
-								.background(Color.primary.opacity(0.06), in: Circle())
-								.overlay(Circle().strokeBorder(
-									Color.primary.opacity(0.14), lineWidth: 0.8))
-								.frame(height: 56)
-							Text("Add")
-								.font(.caption2.weight(.medium))
-								.foregroundStyle(.secondary)
-						}
-						.frame(width: 68)
-					}
-					.buttonStyle(.plain)
-					.accessibilityLabel("Add source")
-				}
-				.padding(.horizontal, 14)
-				.padding(.vertical, 3)
-			}
-
-			ScrollView(.horizontal, showsIndicators: false) {
-				HStack(spacing: 7.5) {
-					// All stays visible and toggles the rest,
-					// exactly like All Sources above.
-					_storeCategoryTile("All")
-					if _categoriesExpanded {
-						ForEach(Self._categories.dropFirst(), id: \.self) { category in
-							_storeCategoryTile(category)
-								.transition(_collapseTransition)
-						}
-					}
-				}
-				.padding(.horizontal, 14)
-				.padding(.vertical, 3)
-			}
+			_sourcesRow
+			_categoriesRow
 		}
 		// No box around the filter rows (Mustafa 2026-12-30):
 		// avatars and category tiles sit directly on the page.
 		.padding(.vertical, 2)
+	}
+
+	private var _sourcesRow: some View {
+		ScrollView(.horizontal, showsIndicators: false) {
+			HStack(alignment: .top, spacing: 11) {
+				_allSourcesAvatar
+				if _sourcesExpanded {
+					ForEach(_sources, id: \.id) { (source: TweakSource) in
+						_sourceAvatarItem(source)
+					}
+				}
+				_addSourceAvatar
+			}
+			.padding(.horizontal, 14)
+			.padding(.vertical, 3)
+		}
+	}
+
+	private var _allSourcesAvatar: some View {
+		_sourceAvatar(
+			name: "All Sources", selected: _source == nil,
+			symbol: "square.grid.2x2.fill", login: nil,
+			expanded: _sourcesExpanded
+		) {
+			// Every tap selects All Sources and
+			// toggles the other avatars: from a
+			// specific source the first tap selects
+			// All + collapses, the next expands.
+			let wasAll: Bool = _source == nil
+			_source = nil
+			withAnimation(_filterAnimation) {
+				_sourcesExpanded.toggle()
+			}
+			if !wasAll { Task { await _load() } }
+		}
+		.accessibilityValue(_sourcesExpanded ? "Expanded" : "Collapsed")
+		.accessibilityHint(_sourcesExpanded
+			? "Double tap to hide the other sources"
+			: "Double tap to show the other sources")
+	}
+
+	private func _sourceAvatarItem(_ source: TweakSource) -> some View {
+		let loginSymbol: String? = source.requiresLogin
+			? (TweakStoreAccount.token(for: source) == nil
+				? "person.crop.circle.badge.questionmark"
+				: "person.crop.circle.badge.checkmark")
+			: nil
+		return _sourceAvatar(
+			source: source,
+			name: source.name,
+			selected: _source?.id == source.id,
+			symbol: nil,
+			login: loginSymbol
+		) {
+			_source = source
+			Task { await _load() }
+		}
+		.transition(_collapseTransition)
+		.contextMenu {
+			if source.requiresLogin {
+				Button("Sign in to \(source.name)") { _loginSource = source }
+			}
+			Button("Remove source", role: .destructive) { _remove(source) }
+		}
+	}
+
+	/// Add-source circle at the end of the row,
+	/// same sheet as the header plus.
+	private var _addSourceAvatar: some View {
+		Button {
+			_showAddSource = true
+		} label: {
+			VStack(spacing: 4) {
+				Image(systemName: "plus")
+					.font(.headline.weight(.semibold))
+					.frame(width: 52, height: 52)
+					.background(Color.primary.opacity(0.06), in: Circle())
+					.overlay(Circle().strokeBorder(
+						Color.primary.opacity(0.14), lineWidth: 0.8))
+					.frame(height: 56)
+				Text("Add")
+					.font(.caption2.weight(.medium))
+					.foregroundStyle(.secondary)
+			}
+			.frame(width: 68)
+		}
+		.buttonStyle(.plain)
+		.accessibilityLabel("Add source")
+	}
+
+	private var _categoriesRow: some View {
+		ScrollView(.horizontal, showsIndicators: false) {
+			HStack(spacing: 7.5) {
+				// All stays visible and toggles the rest,
+				// exactly like All Sources above.
+				_storeCategoryTile("All")
+				if _categoriesExpanded {
+					ForEach(Array(Self._categories.dropFirst()), id: \.self) { (category: String) in
+						_storeCategoryTile(category)
+							.transition(_collapseTransition)
+					}
+				}
+			}
+			.padding(.horizontal, 14)
+			.padding(.vertical, 3)
+		}
 	}
 
 	/// Circular source avatar with its name underneath.
@@ -1034,7 +1133,7 @@ private struct _TweakPackageDetailView: View {
 								  systemImage: "paintpalette.fill")
 								.font(.subheadline).foregroundStyle(.green)
 						}
-						ForEach(report.warnings, id: \.self) { warning in
+						ForEach(report.warnings, id: \.self) { (warning: String) in
 							Label(warning, systemImage: "exclamationmark.triangle")
 								.font(.subheadline).foregroundStyle(.orange)
 						}
@@ -1439,7 +1538,7 @@ private struct _AddTweakSourceView: View {
 				Section {
 					TextField("Name (optional, single source)", text: $_name)
 					Picker("Type", selection: $_kind) {
-						ForEach(TweakSourceKind.allCases, id: \.self) { kind in
+						ForEach(TweakSourceKind.allCases, id: \.self) { (kind: TweakSourceKind) in
 							Text(kind.label).tag(kind)
 						}
 					}
