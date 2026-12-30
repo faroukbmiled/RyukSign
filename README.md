@@ -70,6 +70,8 @@ Version <strong>6.13</strong> · personal fork of <a href="https://github.com/fa
 - Browse your own channels/groups for `.ipa` / `.dylib` / `.deb`, pin what matters, download & import; session never leaves your device
 
 ### 🧩 Tweaks & Themes
+
+<p align="center"><img src=".github/images/tweak-store-new.jpg" width="360"></p>
 *التويكس والثيمات: متجر جلبريك بصفحة باكدج زي Sileo، وثيمات أيقونات.*
 
 | Tweak Store — jailbreak sources, real source pictures, All Sources | Icon Themes | Alternate app icons |
