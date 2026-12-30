@@ -55,6 +55,8 @@ Version <strong>6.13</strong> · personal fork of <a href="https://github.com/fa
 
 <p align="center"><img src=".github/images/github-sources.jpg" width="290"> <img src=".github/images/search.jpg" width="290"></p>
 
+<p align="center"><img src=".github/images/repo-maker.jpg" width="320"></p>
+
 - **Repo Maker** — build your own source from Library apps, GitHub releases or IPA links, validate/auto-repair, export JSON or add links
 - Spotlight-style Search across sources, Telegram and tweaks
 
