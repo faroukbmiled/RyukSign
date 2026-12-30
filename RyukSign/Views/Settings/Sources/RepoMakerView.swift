@@ -138,8 +138,15 @@ struct RepoMakerView: View {
 				Text(verbatim: .localized("Importing copies the source into an editable draft. The original source is not changed."))
 			}
 		}
-		.navigationDestination(item: $_openDraft) { draft in
-			RepoMakerEditorView(draftID: draft.id)
+		// navigationDestination(item:) is iOS 17+; the
+		// isPresented form keeps iOS 16 push navigation.
+		.navigationDestination(isPresented: Binding(
+			get: { _openDraft != nil },
+			set: { if !$0 { _openDraft = nil } }
+		)) {
+			if let draft = _openDraft {
+				RepoMakerEditorView(draftID: draft.id)
+			}
 		}
 		.searchable(text: $_search, placement: .navigationBarDrawer(displayMode: .always),
 					prompt: Text(verbatim: .localized("Search drafts and apps")))
