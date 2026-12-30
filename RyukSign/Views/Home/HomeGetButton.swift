@@ -135,6 +135,10 @@ struct HomeGetButton: View {
 	/// AltSource identifier downloads are attributed to, when known.
 	var sourceID: String?
 	var style: Style = .standard
+	/// Landscape hero only: slightly smaller pill so the
+	/// compact title/subtitle/GET stack fits the short
+	/// hero. Row pills never pass this.
+	var compact: Bool = false
 	/// Extra Home-only quick actions (hide app/source from Home).
 	var onHideFromHome: (() -> Void)?
 	var onHideSourceFromHome: (() -> Void)?
@@ -164,6 +168,7 @@ struct HomeGetButton: View {
 	private var _downloads: DownloadManager { DownloadManager.shared }
 	private var _checker: AppUpdateChecker { AppUpdateChecker.shared }
 	@State private var _signature = ""
+	@State private var _downloadKey = ""
 	@State private var _openFailure: String?
 	/// OPEN-vs-GET, resolved ONCE per appearance/library change
 	/// and cached. Computing it in body ran two Core Data
@@ -216,6 +221,19 @@ struct HomeGetButton: View {
 			+ "|\(_update?.id ?? "-")|\(inLibrary)"
 	}
 
+	/// Download progress publishes many times a second;
+	/// every pill used to answer each one with a full
+	/// signature (update-candidate scan included). Only
+	/// this app's download id/phase can change the pill
+	/// on that channel, so check just that (dict lookup).
+	private func _syncDownloadOnly() {
+		let download = _download
+		let key = "\(download?.id ?? "-")|\(download.map { String(describing: $0.phase) } ?? "-")"
+		guard key != _downloadKey else { return }
+		_downloadKey = key
+		_syncSignature()
+	}
+
 	private func _syncSignature() {
 		let signature = _currentSignature
 		guard signature != _signature else { return }
@@ -236,7 +254,6 @@ struct HomeGetButton: View {
 					.frame(minWidth: 72, minHeight: 34)
 					.wasmGlassButton(tone: style == .standard ? .adaptive : .onDark,
 										 flat: style != .onImage)
-					.transition(.scale(scale: 0.85).combined(with: .opacity))
 			} else if let update, !_checker.isAutomatic(update) {
 				// Several sources offer it and no rule picks one:
 				// UPDATE opens the picker instead of guessing.
@@ -263,7 +280,7 @@ struct HomeGetButton: View {
 		.wasmAnimated(title)
 		.wasmAnimated(download != nil)
 		.onAppear { _syncSignature() }
-		.onReceive(DownloadManager.shared.$downloads.dropFirst()) { _ in _syncSignature() }
+		.onReceive(DownloadManager.shared.$downloads.dropFirst()) { _ in _syncDownloadOnly() }
 		.onReceive(AppUpdateChecker.shared.$updates.dropFirst()) { _ in _syncSignature() }
 		.onReceive(AppUpdateChecker.shared.$libraryKeys.dropFirst()) { _ in _syncSignature() }
 		.onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in _refreshInstalled() }
@@ -291,22 +308,21 @@ struct HomeGetButton: View {
 		HStack(spacing: 6) {
 			if _update == nil && !_isInstalled {
 				Image(systemName: "arrow.down.circle.fill")
-					.font(.wasm(size: style == .onImage ? 17 : 13, weight: .bold))
+					.font(.wasm(size: style == .onImage ? (compact ? 15 : 17) : 13, weight: .bold))
 			}
 			Text(title)
-				.font(.wasm(size: style == .onImage ? 17 : 13, weight: .bold))
+				.font(.wasm(size: style == .onImage ? (compact ? 15 : 17) : 13, weight: .bold))
 		}
 			.lineLimit(1)
 			.fixedSize(horizontal: true, vertical: false)
 			.foregroundStyle(_update != nil || style != .standard ? Color.white : Color.primary)
-			.padding(.horizontal, style == .onImage ? 22 : 14)
-			.frame(minWidth: style == .onImage ? 96 : 72,
-				   minHeight: style == .onImage ? 46 : 34)
+			.padding(.horizontal, style == .onImage ? (compact ? 18 : 22) : 14)
+			.frame(minWidth: style == .onImage ? (compact ? 84 : 96) : 72,
+				   minHeight: style == .onImage ? (compact ? 38 : 46) : 34)
 			// Row pills are flat (they scroll by the dozen);
 			// the hero pill keeps real clear glass.
 			.wasmGlassButton(tone: _update != nil ? .updateGreen : (style == .standard ? .adaptive : .onDark),
 							 flat: style != .onImage)
-			.wasmAnimated(title)
 	}
 
 	private func _primaryAction() {
@@ -389,10 +405,6 @@ struct HomeAppIcon: View {
 		}
 		.frame(width: size, height: size)
 		.clipShape(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
-		.overlay(
-			RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
-				.strokeBorder(.primary.opacity(0.08), lineWidth: 0.5)
-		)
 	}
 
 	private var _placeholder: some View {

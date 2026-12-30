@@ -24,6 +24,7 @@ struct SigningView: View {
 	@State private var _useLastSettings: Bool
 	@AppStorage("RyukSign.autoShowSigningLogs") private var _autoShowLogs: Bool = false
 	@Environment(\.horizontalSizeClass) private var _sizeClass
+	@Environment(\.verticalSizeClass) private var _verticalSizeClass
 
 	// MARK: Fetch
 	@FetchRequest(
@@ -55,7 +56,9 @@ struct SigningView: View {
     var body: some View {
 		NBNavigationView("", displayMode: .inline) {
 			ScrollViewReader { proxy in
-				if _sizeClass == .regular {
+				// Phone landscape gets the regular-width
+				// two-column form too; portrait unchanged.
+				if _sizeClass == .regular || _verticalSizeClass == .compact {
 					HStack(spacing: 0) {
 						Form {
 							_identity()
@@ -112,7 +115,7 @@ struct SigningView: View {
 				_postSignAction = nil
 			}) {
 				SigningLogView()
-					.presentationDetents([.medium, .large])
+					.adaptiveSheetSizing(phone: [.medium, .large])
 					.presentationDragIndicator(.visible)
 			}
 		}
@@ -284,7 +287,7 @@ extension SigningView {
 			if let uuid = certificates.first?.uuid { _temporaryCertificate = uuid }
 		}) {
 			CertificatesAddView()
-				.presentationDetents([.medium])
+				.adaptiveSheetSizing(phone: [.medium])
 		}
 	}
 	

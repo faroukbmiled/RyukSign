@@ -23,6 +23,8 @@ struct RepoMakerEditorView: View {
 	@State private var _addMode: AddMode?
 	@State private var _showsPreview = false
 	@State private var _showsAddToSources = false
+	@State private var _showsSavedTweaks = false
+	@State private var _showsDebLink = false
 
 	private enum AddMode: String, Identifiable {
 		case library, catalog, gitHub, ipaLink
@@ -65,9 +67,13 @@ struct RepoMakerEditorView: View {
 		NBList(draft.name.isEmpty ? String.localized("Untitled Repo") : draft.name) {
 			_header(draft, issues: issues)
 			_identitySection(draft)
-			_appsSection(draft)
-			_featuredSection(draft)
-			_newsSection(draft)
+			if draft.kind == .jailbreak {
+				_tweaksSection(draft)
+			} else {
+				_appsSection(draft)
+				_featuredSection(draft)
+				_newsSection(draft)
+			}
 			_healthSection(draft, issues: issues)
 			_publishSection(draft, issues: issues)
 		}
@@ -121,6 +127,12 @@ struct RepoMakerEditorView: View {
 				RepoMakerIPALinkSheet { entry in _appendApps([entry]) }
 			}
 		}
+		.sheet(isPresented: $_showsSavedTweaks) {
+			RepoMakerSavedTweakSheet { entries in _appendTweaks(entries) }
+		}
+		.sheet(isPresented: $_showsDebLink) {
+			RepoMakerDebLinkSheet { entry in _appendTweaks([entry]) }
+		}
 		.alert(String.localized("Add to My Sources?"), isPresented: $_showsAddToSources) {
 			Button(String.localized("Cancel"), role: .cancel) {}
 			Button(String.localized("Add Source")) { _addToMySources(draft) }
@@ -157,7 +169,7 @@ struct RepoMakerEditorView: View {
 					  systemImage: "exclamationmark.triangle.fill")
 					.foregroundStyle(.red)
 					.font(.wasm(.caption))
-			} else if !draft.apps.isEmpty {
+			} else if !draft.apps.isEmpty || !draft.tweaks.isEmpty {
 				Label(String.localized("Ready to export."), systemImage: "checkmark.seal.fill")
 					.foregroundStyle(.green)
 					.font(.wasm(.caption))
@@ -166,6 +178,11 @@ struct RepoMakerEditorView: View {
 	}
 
 	private func _statsLine(_ draft: RepoDraft) -> String {
+		if draft.kind == .jailbreak {
+			var parts = [String.localized("%lld tweak packages", arguments: draft.tweaks.count)]
+			if draft.totalSize > 0 { parts.append(draft.totalSize.formattedFileSize) }
+			return parts.joined(separator: " · ")
+		}
 		var parts = [String.localized("%lld apps", arguments: draft.apps.count)]
 		let versions = draft.apps.reduce(0) { $0 + $1.versions.count }
 		parts.append(String.localized("%lld versions", arguments: versions))
@@ -182,6 +199,14 @@ struct RepoMakerEditorView: View {
 
 	private func _identitySection(_ draft: RepoDraft) -> some View {
 		NBSection(String.localized("Repo Identity")) {
+			HStack {
+				Picker(String.localized("Source Type"), selection: _binding(\.kind)) {
+					ForEach(RepoKind.allCases, id: \.self) { kind in
+						Text(kind.label).tag(kind)
+					}
+				}
+				NewTag(setting: "sources.repoMakerJailbreak")
+			}
 			RepoMakerField(title: String.localized("Name"), text: _binding(\.name),
 						   prompt: String.localized("My Apps"))
 			RepoMakerField(title: String.localized("Subtitle"), text: _binding(\.subtitle),
@@ -209,10 +234,14 @@ struct RepoMakerEditorView: View {
 						   prompt: "https://…/header.png", keyboard: .URL, autocapitalization: .never)
 			RepoMakerField(title: String.localized("Website"), text: _binding(\.website),
 						   prompt: "https://…", keyboard: .URL, autocapitalization: .never)
-			RepoMakerField(title: String.localized("Patreon URL"), text: _binding(\.patreonURL),
-						   prompt: "https://patreon.com/…", keyboard: .URL, autocapitalization: .never)
+			if draft.kind == .altStore {
+				RepoMakerField(title: String.localized("Patreon URL"), text: _binding(\.patreonURL),
+							   prompt: "https://patreon.com/…", keyboard: .URL, autocapitalization: .never)
+			}
 			RepoMakerTintRow(title: String.localized("Tint Color"), hex: _binding(\.tintColor))
-			Toggle(String.localized("Include App Permissions"), isOn: _binding(\.includePermissions))
+			if draft.kind == .altStore {
+				Toggle(String.localized("Include App Permissions"), isOn: _binding(\.includePermissions))
+			}
 		} footer: {
 			Text(verbatim: .localized("The identifier must stay the same once people add your source, or clients will treat it as a different repo."))
 		}
@@ -364,6 +393,108 @@ struct RepoMakerEditorView: View {
 		_draft?.apps.insert(copy, at: index + 1)
 	}
 
+	// MARK: Tweaks (jailbreak)
+
+	private func _tweaksSection(_ draft: RepoDraft) -> some View {
+		NBSection(String.localized("Tweak Packages"),
+				  secondary: String.localized("%lld tweak packages", arguments: draft.tweaks.count)) {
+			ForEach(draft.tweaks) { tweak in
+				NavigationLink {
+					RepoMakerTweakEditorView(tweak: _tweakBinding(tweak.id))
+				} label: {
+					HStack(spacing: 12) {
+						RepoMakerIcon(urlString: tweak.iconURL)
+						VStack(alignment: .leading, spacing: 2) {
+							Text(tweak.name.isEmpty ? String.localized("Unnamed Tweak") : tweak.name)
+								.font(.wasm(.headline)).lineLimit(1)
+							Text(_tweakDetailLine(tweak))
+								.font(.wasm(.caption)).foregroundStyle(.secondary).lineLimit(1)
+						}
+						Spacer()
+						if tweak.packageID.isEmpty || tweak.version.isEmpty
+							|| (tweak.localFileName.isEmpty && tweak.downloadURL.isEmpty) {
+							Image(systemName: "exclamationmark.triangle.fill")
+								.foregroundStyle(.red).font(.wasm(.caption))
+						}
+					}
+					.padding(.vertical, 2)
+				}
+				.swipeActions(edge: .trailing) {
+					Button(role: .destructive) {
+						_draft?.tweaks.removeAll { $0.id == tweak.id }
+					} label: {
+						Label(String.localized("Delete"), systemImage: "trash")
+					}
+					Button {
+						var copy = tweak; copy.id = UUID()
+						if let i = _draft?.tweaks.firstIndex(where: { $0.id == tweak.id }) {
+							_draft?.tweaks.insert(copy, at: i + 1)
+						}
+					} label: {
+						Label(String.localized("Duplicate"), systemImage: "plus.square.on.square")
+					}
+					.tint(.indigo)
+				}
+			}
+			.onMove { offsets, destination in
+				_draft?.tweaks.move(fromOffsets: offsets, toOffset: destination)
+			}
+			Menu {
+				Button(String.localized("New Package Manually"), systemImage: "square.and.pencil") {
+					_appendTweaks([RepoTweakEntry()])
+				}
+				Button(String.localized("From .deb File"), systemImage: "folder") {
+					DocumentPicker.open([.data, .item]) { urls in
+						let entries = urls.compactMap { RepoMaker.tweakEntry(importingDebAt: $0) }
+						if entries.isEmpty {
+							Toast.error(String.localized("Could not read that .deb file."))
+						} else {
+							_appendTweaks(entries)
+						}
+					}
+				}
+				Button(String.localized("From Saved Tweaks"), systemImage: "wrench.and.screwdriver") {
+					_showsSavedTweaks = true
+				}
+				Button(String.localized("From .deb Link"), systemImage: "link") {
+					_showsDebLink = true
+				}
+			} label: {
+				Label(String.localized("Add Tweak Package"), systemImage: "plus.circle.fill")
+			}
+		} footer: {
+			Text(verbatim: .localized("Architecture is just metadata — every package is exported and downloadable whatever it says. Local .deb files travel inside the exported zip under debs/."))
+		}
+	}
+
+	private func _tweakDetailLine(_ tweak: RepoTweakEntry) -> String {
+		var parts: [String] = []
+		if !tweak.version.isEmpty { parts.append("v\(tweak.version)") }
+		if !tweak.architecture.isEmpty { parts.append(tweak.architecture) }
+		if !tweak.section.isEmpty { parts.append(tweak.section) }
+		if tweak.size > 0 { parts.append(tweak.size.formattedFileSize) }
+		if !tweak.packageID.isEmpty { parts.append(tweak.packageID) }
+		return parts.joined(separator: " · ")
+	}
+
+	private func _tweakBinding(_ id: UUID) -> Binding<RepoTweakEntry> {
+		Binding(
+			get: { _draft?.tweaks.first { $0.id == id } ?? RepoTweakEntry() },
+			set: { newValue in
+				guard let index = _draft?.tweaks.firstIndex(where: { $0.id == id }) else { return }
+				_draft?.tweaks[index] = newValue
+			}
+		)
+	}
+
+	private func _appendTweaks(_ entries: [RepoTweakEntry]) {
+		guard !entries.isEmpty else { return }
+		_draft?.tweaks.append(contentsOf: entries)
+		Toast.success(
+			String.localized("%lld tweak packages added", arguments: entries.count),
+			systemImage: "plus.circle.fill")
+	}
+
 	// MARK: Featured
 
 	@ViewBuilder
@@ -467,7 +598,9 @@ struct RepoMakerEditorView: View {
 	private func _healthSection(_ draft: RepoDraft, issues: [RepoIssue]) -> some View {
 		NBSection(String.localized("Health")) {
 			if issues.isEmpty {
-				Label(String.localized("No problems found. This repo should load in AltStore, SideStore and WasmSign."),
+				Label(draft.kind == .jailbreak
+					? String.localized("No problems found. This repo should load in Sileo, Cydia and the WasmSign Tweak Store.")
+					: String.localized("No problems found. This repo should load in AltStore, SideStore and WasmSign."),
 					  systemImage: "checkmark.seal.fill")
 					.foregroundStyle(.green)
 					.font(.wasm(.caption))
@@ -504,7 +637,48 @@ struct RepoMakerEditorView: View {
 
 	// MARK: Publish
 
+	@ViewBuilder
 	private func _publishSection(_ draft: RepoDraft, issues: [RepoIssue]) -> some View {
+		if draft.kind == .jailbreak {
+			NBSection(String.localized("Publish")) {
+				RepoMakerField(title: String.localized("Source URL"), text: _binding(\.sourceURL),
+							   prompt: "https://…/my-repo/", keyboard: .URL, autocapitalization: .never)
+				Button {
+					_showsPreview = true
+				} label: {
+					Label(String.localized("Preview Packages + Release"), systemImage: "doc.text")
+				}
+				Button {
+					_export(draft)
+				} label: {
+					Label(String.localized("Export Repo Zip"), systemImage: "archivebox")
+				}
+				Button {
+					if let folder = RepoMaker.exportJailbreakFolder(for: draft) {
+						DocumentPicker.export([folder])
+					} else {
+						Toast.error(String.localized("Could not create the repo folder."))
+					}
+				} label: {
+					Label(String.localized("Save Folder to Files"), systemImage: "folder")
+				}
+				if RepoMaker.isValidWebURL(draft.sourceURL) {
+					Button {
+						if RepoMaker.addToTweakStore(draft) {
+							Toast.success(String.localized("Added to Tweak Store — open it to test your source."),
+										  systemImage: "checkmark.circle.fill")
+						} else {
+							Toast.info(String.localized("This source is already in the Tweak Store."),
+									   systemImage: "info.circle")
+						}
+					} label: {
+						Label(String.localized("Add to Tweak Store to Test"), systemImage: "wrench.and.screwdriver.fill")
+					}
+				}
+			} footer: {
+				Text(verbatim: .localized("Unzip and host the folder anywhere public — GitHub Pages, any static host. Release, Packages and Packages.gz sit at the root with your .deb files in debs/. Put that address in Source URL, then add it to the Tweak Store to test."))
+			}
+		} else {
 		NBSection(String.localized("Publish")) {
 			RepoMakerField(title: String.localized("Source URL"), text: _binding(\.sourceURL),
 						   prompt: "https://…/apps.json", keyboard: .URL, autocapitalization: .never)
@@ -554,9 +728,18 @@ struct RepoMakerEditorView: View {
 		} footer: {
 			Text(verbatim: .localized("Host the exported JSON anywhere public — a GitHub repo, a gist raw link, GitHub Pages. Put that address in Source URL, re-export once so the file points at itself, then share the add links."))
 		}
+		}
 	}
 
 	private func _export(_ draft: RepoDraft) {
+		if draft.kind == .jailbreak {
+			guard let file = RepoMaker.exportJailbreakZip(for: draft) else {
+				Toast.error(String.localized("Could not create the repo zip."))
+				return
+			}
+			UIActivityViewController.show(activityItems: [file])
+			return
+		}
 		guard let file = RepoMaker.exportFile(for: draft) else {
 			Toast.error(String.localized("Could not create the JSON file."))
 			return
@@ -666,12 +849,19 @@ struct RepoMakerNewsEditorView: View {
 struct RepoMakerPreviewSheet: View {
 	let draft: RepoDraft
 
+	private var _text: String {
+		draft.kind == .jailbreak
+			? RepoMaker.packagesText(for: draft) + "\n— Release —\n\n"
+				+ RepoMaker.releaseText(for: draft)
+			: RepoMaker.jsonString(for: draft)
+	}
+
 	@Environment(\.dismiss) private var _dismiss
 
 	var body: some View {
 		NBNavigationView(String.localized("Preview JSON"), displayMode: .inline) {
 			ScrollView([.vertical, .horizontal]) {
-				Text(RepoMaker.jsonString(for: draft))
+				Text(_text)
 					.font(.wasm(.caption2).monospaced())
 					.textSelection(.enabled)
 					.frame(maxWidth: .infinity, alignment: .leading)
@@ -684,11 +874,14 @@ struct RepoMakerPreviewSheet: View {
 				ToolbarItem(placement: .topBarTrailing) {
 					Menu {
 						Button(String.localized("Copy JSON"), systemImage: "doc.on.doc") {
-							UIPasteboard.general.string = RepoMaker.jsonString(for: draft)
+							UIPasteboard.general.string = _text
 							Toast.success(String.localized("Repo JSON copied"), systemImage: "doc.on.doc")
 						}
-						Button(String.localized("Export JSON"), systemImage: "square.and.arrow.up") {
-							if let file = RepoMaker.exportFile(for: draft) {
+						Button(String.localized("Export"), systemImage: "square.and.arrow.up") {
+							let file = draft.kind == .jailbreak
+								? RepoMaker.exportJailbreakZip(for: draft)
+								: RepoMaker.exportFile(for: draft)
+							if let file {
 								UIActivityViewController.show(activityItems: [file])
 							}
 						}
@@ -699,5 +892,202 @@ struct RepoMakerPreviewSheet: View {
 				}
 			}
 		}
+	}
+}
+
+// MARK: - Tweak package editor
+
+struct RepoMakerTweakEditorView: View {
+	@Binding var tweak: RepoTweakEntry
+
+	var body: some View {
+		NBList(tweak.name.isEmpty ? String.localized("Tweak Package") : tweak.name) {
+			NBSection(String.localized("Package")) {
+				RepoMakerField(title: String.localized("Name"), text: $tweak.name,
+							   prompt: String.localized("My Tweak"))
+				RepoMakerField(title: String.localized("Package ID"), text: $tweak.packageID,
+							   prompt: "com.example.mytweak", autocapitalization: .never)
+				RepoMakerField(title: String.localized("Version"), text: $tweak.version,
+							   prompt: "1.0", autocapitalization: .never)
+				RepoMakerField(title: String.localized("Architecture"), text: $tweak.architecture,
+							   prompt: "iphoneos-arm64", autocapitalization: .never)
+				RepoMakerField(title: String.localized("Section"), text: $tweak.section,
+							   prompt: "Tweaks")
+				RepoMakerField(title: String.localized("Author"), text: $tweak.author)
+				RepoMakerField(title: String.localized("Maintainer"), text: $tweak.maintainer)
+				RepoMakerField(title: String.localized("Depends"), text: $tweak.depends,
+							   prompt: "mobilesubstrate", autocapitalization: .never)
+				VStack(alignment: .leading, spacing: 4) {
+					Text(String.localized("Description"))
+						.font(.wasm(.caption)).foregroundStyle(.secondary)
+					TextEditor(text: $tweak.description).frame(minHeight: 70)
+				}
+			} footer: {
+				Text(verbatim: .localized("Architecture never blocks anything — it is exported exactly as written."))
+			}
+			NBSection(String.localized("File")) {
+				if !tweak.localFileName.isEmpty {
+					LabeledContent(String.localized("Local .deb"), value: tweak.localFileName)
+					Button(role: .destructive) {
+						tweak.localFileName = ""
+					} label: {
+						Label(String.localized("Remove Local File"), systemImage: "trash")
+					}
+				}
+				RepoMakerField(title: String.localized("Download Link"), text: $tweak.downloadURL,
+							   prompt: "https://…/tweak.deb", keyboard: .URL,
+							   autocapitalization: .never)
+				if tweak.size > 0 {
+					LabeledContent(String.localized("Size"), value: tweak.size.formattedFileSize)
+				}
+			} footer: {
+				Text(verbatim: .localized("A local .deb is copied into the exported zip. A download link stays hosted where it is."))
+			}
+			NBSection(String.localized("Artwork")) {
+				RepoMakerField(title: String.localized("Icon URL"), text: $tweak.iconURL,
+							   prompt: "https://…/icon.png", keyboard: .URL,
+							   autocapitalization: .never)
+				RepoMakerField(title: String.localized("Depiction URL"), text: $tweak.depictionURL,
+							   prompt: "https://…", keyboard: .URL,
+							   autocapitalization: .never)
+				ForEach(tweak.screenshotURLs.indices, id: \.self) { index in
+					RepoMakerField(title: String.localized("Screenshot %lld", arguments: index + 1),
+								   text: $tweak.screenshotURLs[index],
+								   prompt: "https://…/shot.png", keyboard: .URL,
+								   autocapitalization: .never)
+				}
+				Button {
+					tweak.screenshotURLs.append("")
+				} label: {
+					Label(String.localized("Add Screenshot"), systemImage: "photo.badge.plus")
+				}
+				if !tweak.screenshotURLs.isEmpty {
+					Button(role: .destructive) {
+						tweak.screenshotURLs.removeLast()
+					} label: {
+						Label(String.localized("Remove Last Screenshot"), systemImage: "trash")
+					}
+				}
+			}
+		}
+	}
+}
+
+// MARK: - Add from Saved tweaks / .deb link
+
+struct RepoMakerSavedTweakSheet: View {
+	let onPick: ([RepoTweakEntry]) -> Void
+
+	@Environment(\.dismiss) private var _dismiss
+	@ObservedObject private var _manager = TweakManager.shared
+
+	var body: some View {
+		NBNavigationView(String.localized("From Saved Tweaks")) {
+			NBList(String.localized("From Saved Tweaks")) {
+				NBSection(String.localized("Saved Tweaks")) {
+					if _manager.tweaks.isEmpty {
+						Text(verbatim: .localized("No saved tweaks yet. Download one from the Tweak Store first."))
+							.foregroundStyle(.secondary)
+					}
+					ForEach(_manager.tweaks) { saved in
+						Button {
+							onPick([_entry(for: saved)])
+							_dismiss()
+						} label: {
+							HStack(spacing: 12) {
+								Image(systemName: "wrench.and.screwdriver")
+									.foregroundStyle(.secondary)
+								VStack(alignment: .leading, spacing: 2) {
+									Text(saved.name).font(.wasm(.headline))
+										.foregroundStyle(.primary).lineLimit(1)
+									Text(saved.activeVersion?.label ?? "")
+										.font(.wasm(.caption)).foregroundStyle(.secondary)
+								}
+								Spacer()
+								Image(systemName: "plus.circle.fill")
+									.foregroundStyle(.secondary)
+							}
+						}
+					}
+				}
+			}
+			.toolbar {
+				ToolbarItem(placement: .cancellationAction) {
+					Button(String.localized("Cancel")) { _dismiss() }
+				}
+			}
+		}
+	}
+
+	private func _entry(for saved: ManagedTweak) -> RepoTweakEntry {
+		if let version = saved.activeVersion,
+		   let deb = version.components.first(where: {
+			   $0.fileName.lowercased().hasSuffix(".deb")
+		   }),
+		   var entry = RepoMaker.tweakEntry(importingDebAt:
+			   _manager.fileURL(forTweak: saved, version: version, component: deb)) {
+			entry.name = saved.name
+			if entry.version.isEmpty || entry.version == "1.0" {
+				entry.version = version.label
+			}
+			return entry
+		}
+		var entry = RepoTweakEntry()
+		entry.name = saved.name
+		entry.packageID = "com.repomaker." + RepoMaker.slug(saved.name)
+		entry.version = saved.activeVersion?.label ?? "1.0"
+		entry.description = saved.notes ?? ""
+		return entry
+	}
+}
+
+struct RepoMakerDebLinkSheet: View {
+	let onAdd: (RepoTweakEntry) -> Void
+
+	@Environment(\.dismiss) private var _dismiss
+	@State private var _link = ""
+	@State private var _isLoading = false
+
+	var body: some View {
+		NBNavigationView(String.localized("From .deb Link")) {
+			NBList(String.localized("From .deb Link")) {
+				NBSection(String.localized(".deb Link")) {
+					TextField(String.localized("https://…/tweak_1.0_iphoneos-arm64.deb"),
+							  text: $_link)
+						.keyboardType(.URL)
+						.textInputAutocapitalization(.never)
+						.autocorrectionDisabled()
+					Button {
+						Task { await _add() }
+					} label: {
+						HStack {
+							Label(String.localized("Add Package"), systemImage: "plus.circle.fill")
+							if _isLoading { Spacer(); ProgressView() }
+						}
+					}
+					.disabled(_isLoading
+						|| !RepoMaker.isValidWebURL(_link.trimmingCharacters(in: .whitespaces)))
+				} footer: {
+					Text(verbatim: .localized("Name, version and architecture are guessed from the file name and stay editable. The .deb stays hosted at its link."))
+				}
+			}
+			.toolbar {
+				ToolbarItem(placement: .cancellationAction) {
+					Button(String.localized("Cancel")) { _dismiss() }
+				}
+			}
+		}
+	}
+
+	private func _add() async {
+		let link = _link.trimmingCharacters(in: .whitespacesAndNewlines)
+		_isLoading = true
+		defer { _isLoading = false }
+		var entry = RepoMaker.tweakEntry(fromLink: link)
+		if let probe = await RepoMaker.probeIPA(link) {
+			entry.size = probe.size
+		}
+		onAdd(entry)
+		_dismiss()
 	}
 }

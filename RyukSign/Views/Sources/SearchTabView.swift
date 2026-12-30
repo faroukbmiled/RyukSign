@@ -13,7 +13,7 @@
 //  Recent searches are kept and offered when the field is empty.
 //
 //  Design C "Glass Spotlight" (picked 2026-12-29): aurora
-//  background, floating glass result cards, scope circles,
+//  background, floating glass result cards, scope chips,
 //  and the search field floating at the bottom above the tab
 //  bar like iOS 26 search. Aurora is static gradients only
 //  (no live blur/animation) so scrolling stays light.
@@ -33,6 +33,8 @@ struct SearchTabView: View {
 	@ObservedObject private var _sourcesVM = SourcesViewModel.shared
 	@ObservedObject private var _telegram = TelegramFilesModel.shared
 	@Environment(\.colorScheme) private var _colorScheme
+	@Environment(\.verticalSizeClass) private var _verticalSizeClass
+	private var _isLandscape: Bool { _verticalSizeClass == .compact }
 	@FocusState private var _searchFocused: Bool
 
 	@FetchRequest(
@@ -66,6 +68,7 @@ struct SearchTabView: View {
 	/// List with a simultaneous TapGesture can activate more than
 	/// once, stacking identical detail pages (the triple back
 	/// buttons); one explicit selection can only push once.
+	@State private var _pullRefresh = HomePullRefreshModel()
 	@State private var _selectedEntry: Entry?
 	@State private var _showSelectedEntry = false
 
@@ -82,16 +85,6 @@ struct SearchTabView: View {
 			}
 		}
 
-		/// Label inside the Glass Spotlight scope circle.
-		var shortTitle: String {
-			switch self {
-			case .all: .localized("All")
-			case .apps: .localized("Apps")
-			case .sources: "Src"
-			case .library: "Lib"
-			case .telegram: "TG"
-			}
-		}
 	}
 
 	private enum Sort: String, CaseIterable, Sendable {
@@ -190,6 +183,7 @@ struct SearchTabView: View {
 				_auroraBackground
 				ScrollView {
 					LazyVStack(alignment: .leading, spacing: 14) {
+						WasmPullMarker(model: _pullRefresh, space: "wasmSearchScroll")
 						_filterBar
 						if _appliedQuery.isEmpty {
 							_emptyQuerySections
@@ -202,6 +196,12 @@ struct SearchTabView: View {
 					.padding(.bottom, 20)
 				}
 				.scrollDismissesKeyboard(.interactively)
+				.wasmPullRefresh(model: _pullRefresh, space: "wasmSearchScroll") {
+					_refreshLibrary()
+					await _sourcesVM.fetchSources(Array(_sources), refresh: true)
+					await _rebuildIndex()
+					await _searchTelegramFiles()
+				}
 			}
 			.safeAreaInset(edge: .bottom) { _bottomSearchBar }
 			.navigationDestination(isPresented: $_showSelectedEntry) {
@@ -261,8 +261,9 @@ struct SearchTabView: View {
 		.ignoresSafeArea()
 	}
 
-	/// The search field floating above the tab bar, iOS 26
-	/// style. safeAreaInset keeps it clear of the tab bar and
+	/// The search field floating above the tab bar: native
+	/// glass at normal system search-field size (44pt).
+	/// safeAreaInset keeps it clear of the tab bar and
 	/// lifts it with the keyboard.
 	private var _bottomSearchBar: some View {
 		HStack(spacing: 10) {
@@ -288,13 +289,15 @@ struct SearchTabView: View {
 				.accessibilityLabel(String.localized("Clear"))
 			}
 		}
-		.padding(.horizontal, 18)
-		.frame(height: 54)
-		.wasmGlassSurface(corner: 27)
-		.shadow(color: .black.opacity(_colorScheme == .dark ? 0.45 : 0.16),
-				radius: 18, y: 8)
+		.padding(.horizontal, 14)
+		.frame(height: 44)
+		.wasmGlassSurface(corner: 22)
+		.shadow(color: .black.opacity(_colorScheme == .dark ? 0.35 : 0.12),
+				radius: 12, y: 5)
+		.frame(maxWidth: _isLandscape ? 640 : .infinity)
 		.padding(.horizontal, 16)
 		.padding(.bottom, 8)
+		.frame(maxWidth: .infinity, alignment: .center)
 	}
 
 	/// One floating glass card. Every result lives in one of
@@ -326,30 +329,44 @@ struct SearchTabView: View {
 
 	@ViewBuilder
 	private var _filterBar: some View {
-		VStack(alignment: .leading, spacing: 12) {
-			// Scope circles, Glass Spotlight style: the picked
-			// scope is the inverted white/black glass circle,
-			// the rest are quiet glass.
-			HStack(spacing: 10) {
-				ForEach(Scope.allCases, id: \.self) { scope in
-					Button {
-						withAnimation(.spring(response: 0.32, dampingFraction: 0.8)) {
-							_scope = scope
+		// Landscape: scope chips and the filter menus
+		// share one row instead of stacking two rows into
+		// a ~390pt-tall screen. AnyLayout keeps identity.
+		let layout = _isLandscape
+			? AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+			: AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+		layout {
+			// Scope chips: spacious glass pills at normal
+			// height with full labels (Apps / Sources /
+			// Library / Telegram), scrolling sideways when
+			// they outgrow the width. The picked scope is
+			// the inverted white/black glass, the rest quiet.
+			ScrollView(.horizontal, showsIndicators: false) {
+				HStack(spacing: 8) {
+					ForEach(Scope.allCases, id: \.self) { scope in
+						Button {
+							withAnimation(.spring(response: 0.32, dampingFraction: 0.8)) {
+								_scope = scope
+							}
+						} label: {
+							Text(scope.title)
+								.font(.wasm(.subheadline).weight(.semibold))
+								.lineLimit(1)
+								.fixedSize(horizontal: true, vertical: false)
+								.padding(.horizontal, 16)
+								.frame(height: 36)
+								.wasmGlassButton(corner: 18,
+												 tone: _scope == scope ? .adaptive : .adaptiveSurface)
 						}
-					} label: {
-						Text(scope.shortTitle)
-							.font(.wasm(.subheadline).weight(.semibold))
-							.lineLimit(1)
-							.minimumScaleFactor(0.7)
-							.frame(width: 54, height: 54)
-							.wasmGlassButton(corner: 27,
-											 tone: _scope == scope ? .adaptive : .adaptiveSurface)
+						.buttonStyle(.plain)
+						.accessibilityLabel(scope.title)
 					}
-					.buttonStyle(.plain)
-					.accessibilityLabel(scope.title)
 				}
-				Spacer(minLength: 0)
+				.padding(.vertical, 2)
 			}
+			// Landscape has room for every chip: take the
+			// natural width and leave the rest to filters.
+			.fixedSize(horizontal: _isLandscape, vertical: false)
 
 			ScrollView(.horizontal, showsIndicators: false) {
 				HStack(spacing: 8) {
@@ -521,8 +538,15 @@ struct SearchTabView: View {
 				_bestMatchCard(best)
 				if _appResults.count > 1 {
 					_sectionHeader(String.localized("Apps"), count: _appResults.count)
-					ForEach(Array(_appResults.dropFirst())) { entry in
-						_appCard(entry)
+					LazyVGrid(
+						columns: Array(
+							repeating: GridItem(.flexible(), alignment: .top),
+							count: _isLandscape ? 2 : 1),
+						alignment: .leading, spacing: 14
+					) {
+						ForEach(Array(_appResults.dropFirst())) { entry in
+							_appCard(entry)
+						}
 					}
 				}
 			}

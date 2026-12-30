@@ -20,9 +20,11 @@ struct SourcesSettingsView: View {
 	@AppStorage("wasm.top10.sources") private var _top10SourcesRaw = ""
 
 	@State private var _cacheSize: Int64 = 0
+	@State private var _pullRefresh = HomePullRefreshModel()
 
 	var body: some View {
 		NBList(String.localized("Sources")) {
+			WasmPullMarker(model: _pullRefresh, space: "wasmSourcesSettingsScroll")
 			NBSection(String.localized("Create")) {
 				NavigationLink {
 					RepoMakerView()
@@ -183,6 +185,10 @@ struct SourcesSettingsView: View {
 			} footer: {
 				Text(verbatim: .localized("App and jailbreak sources share one cache: both open instantly from the last copy and refresh in the background. Clear Cache clears both."))
 			}
+		}
+		.wasmPullRefresh(model: _pullRefresh, space: "wasmSourcesSettingsScroll") {
+			_repoMaker.reload()
+			_cacheSize = await Task.detached { SourceCache.size() }.value
 		}
 		.task {
 			_cacheSize = await Task.detached { SourceCache.size() }.value

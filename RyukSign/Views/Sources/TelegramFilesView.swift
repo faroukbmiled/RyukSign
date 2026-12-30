@@ -160,6 +160,7 @@ struct TelegramFilesView: View {
 		}
 		.listStyle(.plain)
 		.scrollContentBackground(.hidden)
+		.telegramLandscapeColumn()
 		.wasmPullRefresh(model: _pullRefresh, space: "wasmTelegramScroll") { await refreshChannels() }
 		.background(TelegramBackdrop())
 		.navigationTitle("IPAs from Telegram")
@@ -507,6 +508,7 @@ struct TelegramChatFilesView: View {
 		}
 		.listStyle(.plain)
 		.scrollContentBackground(.hidden)
+		.telegramLandscapeColumn()
 		.wasmPullRefresh(model: _pullRefresh, space: "wasmTelegramChatScroll") {
 			isRefreshing = true
 			await model.open(chat)
@@ -661,6 +663,24 @@ extension View {
 		listRowBackground(Color.clear)
 			.listRowSeparator(.hidden)
 			.listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+	}
+}
+
+/// Phone landscape: Telegram rows cap at a centred 760pt
+/// column instead of stretching edge to edge; portrait
+/// (narrower than the cap) is unchanged.
+struct TelegramLandscapeColumn: ViewModifier {
+	@Environment(\.verticalSizeClass) private var _verticalSizeClass
+	func body(content: Content) -> some View {
+		content
+			.frame(maxWidth: _verticalSizeClass == .compact ? 760 : .infinity)
+			.frame(maxWidth: .infinity, alignment: .center)
+	}
+}
+
+extension View {
+	func telegramLandscapeColumn() -> some View {
+		modifier(TelegramLandscapeColumn())
 	}
 }
 

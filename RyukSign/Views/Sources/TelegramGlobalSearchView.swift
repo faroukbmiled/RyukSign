@@ -22,6 +22,7 @@ struct TelegramGlobalSearchView: View {
 	@State private var searchTask: Task<Void, Never>?
 	@State private var searchGeneration = 0
 	@State private var didInitialLoad = false
+	@State private var _pullRefresh = HomePullRefreshModel()
 
 	private var visible: [TelegramChatFile] {
 		guard let filter else { return results }
@@ -30,6 +31,7 @@ struct TelegramGlobalSearchView: View {
 
 	var body: some View {
 		List {
+			WasmPullMarker(model: _pullRefresh, space: "wasmTelegramSearchScroll")
 			ScrollView(.horizontal, showsIndicators: false) {
 				HStack(spacing: 8) {
 					chip(nil, String.localized("All"))
@@ -82,7 +84,14 @@ struct TelegramGlobalSearchView: View {
 			}
 		}
 		.listStyle(.plain)
+		.wasmPullRefresh(model: _pullRefresh, space: "wasmTelegramSearchScroll") {
+			searchTask?.cancel()
+			searchGeneration += 1
+			await runSearch(query: query.trimmingCharacters(in: .whitespacesAndNewlines),
+			                reset: true, generation: searchGeneration)
+		}
 		.scrollContentBackground(.hidden)
+		.telegramLandscapeColumn()
 		.background(TelegramBackdrop())
 		.navigationTitle(String.localized("Search all channels"))
 		.navigationBarTitleDisplayMode(.inline)

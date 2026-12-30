@@ -257,6 +257,32 @@ enum WasmHeroArtworkStyle: String, CaseIterable {
 	}
 }
 
+/// How often the hero auto-advances. 45 seconds is the
+/// agreed default; Off stops auto-advance entirely (manual
+/// swipes still work). Persisted in Settings > Appearance.
+enum WasmHeroAutoAdvanceInterval: Int, CaseIterable {
+	case off = 0
+	case seconds15 = 15
+	case seconds30 = 30
+	case seconds45 = 45
+	case seconds60 = 60
+	case seconds90 = 90
+	case seconds120 = 120
+
+	static let key = "wasm.hero.autoAdvanceInterval"
+	static let `default` = WasmHeroAutoAdvanceInterval.seconds45
+	static var current: WasmHeroAutoAdvanceInterval {
+		WasmHeroAutoAdvanceInterval(
+			rawValue: UserDefaults.standard.object(forKey: key) as? Int
+				?? Self.default.rawValue) ?? .default
+	}
+	var title: String {
+		self == .off
+			? .localized("Off")
+			: String(format: .localized("%d seconds"), rawValue)
+	}
+}
+
 /// User-chosen Home background (photo or image link), stored like
 /// the profile picture: file in Documents, defaults keep the name
 /// and the source link. When set it sits UNDER the ambient hero

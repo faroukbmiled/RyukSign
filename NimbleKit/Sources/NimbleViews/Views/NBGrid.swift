@@ -8,10 +8,14 @@
 import SwiftUI
 
 public struct NBGrid<Content>: View where Content: View {
+	@Environment(\.verticalSizeClass) private var verticalSizeClass
 	private var _content: Content
-	
+
 	private var _adaptiveColumns: [GridItem] {
-		[GridItem(.adaptive(minimum: 340), spacing: 16)]
+		// 340 in portrait/regular (unchanged); phone
+		// landscape is ~844pt wide, so 300 keeps two
+		// comfortable columns instead of one wide row.
+		[GridItem(.adaptive(minimum: verticalSizeClass == .compact ? 300 : 340), spacing: 16)]
 	}
 	
 	public init(@ViewBuilder content: () -> Content) {

@@ -21,6 +21,8 @@ struct DownloadMenu: View {
 	@StateObject private var _model = DownloadsSummaryModel()
 	@AppStorage("Feather.dynamicOverlaySize") private var _fitsContent = true
 	@Environment(\.glassClarity) private var _clarity
+	@Environment(\.verticalSizeClass) private var _verticalSizeClass
+	private var _isLandscape: Bool { _verticalSizeClass == .compact }
 
 	@State private var _headerHeight: CGFloat = 78
 	@ScaledMetric private var _rowHeight: CGFloat = 68
@@ -37,7 +39,11 @@ struct DownloadMenu: View {
 	/// resting place, like a bottom sheet. Reported in
 	/// `cardHeight` below.
 	private var _tabBarClearance: CGFloat {
-		UIDevice.current.userInterfaceIdiom == .phone ? 40 : 0
+		// The landscape bar is shorter and height is scarce:
+		// 16 keeps the card clear of it without wasting a
+		// tenth of the screen. Portrait keeps 40.
+		guard UIDevice.current.userInterfaceIdiom == .phone else { return 0 }
+		return _isLandscape ? 16 : 40
 	}
 
 	/// Readability floor under the card glass. The shared
@@ -60,7 +66,11 @@ struct DownloadMenu: View {
 
 	private var _height: CGFloat {
 		let screen = UIScreen.main.bounds.height
-		guard _fitsContent else { return screen * 0.68 }
+		// Landscape: 0.68 of ~390pt starves the list; the
+		// presenter already clamps to the safe area, so
+		// allow 0.84 there. Portrait keeps 0.68.
+		let cap = screen * (_isLandscape ? 0.84 : 0.68)
+		guard _fitsContent else { return cap }
 		let recent = _manager.recent.isEmpty ? 0 : _sectionHeight + _rowHeight * CGFloat(_manager.recent.count)
 		let fitted = _headerHeight + _rowHeight * CGFloat(_manager.downloads.count) + recent
 		// Never shorter than header + one row, never taller
@@ -70,7 +80,7 @@ struct DownloadMenu: View {
 		// tab-bar clearance always fit the presented frame;
 		// a taller report was clipped by the frame and the
 		// fixed-height card overflowed over the tab bar.
-		return min(max(fitted, _headerHeight + _rowHeight), screen * 0.68)
+		return min(max(fitted, _headerHeight + _rowHeight), cap)
 	}
 
 	private var _status: String {

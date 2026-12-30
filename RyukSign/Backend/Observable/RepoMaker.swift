@@ -12,6 +12,9 @@
 
 import Foundation
 import AltSourceKit
+import CryptoKit
+import SWCompression
+import Zip
 
 // MARK: - Draft model
 
@@ -60,8 +63,51 @@ struct RepoNewsEntry: Codable, Hashable, Identifiable {
 	var pinned = false
 }
 
+enum RepoKind: String, Codable, CaseIterable, Hashable {
+	case altStore, jailbreak
+	var label: String {
+		switch self {
+		case .altStore: return String.localized("AltStore Source")
+		case .jailbreak: return String.localized("Jailbreak Source")
+		}
+	}
+}
+
+/// One .deb package in a jailbreak (APT) source draft.
+/// Architecture is plain metadata — it never gates adding,
+/// exporting or downloading (Mustafa, 2026-12-30).
+struct RepoTweakEntry: Codable, Hashable, Identifiable {
+	var id = UUID()
+	var packageID = ""
+	var name = ""
+	var version = ""
+	var architecture = "iphoneos-arm64"
+	var section = "Tweaks"
+	var description = ""
+	var author = ""
+	var maintainer = ""
+	var depends = ""
+	var iconURL = ""
+	var depictionURL = ""
+	var screenshotURLs: [String] = []
+	/// Hosted .deb link, when the package is not a local file.
+	var downloadURL = ""
+	/// File name inside the exported `debs/` folder; the
+	/// file itself is copied into Repo Maker storage.
+	var localFileName = ""
+	var size: Int64 = 0
+	var md5 = ""
+	var sha256 = ""
+
+	var filename: String {
+		if !localFileName.isEmpty { return "debs/\(localFileName)" }
+		return downloadURL
+	}
+}
+
 struct RepoDraft: Codable, Hashable, Identifiable {
 	var id = UUID()
+	var kind: RepoKind = .altStore
 	var name = ""
 	var identifier = ""
 	var subtitle = ""
@@ -75,6 +121,7 @@ struct RepoDraft: Codable, Hashable, Identifiable {
 	var sourceURL = ""
 	var patreonURL = ""
 	var apps: [RepoAppEntry] = []
+	var tweaks: [RepoTweakEntry] = []
 	var news: [RepoNewsEntry] = []
 	/// Bundle IDs shown as featured, in order.
 	var featuredApps: [String] = []
@@ -85,7 +132,234 @@ struct RepoDraft: Codable, Hashable, Identifiable {
 	var updatedAt = Date()
 
 	var totalSize: Int64 {
-		apps.reduce(0) { $0 + ($1.latestVersion?.size ?? 0) }
+		kind == .jailbreak
+			? tweaks.reduce(0) { $0 + $1.size }
+			: apps.reduce(0) { $0 + ($1.latestVersion?.size ?? 0) }
+	}
+}
+
+extension RepoDraft {
+	enum CodingKeys: String, CodingKey {
+		case id, kind, name, identifier, subtitle, description, iconURL,
+			 headerURL, website, tintColor, sourceURL, patreonURL,
+			 apps, tweaks, news, featuredApps, includePermissions,
+			 createdAt, updatedAt
+	}
+
+	/// Tolerant decode so drafts saved before jailbreak
+	/// sources existed (no kind/tweaks keys) still load.
+	init(from decoder: Decoder) throws {
+		let c = try decoder.container(keyedBy: CodingKeys.self)
+		id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+		kind = try c.decodeIfPresent(RepoKind.self, forKey: .kind) ?? .altStore
+		name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+		identifier = try c.decodeIfPresent(String.self, forKey: .identifier) ?? ""
+		subtitle = try c.decodeIfPresent(String.self, forKey: .subtitle) ?? ""
+		description = try c.decodeIfPresent(String.self, forKey: .description) ?? ""
+		iconURL = try c.decodeIfPresent(String.self, forKey: .iconURL) ?? ""
+		headerURL = try c.decodeIfPresent(String.self, forKey: .headerURL) ?? ""
+		website = try c.decodeIfPresent(String.self, forKey: .website) ?? ""
+		tintColor = try c.decodeIfPresent(String.self, forKey: .tintColor) ?? ""
+		sourceURL = try c.decodeIfPresent(String.self, forKey: .sourceURL) ?? ""
+		patreonURL = try c.decodeIfPresent(String.self, forKey: .patreonURL) ?? ""
+		apps = try c.decodeIfPresent([RepoAppEntry].self, forKey: .apps) ?? []
+		tweaks = try c.decodeIfPresent([RepoTweakEntry].self, forKey: .tweaks) ?? []
+		news = try c.decodeIfPresent([RepoNewsEntry].self, forKey: .news) ?? []
+		featuredApps = try c.decodeIfPresent([String].self, forKey: .featuredApps) ?? []
+		includePermissions = try c.decodeIfPresent(Bool.self, forKey: .includePermissions) ?? true
+		createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
+		updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date()
+	}
+
+	func encode(to encoder: Encoder) throws {
+		var c = encoder.container(keyedBy: CodingKeys.self)
+		try c.encode(id, forKey: .id)
+		try c.encode(kind, forKey: .kind)
+		try c.encode(name, forKey: .name)
+		try c.encode(identifier, forKey: .identifier)
+		try c.encode(subtitle, forKey: .subtitle)
+		try c.encode(description, forKey: .description)
+		try c.encode(iconURL, forKey: .iconURL)
+		try c.encode(headerURL, forKey: .headerURL)
+		try c.encode(website, forKey: .website)
+		try c.encode(tintColor, forKey: .tintColor)
+		try c.encode(sourceURL, forKey: .sourceURL)
+		try c.encode(patreonURL, forKey: .patreonURL)
+		try c.encode(apps, forKey: .apps)
+		try c.encode(tweaks, forKey: .tweaks)
+		try c.encode(news, forKey: .news)
+		try c.encode(featuredApps, forKey: .featuredApps)
+		try c.encode(includePermissions, forKey: .includePermissions)
+		try c.encode(createdAt, forKey: .createdAt)
+		try c.encode(updatedAt, forKey: .updatedAt)
+	}
+}
+
+// MARK: - Tolerant Codable for nested draft entries
+//
+// Explicit conformance (not just synthesis) so RepoDraft's
+// Codable never depends on nested synthesis, and drafts saved
+// by older builds — missing keys added later — still decode
+// with defaults instead of failing the whole drafts file.
+
+extension RepoVersionEntry {
+	enum CodingKeys: String, CodingKey {
+		case id, version, buildVersion, date, localizedDescription,
+			 downloadURL, size, minOSVersion
+	}
+
+	init(from decoder: Decoder) throws {
+		let c = try decoder.container(keyedBy: CodingKeys.self)
+		id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+		version = try c.decodeIfPresent(String.self, forKey: .version) ?? ""
+		buildVersion = try c.decodeIfPresent(String.self, forKey: .buildVersion) ?? ""
+		date = try c.decodeIfPresent(Date.self, forKey: .date) ?? Date()
+		localizedDescription = try c.decodeIfPresent(String.self, forKey: .localizedDescription) ?? ""
+		downloadURL = try c.decodeIfPresent(String.self, forKey: .downloadURL) ?? ""
+		size = try c.decodeIfPresent(Int64.self, forKey: .size) ?? 0
+		minOSVersion = try c.decodeIfPresent(String.self, forKey: .minOSVersion) ?? ""
+	}
+
+	func encode(to encoder: Encoder) throws {
+		var c = encoder.container(keyedBy: CodingKeys.self)
+		try c.encode(id, forKey: .id)
+		try c.encode(version, forKey: .version)
+		try c.encode(buildVersion, forKey: .buildVersion)
+		try c.encode(date, forKey: .date)
+		try c.encode(localizedDescription, forKey: .localizedDescription)
+		try c.encode(downloadURL, forKey: .downloadURL)
+		try c.encode(size, forKey: .size)
+		try c.encode(minOSVersion, forKey: .minOSVersion)
+	}
+}
+
+extension RepoAppEntry {
+	enum CodingKeys: String, CodingKey {
+		case id, name, bundleIdentifier, developerName, subtitle,
+			 localizedDescription, iconURL, tintColor, category, beta,
+			 screenshotURLs, versions
+	}
+
+	init(from decoder: Decoder) throws {
+		let c = try decoder.container(keyedBy: CodingKeys.self)
+		id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+		name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+		bundleIdentifier = try c.decodeIfPresent(String.self, forKey: .bundleIdentifier) ?? ""
+		developerName = try c.decodeIfPresent(String.self, forKey: .developerName) ?? ""
+		subtitle = try c.decodeIfPresent(String.self, forKey: .subtitle) ?? ""
+		localizedDescription = try c.decodeIfPresent(String.self, forKey: .localizedDescription) ?? ""
+		iconURL = try c.decodeIfPresent(String.self, forKey: .iconURL) ?? ""
+		tintColor = try c.decodeIfPresent(String.self, forKey: .tintColor) ?? ""
+		category = try c.decodeIfPresent(String.self, forKey: .category) ?? "utilities"
+		beta = try c.decodeIfPresent(Bool.self, forKey: .beta) ?? false
+		screenshotURLs = try c.decodeIfPresent([String].self, forKey: .screenshotURLs) ?? []
+		versions = try c.decodeIfPresent([RepoVersionEntry].self, forKey: .versions) ?? [RepoVersionEntry()]
+	}
+
+	func encode(to encoder: Encoder) throws {
+		var c = encoder.container(keyedBy: CodingKeys.self)
+		try c.encode(id, forKey: .id)
+		try c.encode(name, forKey: .name)
+		try c.encode(bundleIdentifier, forKey: .bundleIdentifier)
+		try c.encode(developerName, forKey: .developerName)
+		try c.encode(subtitle, forKey: .subtitle)
+		try c.encode(localizedDescription, forKey: .localizedDescription)
+		try c.encode(iconURL, forKey: .iconURL)
+		try c.encode(tintColor, forKey: .tintColor)
+		try c.encode(category, forKey: .category)
+		try c.encode(beta, forKey: .beta)
+		try c.encode(screenshotURLs, forKey: .screenshotURLs)
+		try c.encode(versions, forKey: .versions)
+	}
+}
+
+extension RepoNewsEntry {
+	enum CodingKeys: String, CodingKey {
+		case id, identifier, title, caption, tintColor, imageURL,
+			 url, appID, date, notify, pinned
+	}
+
+	init(from decoder: Decoder) throws {
+		let c = try decoder.container(keyedBy: CodingKeys.self)
+		id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+		identifier = try c.decodeIfPresent(String.self, forKey: .identifier) ?? ""
+		title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
+		caption = try c.decodeIfPresent(String.self, forKey: .caption) ?? ""
+		tintColor = try c.decodeIfPresent(String.self, forKey: .tintColor) ?? ""
+		imageURL = try c.decodeIfPresent(String.self, forKey: .imageURL) ?? ""
+		url = try c.decodeIfPresent(String.self, forKey: .url) ?? ""
+		appID = try c.decodeIfPresent(String.self, forKey: .appID) ?? ""
+		date = try c.decodeIfPresent(Date.self, forKey: .date) ?? Date()
+		notify = try c.decodeIfPresent(Bool.self, forKey: .notify) ?? false
+		pinned = try c.decodeIfPresent(Bool.self, forKey: .pinned) ?? false
+	}
+
+	func encode(to encoder: Encoder) throws {
+		var c = encoder.container(keyedBy: CodingKeys.self)
+		try c.encode(id, forKey: .id)
+		try c.encode(identifier, forKey: .identifier)
+		try c.encode(title, forKey: .title)
+		try c.encode(caption, forKey: .caption)
+		try c.encode(tintColor, forKey: .tintColor)
+		try c.encode(imageURL, forKey: .imageURL)
+		try c.encode(url, forKey: .url)
+		try c.encode(appID, forKey: .appID)
+		try c.encode(date, forKey: .date)
+		try c.encode(notify, forKey: .notify)
+		try c.encode(pinned, forKey: .pinned)
+	}
+}
+
+extension RepoTweakEntry {
+	enum CodingKeys: String, CodingKey {
+		case id, packageID, name, version, architecture, section,
+			 description, author, maintainer, depends, iconURL,
+			 depictionURL, screenshotURLs, downloadURL, localFileName,
+			 size, md5, sha256
+	}
+
+	init(from decoder: Decoder) throws {
+		let c = try decoder.container(keyedBy: CodingKeys.self)
+		id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+		packageID = try c.decodeIfPresent(String.self, forKey: .packageID) ?? ""
+		name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+		version = try c.decodeIfPresent(String.self, forKey: .version) ?? ""
+		architecture = try c.decodeIfPresent(String.self, forKey: .architecture) ?? "iphoneos-arm64"
+		section = try c.decodeIfPresent(String.self, forKey: .section) ?? "Tweaks"
+		description = try c.decodeIfPresent(String.self, forKey: .description) ?? ""
+		author = try c.decodeIfPresent(String.self, forKey: .author) ?? ""
+		maintainer = try c.decodeIfPresent(String.self, forKey: .maintainer) ?? ""
+		depends = try c.decodeIfPresent(String.self, forKey: .depends) ?? ""
+		iconURL = try c.decodeIfPresent(String.self, forKey: .iconURL) ?? ""
+		depictionURL = try c.decodeIfPresent(String.self, forKey: .depictionURL) ?? ""
+		screenshotURLs = try c.decodeIfPresent([String].self, forKey: .screenshotURLs) ?? []
+		downloadURL = try c.decodeIfPresent(String.self, forKey: .downloadURL) ?? ""
+		localFileName = try c.decodeIfPresent(String.self, forKey: .localFileName) ?? ""
+		size = try c.decodeIfPresent(Int64.self, forKey: .size) ?? 0
+		md5 = try c.decodeIfPresent(String.self, forKey: .md5) ?? ""
+		sha256 = try c.decodeIfPresent(String.self, forKey: .sha256) ?? ""
+	}
+
+	func encode(to encoder: Encoder) throws {
+		var c = encoder.container(keyedBy: CodingKeys.self)
+		try c.encode(id, forKey: .id)
+		try c.encode(packageID, forKey: .packageID)
+		try c.encode(name, forKey: .name)
+		try c.encode(version, forKey: .version)
+		try c.encode(architecture, forKey: .architecture)
+		try c.encode(section, forKey: .section)
+		try c.encode(description, forKey: .description)
+		try c.encode(author, forKey: .author)
+		try c.encode(maintainer, forKey: .maintainer)
+		try c.encode(depends, forKey: .depends)
+		try c.encode(iconURL, forKey: .iconURL)
+		try c.encode(depictionURL, forKey: .depictionURL)
+		try c.encode(screenshotURLs, forKey: .screenshotURLs)
+		try c.encode(downloadURL, forKey: .downloadURL)
+		try c.encode(localFileName, forKey: .localFileName)
+		try c.encode(size, forKey: .size)
+		try c.encode(md5, forKey: .md5)
+		try c.encode(sha256, forKey: .sha256)
 	}
 }
 
@@ -117,6 +391,14 @@ final class RepoMakerStore: ObservableObject {
 	private var _saveWork: DispatchWorkItem?
 
 	private init() {
+		if let data = try? Data(contentsOf: Self._file),
+		   let decoded = try? JSONDecoder().decode([RepoDraft].self, from: data) {
+			drafts = decoded.sorted { $0.updatedAt > $1.updatedAt }
+		}
+	}
+
+	/// Re-read drafts from disk (pull-to-refresh).
+	func reload() {
 		if let data = try? Data(contentsOf: Self._file),
 		   let decoded = try? JSONDecoder().decode([RepoDraft].self, from: data) {
 			drafts = decoded.sorted { $0.updatedAt > $1.updatedAt }
@@ -160,6 +442,7 @@ final class RepoMakerStore: ObservableObject {
 			return appCopy
 		}
 		copy.news = draft.news.map { var n = $0; n.id = UUID(); return n }
+		copy.tweaks = draft.tweaks.map { var t = $0; t.id = UUID(); return t }
 		return add(copy)
 	}
 
@@ -346,6 +629,7 @@ extension RepoMaker {
 	}
 
 	static func issues(for draft: RepoDraft) -> [RepoIssue] {
+		if draft.kind == .jailbreak { return jailbreakIssues(for: draft) }
 		var issues: [RepoIssue] = []
 		func error(_ message: String) { issues.append(RepoIssue(severity: .error, message: message)) }
 		func warning(_ message: String) { issues.append(RepoIssue(severity: .warning, message: message)) }
@@ -500,6 +784,20 @@ extension RepoMaker {
 				return compareVersions($0.version, $1.version) == .orderedDescending
 			}
 			draft.apps[index] = app
+		}
+
+		for index in draft.tweaks.indices {
+			var tweak = draft.tweaks[index]
+			clean(&tweak.packageID); clean(&tweak.name); clean(&tweak.version)
+			clean(&tweak.architecture); clean(&tweak.section)
+			clean(&tweak.description); clean(&tweak.author)
+			clean(&tweak.maintainer); clean(&tweak.depends)
+			clean(&tweak.iconURL, url: true); clean(&tweak.depictionURL, url: true)
+			clean(&tweak.downloadURL, url: true)
+			if tweak.architecture.isEmpty { tweak.architecture = "iphoneos-arm64" }
+			if tweak.section.isEmpty { tweak.section = "Tweaks" }
+			if tweak.name.isEmpty { tweak.name = tweak.packageID }
+			draft.tweaks[index] = tweak
 		}
 
 		draft.featuredApps = draft.featuredApps.filter { id in
@@ -849,7 +1147,7 @@ extension RepoMaker {
 
 extension RepoMaker {
 	enum Template: String, CaseIterable, Identifiable {
-		case blank, personal, games, utilities
+		case blank, personal, games, utilities, jailbreak
 		var id: String { rawValue }
 
 		var title: String {
@@ -858,6 +1156,7 @@ extension RepoMaker {
 			case .personal: return String.localized("My Apps")
 			case .games: return String.localized("Games Collection")
 			case .utilities: return String.localized("Utilities Collection")
+			case .jailbreak: return String.localized("Jailbreak Source")
 			}
 		}
 
@@ -867,6 +1166,7 @@ extension RepoMaker {
 			case .personal: return "person.crop.rectangle.stack"
 			case .games: return "gamecontroller"
 			case .utilities: return "wrench.and.screwdriver"
+			case .jailbreak: return "wrench.and.screwdriver.fill"
 			}
 		}
 
@@ -885,13 +1185,19 @@ extension RepoMaker {
 				draft.subtitle = String.localized("Games worth installing")
 				draft.description = String.localized("A hand-picked collection of games.")
 				draft.tintColor = "BF5AF2"
+			case .jailbreak:
+				draft.kind = .jailbreak
+				draft.name = String.localized("My Jailbreak Repo")
+				draft.subtitle = String.localized("Tweaks in one source")
+				draft.description = String.localized("My tweak collection, for Sileo, Cydia and the WasmSign Tweak Store.")
+				draft.tintColor = "BF5AF2"
 			case .utilities:
 				draft.name = String.localized("Utilities Collection")
 				draft.subtitle = String.localized("Useful tools in one place")
 				draft.description = String.localized("A hand-picked collection of utilities.")
 				draft.tintColor = "30D158"
 			}
-			if self != .blank {
+			if self != .blank, self != .jailbreak {
 				var welcome = RepoNewsEntry()
 				welcome.identifier = "welcome"
 				welcome.title = String.localized("Welcome!")
@@ -902,5 +1208,350 @@ extension RepoMaker {
 			}
 			return draft
 		}
+	}
+}
+
+// MARK: - Jailbreak (APT) sources
+
+extension RepoMaker {
+	static func jailbreakIssues(for draft: RepoDraft) -> [RepoIssue] {
+		var issues: [RepoIssue] = []
+		func error(_ m: String) { issues.append(RepoIssue(severity: .error, message: m)) }
+		func warning(_ m: String) { issues.append(RepoIssue(severity: .warning, message: m)) }
+		if draft.name.trimmingCharacters(in: .whitespaces).isEmpty {
+			error(String.localized("The repo has no name."))
+		}
+		if draft.tweaks.isEmpty {
+			error(String.localized("The repo has no tweak packages yet."))
+		}
+		if draft.description.isEmpty { warning(String.localized("No description.")) }
+		if draft.iconURL.isEmpty {
+			warning(String.localized("No repo icon URL."))
+		} else if !isValidWebURL(draft.iconURL) {
+			error(String.localized("The repo icon URL is not a valid web URL."))
+		}
+		if draft.sourceURL.isEmpty {
+			warning(String.localized("No source URL yet — set where you will host the exported folder to test it in the Tweak Store."))
+		} else if !isValidWebURL(draft.sourceURL) {
+			error(String.localized("The source URL is not a valid web URL."))
+		}
+		var seen: Set<String> = []
+		for tweak in draft.tweaks {
+			let label = tweak.name.isEmpty ? String.localized("Unnamed tweak") : tweak.name
+			if tweak.packageID.isEmpty {
+				error(String.localized("%@: no package identifier.", arguments: label))
+			} else if !seen.insert(tweak.packageID + "|" + tweak.version).inserted {
+				warning(String.localized("%@: package %@ version %@ appears more than once.", arguments: label, tweak.packageID, tweak.version))
+			}
+			if tweak.version.isEmpty {
+				error(String.localized("%@: no version number.", arguments: label))
+			}
+			// Architecture is never an issue: any value is
+			// accepted and exported as-is.
+			if tweak.localFileName.isEmpty, tweak.downloadURL.isEmpty {
+				error(String.localized("%@: no .deb file or download link.", arguments: label))
+			} else if tweak.localFileName.isEmpty, !isValidWebURL(tweak.downloadURL) {
+				error(String.localized("%@: download link is not a valid web URL.", arguments: label))
+			}
+			if tweak.description.isEmpty {
+				warning(String.localized("%@: no description.", arguments: label))
+			}
+			if tweak.size == 0 {
+				warning(String.localized("%@: no file size recorded.", arguments: label))
+			}
+		}
+		return issues.sorted { $0.severity < $1.severity }
+	}
+
+	/// APT Packages index: one stanza per package.
+	static func packagesText(for draft: RepoDraft) -> String {
+		draft.tweaks.map { tweak in
+			var lines: [String] = []
+			func put(_ key: String, _ value: String) {
+				let v = value.trimmingCharacters(in: .whitespacesAndNewlines)
+				if !v.isEmpty { lines.append("\(key): \(v)") }
+			}
+			put("Package", tweak.packageID)
+			put("Name", tweak.name.isEmpty ? tweak.packageID : tweak.name)
+			put("Version", tweak.version)
+			put("Architecture", tweak.architecture.isEmpty ? "iphoneos-arm64" : tweak.architecture)
+			put("Maintainer", tweak.maintainer.isEmpty ? tweak.author : tweak.maintainer)
+			put("Author", tweak.author)
+			put("Section", tweak.section.isEmpty ? "Tweaks" : tweak.section)
+			put("Depends", tweak.depends)
+			put("Filename", tweak.filename)
+			if tweak.size > 0 { lines.append("Size: \(tweak.size)") }
+			put("MD5sum", tweak.md5)
+			put("SHA256", tweak.sha256)
+			put("Icon", tweak.iconURL)
+			put("Depiction", tweak.depictionURL)
+			let shots = tweak.screenshotURLs.filter { !$0.isEmpty }
+			if !shots.isEmpty { lines.append("Screenshots: \(shots.joined(separator: " "))") }
+			let desc = tweak.description.trimmingCharacters(in: .whitespacesAndNewlines)
+			if desc.isEmpty {
+				lines.append("Description: \(tweak.name)")
+			} else {
+				let parts = desc.components(separatedBy: "\n")
+				lines.append("Description: \(parts[0])")
+				for extra in parts.dropFirst() {
+					lines.append(extra.isEmpty ? " ." : " \(extra)")
+				}
+			}
+			return lines.joined(separator: "\n")
+		}.joined(separator: "\n\n") + "\n"
+	}
+
+	/// APT Release file with hashes of Packages/Packages.gz.
+	static func releaseText(for draft: RepoDraft) -> String {
+		let packages = Data(packagesText(for: draft).utf8)
+		let gz = (try? GzipArchive.archive(data: packages)) ?? Data()
+		var archs = Set(draft.tweaks.map {
+			$0.architecture.isEmpty ? "iphoneos-arm64" : $0.architecture
+		})
+		archs.insert("iphoneos-arm64")
+		var lines = [
+			"Origin: \(draft.name)",
+			"Label: \(draft.name)",
+			"Suite: stable",
+			"Version: 1.0",
+			"Codename: ios",
+			"Architectures: \(archs.sorted().joined(separator: " "))",
+			"Components: main",
+			"Description: \(draft.description.isEmpty ? draft.name : draft.description)"
+		]
+		if !draft.iconURL.isEmpty { lines.append("Icon: \(draft.iconURL)") }
+		func hashLines(_ title: String, _ digest: (Data) -> String) {
+			lines.append("\(title):")
+			lines.append(" \(digest(packages)) \(packages.count) Packages")
+			if !gz.isEmpty {
+				lines.append(" \(digest(gz)) \(gz.count) Packages.gz")
+			}
+		}
+		hashLines("MD5Sum") { hex(Insecure.MD5.hash(data: $0)) }
+		hashLines("SHA256") { hex(SHA256.hash(data: $0)) }
+		return lines.joined(separator: "\n") + "\n"
+	}
+
+	private static func hex<D: Sequence>(_ digest: D) -> String where D.Element == UInt8 {
+		digest.map { String(format: "%02x", $0) }.joined()
+	}
+
+	// Local .deb storage, copied in from Files / Saved tweaks.
+	static var debDirectory: URL {
+		URL.applicationSupportDirectory
+			.appendingPathComponent("WasmSign/RepoMaker/debs", isDirectory: true)
+	}
+
+	/// Copy a picked/saved .deb into Repo Maker storage and
+	/// seed an entry (name/version/arch from the file name,
+	/// size + hashes from the bytes — all editable after).
+	static func tweakEntry(importingDebAt url: URL) -> RepoTweakEntry? {
+		let accessing = url.startAccessingSecurityScopedResource()
+		defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+		guard let data = try? Data(contentsOf: url) else { return nil }
+		try? FileManager.default.createDirectory(
+			at: debDirectory, withIntermediateDirectories: true)
+		var filename = url.lastPathComponent
+		if !filename.lowercased().hasSuffix(".deb") { filename += ".deb" }
+		let destination = debDirectory.appendingPathComponent(filename)
+		try? FileManager.default.removeItem(at: destination)
+		guard (try? data.write(to: destination, options: .atomic)) != nil else { return nil }
+		var entry = tweakEntry(fromDebFilename: filename)
+		entry.localFileName = filename
+		entry.size = Int64(data.count)
+		entry.md5 = hex(Insecure.MD5.hash(data: data))
+		entry.sha256 = hex(SHA256.hash(data: data))
+		return entry
+	}
+
+	/// "com.example.tweak_1.2_iphoneos-arm64.deb" heuristics.
+	static func tweakEntry(fromDebFilename filename: String) -> RepoTweakEntry {
+		var entry = RepoTweakEntry()
+		let base = filename.replacingOccurrences(of: ".deb", with: "")
+		let parts = base.split(separator: "_").map(String.init)
+		if parts.count >= 3 {
+			entry.packageID = parts[0]
+			entry.version = parts[1]
+			entry.architecture = parts[2]
+		} else {
+			entry.packageID = slug(base)
+			entry.version = "1.0"
+		}
+		entry.name = entry.packageID.split(separator: ".").last.map {
+			$0.prefix(1).uppercased() + $0.dropFirst()
+		} ?? entry.packageID
+		return entry
+	}
+
+	static func tweakEntry(fromLink link: String) -> RepoTweakEntry {
+		var entry = tweakEntry(
+			fromDebFilename: URL(string: link)?.lastPathComponent ?? "tweak.deb")
+		entry.downloadURL = link
+		return entry
+	}
+
+	/// Export folder ready for static hosting: Release,
+	/// Packages, Packages.gz, CydiaIcon note + debs/.
+	static func exportJailbreakFolder(for draft: RepoDraft) -> URL? {
+		let root = URL.temporaryDirectory.appendingPathComponent(
+			"RepoMaker/\(slug(draft.name).isEmpty ? "jailbreak-repo" : slug(draft.name))",
+			isDirectory: true)
+		try? FileManager.default.removeItem(at: root)
+		do {
+			try FileManager.default.createDirectory(
+				at: root.appendingPathComponent("debs", isDirectory: true),
+				withIntermediateDirectories: true)
+			let packages = Data(packagesText(for: draft).utf8)
+			try packages.write(to: root.appendingPathComponent("Packages"), options: .atomic)
+			if let gz = try? GzipArchive.archive(data: packages) {
+				try gz.write(to: root.appendingPathComponent("Packages.gz"), options: .atomic)
+			}
+			try Data(releaseText(for: draft).utf8)
+				.write(to: root.appendingPathComponent("Release"), options: .atomic)
+			for tweak in draft.tweaks where !tweak.localFileName.isEmpty {
+				let source = debDirectory.appendingPathComponent(tweak.localFileName)
+				let target = root.appendingPathComponent("debs/\(tweak.localFileName)")
+				if FileManager.default.fileExists(atPath: source.path) {
+					try? FileManager.default.copyItem(at: source, to: target)
+				}
+			}
+			return root
+		} catch {
+			return nil
+		}
+	}
+
+	/// Same folder as a zip with hosting files at the root.
+	static func exportJailbreakZip(for draft: RepoDraft) -> URL? {
+		guard let folder = exportJailbreakFolder(for: draft) else { return nil }
+		let zipURL = folder.deletingLastPathComponent()
+			.appendingPathComponent(folder.lastPathComponent + ".zip")
+		try? FileManager.default.removeItem(at: zipURL)
+		let children = (try? FileManager.default.contentsOfDirectory(
+			at: folder, includingPropertiesForKeys: nil)) ?? []
+		do {
+			try Zip.zipFiles(paths: children, zipFilePath: zipURL,
+							 password: nil, progress: nil)
+			return zipURL
+		} catch {
+			return nil
+		}
+	}
+
+	/// Add the hosted source to the Tweak Store to test it.
+	/// Returns false when it is already there.
+	@discardableResult
+	static func addToTweakStore(_ draft: RepoDraft) -> Bool {
+		let raw = draft.sourceURL.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard isValidWebURL(raw), let url = URL(string: raw) else { return false }
+		let key = "WasmSign.tweakStoreSources"
+		var sources = TweakSource.defaults
+		if let data = UserDefaults.standard.data(forKey: key),
+		   let decoded = try? JSONDecoder().decode([TweakSource].self, from: data),
+		   !decoded.isEmpty {
+			sources = decoded
+		}
+		guard !sources.contains(where: {
+			$0.url.absoluteString.lowercased() == url.absoluteString.lowercased()
+		}) else { return false }
+		sources.append(TweakSource(
+			name: draft.name.isEmpty ? String.localized("My Jailbreak Repo") : draft.name,
+			url: url, kind: .sileo))
+		if let data = try? JSONEncoder().encode(sources) {
+			UserDefaults.standard.set(data, forKey: key)
+		}
+		return true
+	}
+
+	/// Import an existing jailbreak source (Release +
+	/// Packages text) into an editable draft.
+	static func draft(fromRelease release: String, packages: String,
+					  sourceURL: String = "") -> RepoDraft {
+		func fields(_ text: String) -> [String: String] {
+			var result: [String: String] = [:]
+			var key: String?
+			for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+				if line.hasPrefix(" "), let k = key {
+					result[k, default: ""] += "\n" + line.dropFirst()
+				} else if let i = line.firstIndex(of: ":") {
+					key = String(line[..<i])
+					result[key!] = String(line[line.index(after: i)...])
+						.trimmingCharacters(in: .whitespaces)
+				}
+			}
+			return result
+		}
+		var draft = RepoDraft()
+		draft.kind = .jailbreak
+		let rel = fields(release)
+		draft.name = rel["Label"] ?? rel["Origin"] ?? ""
+		draft.description = rel["Description"] ?? ""
+		draft.iconURL = rel["Icon"] ?? ""
+		draft.sourceURL = sourceURL
+		for stanza in packages.components(separatedBy: "\n\n") {
+			let f = fields(stanza)
+			guard let packageID = f["Package"] else { continue }
+			var tweak = RepoTweakEntry()
+			tweak.packageID = packageID
+			tweak.name = f["Name"] ?? packageID
+			tweak.version = f["Version"] ?? ""
+			tweak.architecture = f["Architecture"] ?? "iphoneos-arm64"
+			tweak.section = f["Section"] ?? "Tweaks"
+			tweak.description = (f["Description"] ?? "")
+				.replacingOccurrences(of: "\n.", with: "\n")
+			tweak.author = f["Author"] ?? ""
+			tweak.maintainer = f["Maintainer"] ?? ""
+			tweak.depends = f["Depends"] ?? ""
+			tweak.iconURL = f["Icon"] ?? ""
+			tweak.depictionURL = f["Depiction"] ?? f["SileoDepiction"] ?? ""
+			tweak.screenshotURLs = (f["Screenshots"] ?? f["Screenshot"] ?? "")
+				.split(separator: " ").map(String.init)
+			tweak.size = Int64(f["Size"] ?? "") ?? 0
+			tweak.md5 = f["MD5sum"] ?? ""
+			tweak.sha256 = f["SHA256"] ?? ""
+			let filename = f["Filename"] ?? ""
+			if filename.hasPrefix("http") {
+				tweak.downloadURL = filename
+			} else if !filename.isEmpty, isValidWebURL(sourceURL) {
+				// Keep pointing at the original host until the
+				// user replaces it with their own .deb/link.
+				tweak.downloadURL = sourceURL.hasSuffix("/")
+					? sourceURL + filename : sourceURL + "/" + filename
+			}
+			draft.tweaks.append(tweak)
+		}
+		if draft.name.isEmpty {
+			draft.name = URL(string: sourceURL)?.host ?? String.localized("Jailbreak Repo")
+		}
+		return draft
+	}
+
+	/// Fetch Release + Packages(.gz) from a hosted repo URL.
+	static func importJailbreakSource(from urlString: String) async throws -> RepoDraft {
+		var base = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
+		if !base.contains("://") { base = "https://" + base }
+		if !base.hasSuffix("/") { base += "/" }
+		func fetch(_ path: String) async -> Data? {
+			guard let url = URL(string: base + path) else { return nil }
+			var request = URLRequest(url: url)
+			request.setValue("RyukSign", forHTTPHeaderField: "User-Agent")
+			guard let (data, response) = try? await URLSession.shared.data(for: request),
+				  (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+			return data
+		}
+		let release = await fetch("Release")
+			.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+		var packages = await fetch("Packages")
+			.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+		if packages.isEmpty, let gz = await fetch("Packages.gz"),
+		   let data = try? GzipArchive.unarchive(archive: gz) {
+			packages = String(data: data, encoding: .utf8) ?? ""
+		}
+		guard !packages.isEmpty else {
+			throw NSError(domain: "RepoMaker", code: 2, userInfo: [
+				NSLocalizedDescriptionKey: String.localized("That URL did not return a jailbreak Packages index.")
+			])
+		}
+		return draft(fromRelease: release, packages: packages, sourceURL: base)
 	}
 }

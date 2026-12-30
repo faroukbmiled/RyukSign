@@ -64,6 +64,12 @@ final class TweakManager: ObservableObject {
 		objectWillChange.send()
 	}
 
+	/// Re-read the library from disk (pull-to-refresh).
+	func reload() {
+		_load()
+		_loadFolders()
+	}
+
 	// MARK: Folders
 
 	func tweaks(inFolder folderId: UUID?) -> [ManagedTweak] {

@@ -132,10 +132,13 @@ struct TweakConfigFields: View {
 
 struct TweakList<Content: View>: View {
 	@Environment(\.horizontalSizeClass) private var _sizeClass
+	@Environment(\.verticalSizeClass) private var _verticalSizeClass
 	@ViewBuilder let content: () -> Content
 
 	var body: some View {
-		if _sizeClass == .compact {
+		// Phone landscape joins regular width in the grid;
+		// the portrait Form (swipe actions) is unchanged.
+		if _sizeClass == .compact && _verticalSizeClass != .compact {
 			Form(content: content)
 		} else {
 			NBListAdaptable(content: content)

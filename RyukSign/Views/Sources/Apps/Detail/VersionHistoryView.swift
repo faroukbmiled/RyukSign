@@ -11,6 +11,7 @@ import AltSourceKit
 // MARK: - VersionHistoryView
 struct VersionHistoryView: View {
 	@Environment(\.dismiss) var dismiss
+	@State private var _pullRefresh = HomePullRefreshModel()
 	
     let app: ASRepository.App
     let source: ASRepository
@@ -19,6 +20,7 @@ struct VersionHistoryView: View {
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 12) {
+                WasmPullMarker(model: _pullRefresh, space: "wasmVersionHistoryScroll")
                 ForEach(versions) { version in
                     AppVersionInfo(
                         version: version.version,
@@ -48,6 +50,9 @@ struct VersionHistoryView: View {
                 }
             }
             .padding(.top, 8)
+        }
+        .wasmPullRefresh(model: _pullRefresh, space: "wasmVersionHistoryScroll") {
+            await SourcesViewModel.shared.fetchSources(Storage.shared.getSources(), refresh: true)
         }
     }
 }

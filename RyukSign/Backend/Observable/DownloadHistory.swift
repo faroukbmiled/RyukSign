@@ -61,13 +61,20 @@ final class DownloadHistory: ObservableObject {
 		records = Self._read(_file)
 		interrupted = Self._read(_unfinishedFile).map {
 			var record = $0
-			record.error = .localized("Interrupted when RyukSign closed")
+			record.error = .localized("Interrupted when WasmSign closed")
 			return record
 		}
 		guard !interrupted.isEmpty else { return }
 		interrupted.map(\.downloadID).forEach(settle)
 		insert(interrupted)
 		saveUnfinished([])
+	}
+
+	/// Re-read history from disk (pull-to-refresh); the sync
+	/// barrier lets any queued write land first.
+	func reload() {
+		_io.sync {}
+		records = Self._read(_file)
 	}
 
 	func iconURL(for record: DownloadRecord) -> URL { _icons.url(for: record.id) }

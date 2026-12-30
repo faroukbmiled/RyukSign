@@ -72,6 +72,7 @@ struct TelegramJoinChannelView: View {
 		}
 		.listStyle(.plain)
 		.scrollContentBackground(.hidden)
+		.telegramLandscapeColumn()
 		.background(TelegramBackdrop())
 		.navigationTitle(String.localized("Join channel"))
 		.navigationBarTitleDisplayMode(.inline)

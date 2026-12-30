@@ -34,6 +34,9 @@ struct AppearanceView: View {
 	@AppStorage(WasmHeroArtworkStyle.key)
 	private var _heroArtworkStyleRaw: String = WasmHeroArtworkStyle.fullArtwork.rawValue
 
+	@AppStorage(WasmHeroAutoAdvanceInterval.key)
+	private var _heroAutoAdvanceRaw: Int = WasmHeroAutoAdvanceInterval.default.rawValue
+
 	@AppStorage(LibraryRowStyle.key)
 	private var _libraryRowStyleRaw: String = LibraryRowStyle.clean.rawValue
 	private var _libraryRowStyle: LibraryRowStyle {
@@ -121,6 +124,18 @@ struct AppearanceView: View {
 				.pickerStyle(.segmented)
 				.settingsAnchor(String.localized("Full Hero"))
 
+				Picker(selection: $_heroAutoAdvanceRaw) {
+					ForEach(WasmHeroAutoAdvanceInterval.allCases, id: \.rawValue) { interval in
+						Text(interval.title).tag(interval.rawValue)
+					}
+				} label: {
+					HStack(spacing: 8) {
+						Text(verbatim: .localized("Hero Auto-Change"))
+						NewTag(setting: "heroAutoAdvance")
+					}
+				}
+				.settingsAnchor(String.localized("Hero Auto-Change"))
+
 				HStack(spacing: 12) {
 					if let image = _bgPreview {
 						Image(uiImage: image).resizable().scaledToFill()
@@ -195,7 +210,7 @@ struct AppearanceView: View {
 					}
 				}
 			} footer: {
-				Text(verbatim: .localized("Full Screen runs the hero behind the status bar; Card keeps it in a rounded card. A custom background blends under the hero artwork, so Home always matches the hero."))
+				Text(verbatim: .localized("Full Screen runs the hero behind the status bar; Card keeps it in a rounded card. The hero auto-changes every 45 seconds by default — pick another duration or turn it off. A custom background blends under the hero artwork, so Home always matches the hero."))
 			}
 
 			NBSection(String.localized("Theme")) {

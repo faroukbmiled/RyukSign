@@ -8,9 +8,12 @@
 import UIKit
 
 enum DuoDisplay {
+	/// Full landscape on every phone (Mustafa, 2026-12-30):
+	/// portrait + both landscapes, never upside-down. The
+	/// unfolded-Duo check below now only drives sheet sizing.
 	static func supportedOrientations(for window: UIWindow?) -> UIInterfaceOrientationMask {
 		guard UIDevice.current.userInterfaceIdiom == .phone else { return .all }
-		return isUnfolded(window) ? .allButUpsideDown : .portrait
+		return .allButUpsideDown
 	}
 
 	static func isUnfolded(_ window: UIWindow? = nil) -> Bool {

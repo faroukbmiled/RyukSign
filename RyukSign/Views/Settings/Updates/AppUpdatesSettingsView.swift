@@ -29,9 +29,11 @@ struct AppUpdatesSettingsView: View {
 	@State private var _sourceToggles: [String: Bool] = [:]
 	@State private var _checkingNow = false
 	@State private var _checkResult: String?
+	@State private var _pullRefresh = HomePullRefreshModel()
 
 	var body: some View {
 		NBList(String.localized("App Updates")) {
+			WasmPullMarker(model: _pullRefresh, space: "wasmAppUpdatesSettingsScroll")
 			Section {
 				Toggle(String.localized("Check on Launch"), isOn: $_checksOnLaunch)
 					.settingsAnchor(String.localized("Check on Launch"))
@@ -155,6 +157,13 @@ struct AppUpdatesSettingsView: View {
 				.badge(_skipped.bundleIDs.count)
 				.settingsAnchor(String.localized("Ignored Updates"))
 			}
+		}
+		.wasmPullRefresh(model: _pullRefresh, space: "wasmAppUpdatesSettingsScroll") {
+			guard !_checkingNow else { return }
+			_checkingNow = true
+			_ = await UpdateNotifications.checkNow()
+			_notifyStatus = await UpdateNotifications.authorizationStatus()
+			_checkingNow = false
 		}
 		.task { _notifyStatus = await UpdateNotifications.authorizationStatus() }
 		.onChange(of: _notifyEnabled) { enabled in

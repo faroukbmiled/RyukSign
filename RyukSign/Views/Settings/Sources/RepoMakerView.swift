@@ -21,7 +21,9 @@ struct RepoMakerView: View {
 	@State private var _search = ""
 	@State private var _importMode: ImportMode?
 	@State private var _isImportingFromSources = false
+	@State private var _showsJailbreakImport = false
 	@State private var _openDraft: RepoDraft?
+	@State private var _pullRefresh = HomePullRefreshModel()
 
 	private enum ImportMode: String, Identifiable {
 		case url, paste
@@ -34,11 +36,13 @@ struct RepoMakerView: View {
 			$0.name.localizedCaseInsensitiveContains(_search)
 				|| $0.subtitle.localizedCaseInsensitiveContains(_search)
 				|| $0.apps.contains { $0.name.localizedCaseInsensitiveContains(_search) }
+				|| $0.tweaks.contains { $0.name.localizedCaseInsensitiveContains(_search) }
 		}
 	}
 
 	var body: some View {
 		NBList(String.localized("Repo Maker")) {
+			WasmPullMarker(model: _pullRefresh, space: "wasmRepoMakerScroll")
 			NBSection(String.localized("My Repos"), secondary: _store.drafts.isEmpty
 				? nil : String.localized("%lld drafts", arguments: _store.drafts.count)) {
 				if _filtered.isEmpty {
@@ -48,7 +52,7 @@ struct RepoMakerView: View {
 							.foregroundStyle(.secondary)
 						Text(verbatim: .localized("No repo drafts yet"))
 							.font(.wasm(.headline))
-						Text(verbatim: .localized("Build your own AltStore source: add apps, news and featured picks, then export the JSON and host it anywhere — GitHub, a gist, any static host."))
+						Text(verbatim: .localized("Build your own AltStore or jailbreak source: add apps or tweak packages, then export and host it anywhere — GitHub, a gist, any static host."))
 							.font(.wasm(.caption))
 							.foregroundStyle(.secondary)
 							.multilineTextAlignment(.center)
@@ -79,12 +83,17 @@ struct RepoMakerView: View {
 						Button(String.localized("Duplicate"), systemImage: "plus.square.on.square") {
 							_store.duplicate(draft)
 						}
-						Button(String.localized("Export JSON"), systemImage: "square.and.arrow.up") {
+						Button(draft.kind == .jailbreak
+							? String.localized("Export Repo Zip")
+							: String.localized("Export JSON"),
+							   systemImage: "square.and.arrow.up") {
 							_export(draft)
 						}
-						Button(String.localized("Copy JSON"), systemImage: "doc.on.doc") {
-							UIPasteboard.general.string = RepoMaker.jsonString(for: draft)
-							Toast.success(String.localized("Repo JSON copied"), systemImage: "doc.on.doc")
+						Button(String.localized("Copy"), systemImage: "doc.on.doc") {
+							UIPasteboard.general.string = draft.kind == .jailbreak
+								? RepoMaker.packagesText(for: draft)
+								: RepoMaker.jsonString(for: draft)
+							Toast.success(String.localized("Copied"), systemImage: "doc.on.doc")
 						}
 						Button(String.localized("Delete"), systemImage: "trash", role: .destructive) {
 							_store.remove(draft)
@@ -100,7 +109,12 @@ struct RepoMakerView: View {
 					Button {
 						_openDraft = _store.add(template.makeDraft())
 					} label: {
-						Label(template.title, systemImage: template.systemImage)
+						HStack {
+							Label(template.title, systemImage: template.systemImage)
+							if template == .jailbreak {
+								NewTag(setting: "sources.repoMakerJailbreak")
+							}
+						}
 					}
 				}
 			}
@@ -120,6 +134,15 @@ struct RepoMakerView: View {
 					_importMode = .paste
 				} label: {
 					Label(String.localized("Paste JSON"), systemImage: "doc.on.clipboard")
+				}
+				Button {
+					_showsJailbreakImport = true
+				} label: {
+					HStack {
+						Label(String.localized("Jailbreak Source From URL"),
+							  systemImage: "wrench.and.screwdriver")
+						NewTag(setting: "sources.repoMakerJailbreak")
+					}
 				}
 				Button {
 					DocumentPicker.open([.json, .text]) { urls in
@@ -148,10 +171,16 @@ struct RepoMakerView: View {
 				RepoMakerEditorView(draftID: draft.id)
 			}
 		}
+		.wasmPullRefresh(model: _pullRefresh, space: "wasmRepoMakerScroll") { _store.reload() }
 		.searchable(text: $_search, placement: .navigationBarDrawer(displayMode: .always),
 					prompt: Text(verbatim: .localized("Search drafts and apps")))
 		.sheet(item: $_importMode) { mode in
 			RepoMakerImportSheet(mode: mode == .url ? .url : .paste) { draft in
+				_openDraft = _store.add(draft)
+			}
+		}
+		.sheet(isPresented: $_showsJailbreakImport) {
+			RepoMakerJailbreakImportSheet { draft in
 				_openDraft = _store.add(draft)
 			}
 		}
@@ -188,7 +217,7 @@ struct RepoMakerView: View {
 				Label("\(issues.count)", systemImage: "exclamationmark.circle")
 					.font(.wasm(.caption).bold())
 					.foregroundStyle(.orange)
-			} else if !draft.apps.isEmpty {
+			} else if !draft.apps.isEmpty || !draft.tweaks.isEmpty {
 				Image(systemName: "checkmark.seal.fill")
 					.foregroundStyle(.green)
 			}
@@ -197,6 +226,13 @@ struct RepoMakerView: View {
 	}
 
 	private func _detailLine(_ draft: RepoDraft) -> String {
+		if draft.kind == .jailbreak {
+			var parts = [String.localized("Jailbreak"),
+						 String.localized("%lld tweak packages", arguments: draft.tweaks.count)]
+			if draft.totalSize > 0 { parts.append(draft.totalSize.formattedFileSize) }
+			if !draft.subtitle.isEmpty { parts.append(draft.subtitle) }
+			return parts.joined(separator: " · ")
+		}
 		var parts = [String.localized("%lld apps", arguments: draft.apps.count)]
 		if !draft.news.isEmpty {
 			parts.append(String.localized("%lld news", arguments: draft.news.count))
@@ -211,8 +247,11 @@ struct RepoMakerView: View {
 	}
 
 	private func _export(_ draft: RepoDraft) {
-		guard let file = RepoMaker.exportFile(for: draft) else {
-			Toast.error(String.localized("Could not create the JSON file."))
+		let file = draft.kind == .jailbreak
+			? RepoMaker.exportJailbreakZip(for: draft)
+			: RepoMaker.exportFile(for: draft)
+		guard let file else {
+			Toast.error(String.localized("Could not create the export file."))
 			return
 		}
 		UIActivityViewController.show(activityItems: [file])
@@ -460,6 +499,66 @@ struct RepoMakerSourcePickerSheet: View {
 					Button(String.localized("Cancel")) { _dismiss() }
 				}
 			}
+		}
+	}
+}
+
+// MARK: - Import a jailbreak source
+
+struct RepoMakerJailbreakImportSheet: View {
+	let onImport: (RepoDraft) -> Void
+
+	@Environment(\.dismiss) private var _dismiss
+	@State private var _input = ""
+	@State private var _isLoading = false
+	@State private var _error: String?
+
+	var body: some View {
+		NBNavigationView(String.localized("Jailbreak Source From URL")) {
+			NBList(String.localized("Jailbreak Source From URL")) {
+				NBSection(String.localized("Source URL")) {
+					TextField(String.localized("https://repo.example.com/"), text: $_input)
+						.keyboardType(.URL)
+						.textInputAutocapitalization(.never)
+						.autocorrectionDisabled()
+					if let _error {
+						Label(_error, systemImage: "exclamationmark.triangle.fill")
+							.foregroundStyle(.red)
+							.font(.wasm(.caption))
+					}
+					Button {
+						Task { await _import() }
+					} label: {
+						HStack {
+							Label(String.localized("Import"), systemImage: "square.and.arrow.down")
+							if _isLoading { Spacer(); ProgressView() }
+						}
+					}
+					.disabled(_isLoading
+						|| _input.trimmingCharacters(in: .whitespaces).isEmpty)
+				} footer: {
+					Text(verbatim: .localized("Release and Packages are copied into an editable jailbreak draft. Packages keep pointing at the original host until you replace their .deb files or links."))
+				}
+			}
+			.toolbar {
+				ToolbarItem(placement: .cancellationAction) {
+					Button(String.localized("Cancel")) { _dismiss() }
+				}
+			}
+		}
+	}
+
+	private func _import() async {
+		_error = nil
+		_isLoading = true
+		defer { _isLoading = false }
+		do {
+			let draft = try await RepoMaker.importJailbreakSource(from: _input)
+			onImport(draft)
+			Toast.success(String.localized("Source imported"), systemImage: "square.and.arrow.down")
+			_dismiss()
+		} catch {
+			_error = error.localizedDescription
 		}
 	}
 }

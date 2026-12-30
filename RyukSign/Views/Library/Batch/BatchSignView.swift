@@ -89,7 +89,7 @@ struct BatchSignView: View {
 					if let uuid = _certificates.first?.uuid { _selectedCertificate = uuid }
 				}) {
 					CertificatesAddView()
-						.presentationDetents([.medium])
+						.adaptiveSheetSizing(phone: [.medium])
 				}
 
 				NBSection(String.localized("Advanced")) {

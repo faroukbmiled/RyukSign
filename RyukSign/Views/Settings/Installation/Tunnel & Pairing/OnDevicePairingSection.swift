@@ -69,7 +69,7 @@ struct OnDevicePairingSection: View {
 		} message: {
 			Text(verbatim: .localized("You'll need to pair again to install with idevice."))
 		}
-		.onChange(of: _pairing.state) { _, state in
+		.onChange(of: _pairing.state) { state in
 			if state == .paired { hasPairingFile = true }
 		}
 	}

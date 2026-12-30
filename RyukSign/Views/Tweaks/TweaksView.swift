@@ -49,6 +49,7 @@ struct TweakLibraryList: View {
 	@State private var _alert: ActiveAlert?
 	@State private var _folderNameField = ""
 	@State private var _openFolder: UUID?
+	@State private var _pullRefresh = HomePullRefreshModel()
 	@Environment(\.horizontalSizeClass) private var _sizeClass
 
 	// Setting state while a menu or alert dismisses drops the presentation.
@@ -130,8 +131,10 @@ struct TweakLibraryList: View {
 				_emptyState
 			} else {
 				TweakList {
+					WasmPullMarker(model: _pullRefresh, space: "wasmSavedTweaksScroll")
 					_listContent
 				}
+				.wasmPullRefresh(model: _pullRefresh, space: "wasmSavedTweaksScroll") { manager.reload() }
 				.navigationTitle(_navTitle)
 				.searchable(text: $_query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: Text(verbatim: .localized("Search tweaks")))
 			}
