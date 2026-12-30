@@ -33,6 +33,12 @@ enum AppExtensionEnumerator {
 		return result
 	}
 
+	static func frameworks(in appBundle: URL) -> [URL] {
+		let directory = appBundle.appendingPathComponent("Frameworks")
+		let contents = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+		return contents.filter { $0.pathExtension.lowercased() == "framework" }
+	}
+
 	static func appexNames(for app: AppInfoPresentable) -> [String] {
 		guard let appBundle = Storage.shared.getAppDirectory(for: app) else { return [] }
 		return appexNames(in: appBundle)

@@ -116,10 +116,11 @@ struct DownloadButtonView: View {
 	@ViewBuilder
 	private func _libraryActions(_ copy: LibraryCopy) -> some View {
 		Button(copy.downloadTitle, systemImage: "arrow.down.circle", action: _download)
-		if let versions = app.versions, versions.count > 1 {
+		let versions = SourceAppActions.versions(of: app)
+		if versions.count > 1 {
 			Menu {
 				ForEach(Array(versions.enumerated()), id: \.offset) { _, version in
-					Button(version.version, systemImage: "arrow.down") { _download(version) }
+					Button(SourceAppActions.title(of: version, in: app), systemImage: "arrow.down") { _download(version) }
 				}
 			} label: {
 				Label(.localized("Previous Versions"), systemImage: "square.and.arrow.down.on.square")

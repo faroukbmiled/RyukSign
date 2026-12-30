@@ -18,17 +18,14 @@ struct LogsHistoryView: View {
 	// MARK: Body
 	var body: some View {
 		let shown = _shown
-		LogConsoleView(entries: shown, showCategory: true, onRefresh: _load)
-			.background(Color(uiColor: LogConsoleView.consoleBackgroundColor))
-			.ignoresSafeArea(edges: .bottom)
+		EdgeToEdge { LogConsoleView(entries: shown, showCategory: true, insets: $0, onRefresh: _load) }
 			.overlay {
 				if shown.isEmpty {
 					Text(_entries.isEmpty ? .localized("No logs yet") : .localized("No Results"))
 						.font(.footnote)
-						.foregroundStyle(.white.opacity(0.35))
+						.foregroundStyle(.secondary)
 				}
 			}
-			.searchable(text: $_search, placement: .navigationBarDrawer(displayMode: .always))
 			.toolbar {
 				NBToolbarMenu(systemImage: "ellipsis", style: .icon, placement: .topBarTrailing) {
 					Button(.localized("Share"), systemImage: "square.and.arrow.up") {
@@ -46,9 +43,7 @@ struct LogsHistoryView: View {
 				}
 			}
 			.onAppear(perform: _load)
-			.toolbarBackground(Color(uiColor: LogConsoleView.consoleBackgroundColor), for: .navigationBar)
-			.toolbarBackground(.visible, for: .navigationBar)
-			.toolbarColorScheme(.dark, for: .navigationBar)
+			.pinnedSearch(text: $_search, prompt: .localized("Search"), hasLargeTitle: false)
 			.navigationTitle(.localized("Activity Logs"))
 			.navigationBarTitleDisplayMode(.inline)
 	}

@@ -18,6 +18,7 @@ struct SourceAppsDetailView: View {
     @Environment(\.dismiss) private var dismiss
 	@State private var _isScreenshotPreviewPresented: Bool = false
 	@State private var _selectedScreenshotIndex: Int = 0
+	@State private var _learnedIcon: URL?
 	
 	var currentDownload: Download? {
 		downloadManager.download(of: app)
@@ -36,7 +37,7 @@ struct SourceAppsDetailView: View {
 			
 			VStack(alignment: .leading, spacing: 10) {
 				HStack(spacing: 10) {
-					if let iconURL = app.iconURL {
+					if let iconURL = _learnedIcon ?? app.iconURL {
 						LazyImage(url: iconURL) { state in
 							if let image = state.image {
 								image.appIconStyle(size: 111, isCircle: false)
@@ -69,7 +70,7 @@ struct SourceAppsDetailView: View {
 							}
 							.layoutPriority(1)
 
-							if let bundleId = app.id {
+							if let bundleId = app.bundleID {
 								Button {
 									AppStoreHelper.openAppStore(for: bundleId) { result in
 										if case .failure(let error) = result {
@@ -134,15 +135,25 @@ struct SourceAppsDetailView: View {
 							date: app.currentDate?.date,
 							description: whatsNewDesc
 						)
-                        if let versions = app.versions {
-                            NavigationLink(
-                                destination: VersionHistoryView(app: app, source: source, versions: versions)
-                                    .navigationTitle(.localized("Version History"))
-                                    .navigationBarTitleDisplayMode(.large)
-                            ) {
-                                Text(.localized("Version History"))
-                            }
-                        }
+						HStack {
+							if app.versions != nil {
+								NavigationLink(.localized("Version History")) {
+									VersionHistoryView(app: app, source: source)
+								}
+							}
+							Spacer()
+							if let page = SourceAppActions.gitHubPage(of: app, in: source) {
+								Button {
+									UIApplication.shared.open(page)
+								} label: {
+									HStack(spacing: 4) {
+										Text(.localized("Open in GitHub"))
+										Image(systemName: "arrow.up.right").font(.caption.bold())
+									}
+								}
+							}
+						}
+						.padding(.top, 2)
 					}
 					
 					Divider()
@@ -203,11 +214,11 @@ struct SourceAppsDetailView: View {
 							_infoRow(title: .localized("Updated"), value: DateFormatter.localizedString(from: date, dateStyle: .medium, timeStyle: .none))
 						}
 
-						if let bundleId = app.id {
-							_infoRow(title: .localized("Identifier"), value: bundleId)
+						if let identifier = app.realIdentifier {
+							_infoRow(title: .localized("Identifier"), value: identifier)
 						}
 
-						if let bundleId = app.id {
+						if let bundleId = app.bundleID {
 							Button {
 								AppStoreHelper.openAppStore(for: bundleId) { result in
 									if case .failure(let error) = result {
@@ -317,6 +328,9 @@ struct SourceAppsDetailView: View {
 					initialIndex: _selectedScreenshotIndex
 				)
 			}
+		}
+		.onReceive(NotificationCenter.default.publisher(for: GitHubAppInfo.didLearn)) { _ in
+			_learnedIcon = app.id.flatMap(GitHubAppInfo.icon)
 		}
 		.onChange(of: appNavigationManager.pendingAppNavigation) { pending in
             // if a new navigation is waiting, pop back so SourceAppsView can handle it

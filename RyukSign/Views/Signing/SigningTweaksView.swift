@@ -15,7 +15,6 @@ struct SigningTweaksView: View {
 	var app: AppInfoPresentable
 	@Binding var options: Options
 
-	/// Non-optional view over `options.tweakInjections`.
 	private var _specs: Binding<[TweakInjectionSpec]> {
 		Binding(
 			get: { options.tweakInjections ?? [] },
@@ -26,24 +25,43 @@ struct SigningTweaksView: View {
 	// MARK: Body
 	var body: some View {
 		NBList(.localized("Tweaks")) {
-			_librarySection
-			_manualSection
-			_defaultsSection
-		}
-		.toolbar {
-			NBToolbarButton(
-				.localized("Add"),
-				systemImage: "plus",
-				style: .icon,
-				placement: .topBarTrailing
+			NBSection(
+				.localized("Tweaks"),
+				secondary: _specs.wrappedValue.isEmpty ? nil : "\(_specs.wrappedValue.count)"
 			) {
-				DocumentPicker.open([.dylib, .deb], multiple: true, folder: .tweaks) { urls in
-					for url in urls {
-						FileManager.default.moveAndStore(url, with: "FeatherTweak") { url in
-							options.injectionFiles.append(url)
-						}
-					}
+				ForEach(_specs) { $spec in
+					_row(spec: $spec)
 				}
+				.onMove { options.tweakInjections?.move(fromOffsets: $0, toOffset: $1) }
+
+				Button {
+					_isLibraryPickerPresenting = true
+				} label: {
+					Label(.localized("Add From Library"), systemImage: "books.vertical")
+				}
+
+				Button(action: _addFiles) {
+					Label(.localized("Add From Files"), systemImage: "folder")
+				}
+			} footer: {
+				Text(.localized("Tap a tweak to choose where it loads. Drag to change the load order."))
+			}
+
+			NBSection(.localized("Defaults")) {
+				SigningOptionsView.picker(
+					.localized("Injection Path"),
+					systemImage: "doc.badge.gearshape",
+					selection: $options.injectPath,
+					values: Options.InjectPath.allCases
+				)
+				SigningOptionsView.picker(
+					.localized("Injection Folder"),
+					systemImage: "folder.badge.gearshape",
+					selection: $options.injectFolder,
+					values: Options.InjectFolder.allCases
+				)
+			} footer: {
+				Text(.localized("For tweaks without custom settings."))
 			}
 		}
 		.sheet(isPresented: $_isLibraryPickerPresenting) {
@@ -51,35 +69,13 @@ struct SigningTweaksView: View {
 				_addFromLibrary(tweak)
 			}
 		}
-		.animation(.smooth, value: options.injectionFiles)
 		.animation(.smooth, value: options.tweakInjections)
 	}
 }
 
-// MARK: - Sections
+// MARK: - Extension: View
 extension SigningTweaksView {
-	@ViewBuilder
-	private var _librarySection: some View {
-		NBSection(
-			.localized("From Library"),
-			secondary: _specs.wrappedValue.isEmpty ? nil : "\(_specs.wrappedValue.count)"
-		) {
-			ForEach(_specs) { $spec in
-				_libraryRow(spec: $spec)
-			}
-
-			Button {
-				_isLibraryPickerPresenting = true
-			} label: {
-				Label(.localized("Add From Library"), systemImage: "books.vertical")
-			}
-		} footer: {
-			Text(.localized("Tweaks pulled in by auto-inject rules. Tap one to choose exactly where it injects."))
-		}
-	}
-
-	@ViewBuilder
-	private func _libraryRow(spec: Binding<TweakInjectionSpec>) -> some View {
+	private func _row(spec: Binding<TweakInjectionSpec>) -> some View {
 		NavigationLink {
 			TweakInjectConfigView(app: app, spec: spec)
 		} label: {
@@ -92,85 +88,38 @@ extension SigningTweaksView {
 				VStack(alignment: .leading, spacing: 2) {
 					Text(spec.wrappedValue.displayName)
 						.lineLimit(1)
-					Text(_specSummary(spec.wrappedValue))
+					Text(_summary(spec.wrappedValue))
 						.font(.caption)
 						.foregroundStyle(.secondary)
+						.lineLimit(1)
 				}
 			}
 		}
 		.swipeActions(edge: .trailing, allowsFullSwipe: true) {
 			Button(role: .destructive) {
-				options.tweakInjections?.removeAll { $0.id == spec.wrappedValue.id }
+				_remove(spec.wrappedValue)
 			} label: {
 				Label(.localized("Remove"), systemImage: "minus.circle")
 			}
 		}
 	}
 
-	@ViewBuilder
-	private var _manualSection: some View {
-		NBSection(.localized("Manual Tweaks")) {
-			if !options.injectionFiles.isEmpty {
-				ForEach(options.injectionFiles, id: \.absoluteString) { tweak in
-					_file(tweak: tweak)
-				}
-			} else {
-				Text(verbatim: .localized("No files chosen. Use + to add one just for this sign."))
-					.font(.footnote)
-					.foregroundColor(.disabled())
-			}
+	private func _addFiles() {
+		DocumentPicker.open([.dylib, .deb], multiple: true, folder: .tweaks) { urls in
+			var config = TweakInjectConfig.default
+			if options.injectIntoExtensions { config.targeting = .all }
 
-			Toggle(isOn: $options.injectIntoExtensions) {
-				Label(.localized("Inject Into Extensions"), systemImage: "syringe")
-			}
-		} footer: {
-			Text(.localized("Files added here apply only to this sign. The toggle injects these manual tweaks into every app extension — library tweaks above use their own per-tweak target instead."))
-		}
-	}
-
-	@ViewBuilder
-	private var _defaultsSection: some View {
-		NBSection(.localized("Defaults")) {
-			SigningOptionsView.picker(
-				.localized("Injection Path"),
-				systemImage: "doc.badge.gearshape",
-				selection: $options.injectPath,
-				values: Options.InjectPath.allCases
-			)
-			SigningOptionsView.picker(
-				.localized("Injection Folder"),
-				systemImage: "folder.badge.gearshape",
-				selection: $options.injectFolder,
-				values: Options.InjectFolder.allCases
-			)
-		} footer: {
-			Text(.localized("Default injection path and folder. Library tweaks set to use custom settings override these."))
-		}
-	}
-
-	@ViewBuilder
-	private func _file(tweak: URL) -> some View {
-		Label(tweak.lastPathComponent, systemImage: "folder.fill")
-			.lineLimit(2)
-			.frame(maxWidth: .infinity, alignment: .leading)
-			.swipeActions(edge: .trailing, allowsFullSwipe: true) {
-				_fileActions(tweak: tweak)
-			}
-			.contextMenu {
-				_fileActions(tweak: tweak)
-			}
-	}
-
-	@ViewBuilder
-	private func _fileActions(tweak: URL) -> some View {
-		Button(role: .destructive) {
-			FileManager.default.deleteStored(tweak) { url in
-				if let index = options.injectionFiles.firstIndex(where: { $0 == url }) {
-					options.injectionFiles.remove(at: index)
+			for url in urls {
+				FileManager.default.moveAndStore(url, with: "FeatherTweak") { url in
+					let file = TweakInjectionFile(
+						fileURL: url,
+						fileName: url.lastPathComponent,
+						fileType: TweakFileType(fileExtension: url.pathExtension),
+						config: config
+					)
+					_specs.wrappedValue.append(TweakInjectionSpec(displayName: file.fileName, isManaged: false, files: [file]))
 				}
 			}
-		} label: {
-			Label(.localized("Delete"), systemImage: "trash")
 		}
 	}
 
@@ -178,29 +127,21 @@ extension SigningTweaksView {
 		guard !(_specs.wrappedValue.contains { $0.id == tweak.id }) else { return }
 		let appex = AppExtensionEnumerator.appexNames(for: app)
 		guard let spec = TweakManager.shared.injectionSpec(for: tweak, availableAppex: appex) else { return }
-		options.tweakInjections = (options.tweakInjections ?? []) + [spec]
+		_specs.wrappedValue.append(spec)
 	}
 
-	private func _specSummary(_ spec: TweakInjectionSpec) -> String {
-		let files = spec.files
-		let fileText = files.count == 1
-			? files.first?.fileName ?? ""
-			: String.localized("%lld files", arguments: files.count)
-		let targetings = Set(files.filter { $0.enabled && $0.fileType.isInjectable }.map { _targetingLabel($0.config.targeting) })
-		guard let target = targetings.first else { return fileText }
-		let targetText = targetings.count == 1 ? target : .localized("mixed targets")
-		return "\(fileText) · \(targetText)"
+	private func _remove(_ spec: TweakInjectionSpec) {
+		_specs.wrappedValue.removeAll { $0.id == spec.id }
+		guard !spec.isManaged else { return }
+		for file in spec.files { FileManager.default.deleteStored(file.fileURL) { _ in } }
 	}
 
-	private func _targetingLabel(_ targeting: ExtensionTargeting) -> String {
-		switch targeting {
-		case .mainOnly: return .localized("Main app only")
-		case .all: return .localized("All extensions")
-		case .selected(let names):
-			return names.isEmpty
-			? .localized("No extensions selected")
-			: .localized("%lld extensions", arguments: names.count)
-		}
+	private func _summary(_ spec: TweakInjectionSpec) -> String {
+		let targets = Set(spec.enabledFiles.filter(\.fileType.isInjectable).map(\.config.targetSummary))
+		return [
+			spec.files.count > 1 ? .localized("%lld files", arguments: spec.files.count) : nil,
+			targets.count > 1 ? .localized("Mixed Targets") : targets.first
+		].compactMap { $0 }.joined(separator: " · ")
 	}
 }
 

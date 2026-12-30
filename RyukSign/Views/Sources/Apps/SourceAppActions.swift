@@ -21,8 +21,9 @@ struct LibraryCopy: Equatable {
 
 @MainActor
 enum SourceAppActions {
+	/// For menus, Version History has all of them
 	static func versions(of app: ASRepository.App) -> [ASRepository.App.Version?] {
-		app.versions.flatMap { $0.isEmpty ? nil : $0.map { Optional($0) } } ?? [nil]
+		app.versions.flatMap { $0.isEmpty ? nil : $0.prefix(20).map { Optional($0) } } ?? [nil]
 	}
 
 	static func title(of version: ASRepository.App.Version?, in app: ASRepository.App) -> String {
@@ -35,6 +36,10 @@ enum SourceAppActions {
 
 	static func copyURL(_ app: ASRepository.App, version: ASRepository.App.Version?) {
 		UIPasteboard.general.string = (version?.downloadURL ?? app.currentDownloadUrl)?.absoluteString
+	}
+
+	static func gitHubPage(of app: ASRepository.App, in repository: ASRepository) -> URL? {
+		GitHubSource(repository)?.page(for: app.id)
 	}
 
 	static func openAppStore(_ bundleID: String) {
@@ -51,13 +56,13 @@ enum SourceAppActions {
 			guard let uuid = item.uuid else { return nil }
 			let origin = origins[uuid]
 			let isSameFile = origin?.downloadURL != nil && origin?.downloadURL == app.currentDownloadUrl
-			let isSameApp = app.id.map { !$0.isEmpty && ($0 == item.originalIdentifier || $0 == item.identifier) } ?? false
+			let isSameApp = app.id.map { !$0.isEmpty && ($0 == item.originalIdentifier || $0 == item.identifier || (app.bundleID == nil && $0 == origin?.appID)) } ?? false
 			guard isSameFile || isSameApp || item.name?.lowercased() == name else { return nil }
 			return LibraryCopy(
 				uuid: uuid,
 				isSigned: item.isSigned,
 				isOffloaded: AppOffload.shared.contains(item),
-				version: origin?.version ?? item.version ?? "",
+				version: AppUpdateChecker.installedVersion(source: origin?.version, bundle: item.version ?? ""),
 				isSameFile: isSameFile
 			)
 		}
@@ -109,9 +114,15 @@ struct SourceAppMenu: View {
 			_collections.toggleFavorite(app, in: repository)
 		}
 
-		if let bundleID = app.id {
+		if let bundleID = app.bundleID {
 			Button(.localized("View on App Store"), systemImage: "bag") {
 				SourceAppActions.openAppStore(bundleID)
+			}
+		}
+
+		if let page = SourceAppActions.gitHubPage(of: app, in: repository) {
+			Button(.localized("Open in GitHub"), systemImage: "arrow.up.forward.app") {
+				UIApplication.shared.open(page)
 			}
 		}
 
@@ -153,7 +164,7 @@ struct SourceAppMenu: View {
 						Label(.localized("Hide App"), systemImage: "eye.slash")
 					}
 				}
-				if let key = updateKey ?? (AppUpdateChecker.shared.libraryKeys.contains(bundleID) ? bundleID : nil) {
+				if let key = updateKey ?? AppUpdateChecker.shared.key(for: app) {
 					let isIgnored = SkippedUpdatesManager.shared.isIgnored(key)
 					Button(
 						isIgnored ? .localized("Resume Updates") : .localized("Ignore Updates"),

@@ -14,16 +14,20 @@ import NimbleExtensions
 struct CertificatesInfoEntitlementView: View {
 	let entitlements: [String: AnyCodable]
 
+	@State private var _query = ""
+
 	// MARK: Body
 	var body: some View {
 		NBList(.localized("Entitlements")) {
-			ForEach(entitlements.keys.sorted(), id: \.self) { key in
+			ForEach(entitlements.keys.filter { $0.matches(search: _query) }.sorted(), id: \.self) { key in
 				if let value = entitlements[key]?.value {
 					CertificatesInfoEntitlementCellView(key: key, value: value)
 				}
 			}
 		}
 		.listStyle(.grouped)
+		.noResults(!_query.isEmpty && !entitlements.keys.contains { $0.matches(search: _query) })
+		.searchable(text: $_query, placement: .navigationBarDrawer(displayMode: .automatic))
 		.toolbar {
 			ToolbarItem(placement: .topBarTrailing) {
 				Menu {

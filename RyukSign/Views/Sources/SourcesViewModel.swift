@@ -40,7 +40,14 @@ final class SourcesViewModel: ObservableObject {
 	}
 
 	@MainActor
+	func refreshGitHubIcons() {
+		sources = sources.mapValues(GitHubAppInfo.applyIcons)
+	}
+
+	@MainActor
 	func reload(_ changed: [AltSource]) async {
+		// A running load may still use the old settings
+		while let running = currentFetchTask { await running.value }
 		for url in changed.compactMap(\.sourceURL) {
 			SourceCache.remove(for: RyukSignAPI.catalogURL(for: url))
 		}
@@ -161,7 +168,7 @@ final class SourcesViewModel: ObservableObject {
 						else {
 							return nil
 						}
-						return (index, hit.date, repo)
+						return (index, hit.date, GitHubAppInfo.applyIcons(to: repo))
 					}
 				}
 
@@ -199,7 +206,7 @@ final class SourcesViewModel: ObservableObject {
 
 					group.addTask {
 						let repo: ASRepository? = await withCheckedContinuation { continuation in
-							service.fetch(from: url, headers: headers, onData: { data in
+							service.fetchSource(from: url, headers: headers, onData: { data in
 								if let cacheURL { SourceCache.store(data, for: cacheURL) }
 							}) { (result: RepositoryDataHandler) in
 								switch result {
@@ -228,7 +235,7 @@ final class SourcesViewModel: ObservableObject {
 				}
 			}
 
-			self.sources = working
+			self.sources = working.mapValues(GitHubAppInfo.applyIcons)
 		}
 
 		Logger.misc.info("fetchSources DONE: \(working.count, privacy: .public)/\(items.count, privacy: .public) loaded")

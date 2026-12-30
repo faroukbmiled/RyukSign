@@ -34,6 +34,9 @@ int RSBRefuse(void);
 /// System libraries call each other directly on devices, interposing only sees the app's own calls
 IMP RSBHook(const char *cls, SEL selector, IMP replacement);
 
+/// Only a kernel address leak needs apps to write this one themselves
+bool RSBIsLeakAttribute(const char *name);
+
 /// `/private/var` and `/var` are the same place
 const char *RSBSkipPrivate(const char *path);
 

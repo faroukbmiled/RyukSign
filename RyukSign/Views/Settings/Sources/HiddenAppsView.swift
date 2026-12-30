@@ -15,6 +15,7 @@ struct HiddenAppsView: View {
 	@State private var _sourceNames: [String: String] = [:]
 	@State private var _isAdding = false
 	@State private var _bundleID = ""
+	@State private var _query = ""
 
 	private struct Entry: Identifiable {
 		let key: String
@@ -36,6 +37,7 @@ struct HiddenAppsView: View {
 				? Entry(key: key, bundleID: parts[1], source: parts[0])
 				: Entry(key: key, bundleID: key, source: nil)
 		}
+		.filter { _name($0).matches(search: _query) || $0.bundleID.matches(search: _query) }
 		let grouped = Dictionary(grouping: entries, by: \.source)
 		return grouped
 			.map { source, entries in
@@ -69,6 +71,8 @@ struct HiddenAppsView: View {
 				}
 			}
 		}
+		.searchable(text: $_query, placement: .navigationBarDrawer(displayMode: .automatic))
+		.noResults(!_query.isEmpty && _sections.isEmpty)
 		.overlay {
 			if _collections.hiddenApps.isEmpty {
 				NBContentUnavailable(

@@ -1,0 +1,95 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "NSLocalNetworkUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يستخدم RyukSign الشبكة المحلية لإقران هذا الجهاز ومشاركة الملفات عبر Web Manager."
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RyukSign používá místní síť ke spárování tohoto zařízení a ke sdílení souborů přes Web Manager."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RyukSign nutzt das lokale Netzwerk, um dieses Gerät zu koppeln und Dateien über Web Manager zu teilen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RyukSign uses the local network to pair this device and to share files with Web Manager."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RyukSign usa la red local para emparejar este dispositivo y compartir archivos con Web Manager."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RyukSign utilise le réseau local pour jumeler cet appareil et partager des fichiers avec Web Manager."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RyukSign memakai jaringan lokal untuk memasangkan perangkat ini dan berbagi file dengan Web Manager."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RyukSign usa la rete locale per abbinare questo dispositivo e condividere file con Web Manager."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RyukSignは、このデバイスのペアリングとWeb Managerでのファイル共有にローカルネットワークを使用します。"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RyukSign używa sieci lokalnej, aby sparować to urządzenie i udostępniać pliki przez Web Manager."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RyukSign использует локальную сеть для сопряжения этого устройства и обмена файлами через Web Manager."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RyukSign, bu cihazı eşleştirmek ve Web Manager ile dosya paylaşmak için yerel ağı kullanır."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RyukSign dùng mạng cục bộ để ghép nối thiết bị này và chia sẻ tệp qua Web Manager."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RyukSign 使用本地网络来配对此设备，并通过 Web Manager 共享文件。"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

@@ -13,6 +13,7 @@ import Zsign
 struct CertificatesInfoView: View {
 	@Environment(\.dismiss) var dismiss
 	@State var data: Certificate?
+	@State private var _profiles: [ProvisioningProfile] = []
 	
 	var cert: CertificatePair
 	
@@ -31,6 +32,7 @@ struct CertificatesInfoView: View {
 				if let data {
 					_infoSection(data: data)
 					_entitlementsSection(data: data)
+					_profilesSection()
 					_miscSection(data: data)
 				}
 				
@@ -46,6 +48,7 @@ struct CertificatesInfoView: View {
 		}
 		.onAppear {
 			data = Storage.shared.getProvisionFileDecoded(for: cert)
+			_profiles = Storage.shared.extraProfiles(for: cert)
 		}
     }
 }
@@ -58,6 +61,7 @@ extension CertificatesInfoView {
 			_info(.localized("Name"), description: data.Name)
 			_info(.localized("AppID Name"), description: data.AppIDName)
 			_info(.localized("Team Name"), description: data.TeamName)
+			_info(.localized("Type"), description: data.type)
 		}
 		
 		Section {
@@ -76,13 +80,59 @@ extension CertificatesInfoView {
 	private func _entitlementsSection(data: Certificate) -> some View {
 		if let entitlements = data.Entitlements {
 			Section {
-				NavigationLink(.localized("View Entitlements")) {
-					CertificatesInfoEntitlementView(entitlements: entitlements)
+				NavigationLink(.localized("Capabilities")) {
+					CertificateCapabilitiesView(entitlements: entitlements)
 				}
 			}
 		}
 	}
 	
+	private func _profilesSection() -> some View {
+		NBSection(.localized("Extra Profiles")) {
+			ForEach(_profiles) { profile in
+				NavigationLink {
+					CertificateCapabilitiesView(entitlements: profile.certificate.Entitlements ?? [:])
+				} label: {
+					let expiration = profile.certificate.ExpirationDate.expirationInfo()
+					HStack {
+						VStack(alignment: .leading, spacing: 2) {
+							Text(profile.appID)
+								.truncationMode(.middle)
+							Text(profile.certificate.Name)
+								.font(.caption)
+								.foregroundStyle(.secondary)
+						}
+						Spacer()
+						Text(expiration.formatted)
+							.foregroundStyle(expiration.color)
+					}
+					.lineLimit(1)
+				}
+			}
+			.onDelete { offsets in
+				for index in offsets { try? FileManager.default.removeItem(at: _profiles[index].url) }
+				_profiles.remove(atOffsets: offsets)
+			}
+
+			Button(.localized("Add Profile"), systemImage: "plus", action: _addProfiles)
+		} footer: {
+			Text(.localized("Apps and extensions are signed with the profile that matches their identifier best."))
+		}
+	}
+
+	private func _addProfiles() {
+		DocumentPicker.open([.mobileProvision], multiple: true, folder: .certificates) { urls in
+			for url in urls {
+				do {
+					try Storage.shared.addProfile(url, to: cert)
+				} catch {
+					Toast.error(error.localizedDescription)
+				}
+			}
+			_profiles = Storage.shared.extraProfiles(for: cert)
+		}
+	}
+
 	@ViewBuilder
 	private func _miscSection(data: Certificate) -> some View {
 		NBSection(.localized("Misc")) {
@@ -93,7 +143,11 @@ extension CertificatesInfoView {
 			}
 			
 			if let devices = data.ProvisionedDevices {
-				_disclosure(.localized("Provisioned Devices"), keys: devices)
+				NavigationLink {
+					_DeviceList(devices: devices)
+				} label: {
+					LabeledContent(.localized("Provisioned Devices"), value: "\(devices.count)")
+				}
 			}
 			
 			_disclosure(.localized("Team Identifiers"), keys: data.TeamIdentifier)
@@ -121,5 +175,22 @@ extension CertificatesInfoView {
 					.copyableText(key)
 			}
 		}
+	}
+}
+
+private struct _DeviceList: View {
+	let devices: [String]
+
+	@State private var _query = ""
+
+	var body: some View {
+		NBList(.localized("Provisioned Devices"), displayMode: .inline) {
+			ForEach(devices.filter { $0.matches(search: _query) }, id: \.self) { device in
+				Text(device)
+					.font(.footnote.monospaced())
+					.copyableText(device)
+			}
+		}
+		.searchable(text: $_query, placement: .navigationBarDrawer(displayMode: .always))
 	}
 }

@@ -7,6 +7,7 @@
 
 import Foundation
 import Combine
+import Network
 import UIKit
 import UserNotifications
 import BackgroundTasks
@@ -41,7 +42,11 @@ class DownloadManager: NSObject, ObservableObject {
 	}
 
 	var hasUnfinishedWork: Bool {
-		downloads.contains { $0.isActive || $0.isImporting || $0.isSigning || ($0.progress > 0 && $0.progress < 1.0) }
+		downloads.contains {
+			$0.isActive || $0.isImporting || $0.isSigning
+				|| ($0.progress > 0 && $0.progress < 1.0)
+				|| ($0.isPaused && !$0.isPausedByUser)
+		}
 	}
 
 	var _backgroundSession: URLSession!
@@ -55,6 +60,7 @@ class DownloadManager: NSObject, ObservableObject {
 	private var _pausedSince: Date?
 	private var importObservers: [String: AnyCancellable] = [:]
 	private var unfinishedObserver: AnyCancellable?
+	private let _network = NWPathMonitor()
 	var progressUpdateTimer: Timer?
 
 	// `Any?` so the property carries no availability requirement (ActivityKit is 16.1+, app deploys to 16.0).
@@ -133,6 +139,11 @@ class DownloadManager: NSObject, ObservableObject {
 			.dropFirst()
 			.receive(on: DispatchQueue.main)
 			.sink { [weak self] _ in self?.saveUnfinished() }
+
+		_network.pathUpdateHandler = { [weak self] path in
+			if path.status == .satisfied { self?.resumeAllDownloads(byUser: false) }
+		}
+		_network.start(queue: .main)
 
 		NotificationCenter.default.addObserver(
 			self,
@@ -383,7 +394,8 @@ class DownloadManager: NSObject, ObservableObject {
 	}
 	
 	func saveResumeData(for download: Download) {
-		guard let resumeData = download.resumeData else { return }
+		// It contains the request, token included
+		guard !GitHubToken.covers(download.url), let resumeData = download.resumeData else { return }
 		
 		try? resumeData.write(to: resumeDataURL(for: download))
 	}
@@ -549,9 +561,10 @@ class DownloadManager: NSObject, ObservableObject {
 
 		// Auth headers for premium sources.
 		RyukSignAPI.applyAuthHeaders(to: &request)
+		GitHubToken.authorize(&request)
 		request.setValue(UserAgentSettings.value(forSource: origin?.source), forHTTPHeaderField: "User-Agent")
 
-		let resumeData = resumes ? loadResumeData(for: download) : nil
+		let resumeData = resumes && !GitHubToken.covers(url) ? loadResumeData(for: download) : nil
 		removeResumeData(for: download)
 
 		let task = resumeData.map(session.downloadTask(withResumeData:)) ?? session.downloadTask(with: request)
@@ -630,15 +643,17 @@ class DownloadManager: NSObject, ObservableObject {
 		return download
 	}
 	
-	func resumeDownload(_ download: Download) {
+	func resumeDownload(_ download: Download, isRetry: Bool = false) {
 		download.isPausedByUser = false
+		if !isRetry { download.retries = 0 }
 		if download.resumeData == nil {
 			download.resumeData = loadResumeData(for: download)
 		}
 		
 		let session = isAppInBackground ? _backgroundSession : _foregroundSession
 		
-		if let resumeData = download.resumeData {
+		// The links GitHub redirects these to expire within minutes
+		if let resumeData = download.resumeData, !GitHubToken.covers(download.url) {
 			let task = session!.downloadTask(withResumeData: resumeData)
 			download.task = task
 			task.taskDescription = download.id
@@ -649,6 +664,7 @@ class DownloadManager: NSObject, ObservableObject {
 			let url = download.task?.originalRequest?.url ?? download.url
 			var request = URLRequest(url: url)
 			RyukSignAPI.applyAuthHeaders(to: &request)
+			GitHubToken.authorize(&request)
 			request.setValue(UserAgentSettings.value(forSource: download.origin?.source), forHTTPHeaderField: "User-Agent")
 			let task = session!.downloadTask(with: request)
 			download.task = task
@@ -853,6 +869,9 @@ class DownloadManager: NSObject, ObservableObject {
 		endImport(for: download)
 		removeResumeData(for: download)
 		record(download, outcome: error == nil ? outcome : .failed, error: error, app: app)
+		if let app, let id = download.origin?.appID {
+			MainActor.assumeIsolated { GitHubAppInfo.learn(from: app, for: id) }
+		}
 
 		// Drop from activity tracking only once archiving completes (not on download finish).
 		if error == nil {

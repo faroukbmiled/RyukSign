@@ -69,7 +69,12 @@ struct AppearanceView: View {
 			}
 
 			Section {
-				NavigationLink(.localized("Menu Items"), destination: MenuActionsView())
+				NavigationLink(destination: MenuActionsView()) {
+					HStack(spacing: 8) {
+						Text(.localized("Menu Items"))
+						NewTag(.appearance)
+					}
+				}
 				.settingsAnchor(.localized("Menu Items"))
 			} footer: {
 				Text(.localized("Choose which extra items show when you hold an app or tweak."))

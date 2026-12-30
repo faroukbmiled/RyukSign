@@ -41,6 +41,19 @@ struct EscapeRule: Identifiable, Hashable {
 		isWeak: true
 	)
 
+	static let kernel = EscapeRule(
+		id: "kernel",
+		title: .localized("Can Attack the Kernel"),
+		exploits: "Terminus",
+		needles: [
+			_join("", "ANEClient"),
+			_join("", "ANEDeviceController"),
+			_join("", "ANEProgramIOSurfacesMapper"),
+			_path("AppleNeuralEngine.framework", "AppleNeuralEngine"),
+			["kernel", "cache"].joined()
+		]
+	)
+
 	/// __mac_syscall, fsgetpath, openbyid_np
 	static let sandboxSyscallNumbers: [Int: String] = [
 		381: _join("", "", "mac", "syscall"),
@@ -105,6 +118,7 @@ struct EscapeRule: Identifiable, Hashable {
 			exploits: "pathleak, bad_query",
 			needles: [["fs", "getpath"].joined(), _join("openbyid", "np")]
 		),
+		kernel,
 		EscapeRule(
 			id: "paths",
 			title: .localized("Mentions App Data Paths"),
@@ -134,7 +148,7 @@ struct EscapeFingerprint: Hashable, Codable {
 
 struct EscapeBinaryReport: Identifiable {
 	enum Kind {
-		case app, appExtension, framework, library, helper, disguised
+		case app, appExtension, framework, library, helper, disguised, engineModel
 	}
 
 	var id: String { path }

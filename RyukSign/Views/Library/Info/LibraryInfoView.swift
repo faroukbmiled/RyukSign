@@ -104,9 +104,11 @@ extension LibraryInfoView {
 	private func _certSection(for app: AppInfoPresentable) -> some View {
 		if let cert = Storage.shared.getCertificate(from: app) {
 			NBSection(.localized("Certificate")) {
-				CertificatesCellView(
-					cert: cert
-				)
+				AppCapabilitiesRows(app: app, certificate: cert) {
+					CertificatesCellView(
+						cert: cert
+					)
+				}
 			}
 		}
 	}

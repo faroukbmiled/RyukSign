@@ -66,6 +66,7 @@ struct SourcesAddView: View {
 	@State private var _isSavingSource = false
 	@State private var _sourceURL = ""
 	@State private var _userAgent: String?
+	@ObservedObject private var _gitHubTokens = GitHubTokens.shared
 	@State private var _showRyukErrorAlert = false
 
 	// MARK: Body
@@ -73,6 +74,7 @@ struct SourcesAddView: View {
 		NBNavigationView(.localized("Add Source"), displayMode: .inline) {
 			formContent
 				.toolbar { toolbarContent }
+				.animation(.default, value: GitHubSource(text: _sourceURL) != nil)
 				.animation(.default, value: _filteredRecommendedSourcesData.map { $0.data.id ?? "" })
 				.alert("Failed to Load Ryuk Repos", isPresented: $_showRyukErrorAlert) {
 					Button("OK", role: .cancel) { }
@@ -128,9 +130,23 @@ struct SourcesAddView: View {
 	@ViewBuilder
 	var sourceURLSection: some View {
 		NBSection(.localized("Source URL")) {
-			TextField(.localized("Enter Source URL"), text: $_sourceURL)
+			TextField(.localized("AltStore or GitHub URL"), text: $_sourceURL)
 				.keyboardType(.URL)
 				.textInputAutocapitalization(.never)
+			if let gitHub = GitHubSource(text: _sourceURL) {
+				Toggle(.localized("Pre-releases"), isOn: _binding(\.prereleases, of: gitHub))
+				Toggle(.localized("Nightly Builds"), isOn: _binding(\.nightlies, of: gitHub))
+					.disabled(_gitHubTokens.all.isEmpty)
+				if _gitHubTokens.all.count > 1 {
+					GitHubTokenPicker(source: gitHub.id) { Text(.localized("GitHub Token")) }
+				} else {
+					NavigationLink {
+						GitHubTokensView()
+					} label: {
+						LabeledContent(.localized("GitHub Token"), value: _gitHubTokens.all.first?.name ?? .localized("None"))
+					}
+				}
+			}
 			NavigationLink {
 				Form {
 					UserAgentOverrideSections(value: $_userAgent)
@@ -140,8 +156,23 @@ struct SourcesAddView: View {
 				LabeledContent(String.localized("User-Agent"), value: _userAgent == nil ? String.localized("Default") : .localized("Custom"))
 			}
 		} footer: {
-			Text((try? AttributedString(markdown: .localized("The only supported repositories are AltStore repositories.") + " [\(String.localized("Learn more about how to setup a repository..."))](https://faq.altstore.io/developers/make-a-source)")) ?? AttributedString())
+			if GitHubSource(text: _sourceURL) != nil {
+				Text(.localized("Nightly builds come from GitHub Actions. They and private repositories need a token."))
+			} else {
+				Text((try? AttributedString(markdown: .localized("Add an AltStore repository, or a GitHub repository with IPAs in its releases.") + " [\(String.localized("Learn more about how to setup a repository..."))](https://faq.altstore.io/developers/make-a-source)")) ?? AttributedString())
+			}
 		}
+	}
+
+	private func _binding(_ option: WritableKeyPath<GitHubSource, Bool>, of gitHub: GitHubSource) -> Binding<Bool> {
+		Binding(
+			get: { gitHub[keyPath: option] },
+			set: { isOn in
+				var gitHub = gitHub
+				gitHub[keyPath: option] = isOn
+				_sourceURL = gitHub.url.absoluteString
+			}
+		)
 	}
 
 	@ViewBuilder

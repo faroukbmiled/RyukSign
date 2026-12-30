@@ -24,14 +24,19 @@ RSB_PRIVATE kern_return_t bootstrap_look_up(mach_port_t bp, const char *name, ma
 RSB_PRIVATE kern_return_t bootstrap_look_up2(mach_port_t bp, const char *name, mach_port_t *sp, pid_t pid, uint64_t flags);
 RSB_PRIVATE kern_return_t bootstrap_look_up3(mach_port_t bp, const char *name, mach_port_t *sp, pid_t pid, const void *instance, uint64_t flags);
 
-static const char *const kBlockedServices[] = {
-	"com.apple.siri.VoiceShortcuts.xpc", // hotd0g
+static const struct {
+	const char *name;
+	bool allowsSystem;
+} kBlockedServices[] = {
+	{ "com.apple.siri.VoiceShortcuts.xpc", false }, // hotd0g
+	{ "com.apple.appleneuralengine", true }, // Terminus
+	{ "com.apple.appleneuralengine.private", true },
 };
 
-static bool RSBServiceBlocked(const char *name) {
+static bool RSBServiceBlocked(const char *name, const void *caller) {
 	if (!name) return false;
 	for (size_t i = 0; i < sizeof(kBlockedServices) / sizeof(*kBlockedServices); i++) {
-		if (strcmp(name, kBlockedServices[i]) == 0) {
+		if (strcmp(name, kBlockedServices[i].name) == 0 && (!kBlockedServices[i].allowsSystem || RSBIsAppCode(caller))) {
 			RSBLog("refused service %{public}s", name);
 			return true;
 		}
@@ -40,28 +45,28 @@ static bool RSBServiceBlocked(const char *name) {
 }
 
 static xpc_connection_t RSBCreateMachService(const char *name, dispatch_queue_t queue, uint64_t flags) {
-	return RSBMachService(RSBServiceBlocked(name) ? RSB_DECOY_SERVICE : name, queue, flags);
+	return RSBMachService(RSBServiceBlocked(name, RSBCaller()) ? RSB_DECOY_SERVICE : name, queue, flags);
 }
 
 static kern_return_t RSBLookUp(mach_port_t bp, const char *name, mach_port_t *sp) {
-	if (RSBServiceBlocked(name)) return BOOTSTRAP_UNKNOWN_SERVICE;
+	if (RSBServiceBlocked(name, RSBCaller())) return BOOTSTRAP_UNKNOWN_SERVICE;
 	return bootstrap_look_up(bp, name, sp);
 }
 
 static kern_return_t RSBLookUp2(mach_port_t bp, const char *name, mach_port_t *sp, pid_t pid, uint64_t flags) {
-	if (RSBServiceBlocked(name)) return BOOTSTRAP_UNKNOWN_SERVICE;
+	if (RSBServiceBlocked(name, RSBCaller())) return BOOTSTRAP_UNKNOWN_SERVICE;
 	return bootstrap_look_up2(bp, name, sp, pid, flags);
 }
 
 static kern_return_t RSBLookUp3(mach_port_t bp, const char *name, mach_port_t *sp, pid_t pid, const void *instance, uint64_t flags) {
-	if (RSBServiceBlocked(name)) return BOOTSTRAP_UNKNOWN_SERVICE;
+	if (RSBServiceBlocked(name, RSBCaller())) return BOOTSTRAP_UNKNOWN_SERVICE;
 	return bootstrap_look_up3(bp, name, sp, pid, instance, flags);
 }
 
 static id (*RSBOriginalInit)(id, SEL, NSString *, NSUInteger);
 
 static id RSBInitWithMachService(id self, SEL _cmd, NSString *name, NSUInteger options) {
-	return RSBOriginalInit(self, _cmd, RSBServiceBlocked(name.UTF8String) ? @RSB_DECOY_SERVICE : name, options);
+	return RSBOriginalInit(self, _cmd, RSBServiceBlocked(name.UTF8String, RSBCaller()) ? @RSB_DECOY_SERVICE : name, options);
 }
 
 __attribute__((constructor))

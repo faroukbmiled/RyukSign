@@ -20,7 +20,7 @@ struct TweakDetailView: View {
 	@State private var _isPickingFromLibrary = false
 	@State private var _newBundleId = ""
 	@State private var _expandedComponents: Set<UUID> = []
-	@AppStorage(MenuAction.hiddenKey) private var _hiddenActions = ""
+	@AppStorage(MenuAction.changedKey) private var _changedActions = ""
 
 
 	// MARK: Body
@@ -192,7 +192,7 @@ extension TweakDetailView {
 			} label: {
 				Label(.localized("Save to Files"), systemImage: "folder")
 			}
-			if MenuAction.scanTweak.isShown(in: _hiddenActions) {
+			if MenuAction.scanTweak.isShown(in: _changedActions) {
 				Button {
 					_scan(version)
 				} label: {
@@ -236,8 +236,7 @@ extension TweakDetailView {
 				}
 				if component.config != nil {
 					TweakConfigFields(
-						config: _componentConfig(tweak: tweak, version: version, component: component),
-						availableExtensions: nil
+						config: _componentConfig(tweak: tweak, version: version, component: component)
 					)
 				}
 			}
@@ -378,8 +377,7 @@ extension TweakDetailView {
 				config: Binding(
 					get: { tweak.config },
 					set: { v in manager.mutate(tweakId) { $0.config = v } }
-				),
-				availableExtensions: nil
+				)
 			)
 		} footer: {
 			Text(.localized("Used by every file above that doesn't have its own custom settings. Pick the injection path, folder, and which app extensions to inject into."))

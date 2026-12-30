@@ -36,6 +36,8 @@ public struct ASRepository: Sendable, Decodable, Hashable, Identifiable {
 	public var featuredApps: [App.ID]?
 	public var news: [News]?
 
+	public var hasOlderVersions: Bool
+
 	public init(from decoder: any Decoder) throws {
 		let container = try decoder.container(keyedBy: CodingKeys.self)
 		self.id = try container.decodeIfPresent(String.self, forKey: .id)
@@ -97,6 +99,7 @@ public struct ASRepository: Sendable, Decodable, Hashable, Identifiable {
 		self.featuredApps =
 			try container.decodeIfPresent([App.ID].self, forKey: .featuredApps) ?? []
 		self.news = try container.decodeIfPresent([News].self, forKey: .news) ?? []
+		self.hasOlderVersions = (try? container.decodeIfPresent(Bool.self, forKey: .hasOlderVersions)) ?? false
 	}
 
 	public enum CodingKeys: String, CodingKey {
@@ -112,7 +115,8 @@ public struct ASRepository: Sendable, Decodable, Hashable, Identifiable {
 			 tintColor,
 			 apps,
 			 featuredApps,
-			 news
+			 news,
+			 hasOlderVersions
 	}
 	
 	public var currentIconURL: URL? {

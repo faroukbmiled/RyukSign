@@ -11,29 +11,23 @@ import UIKit
 // MARK: - Representable
 // Plain text console, not a row-based list - no cell reuse or insert animations to race.
 struct LogConsoleView: UIViewRepresentable {
-	// .console: fixed dark surface regardless of system appearance. .transparent: no background, adaptive text.
-	enum Style: Equatable { case console, transparent }
-
-	static let consoleBackgroundColor = UIColor(white: 0.095, alpha: 1)
-
 	let entries: [LogEntry]
 	var showCategory = false
-	var style: Style = .console
+	var insets: EdgeInsets?
 	var onRefresh: (() -> Void)?
 
 	func makeUIView(context: Context) -> UITextView {
 		let textView = UITextView()
 		textView.isEditable = false
-		textView.backgroundColor = style == .console ? Self.consoleBackgroundColor : .clear
+		textView.backgroundColor = .clear
 		textView.alwaysBounceVertical = true
 		textView.textContainerInset = UIEdgeInsets(top: 14, left: 14, bottom: 14, right: 14)
 		textView.textContainer.lineFragmentPadding = 0
 		textView.dataDetectorTypes = []
-		textView.indicatorStyle = style == .console ? .white : .default
+		if insets != nil { textView.contentInsetAdjustmentBehavior = .never }
 
 		if onRefresh != nil {
 			let control = UIRefreshControl()
-			if style == .console { control.tintColor = .white }
 			control.addTarget(context.coordinator, action: #selector(Coordinator.refresh), for: .valueChanged)
 			textView.refreshControl = control
 		}
@@ -43,7 +37,8 @@ struct LogConsoleView: UIViewRepresentable {
 
 	func updateUIView(_ textView: UITextView, context: Context) {
 		context.coordinator.onRefresh = onRefresh
-		context.coordinator.apply(entries, showCategory: showCategory, style: style, to: textView)
+		if let insets { textView.setInsets(insets) }
+		context.coordinator.apply(entries, showCategory: showCategory, to: textView)
 	}
 
 	func makeCoordinator() -> Coordinator { Coordinator() }
@@ -56,25 +51,21 @@ extension LogConsoleView {
 
 		private var _shown: [LogEntry] = []
 		private var _showCategory = false
-		private var _style: Style = .console
 
-		func apply(_ entries: [LogEntry], showCategory: Bool, style: Style, to textView: UITextView) {
+		func apply(_ entries: [LogEntry], showCategory: Bool, to textView: UITextView) {
 			textView.refreshControl?.endRefreshing()
 
 			guard
 				!entries.elementsEqual(_shown, by: { $0.id == $1.id })
 					|| showCategory != _showCategory
-					|| style != _style
 			else { return }
 
-			let sameContext = showCategory == _showCategory && style == _style
-			let prepended = sameContext ? _prependedCount(previous: _shown, newEntries: entries) : nil
+			let prepended = showCategory == _showCategory ? _prependedCount(previous: _shown, newEntries: entries) : nil
 			_showCategory = showCategory
-			_style = style
 
 			guard let prepended, prepended > 0 else {
 				_shown = entries
-				textView.textStorage.setAttributedString(Self._text(for: entries, showCategory: showCategory, style: style))
+				textView.textStorage.setAttributedString(Self._text(for: entries, showCategory: showCategory))
 				textView.setContentOffset(CGPoint(x: 0, y: -textView.adjustedContentInset.top), animated: false)
 				return
 			}
@@ -83,7 +74,7 @@ extension LogConsoleView {
 			let heightBefore = textView.contentSize.height
 			_shown = entries
 
-			textView.textStorage.insert(Self._text(for: entries.prefix(prepended), showCategory: showCategory, style: style), at: 0)
+			textView.textStorage.insert(Self._text(for: entries.prefix(prepended), showCategory: showCategory), at: 0)
 			textView.layoutIfNeeded()
 
 			if pinnedToTop {
@@ -106,9 +97,9 @@ extension LogConsoleView {
 			return insertedCount
 		}
 
-		private static func _text(for entries: some Sequence<LogEntry>, showCategory: Bool, style: Style) -> NSAttributedString {
+		private static func _text(for entries: some Sequence<LogEntry>, showCategory: Bool) -> NSAttributedString {
 			let result = NSMutableAttributedString()
-			for entry in entries { result.append(_line(for: entry, showCategory: showCategory, style: style)) }
+			for entry in entries { result.append(_line(for: entry, showCategory: showCategory)) }
 			return result
 		}
 
@@ -118,35 +109,12 @@ extension LogConsoleView {
 			.scaledFont(for: .monospacedSystemFont(ofSize: 11, weight: .bold))
 		private static let _detailIndent: CGFloat = 18
 
-		private struct _Palette {
-			let info, dim, meta, success, error: UIColor
-		}
-
-		private static let _consolePalette = _Palette(
-			info: UIColor(red: 0.90, green: 0.91, blue: 0.96, alpha: 1),
-			dim: UIColor(red: 0.62, green: 0.65, blue: 0.72, alpha: 1),
-			meta: UIColor(red: 0.56, green: 0.60, blue: 0.72, alpha: 1),
-			success: UIColor(red: 0.34, green: 0.86, blue: 0.60, alpha: 1),
-			error: UIColor(red: 1.00, green: 0.45, blue: 0.47, alpha: 1)
-		)
-		private static let _transparentPalette = _Palette(
-			info: .label,
-			dim: _consolePalette.dim,
-			meta: .secondaryLabel,
-			success: .systemGreen,
-			error: .systemRed
-		)
-
-		private static func _palette(for style: Style) -> _Palette {
-			style == .console ? _consolePalette : _transparentPalette
-		}
-
-		private static func _textColor(for kind: LogKind, palette: _Palette) -> UIColor {
+		private static func _textColor(for kind: LogKind) -> UIColor {
 			switch kind {
-			case .info: palette.info
-			case .success: palette.success
-			case .error: palette.error
-			case .detail: palette.dim
+			case .info: .label
+			case .success: .systemGreen
+			case .error: .systemRed
+			case .detail: .secondaryLabel
 			}
 		}
 
@@ -160,8 +128,7 @@ extension LogConsoleView {
 			return bracketed.padding(toLength: _tagWidth, withPad: " ", startingAt: 0)
 		}
 
-		private static func _line(for entry: LogEntry, showCategory: Bool, style: Style) -> NSAttributedString {
-			let palette = _palette(for: style)
+		private static func _line(for entry: LogEntry, showCategory: Bool) -> NSAttributedString {
 			let block = NSMutableAttributedString()
 			let hasMeta = entry.kind != .detail
 
@@ -172,7 +139,7 @@ extension LogConsoleView {
 				dateParagraph.paragraphSpacing = 3
 				block.append(NSAttributedString(
 					string: LogFormat.string(date) + "\n",
-					attributes: [.font: _metaFont, .foregroundColor: palette.meta, .paragraphStyle: dateParagraph]
+					attributes: [.font: _metaFont, .foregroundColor: UIColor.secondaryLabel, .paragraphStyle: dateParagraph]
 				))
 			}
 
@@ -186,7 +153,7 @@ extension LogConsoleView {
 
 			line.append(NSAttributedString(
 				string: entry.message + "\n",
-				attributes: [.font: _font, .foregroundColor: _textColor(for: entry.kind, palette: palette)]
+				attributes: [.font: _font, .foregroundColor: _textColor(for: entry.kind)]
 			))
 
 			let indent = entry.kind == .detail ? _detailIndent : (showCategory ? _tagIndent : 0)

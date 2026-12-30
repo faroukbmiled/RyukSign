@@ -63,7 +63,7 @@ final class AppUpdateChecker: ObservableObject {
 	@Published private(set) var updates: [AppUpdate] = []
 	@Published private(set) var pins: [String: AppOrigin]
 
-	private(set) var libraryKeys: Set<String> = []
+	private var _libraryKeys: Set<String> = []
 	private var _byLibraryUUID: [String: AppUpdate] = [:]
 	private var _sourceIDs: [String: String] = [:]
 	private var _didPrune = false
@@ -105,6 +105,10 @@ final class AppUpdateChecker: ObservableObject {
 
 	func updates(in sourceIDs: Set<String>) -> [AppUpdate] {
 		updates.compactMap { $0.scoped(to: sourceIDs) }
+	}
+
+	func key(for app: ASRepository.App) -> String? {
+		[app.id, app.realIdentifier].compactMap { $0 }.first(where: _libraryKeys.contains)
 	}
 
 	func libraryApp(for update: AppUpdate) -> AppInfoPresentable? {
@@ -181,7 +185,7 @@ final class AppUpdateChecker: ObservableObject {
 			guard !Task.isCancelled else { return }
 
 			_sourceIDs = result.sourceIDs
-			libraryKeys = result.libraryKeys
+			_libraryKeys = result.libraryKeys
 			_byLibraryUUID = result.updates.reduce(into: [:]) { map, update in
 				for uuid in update.libraryUUIDs { map[uuid] = update }
 			}
@@ -213,16 +217,19 @@ final class AppUpdateChecker: ObservableObject {
 		init?(_ app: AppInfoPresentable, origins: [String: AppOrigin]) {
 			guard
 				let uuid = app.uuid,
-				let key = app.originalIdentifier ?? app.identifier, !key.isEmpty,
+				let identifier = app.originalIdentifier ?? app.identifier, !identifier.isEmpty,
 				let version = app.version
 			else {
 				return nil
 			}
+			let origin = origins[uuid]
+			let appID = origin?.appID ?? ""
 			self.uuid = uuid
-			self.key = key
-			self.name = app.name ?? key
+			// Nightly builds count in dates, so they only compare with each other
+			self.key = GitHubSource.isNightly(appID) ? appID : identifier
+			self.name = app.name ?? identifier
 			self.version = version
-			self.origin = origins[uuid]
+			self.origin = origin
 		}
 	}
 
@@ -326,7 +333,16 @@ final class AppUpdateChecker: ObservableObject {
 			let b = i < rhs.count ? rhs[i] : 0
 			if a != b { return a > b }
 		}
-		return false
+		return _prerelease(old).lexicographicallyPrecedes(_prerelease(new))
+	}
+
+	/// "5.0b6" comes after "5.0b5" and before "5.0"
+	nonisolated private static func _prerelease(_ version: String) -> [Int] {
+		let suffix = #"(?i)^[^0-9]*[0-9.]+[-_ ]?(alpha|beta|rc|[ab](?=[0-9]))(?![a-z])[-_. ]?[0-9]*"#
+		guard let match = version.range(of: suffix, options: .regularExpression) else { return [3, 0] }
+		let ending = version[match].trimmingPrefix { !$0.isNumber }.lowercased()
+		let stage = ending.contains("rc") ? 2 : ending.contains("b") ? 1 : 0
+		return [stage, Int(ending.reversed().prefix(while: \.isNumber).reversed().map(String.init).joined()) ?? 0]
 	}
 
 	// Tweaked builds misreport their bundle version, so the source's wins if it has a number.

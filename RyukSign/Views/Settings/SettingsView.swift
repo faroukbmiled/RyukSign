@@ -40,7 +40,7 @@ struct SettingsView: View {
     @ObservedObject private var _navigation = AppNavigationManager.shared
 
     private var _pageMatches: [SettingsPage] {
-        SettingsPage.allCases.filter { $0.title.localizedCaseInsensitiveContains(_search) }
+        SettingsPage.available.filter { $0.title.localizedCaseInsensitiveContains(_search) }
     }
 
     private var _settingMatches: [(page: SettingsPage, title: String)] {
@@ -168,6 +168,7 @@ extension SettingsView {
             _link(.history)
             _link(.backup)
             _link(.logs)
+            if SettingsPage.console.isAvailable { _link(.console) }
             _link(.reset)
         }
     }

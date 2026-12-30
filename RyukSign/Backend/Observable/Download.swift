@@ -22,6 +22,9 @@ class Download: Identifiable, @unchecked Sendable {
 
 	/// Network drops resume on their own, this one waits for the user
 	var isPausedByUser = false
+	var retries = 0
+	/// Getting further than this makes the next lost connection a new one
+	var bytesWhenLost: Int64 = 0
 
 	var phase: DownloadPhase {
 		if isSigning { return .signing }

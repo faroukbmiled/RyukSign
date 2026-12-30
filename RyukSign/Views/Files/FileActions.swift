@@ -39,6 +39,10 @@ struct FileActions: View {
 			}
 			if entry.isTweak {
 				Button(.localized("Add to Tweaks"), systemImage: TabEnum.tweaks.icon) { model.addToTweaks(entry) }
+				Button(.localized("File Info & Dependencies"), systemImage: "info.circle") { model.open(.info, entry) }
+			}
+			if entry.isAssetCatalog {
+				Button(.localized("Show Images"), systemImage: "photo.on.rectangle") { model.open(.assets, entry) }
 			}
 			if entry.isCertificatePart {
 				Button(.localized("Import Certificate"), systemImage: "checkmark.seal") { model.importCertificate(entry) }

@@ -288,13 +288,13 @@ struct BatchSignView: View {
 		}
 
 		var options = _options
-		options.tweakInjections = _autoInject[uuid]
+		// Files picked for a preset aren't in the library, so auto inject doesn't know them
+		options.tweakInjections = (_autoInject[uuid] ?? []) + (options.tweakInjections ?? []).filter { !$0.isManaged }
 		return options.resolved(for: app)
 	}
 
 	private func _injectionCount(_ options: Options) -> Int {
-		options.injectionFiles.count
-		+ (options.tweakInjections?.filter { $0.enabled }.count ?? 0)
+		options.tweakInjections?.filter(\.enabled).count ?? 0
 	}
 
 	/// Writes only on a real edit, so merely opening an app does not detach it from the shared options.

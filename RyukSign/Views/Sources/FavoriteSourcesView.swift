@@ -18,6 +18,7 @@ struct FavoriteSourcesView: View {
 	) private var _sources: FetchedResults<AltSource>
 
 	@State private var _allSources: Bool
+	@State private var _query = ""
 	@State private var _selected: Set<String>
 
 	init() {
@@ -42,7 +43,7 @@ struct FavoriteSourcesView: View {
 
 				if !_allSources {
 					NBSection(.localized("Sources"), secondary: "\(_chosen.count)") {
-						ForEach(_sources) { source in
+						ForEach(_sources.filter { ($0.name ?? "").matches(search: _query) }) { source in
 							SourceSelectRow(source: source, isSelected: _selected.contains(source.identifier ?? "")) {
 								_selected.formSymmetricDifference([source.identifier ?? ""])
 							}
@@ -50,6 +51,7 @@ struct FavoriteSourcesView: View {
 					}
 				}
 			}
+			.searchable(text: $_query, placement: .navigationBarDrawer(displayMode: .automatic))
 			.toolbar {
 				NBToolbarButton(role: .cancel)
 				NBToolbarButton(.localized("Save"), style: .text, placement: .confirmationAction, isDisabled: !_allSources && _chosen.isEmpty) {

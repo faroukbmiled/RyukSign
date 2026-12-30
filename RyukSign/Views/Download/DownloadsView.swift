@@ -311,30 +311,18 @@ private struct DownloadFilterBar: View {
 	let count: (DownloadsView.Filter) -> Int
 
 	var body: some View {
-		ScrollView(.horizontal, showsIndicators: false) {
-			HStack(spacing: 8) {
-				ForEach(DownloadsView.Filter.allCases.filter { $0 == .all || $0 == selection || count($0) > 0 }, id: \.self) { filter in
-					let isSelected = filter == selection
-					Button { selection = filter } label: {
-						HStack(spacing: 6) {
-							Text(filter.title)
-							Text(verbatim: "\(count(filter))")
-								.monospacedDigit()
-								.foregroundStyle(isSelected ? AnyShapeStyle(.white.opacity(0.75)) : AnyShapeStyle(.secondary))
-						}
-						.font(.subheadline.weight(.semibold))
-						.foregroundStyle(isSelected ? .white : .primary)
-						.padding(.horizontal, 14)
-						.frame(height: 34)
-						.background(isSelected ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Color(.secondarySystemFill)), in: Capsule())
-						.contentShape(Capsule())
+		FilterBar {
+			ForEach(DownloadsView.Filter.allCases.filter { $0 == .all || $0 == selection || count($0) > 0 }, id: \.self) { filter in
+				let isSelected = filter == selection
+				Button { selection = filter } label: {
+					FilterChip(isSelected: isSelected) {
+						Text(filter.title)
+						Text(verbatim: "\(count(filter))")
+							.monospacedDigit()
+							.foregroundStyle(isSelected ? AnyShapeStyle(.white.opacity(0.75)) : AnyShapeStyle(.secondary))
 					}
-					.buttonStyle(.plain)
-					.accessibilityAddTraits(isSelected ? .isSelected : [])
 				}
 			}
-			.padding(.horizontal, 16)
-			.padding(.vertical, 8)
 		}
 	}
 }

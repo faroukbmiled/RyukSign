@@ -122,41 +122,10 @@ extension DownloadManager: URLSessionDownloadDelegate {
 			return
 		}
 
-		// Recoverable network errors pause instead of failing
-		if nsError.code == NSURLErrorNetworkConnectionLost ||
-		   nsError.code == NSURLErrorNotConnectedToInternet ||
-		   nsError.code == NSURLErrorTimedOut ||
-		   nsError.code == NSURLErrorDNSLookupFailed {
-			download.isPaused = true
-			download.isActive = false
-
-			if let resumeData = nsError.userInfo[NSURLSessionDownloadTaskResumeData] as? Data {
-				download.resumeData = resumeData
-				saveResumeData(for: download)
-			}
-
-			if DownloadAlert.problem.isOn {
-				sendSystemNotification(
-					title: .localized("Download paused"),
-					body: .localized("%@ will resume when you reopen the app", arguments: download.fileName),
-					identifier: "pause_\(download.id)"
-				)
-			}
-
-			DispatchQueue.main.async {
-				let activeDownloads = self.downloads.filter {
-					($0.progress > 0 && $0.progress < 1.0) ||
-					($0.unpackageProgress > 0 && $0.unpackageProgress < 1.0)
-				}
-
-				if self.downloadActivity != nil && !activeDownloads.isEmpty {
-					self.forceNextProgressUpdate()
-					self.updateLiveActivityWithPausedState(activeDownloads: activeDownloads)
-				}
-			}
-
-			return
-		}
+		var lostCodes = [NSURLErrorNetworkConnectionLost, NSURLErrorNotConnectedToInternet, NSURLErrorTimedOut, NSURLErrorDNSLookupFailed]
+		// The server answered before, so it's the network
+		if download.bytesDownloaded > 0 { lostCodes += [NSURLErrorCannotFindHost, NSURLErrorCannotConnectToHost] }
+		if lostCodes.contains(nsError.code) { return continueLater(download, after: nsError) }
 
 		let cannotConnect = [
 			NSURLErrorCannotFindHost,
@@ -169,6 +138,49 @@ extension DownloadManager: URLSessionDownloadDelegate {
 		].contains(nsError.code)
 
 		fail(download, error: nsError, status: cannotConnect ? .localized("Download failed, cannot connect to server") : .localized("Download failed"))
+	}
+
+	private func continueLater(_ download: Download, after error: NSError) {
+		download.isPaused = true
+		download.isActive = false
+		if let resumeData = error.userInfo[NSURLSessionDownloadTaskResumeData] as? Data {
+			download.resumeData = resumeData
+			saveResumeData(for: download)
+		}
+
+		if download.bytesDownloaded > download.bytesWhenLost {
+			download.retries = 0
+			download.bytesWhenLost = download.bytesDownloaded
+		}
+		guard download.retries < 5 else { return reportPaused(download) }
+
+		let delay = download.retries == 0 ? 0 : pow(2, Double(download.retries))
+		download.retries += 1
+		if delay > 0 { showPausedActivity() }
+		DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [task = download.task] in
+			guard download.isPaused, !download.isPausedByUser, download.task === task, self.getDownloadIndex(by: download.id) != nil else { return }
+			self.resumeDownload(download, isRetry: true)
+		}
+	}
+
+	private func reportPaused(_ download: Download) {
+		if !isAppInBackground {
+			Toast.error(.localized("Download paused"))
+		} else if DownloadAlert.problem.isOn {
+			sendSystemNotification(
+				title: .localized("Download paused"),
+				body: .localized("%@ will resume when you reopen the app", arguments: download.fileName),
+				identifier: "pause_\(download.id)"
+			)
+		}
+
+		showPausedActivity()
+	}
+
+	private func showPausedActivity() {
+		guard downloadActivity != nil else { return }
+		forceNextProgressUpdate()
+		updateLiveActivityWithPausedState(activeDownloads: downloads)
 	}
 
 	private func fail(_ download: Download, error: Error, status: String) {

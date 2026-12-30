@@ -32,6 +32,8 @@ enum EscapeScanner {
 	}
 
 	private static let _maxLocations = 3
+	/// iOS compiles these itself, apps only ship one to feed the Neural Engine by hand
+	private static let _engineModelMagic: UInt32 = 0xbeefface
 
 	/// Trusted slices are skipped, an all-trusted binary counts as allowed
 	static func scan(
@@ -80,7 +82,7 @@ enum EscapeScanner {
 	private static func _binaries(under root: URL) -> [URL] {
 		var isDirectory: ObjCBool = false
 		guard FileManager.default.fileExists(atPath: root.path, isDirectory: &isDirectory) else { return [] }
-		guard isDirectory.boolValue else { return _isMachO(root) ? [root] : [] }
+		guard isDirectory.boolValue else { return _isScannable(root) ? [root] : [] }
 
 		let keys: [URLResourceKey] = [.isRegularFileKey]
 		guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys) else { return [] }
@@ -89,19 +91,19 @@ enum EscapeScanner {
 			guard
 				let url = item as? URL,
 				(try? url.resourceValues(forKeys: Set(keys)))?.isRegularFile == true,
-				_isMachO(url)
+				_isScannable(url)
 			else { return nil }
 			return url
 		}
 	}
 
 	// Magic bytes, not extensions: code loads from any file name
-	private static func _isMachO(_ url: URL) -> Bool {
+	private static func _isScannable(_ url: URL) -> Bool {
 		guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
 		defer { try? handle.close() }
 		guard let head = try? handle.read(upToCount: 4), head.count == 4 else { return false }
 		let magic = head.withUnsafeBytes { $0.loadUnaligned(as: UInt32.self) }
-		return [0xfeedfacf, 0xbebafeca, 0xbfbafeca].contains(magic)
+		return [0xfeedfacf, 0xbebafeca, 0xbfbafeca, _engineModelMagic].contains(magic)
 	}
 
 	private static func _kind(of url: URL) -> EscapeBinaryReport.Kind {
@@ -147,6 +149,11 @@ enum EscapeScanner {
 		guard let file = try? Data(contentsOf: url, options: .alwaysMapped) else { return .clean }
 
 		return file.withUnsafeBytes { bytes -> _Outcome in
+			if bytes.count >= 4, bytes.loadUnaligned(as: UInt32.self) == _engineModelMagic {
+				let finding = EscapeFinding(rule: .kernel, details: [.localized("Ready made Neural Engine model")])
+				return .report(EscapeBinaryReport(path: path, kind: .engineModel, findings: [finding], encrypted: false, fingerprints: []))
+			}
+
 			var details: [EscapeRule: [String]] = [:]
 			var encrypted = false
 			var scannedSlices = 0
@@ -215,7 +222,8 @@ enum EscapeScanner {
 			let offsets = stride(from: first, to: segment.range.upperBound - 3, by: 4).filter { offset in
 				let word = bytes.loadUnaligned(fromByteOffset: offset, as: UInt32.self)
 				// The kernel ignores the immediate, outside code only svc #0x80 counts so data can't match
-				return word & _svcMask == _svc && (word == _svc80 || image.isCode(offset))
+				guard word & _svcMask == _svc else { return false }
+				return image.isCode(offset) || (word == _svc80 && !_isInData(offset, bytes: bytes, segment: segment.range))
 			}
 			guard !offsets.isEmpty else { continue }
 
@@ -236,6 +244,16 @@ enum EscapeScanner {
 		return counts.reduce(into: [:]) { result, entry in
 			result[entry.key] = .localized("%lld found: %@", arguments: entry.value, locations[entry.key, default: []].joined(separator: ", "))
 		}
+	}
+
+	/// The kernel would return to an undefined instruction, so these bytes never run
+	private static func _isInData(_ offset: Int, bytes: UnsafeRawBufferPointer, segment: Range<Int>) -> Bool {
+		guard offset - 4 >= segment.lowerBound, offset + 8 <= segment.upperBound else { return false }
+		let previous = bytes.loadUnaligned(fromByteOffset: offset - 4, as: UInt32.self)
+		let next = bytes.loadUnaligned(fromByteOffset: offset + 4, as: UInt32.self)
+		// Newer chips run the vector instructions that share the first group
+		let isUndefined = next >> 25 & 0xd == 1 || next >> 25 & 0xf == 0 && next >> 31 == 0
+		return isUndefined && previous >> 27 & 3 == 0
 	}
 
 	// MARK: Fingerprints

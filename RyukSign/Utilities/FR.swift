@@ -200,7 +200,7 @@ enum FR {
 		userAgent: String? = nil,
 		competion: @escaping (Result<String, Error>) -> Void
 	) {
-		guard let url = URL(string: urlString) else {
+		guard let url = GitHubSource(text: urlString)?.url ?? URL(string: urlString) else {
 			let error = NSError(domain: "Feather", code: 0, userInfo: [NSLocalizedDescriptionKey: String.localized("Invalid URL")])
 			if showAlerts {
 				DispatchQueue.main.async {
@@ -214,7 +214,7 @@ enum FR {
 		let userAgent = UserAgentSettings.validated(userAgent)
 		let headers = userAgent.map { ["User-Agent": $0] } ?? UserAgentSettings.headers(forSource: nil)
 
-		NBFetchService().fetch(from: url, headers: headers) { (result: Result<ASRepository, Error>) in
+		NBFetchService().fetchSource(from: url, headers: headers) { (result: Result<ASRepository, Error>) in
 			DispatchQueue.main.async {
 				switch result {
 				case .success(let data):
@@ -309,7 +309,7 @@ enum FR {
 	/// Applies premium auth and catalog filtering to the sources that need it.
 	static func fetchRepositories(from urls: [URL]) async -> [(url: URL, data: ASRepository)] {
 		let requests: [(url: URL, request: URL, headers: [String: String])] = await MainActor.run {
-			urls.map { ($0, RyukSignAPI.catalogURL(for: $0), RyukSignAPI.authHeaders(for: $0).merging(UserAgentSettings.headers(forSource: nil)) { $1 }) }
+			urls.map { GitHubSource($0)?.url ?? $0 }.map { ($0, RyukSignAPI.catalogURL(for: $0), RyukSignAPI.authHeaders(for: $0).merging(UserAgentSettings.headers(forSource: nil)) { $1 }) }
 		}
 
 		let service = NBFetchService()
@@ -318,7 +318,7 @@ enum FR {
 			for item in requests {
 				group.addTask {
 					let repository: ASRepository? = await withCheckedContinuation { continuation in
-						service.fetch(from: item.request, headers: item.headers) { (result: Result<ASRepository, Error>) in
+						service.fetchSource(from: item.request, headers: item.headers) { (result: Result<ASRepository, Error>) in
 							switch result {
 							case .success(let repository):
 								continuation.resume(returning: repository)

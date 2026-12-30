@@ -154,6 +154,7 @@ final class BackupManager {
 	private static let _settingDenylist: Set<String> = [
 		Storage.selectedCertificateKey,      // restored from the manifest only when that cert comes back
 		"feather.selectedCert",
+		"RyukSign.gitHubTokenSources",
 		"RyukSign.premiumSourceHosts",       // premium activation is install-bound
 		"RyukSign.defaultImportFolderName",
 		"RyukSign.offloadedApps",
@@ -206,6 +207,10 @@ final class BackupManager {
 				try _fm.createDirectory(at: dst, withIntermediateDirectories: true)
 				try _fm.copyItem(at: p12, to: dst.appendingPathComponent("certificate.p12"))
 				try _fm.copyItem(at: provision, to: dst.appendingPathComponent("certificate.mobileprovision"))
+				let profiles = provision.deletingLastPathComponent().appendingPathComponent("Profiles")
+				if _fm.fileExists(atPath: profiles.path) {
+					try _fm.copyItem(at: profiles, to: dst.appendingPathComponent("Profiles"))
+				}
 				certEntries.append(.init(
 					uuid: uuid,
 					nickname: cert.nickname,

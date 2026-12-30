@@ -204,6 +204,11 @@ struct SourceAppsView: View {
             }
         }
         .onChange(of: appNavigationManager.pendingRoute) { _ in _openPendingUpdates() }
+        .onReceive(NotificationCenter.default.publisher(for: GitHubAppInfo.didLearn)) { _ in
+            guard object.count == 1 else { return }
+            _sources = _sources?.map(GitHubAppInfo.applyIcons)
+            _sourcesVersion += 1
+        }
         .onReceive(TabSelectionObserver.shared.$sourcesRetapped.dropFirst()) { _ in
             if _selectedTab != .all {
                 _selectedTab = .all

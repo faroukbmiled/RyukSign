@@ -9,7 +9,7 @@ import Foundation
 
 /// Optional long-press items, each case gets a toggle in settings
 enum MenuAction: String, CaseIterable, Identifiable {
-	case viewOnAppStore, ignoreUpdates, scanApp, exportApp, offloadApp
+	case viewOnAppStore, ignoreUpdates, scanApp, exportApp, offloadApp, openWithJIT
 	case scanTweak
 
 	enum Menu: CaseIterable {
@@ -23,13 +23,13 @@ enum MenuAction: String, CaseIterable, Identifiable {
 		}
 	}
 
-	static let hiddenKey = "Feather.hiddenMenuActions"
+	static let changedKey = "Feather.hiddenMenuActions"
 
 	var id: String { rawValue }
 
 	var menu: Menu {
 		switch self {
-		case .viewOnAppStore, .ignoreUpdates, .scanApp, .exportApp, .offloadApp: .library
+		case .viewOnAppStore, .ignoreUpdates, .scanApp, .exportApp, .offloadApp, .openWithJIT: .library
 		case .scanTweak: .tweaks
 		}
 	}
@@ -41,6 +41,7 @@ enum MenuAction: String, CaseIterable, Identifiable {
 		case .scanApp, .scanTweak: .localized("Scan for Escapes")
 		case .exportApp: .localized("Export")
 		case .offloadApp: .localized("Offload")
+		case .openWithJIT: .localized("Open With JIT")
 		}
 	}
 
@@ -51,16 +52,24 @@ enum MenuAction: String, CaseIterable, Identifiable {
 		case .scanApp, .scanTweak: "checkmark.shield"
 		case .exportApp: "square.and.arrow.up"
 		case .offloadApp: "arrow.up.bin"
+		case .openWithJIT: "bolt"
 		}
 	}
 
+	static var available: [Self] { allCases.filter(\.isAvailable) }
+
+	var isAvailable: Bool { self != .openWithJIT || InstallConnection.hasDeveloperServices }
+
+	private var _isOffByDefault: Bool { self == .openWithJIT }
+
+	/// `stored` lists the ones switched away from their default
 	func isShown(in stored: String) -> Bool {
-		!stored.split(separator: ",").contains { $0 == rawValue }
+		stored.split(separator: ",").contains { $0 == rawValue } == _isOffByDefault
 	}
 
 	func toggled(in stored: String) -> String {
-		var hidden = Set(stored.split(separator: ",").map(String.init))
-		if hidden.remove(rawValue) == nil { hidden.insert(rawValue) }
-		return hidden.sorted().joined(separator: ",")
+		var changed = Set(stored.split(separator: ",").map(String.init))
+		if changed.remove(rawValue) == nil { changed.insert(rawValue) }
+		return changed.sorted().joined(separator: ",")
 	}
 }

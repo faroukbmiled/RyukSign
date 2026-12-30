@@ -435,7 +435,7 @@ struct SourceListHeader: View {
 
 private final class TopAnchoredTableView: UITableView {
     var onLayout: ((UITableView) -> Void)?
-    var isCovered = false { didSet { if isCovered != oldValue { _connectToPage() } } }
+    var isCovered = false { didSet { if isCovered != oldValue { connectToPage(isCovered: isCovered) } } }
     private var _top: CGFloat = 0
 
     override func layoutSubviews() {
@@ -445,16 +445,10 @@ private final class TopAnchoredTableView: UITableView {
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        DispatchQueue.main.async { [weak self] in self?._connectToPage() }
-    }
-
-    /// The tab bar only shrinks for a list its page knows, SwiftUI doesn't find UIKit ones
-    private func _connectToPage() {
-        guard window != nil else { return }
-        let page = sequence(first: self as UIResponder, next: \.next).lazy
-            .compactMap { $0 as? UIViewController }
-            .first { $0.parent is UINavigationController }
-        page?.setContentScrollView(isCovered ? nil : self, for: .bottom)
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            connectToPage(isCovered: isCovered)
+        }
     }
 
     override func adjustedContentInsetDidChange() {

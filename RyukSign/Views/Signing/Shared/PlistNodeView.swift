@@ -16,6 +16,7 @@ struct PlistNodeView: View {
 	@State private var _value: Any
 	@State private var _isAddingPresenting = false
 	@State private var _addKind: PlistValueKind = .string
+	@State private var _query = ""
 
 	init(title: String, value: Any, onChange: @escaping (Any) -> Void) {
 		self.title = title
@@ -32,7 +33,7 @@ struct PlistNodeView: View {
 		NBList(title) {
 			Section {
 				if let dictionary = _dictionary {
-					ForEach(dictionary.keys.sorted(), id: \.self) { key in
+					ForEach(dictionary.keys.filter { $0.matches(search: _query) }.sorted(), id: \.self) { key in
 						_row(
 							label: key,
 							value: dictionary[key] ?? "",
@@ -42,7 +43,7 @@ struct PlistNodeView: View {
 						)
 					}
 				} else if let array = _array {
-					ForEach(Array(array.enumerated()), id: \.offset) { index, item in
+					ForEach(array.enumerated().filter { "\($0.element)".matches(search: _query) }, id: \.offset) { index, item in
 						_row(
 							label: .localized("Item %@", arguments: "\(index + 1)"),
 							value: item,
@@ -58,6 +59,7 @@ struct PlistNodeView: View {
 				}
 			}
 		}
+		.searchable(text: $_query, placement: .navigationBarDrawer(displayMode: .automatic))
 		.toolbar {
 			NBToolbarMenu(
 				.localized("Add"),

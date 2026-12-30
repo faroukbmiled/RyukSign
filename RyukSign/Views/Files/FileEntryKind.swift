@@ -16,6 +16,7 @@ extension StorageEntry {
 	var isExtractable: Bool { !isDirectory && ["ipa", "tipa", "zip", "deb"].contains(fileExtension) }
 	var isPropertyList: Bool { !isDirectory && fileExtension == "plist" }
 	var isTweak: Bool { ["dylib", "deb", "framework", "bundle", "appex"].contains(fileExtension) }
+	var isAssetCatalog: Bool { !isDirectory && fileExtension == "car" }
 	var isCertificatePart: Bool { !isDirectory && ["p12", "mobileprovision"].contains(fileExtension) }
 
 	var isEditableText: Bool {

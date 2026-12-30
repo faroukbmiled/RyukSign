@@ -414,10 +414,8 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		scratch.forEach { Storage.shared.deleteApp(for: $0) }
 		scratch.removeAll()
 
-		if InstallConnection.current == .direct {
-			try await InstallConnection.connectDirectly()
-		} else if LoopbackVPN.shouldAutoConnect, !(await LoopbackVPN.ensureConnected()) {
-			throw NSError(domain: "SelfUpdate", code: -7, userInfo: [NSLocalizedDescriptionKey: LoopbackVPN.notConnectedMessage])
+		guard try await InstallConnection.connect() else {
+			throw NSError(domain: "SelfUpdate", code: -7, userInfo: [NSLocalizedDescriptionKey: LoopbackVPN.mobileDataMessage])
 		}
 
 		try await BuiltInTunnel.shared.keepingAwake {

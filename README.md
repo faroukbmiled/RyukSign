@@ -20,6 +20,7 @@
 - **Sources:** open instantly, even offline, with favorites, groups, hidden apps and a grid.
 - **Installing:** through a local server, or directly with a pairing file, over the built-in VPN or without one.
 - **Web Manager:** upload, sign and install from a browser, or mount your files over WebDAV.
+- **Console:** live app and system logs with filters and search.
 - **Files:** browse, edit, zip and extract, with a hex editor.
 - **Escape Scan:** checks apps for sandbox escape tricks before you install them, and can block them while signing.
 - **Signing options:** remove extensions, install a separate copy, change the icon, name, version or entitlements.
@@ -66,6 +67,7 @@ Fork of [Feather](https://github.com/claration/Feather) by [claration](https://g
 - [Zsign](https://github.com/zhlynn/zsign), on-device signing
 - [ElleKit](https://github.com/tealbathingsuit/ellekit), tweak injection
 - [LiveContainer](https://github.com/LiveContainer/LiveContainer), fixes and help
+- [StikDebug](https://github.com/StikDebug/StikDebug), inspiration for JIT and Console
 - [Nuke](https://github.com/kean/Nuke), image caching
 - [Asspp](https://github.com/Lakr233/Asspp), HTTP server reference
 - [plistserver](https://github.com/nekohaxx/plistserver), hosted at https://api.palera.in

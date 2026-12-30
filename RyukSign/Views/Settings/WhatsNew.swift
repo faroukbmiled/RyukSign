@@ -51,7 +51,11 @@ extension WhatsNewItem {
 		WhatsNewItem(page: .notifications, setting: "toastIcon", release: "4.8"),
 		WhatsNewItem(page: .signingOptions, setting: "removeExtensions", release: "4.8"),
 		WhatsNewItem(page: .storage, setting: "offload", release: "4.8"),
-		WhatsNewItem(page: .appIcon, release: "4.9")
+		WhatsNewItem(page: .appIcon, release: "4.9"),
+		WhatsNewItem(page: .certificates, release: "4.9"),
+		WhatsNewItem(page: .sources, setting: "gitHubTokens", release: "4.9"),
+		WhatsNewItem(page: .appearance, setting: MenuAction.openWithJIT.rawValue, release: "4.9") { MenuAction.openWithJIT.isAvailable },
+		WhatsNewItem(page: .console, release: "4.9") { SettingsPage.console.isAvailable }
 	]
 }
 

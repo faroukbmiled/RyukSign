@@ -168,9 +168,14 @@ extension SourceAppsTableRepresentableView.Coordinator {
                     }
                 ], at: 0)
             }
-            if let bundleID = app.id {
+            if let bundleID = app.bundleID {
                 top.append(UIAction(title: .localized("View on App Store"), image: UIImage(systemName: "bag")) { _ in
                     SourceAppActions.openAppStore(bundleID)
+                })
+            }
+            if let page = SourceAppActions.gitHubPage(of: app, in: entry.source) {
+                top.append(UIAction(title: .localized("Open in GitHub"), image: UIImage(systemName: "arrow.up.forward.app")) { _ in
+                    UIApplication.shared.open(page)
                 })
             }
             top.append(UIMenu(
@@ -209,12 +214,12 @@ extension SourceAppsTableRepresentableView.Coordinator {
                     }
                 ]))
             }
-            if AppUpdateChecker.shared.libraryKeys.contains(bundleID) {
-                let isIgnored = SkippedUpdatesManager.shared.isIgnored(bundleID)
+            if let key = AppUpdateChecker.shared.key(for: app) {
+                let isIgnored = SkippedUpdatesManager.shared.isIgnored(key)
                 bottom.append(UIAction(
                     title: isIgnored ? .localized("Resume Updates") : .localized("Ignore Updates"),
                     image: UIImage(systemName: isIgnored ? "bell" : "bell.slash")
-                ) { _ in SkippedUpdatesManager.shared.toggle(bundleID) })
+                ) { _ in SkippedUpdatesManager.shared.toggle(key) })
             }
             return UIMenu(children: top + [UIMenu(options: .displayInline, children: bottom)])
         }

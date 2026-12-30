@@ -93,7 +93,7 @@ extension DownloadManager {
 	/// Force quitting cancels them, Retry can still continue from there
 	func keepResumeData(of task: URLSessionDownloadTask, from error: Error) {
 		guard
-			let record = _interruptedRecord(of: task), getDownloadIndex(by: record.downloadID) == nil,
+			!GitHubToken.covers(task.originalRequest?.url), let record = _interruptedRecord(of: task), getDownloadIndex(by: record.downloadID) == nil,
 			let data = (error as NSError).userInfo[NSURLSessionDownloadTaskResumeData] as? Data
 		else { return }
 		try? data.write(to: Self.resumeDataURL(for: record.downloadID))

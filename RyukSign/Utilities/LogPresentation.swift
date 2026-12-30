@@ -111,16 +111,20 @@ enum LogParser {
 }
 
 enum LogFormat {
-	private static let _stamp: DateFormatter = {
+	private static let _fullStamp = _formatter("yyyy-MM-dd HH:mm:ss")
+	private static let _fileStamp = _formatter("yyyy-MM-dd HH.mm.ss")
+
+	private static func _formatter(_ format: String) -> DateFormatter {
 		let f = DateFormatter()
 		f.locale = Locale(identifier: "en_US_POSIX")
-		f.dateFormat = "HH:mm:ss"
+		f.dateFormat = format
 		return f
-	}()
-
-	static func string(_ date: Date) -> String {
-		_stamp.string(from: date)
 	}
+
+	static func string(_ date: Date) -> String { date.formatted(date: .omitted, time: .standard) }
+	/// For exported files, the same everywhere
+	static func fullStamp(_ date: Date) -> String { _fullStamp.string(from: date) }
+	static func fileStamp(_ date: Date) -> String { _fileStamp.string(from: date) }
 
 	static func color(forCategory category: String) -> UIColor {
 		switch category.lowercased() {

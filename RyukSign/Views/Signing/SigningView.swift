@@ -176,12 +176,14 @@ extension SigningView {
 	private func _cert() -> some View {
 		NBSection(.localized("Signing")) {
 			if let cert = _selectedCert() {
-				NavigationLink {
-					CertificatesView(selectedCert: $_temporaryCertificate)
-				} label: {
-					CertificatesCellView(
-						cert: cert
-					)
+				AppCapabilitiesRows(app: app, certificate: cert, identifier: _temporaryOptions.appIdentifier) {
+					NavigationLink {
+						CertificatesView(selectedCert: $_temporaryCertificate)
+					} label: {
+						CertificatesCellView(
+							cert: cert
+						)
+					}
 				}
 			} else {
 				Button {

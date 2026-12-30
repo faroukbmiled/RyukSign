@@ -21,7 +21,8 @@ RSB_PRIVATE int64_t __syscall(int64_t number, ...);
 
 static bool RSBRefusesCall(const void *caller, int64_t number, const uintptr_t *args) {
 	bool blocked = number == SYS_fsgetpath || number == SYS_openbyid_np
-		|| (number == SYS___mac_syscall && args[0] && strcmp((const char *)args[0], "Sandbox") == 0);
+		|| (number == SYS___mac_syscall && args[0] && strcmp((const char *)args[0], "Sandbox") == 0)
+		|| ((number == SYS_setxattr || number == SYS_fsetxattr) && RSBIsLeakAttribute((const char *)args[1]));
 	if (!blocked || !RSBIsAppCode(caller)) return false;
 	RSBLog("refused syscall %lld from app code", number);
 	return true;

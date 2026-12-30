@@ -263,6 +263,7 @@ private extension EscapeBinaryReport.Kind {
 		case .library: .localized("Library")
 		case .helper: .localized("Helper Binary")
 		case .disguised: .localized("Disguised Binary")
+		case .engineModel: .localized("Neural Engine Model")
 		}
 	}
 
@@ -274,6 +275,7 @@ private extension EscapeBinaryReport.Kind {
 		case .library: "books.vertical"
 		case .helper: "terminal"
 		case .disguised: "theatermasks"
+		case .engineModel: "cpu"
 		}
 	}
 }

@@ -9,7 +9,7 @@ import SwiftUI
 import NimbleExtensions
 
 struct FileRoute: Identifiable {
-	enum Kind { case plist, text, hex }
+	enum Kind { case plist, text, hex, info, assets }
 
 	let kind: Kind
 	let url: URL

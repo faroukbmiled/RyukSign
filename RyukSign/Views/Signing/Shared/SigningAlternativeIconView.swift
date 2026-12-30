@@ -15,6 +15,7 @@ struct SigningAlternativeIconView: View {
 	@State private var _icons: [AppIconVariant]?
 	@State private var _library: [LibraryApp]?
 	@State private var _isLoadingLibrary = false
+	@State private var _query = ""
 
 	var app: AppInfoPresentable
 	@Binding var appIcon: UIImage?
@@ -30,7 +31,7 @@ struct SigningAlternativeIconView: View {
 							.font(.footnote)
 							.foregroundColor(.disabled())
 					} else {
-						ForEach(icons) { icon in
+						ForEach(icons.filter { $0.name.matches(search: _query) }) { icon in
 							Button {
 								_pick(icon)
 							} label: {
@@ -51,7 +52,7 @@ struct SigningAlternativeIconView: View {
 			if isModifing {
 				NBSection(.localized("Library")) {
 					if let library = _library {
-						ForEach(library) { other in
+						ForEach(library.filter { $0.name.matches(search: _query) }) { other in
 							_AppIconStrip(app: other, onPick: _pick)
 						}
 						if library.isEmpty {
@@ -70,6 +71,7 @@ struct SigningAlternativeIconView: View {
 				}
 			}
 		}
+		.searchable(text: $_query, placement: .navigationBarDrawer(displayMode: .automatic))
 		.task {
 			let url = Storage.shared.getAppDirectory(for: app)
 			_icons = await Task.detached(priority: .userInitiated) { url.map(AppIconVariant.load(from:)) ?? [] }.value

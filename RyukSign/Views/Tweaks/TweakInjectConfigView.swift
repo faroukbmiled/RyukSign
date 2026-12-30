@@ -13,10 +13,6 @@ struct TweakInjectConfigView: View {
 	var app: AppInfoPresentable
 	@Binding var spec: TweakInjectionSpec
 
-	private var _appex: [String] {
-		AppExtensionEnumerator.appexNames(for: app)
-	}
-
 	private var _appURL: URL? {
 		Storage.shared.getAppDirectory(for: app)
 	}
@@ -59,7 +55,7 @@ struct TweakInjectConfigView: View {
 						.font(.footnote)
 						.foregroundStyle(.secondary)
 				default:
-					TweakConfigFields(config: file.config, availableExtensions: _appex)
+					TweakConfigFields(config: file.config, appURL: _appURL)
 				}
 
 				NavigationLink {

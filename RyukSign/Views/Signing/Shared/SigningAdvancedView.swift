@@ -20,8 +20,7 @@ struct SigningAdvancedView: View {
 	@State private var _isModifyExpanded = false
 
 	private var _activeInjectionCount: Int {
-		options.injectionFiles.count
-		+ (options.tweakInjections?.filter { $0.enabled }.count ?? 0)
+		options.tweakInjections?.filter(\.enabled).count ?? 0
 	}
 
 	/// Entries in the selected entitlements file that don't cleanly match the selected certificate's profile.

@@ -156,27 +156,10 @@ final class AppInstaller: ObservableObject {
 		_server = try ServerInstaller(app: app, viewModel: viewModel)
 	}
 
-	/// - Returns: False when mobile data blocks IDevice installs
 	private func _connect() async throws -> Bool {
-		let isDirect = InstallConnection.current == .direct
-		let hasVPN = isDirect ? false : await _awaitLoopbackVPN()
-		let isBlocked = await LoopbackVPN.isBlockedOnMobileData()
-		try Task.checkCancellation()
-		if isBlocked { return false }
-
-		if isDirect {
-			try await InstallConnection.connectDirectly()
-		} else if !hasVPN {
-			throw Self.error(LoopbackVPN.notConnectedMessage)
-		}
-		return true
-	}
-
-	private func _awaitLoopbackVPN() async -> Bool {
-		guard LoopbackVPN.shouldAutoConnect else { return true }
-		isAwaitingVPN = true
+		isAwaitingVPN = InstallConnection.current != .direct && LoopbackVPN.shouldAutoConnect
 		defer { isAwaitingVPN = false }
-		return await LoopbackVPN.ensureConnected()
+		return try await InstallConnection.connect()
 	}
 
 	private func _package() async throws -> (package: URL, exported: URL?) {

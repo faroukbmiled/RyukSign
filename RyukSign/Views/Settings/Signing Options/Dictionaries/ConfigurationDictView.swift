@@ -23,15 +23,20 @@ enum DictKeyKind {
 // MARK: - View
 struct ConfigurationDictView: View {
 	@State private var _isAddingPresenting = false
+	@State private var _query = ""
 	
 	var title: String
 	var keyKind: DictKeyKind
 	@Binding var dataDict: [String: String]
+
+	private var _entries: [(key: String, value: String)] {
+		dataDict.filter { $0.key.matches(search: _query) || $0.value.matches(search: _query) }.sorted { $0.key < $1.key }
+	}
 	
 	// MARK: Body
 	var body: some View {
 		NBList(title, type: .list) {
-			ForEach(dataDict.sorted(by: { $0.key < $1.key }), id: \.key) { key, value in
+			ForEach(_entries, id: \.key) { key, value in
 				Section(key) {
 					Text(value).swipeActions(edge: .trailing) {
 						_actions(key: key)
@@ -39,6 +44,8 @@ struct ConfigurationDictView: View {
 				}
 			}
 		}
+		.noResults(!_query.isEmpty && _entries.isEmpty)
+		.searchable(text: $_query, placement: .navigationBarDrawer(displayMode: .automatic))
 		.toolbar {
 			NBToolbarButton(
 				.localized("Add"),

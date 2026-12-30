@@ -53,7 +53,7 @@ enum EscapeScanPresenter {
 	}
 
 	private static func _tweakFiles(_ options: Options) -> [URL] {
-		options.injectionFiles + (options.tweakInjections ?? []).filter(\.enabled).flatMap(\.enabledFiles).map(\.fileURL)
+		(options.tweakInjections ?? []).filter(\.enabled).flatMap(\.enabledFiles).map(\.fileURL)
 	}
 
 	private static func _model(

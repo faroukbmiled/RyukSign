@@ -20,23 +20,26 @@ struct UserAgentView: View {
 
 	@State private var _initialCustom = UserAgentSettings.shared.custom
 	@State private var _editing: AltSource?
+	@State private var _query = ""
 
 	var body: some View {
 		NBList(.localized("User-Agent")) {
-			NBSection(.localized("Default")) {
-				UserAgentText(value: UserAgentSettings.system)
-			}
+			if _query.isEmpty {
+				NBSection(.localized("Default")) {
+					UserAgentText(value: UserAgentSettings.system)
+				}
 
-			UserAgentEditor(
-				title: .localized("Custom User-Agent"),
-				fallback: UserAgentSettings.system,
-				footer: .localized("Sent to every source and app download."),
-				value: $_settings.custom
-			)
+				UserAgentEditor(
+					title: .localized("Custom User-Agent"),
+					fallback: UserAgentSettings.system,
+					footer: .localized("Sent to every source and app download."),
+					value: $_settings.custom
+				)
+			}
 
 			if !_sources.isEmpty {
 				NBSection(.localized("Source Overrides")) {
-					ForEach(_sources) { source in
+					ForEach(_sources.filter { ($0.name ?? "").matches(search: _query) }) { source in
 						Button {
 							_editing = source
 						} label: {
@@ -54,6 +57,7 @@ struct UserAgentView: View {
 				}
 			}
 		}
+		.searchable(text: $_query, placement: .navigationBarDrawer(displayMode: .automatic))
 		.sheet(item: $_editing) { source in
 			SourceUserAgentView(source: source)
 				.adaptiveSheetSizing()

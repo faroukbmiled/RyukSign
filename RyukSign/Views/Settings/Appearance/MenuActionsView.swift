@@ -9,18 +9,25 @@ import SwiftUI
 import NimbleViews
 
 struct MenuActionsView: View {
-	@AppStorage(MenuAction.hiddenKey) private var _hidden = ""
+	@AppStorage(MenuAction.changedKey) private var _changed = ""
 
 	var body: some View {
 		NBList(.localized("Menu Items")) {
 			ForEach(MenuAction.Menu.allCases, id: \.self) { menu in
 				NBSection(menu.title) {
-					ForEach(MenuAction.allCases.filter { $0.menu == menu }) { action in
+					ForEach(MenuAction.available.filter { $0.menu == menu }) { action in
 						Toggle(isOn: Binding(
-							get: { action.isShown(in: _hidden) },
-							set: { _ in _hidden = action.toggled(in: _hidden) }
+							get: { action.isShown(in: _changed) },
+							set: { _ in _changed = action.toggled(in: _changed) }
 						)) {
-							Label(action.title, systemImage: action.systemImage)
+							Label {
+								HStack(spacing: 8) {
+									Text(action.title)
+									NewTag(setting: action.rawValue)
+								}
+							} icon: {
+								Image(systemName: action.systemImage)
+							}
 						}
 					}
 				}

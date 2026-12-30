@@ -190,6 +190,7 @@ extension ResetView {
 	
 	static func resetUserDefaults() {
 		UserDefaults.standard.removePersistentDomain(forName: Bundle.main.bundleIdentifier!)
+		IdentityVault.delete(.gitHubTokens)
 	}
 	
 	static func resetAll() {

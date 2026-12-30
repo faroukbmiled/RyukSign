@@ -549,7 +549,8 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
 	// iOS 17 and below.
 	private func _handleBackgroundDownload(task: BGProcessingTask) {
         task.expirationHandler = {
-            DownloadManager.shared.pauseAllDownloads(byUser: false)
+            // Also ends once the app is open again
+            if DownloadManager.shared.isAppInBackground { DownloadManager.shared.pauseAllDownloads(byUser: false) }
             task.setTaskCompleted(success: false)
         }
 

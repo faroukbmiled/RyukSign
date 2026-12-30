@@ -48,3 +48,12 @@ struct Certificate: Codable {
 		case derEncodedProfile = "DER-Encoded-Profile"
 	}
 }
+
+extension Certificate {
+	/// Apple's names for the profile types
+	var type: String {
+		if ProvisionsAllDevices == true { return "Enterprise" }
+		if Entitlements?["get-task-allow"]?.value as? Bool == true { return "Development" }
+		return ProvisionedDevices == nil ? "App Store" : "Ad Hoc"
+	}
+}

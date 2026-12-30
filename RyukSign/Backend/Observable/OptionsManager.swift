@@ -78,8 +78,6 @@ struct Options: Codable, Equatable {
 	var identifiers: [String: String]
 	/// App name list which matches and replaces
 	var displayNames: [String: String]
-	/// Array of files (`.dylib`, `.deb` ) to extract and inject
-	var injectionFiles: [URL]
 	/// Mach-o load paths to remove (i.e. `@executable_path/demo1.dylib`)
 	var disInjectionFiles: [String]
 	/// App files to remove from (i.e. `Frameworks/CydiaSubstrate.framework`)
@@ -117,7 +115,7 @@ struct Options: Codable, Equatable {
 	var removeAppGroups: Bool
 	/// Scan binaries for escape code before signing
 	var escapeScan: Bool
-	/// Resolved managed-tweak injections for this sign; per-sign working copy only. Optional so old saved options decode.
+	/// Resolved tweak injections for this sign; per-sign working copy only. Optional so old saved options decode.
 	var tweakInjections: [TweakInjectionSpec]? = nil
 	/// Raw Info.plist overrides for this sign, kept as an XML plist blob so any value type survives.
 	var infoPlistOverrides: Data? = nil
@@ -159,7 +157,6 @@ struct Options: Codable, Equatable {
 		dynamicProtection: false,
 		identifiers: [:],
 		displayNames: [:],
-		injectionFiles: [],
 		disInjectionFiles: [],
 		removeFiles: [],
 		fileSharing: false,
@@ -294,7 +291,6 @@ extension Options {
 		dynamicProtection = try c.decodeIfPresent(Bool.self, forKey: .dynamicProtection) ?? d.dynamicProtection
 		identifiers = try c.decodeIfPresent([String: String].self, forKey: .identifiers) ?? d.identifiers
 		displayNames = try c.decodeIfPresent([String: String].self, forKey: .displayNames) ?? d.displayNames
-		injectionFiles = try c.decodeIfPresent([URL].self, forKey: .injectionFiles) ?? d.injectionFiles
 		disInjectionFiles = try c.decodeIfPresent([String].self, forKey: .disInjectionFiles) ?? d.disInjectionFiles
 		removeFiles = try c.decodeIfPresent([String].self, forKey: .removeFiles) ?? d.removeFiles
 		fileSharing = try c.decodeIfPresent(Bool.self, forKey: .fileSharing) ?? d.fileSharing

@@ -15,11 +15,13 @@ enum IdentityVault {
 		case premiumActive
 		case premiumURLs
 		case premiumExpiresAt
+		case gitHubTokens
 
 		var service: String {
 			switch self {
 			case .deviceUUID: return "com.ryuksign.deviceuuid"
 			case .premiumActive, .premiumURLs, .premiumExpiresAt: return "com.ryuksign.premium"
+			case .gitHubTokens: return "com.ryuksign.github"
 			}
 		}
 
@@ -29,10 +31,14 @@ enum IdentityVault {
 			case .premiumActive: return "isPremium"
 			case .premiumURLs: return "premiumURLs"
 			case .premiumExpiresAt: return "expiresAt"
+			case .gitHubTokens: return "tokens"
 			}
 		}
 
 		var defaultsKey: String { "RyukSign.vault.\(rawValue)" }
+
+		/// Stays in the keychain, the file is only for signatures that can't use it
+		var isSecret: Bool { self == .gitHubTokens }
 	}
 
 	private static let _lock = NSLock()
@@ -47,7 +53,7 @@ enum IdentityVault {
 		let tiers = [_keychainValue(key), _fileValue(key), _defaultsValue(key)]
 		guard let value = tiers.compactMap({ $0 }).first else { return nil }
 
-		if tiers.contains(where: { $0 != value }) {
+		if !key.isSecret, tiers.contains(where: { $0 != value }) {
 			_writeAllTiers(key, value)
 		}
 
@@ -74,7 +80,8 @@ enum IdentityVault {
 	}
 
 	private static func _writeAllTiers(_ key: Key, _ value: String) {
-		_writeKeychainValue(key, value)
+		let isInKeychain = _writeKeychainValue(key, value)
+		guard !key.isSecret else { return _writeFile(key, isInKeychain ? nil : value) }
 		_writeFile(key, value)
 		UserDefaults.standard.set(value, forKey: key.defaultsKey)
 	}
@@ -101,8 +108,8 @@ enum IdentityVault {
 		return String(data: data, encoding: .utf8)
 	}
 
-	private static func _writeKeychainValue(_ key: Key, _ value: String) {
-		guard let data = value.data(using: .utf8) else { return }
+	private static func _writeKeychainValue(_ key: Key, _ value: String) -> Bool {
+		guard let data = value.data(using: .utf8) else { return false }
 
 		_deleteKeychainValue(key)
 
@@ -114,7 +121,7 @@ enum IdentityVault {
 			kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock
 		]
 
-		SecItemAdd(query as CFDictionary, nil)
+		return SecItemAdd(query as CFDictionary, nil) == errSecSuccess
 	}
 
 	private static func _deleteKeychainValue(_ key: Key) {

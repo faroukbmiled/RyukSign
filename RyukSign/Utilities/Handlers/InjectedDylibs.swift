@@ -14,6 +14,7 @@ struct InjectedDylibs {
 	private static let _injectPrefixes = [
 		"@executable_path/", "@executable_path/Frameworks/",
 		"@executable_path/../../", "@executable_path/../../Frameworks/",
+		"@loader_path/../", "@loader_path/../../",
 		"@rpath/"
 	]
 
@@ -50,7 +51,7 @@ struct InjectedDylibs {
 	}
 
 	private func _executables() -> [URL] {
-		([app] + AppExtensionEnumerator.appexBundles(in: app)).compactMap { bundle in
+		([app] + AppExtensionEnumerator.appexBundles(in: app) + AppExtensionEnumerator.frameworks(in: app)).compactMap { bundle in
 			(NSDictionary(contentsOf: bundle.appendingPathComponent("Info.plist"))?["CFBundleExecutable"] as? String)
 				.map { bundle.appendingPathComponent($0) }
 				.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }

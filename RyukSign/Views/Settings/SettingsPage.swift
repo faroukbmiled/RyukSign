@@ -33,8 +33,13 @@ enum SettingsPage: CaseIterable {
 	case storage
 	case history
 	case logs
+	case console
 	case backup
 	case reset
+
+	static var available: [Self] { allCases.filter(\.isAvailable) }
+
+	var isAvailable: Bool { self != .console || InstallConnection.hasDeveloperServices }
 
 	var title: String {
 		switch self {
@@ -58,6 +63,7 @@ enum SettingsPage: CaseIterable {
 		case .storage: .localized("Storage")
 		case .history: .localized("History")
 		case .logs: .localized("Activity Logs")
+		case .console: .localized("Console")
 		case .backup: .localized("Backup & Restore")
 		case .reset: .localized("Reset")
 		}
@@ -85,6 +91,7 @@ enum SettingsPage: CaseIterable {
 		case .storage: "internaldrive"
 		case .history: "clock"
 		case .logs: "text.alignleft"
+		case .console: "terminal"
 		case .backup: "clock.arrow.circlepath"
 		case .reset: "trash"
 		}
@@ -99,7 +106,7 @@ enum SettingsPage: CaseIterable {
 		case .appIcon: []
 		case .tabBar: ["Open On Launch", "Show Names", "Files", "Downloads"] + (TabBarPreferences.hasExtra ? ["Floating Tab", "Shrink While Scrolling"] : []) + ["Reset to Default"]
 		case .notifications: ["Finished", "Needs Review", "Failed or Paused", "Success", "Info", "Errors", "Undo", "Color", "Shape", "Size", "Position", "Icon", "Countdown", "Duration", "When Busy", "Haptics", "History"]
-		case .sources: ["Layout", "Store Cell Appearance", "Default View", "Hidden Apps", "Show App Counts", "News in All Repositories", "User-Agent", "Keep Sources Offline", "Refresh"]
+		case .sources: ["Layout", "Store Cell Appearance", "Default View", "Hidden Apps", "Show App Counts", "News in All Repositories", "User-Agent", "GitHub Tokens", "Keep Sources Offline", "Refresh"]
 		case .premium: []
 		case .downloads: ["Show Progress", "Icon Size", "Menu Color", "Fit Menu to Downloads", "Starts As", "Show in Sources Tab", "Downloads Tab", "Keep Recent Downloads"]
 		case .selfUpdates: ["All Versions", "Automatic Update Checks", "Install Method", "Signing Certificate"]
@@ -112,7 +119,7 @@ enum SettingsPage: CaseIterable {
 		case .webManager: ["Enable Server", "Port", "Require Password", "Keep Alive"]
 		case .storage: ["Free Up Space", "Automatic Cleanup"]
 		case .history: []
-		case .logs: []
+		case .logs, .console: []
 		case .backup: ["Create Backup", "Restore from Backup"]
 		case .reset: ["Reset Work Cache", "Reset Network Cache", "Reset Sources", "Reset Signed Apps", "Reset Imported Apps", "Reset Tweaks", "Reset Certificates", "Reset Settings", "Reset All"]
 		}
@@ -142,6 +149,7 @@ enum SettingsPage: CaseIterable {
 		case .storage: StorageView()
 		case .history: InstallHistoryView()
 		case .logs: LogsHistoryView()
+		case .console: ConsoleView()
 		case .backup: BackupView()
 		case .reset: ResetView()
 		}

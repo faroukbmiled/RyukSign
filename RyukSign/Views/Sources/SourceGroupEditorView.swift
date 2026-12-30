@@ -19,6 +19,7 @@ struct SourceGroupEditorView: View {
 
 	private let _group: SourceGroup?
 	@State private var _name: String
+	@State private var _query = ""
 	@State private var _selected: Set<String>
 
 	init(group: SourceGroup? = nil, selection: [AltSource] = []) {
@@ -44,11 +45,12 @@ struct SourceGroupEditorView: View {
 				}
 
 				NBSection(.localized("Sources"), secondary: "\(_chosen.count)") {
-					ForEach(_sources) { source in
+					ForEach(_sources.filter { ($0.name ?? "").matches(search: _query) }) { source in
 						_row(source)
 					}
 				}
 			}
+			.searchable(text: $_query, placement: .navigationBarDrawer(displayMode: .automatic))
 			.toolbar {
 				NBToolbarButton(role: .cancel)
 				NBToolbarButton(.localized("Save"), style: .text, placement: .confirmationAction, isDisabled: !_canSave) {

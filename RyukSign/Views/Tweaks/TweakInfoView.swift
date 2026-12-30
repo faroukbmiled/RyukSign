@@ -45,6 +45,7 @@ struct TweakInfoView: View {
 
 	@StateObject private var _loader = TweakAnalysisLoader()
 	@State private var _applied = false
+	@State private var _query = ""
 
 	var body: some View {
 		NBList(.localized("Tweak Info")) {
@@ -60,6 +61,7 @@ struct TweakInfoView: View {
 				}
 			}
 		}
+		.searchable(text: $_query, placement: .navigationBarDrawer(displayMode: .automatic))
 		.onAppear { _loader.load(fileURL: fileURL, type: type, appURL: appURL) }
 		.onChange(of: fileURL) { _ in _loader.load(fileURL: fileURL, type: type, appURL: appURL) }
 	}
@@ -68,22 +70,25 @@ struct TweakInfoView: View {
 
 	@ViewBuilder
 	private func _sections(_ a: TweakAnalysis) -> some View {
-		NBSection(title) {
-			_line(systemImage: a.fileType.systemImage, title: a.summary, tint: .accentColor)
-			if !a.placement.isEmpty {
-				_line(systemImage: "mappin.and.ellipse", title: a.placement, tint: .secondary, small: true)
+		if _query.isEmpty {
+			NBSection(title) {
+				_line(systemImage: a.fileType.systemImage, title: a.summary, tint: .accentColor)
+				if !a.placement.isEmpty {
+					_line(systemImage: "mappin.and.ellipse", title: a.placement, tint: .secondary, small: true)
+				}
 			}
 		}
 
-		if !a.dependencies.isEmpty {
+		let dependencies = a.dependencies.filter { $0.name.matches(search: _query) }
+		if !dependencies.isEmpty {
 			NBSection(.localized("Dependencies")) {
-				ForEach(a.dependencies) { _dependencyRow($0) }
+				ForEach(dependencies) { _dependencyRow($0) }
 			} footer: {
 				Text(.localized("Frameworks the tweak links against. Add a missing one as another file if the tweak needs it."))
 			}
 		}
 
-		if !a.warnings.isEmpty || !a.notes.isEmpty {
+		if _query.isEmpty, !a.warnings.isEmpty || !a.notes.isEmpty {
 			NBSection(.localized("Notes")) {
 				ForEach(a.warnings, id: \.self) { w in
 					_line(systemImage: "exclamationmark.triangle.fill", title: w, tint: .orange, small: true)
@@ -94,9 +99,10 @@ struct TweakInfoView: View {
 			}
 		}
 
-		if !a.debInstallPaths.isEmpty {
-			NBSection(.localized("Package Contents"), secondary: "\(a.debInstallPaths.count)") {
-				ForEach(a.debInstallPaths, id: \.self) { p in
+		let paths = a.debInstallPaths.filter { $0.matches(search: _query) }
+		if !paths.isEmpty {
+			NBSection(.localized("Package Contents"), secondary: "\(paths.count)") {
+				ForEach(paths, id: \.self) { p in
 					Text(verbatim: p)
 						.font(.caption.monospaced())
 						.foregroundStyle(.secondary)
@@ -106,9 +112,10 @@ struct TweakInfoView: View {
 			}
 		}
 
-		if !a.linkedLibraries.isEmpty {
-			NBSection(.localized("Linked Libraries"), secondary: "\(a.linkedLibraries.count)") {
-				ForEach(a.linkedLibraries, id: \.self) { lib in
+		let libraries = a.linkedLibraries.filter { $0.matches(search: _query) }
+		if !libraries.isEmpty {
+			NBSection(.localized("Linked Libraries"), secondary: "\(libraries.count)") {
+				ForEach(libraries, id: \.self) { lib in
 					Text(verbatim: lib)
 						.font(.caption.monospaced())
 						.foregroundStyle(.secondary)
@@ -118,7 +125,7 @@ struct TweakInfoView: View {
 			}
 		}
 
-		if let onApply = onApplyRecommendation, a.hasRecommendation,
+		if _query.isEmpty, let onApply = onApplyRecommendation, a.hasRecommendation,
 		   let path = a.recommendedPath, let folder = a.recommendedFolder {
 			let applied = _applied || (currentConfig?.useCustom == true
 				&& currentConfig?.customPath == path

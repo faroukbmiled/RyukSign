@@ -67,6 +67,8 @@ struct TweakInjectConfig: Codable, Equatable {
 	var injectPath: Options.InjectPath?
 	var injectFolder: Options.InjectFolder?
 	var targeting: ExtensionTargeting
+	var frameworks: [String] = []
+	var skipsMainApp = false
 
 	static let `default` = TweakInjectConfig(
 		useCustom: false,
@@ -78,6 +80,25 @@ struct TweakInjectConfig: Codable, Equatable {
 	// Pickers show these when unset, so resolution must match.
 	static let defaultPath: Options.InjectPath = .executable_path
 	static let defaultFolder: Options.InjectFolder = .frameworks
+
+	var hasOtherTargets: Bool { targeting != .mainOnly && targeting != .selected([]) || !frameworks.isEmpty }
+	/// Something always has to load it
+	var loadsInMainApp: Bool { !skipsMainApp || !hasOtherTargets }
+
+	var targetSummary: String {
+		func names(_ items: [String], _ count: String) -> String? {
+			items.count > 1 ? .localized(count, arguments: items.count) : items.first.map { ($0 as NSString).deletingPathExtension }
+		}
+
+		var parts: [String?] = [loadsInMainApp ? .localized("Main App") : nil]
+		switch targeting {
+		case .mainOnly: break
+		case .all: parts.append(.localized("All Extensions"))
+		case .selected(let extensions): parts.append(names(extensions, "%lld Extensions"))
+		}
+		parts.append(names(frameworks, "%lld Frameworks"))
+		return parts.compactMap { $0 }.joined(separator: " + ")
+	}
 
 	var customPath: Options.InjectPath { injectPath ?? Self.defaultPath }
 	var customFolder: Options.InjectFolder { injectFolder ?? Self.defaultFolder }
@@ -373,6 +394,8 @@ extension TweakInjectConfig {
 		injectPath = try c.decodeIfPresent(Options.InjectPath.self, forKey: .injectPath)
 		injectFolder = try c.decodeIfPresent(Options.InjectFolder.self, forKey: .injectFolder)
 		targeting = try c.decodeIfPresent(ExtensionTargeting.self, forKey: .targeting) ?? .mainOnly
+		frameworks = try c.decodeIfPresent([String].self, forKey: .frameworks) ?? []
+		skipsMainApp = try c.decodeIfPresent(Bool.self, forKey: .skipsMainApp) ?? false
 	}
 }
 

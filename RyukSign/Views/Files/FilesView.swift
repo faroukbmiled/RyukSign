@@ -147,6 +147,8 @@ private extension FilesView {
 			case .plist: FilePlistEditorView(url: route.url)
 			case .text: FileTextEditorView(url: route.url)
 			case .hex: FileHexEditorView(url: route.url)
+			case .info: FileInfoView(url: route.url)
+			case .assets: AssetCatalogView(url: route.url)
 			}
 		}
 		.sheet(item: $_model.transfer) { transfer in

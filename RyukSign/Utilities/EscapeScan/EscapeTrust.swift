@@ -46,7 +46,7 @@ final class EscapeAllowList: ObservableObject {
 }
 
 enum EscapeTrust {
-	/// Guards from earlier releases, still inside apps signed back then: 4.0 to 4.4, then 4.5
+	/// Guards from earlier releases, still inside apps signed back then: 4.0 to 4.4, 4.5, then 4.8
 	static let pastGuards: Set<EscapeFingerprint> = [
 		.init(
 			size: 65536,
@@ -57,6 +57,11 @@ enum EscapeTrust {
 			size: 65536,
 			digest: "7f5e2ada337911991c540a45846da9f5597c6c96aa8281594abb32ab4b1a14a9",
 			links: "dc798f39e023ed11d4eee3c7024607056a0b382967eca8812bf6108964732ba2"
+		),
+		.init(
+			size: 65536,
+			digest: "9717cb7c42218f495b4ce121a26637b6841f962fb2d177205d4d8c1f35cfc66c",
+			links: "87e89ce3b01fe3a18521e8d4b240db130f29af7e2657c52eb0f7e91a04f559d5"
 		)
 	]
 

@@ -24,6 +24,7 @@ struct SourcesCellView: View {
 	@State private var _isExcluded: Bool = false
 	@State private var _isEditingUserAgent = false
 	@State private var _isCreatingGroup = false
+	@State private var _isAddingToken = false
 
 	private var _sourceIdentifier: String {
 		source.identifier ?? source.sourceURL?.absoluteString ?? ""
@@ -41,6 +42,13 @@ struct SourcesCellView: View {
 		.sheet(isPresented: $_isEditingUserAgent) {
 			SourceUserAgentView(source: source)
 				.adaptiveSheetSizing()
+		}
+		.sheet(isPresented: $_isAddingToken) {
+			NBNavigationView("") {
+				GitHubTokensView()
+					.toolbar { NBToolbarButton(role: .close) }
+			}
+			.adaptiveSheetSizing()
 		}
 		.sheet(isPresented: $_isCreatingGroup) {
 			SourceGroupEditorView(selection: [source])
@@ -73,6 +81,18 @@ struct SourcesCellView: View {
 						_deleteAction()
 					}
 					Divider()
+					if let _gitHub {
+						Button(.localized("Open in GitHub"), systemImage: "arrow.up.forward.app") {
+							UIApplication.shared.open(_gitHub.page())
+						}
+						_toggle(.localized("Pre-releases"), systemImage: "testtube.2", \.prereleases, of: _gitHub)
+						_toggle(.localized("Nightly Builds"), systemImage: "moon.stars", \.nightlies, of: _gitHub)
+						GitHubTokenPicker(source: _gitHub.id) {
+							Task { await _viewModel.reload([source]) }
+						} title: {
+							Label(.localized("GitHub Token"), systemImage: "key")
+						}
+					}
 					Button(.localized("User-Agent"), systemImage: "network") {
 						_isEditingUserAgent = true
 					}
@@ -84,7 +104,8 @@ struct SourcesCellView: View {
 // MARK: - Extension: View
 extension SourcesCellView {
 	private var _repository: ASRepository? { _viewModel.sources[source] }
-	private var _host: String { source.sourceURL?.host ?? source.sourceURL?.absoluteString ?? "" }
+	private var _gitHub: GitHubSource? { source.sourceURL.flatMap(GitHubSource.init) }
+	private var _host: String { _gitHub?.name ?? source.sourceURL?.host ?? source.sourceURL?.absoluteString ?? "" }
 	private var _count: Int? { _showsAppCount ? _repository?.apps.count : nil }
 	private var _badge: String? { _isExcluded ? "eye.slash" : _isPremiumSource ? "crown.fill" : nil }
 
@@ -155,6 +176,20 @@ extension SourcesCellView {
 		} label: {
 			Label(.localized("Add to Group"), systemImage: "rectangle.stack")
 		}
+	}
+
+	private func _toggle(_ title: String, systemImage: String, _ option: WritableKeyPath<GitHubSource, Bool>, of gitHub: GitHubSource) -> some View {
+		Toggle(title, systemImage: systemImage, isOn: Binding(
+			get: { gitHub[keyPath: option] },
+			set: { isOn in
+				if option == \.nightlies, isOn, GitHubTokens.shared.all.isEmpty { _isAddingToken = true }
+				var gitHub = gitHub
+				gitHub[keyPath: option] = isOn
+				source.sourceURL = gitHub.url
+				Storage.shared.saveContext()
+				Task { await _viewModel.reload([source]) }
+			}
+		))
 	}
 
 	private func _deleteAction(role: ButtonRole? = .destructive) -> some View {

@@ -70,6 +70,15 @@ struct SourcesSettingsView: View {
 					UserAgentView()
 				}
 				.settingsAnchor(.localized("User-Agent"))
+				NavigationLink {
+					GitHubTokensView()
+				} label: {
+					HStack(spacing: 8) {
+						Text(.localized("GitHub Tokens"))
+						NewTag(setting: "gitHubTokens")
+					}
+				}
+				.settingsAnchor(.localized("GitHub Tokens"))
 			}
 
 			NBSection(.localized("Cache")) {

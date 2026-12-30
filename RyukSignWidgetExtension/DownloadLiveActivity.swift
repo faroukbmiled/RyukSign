@@ -56,7 +56,9 @@ struct DownloadLiveActivity: Widget {
 				}
 				DynamicIslandExpandedRegion(.bottom) {
 					DownloadProgress(state: state, tint: tint, isStale: context.isStale)
-						.padding(.horizontal, 4)
+						// Without the text below it the bar sits where the corners start
+						.padding(.horizontal, state.bytes == nil ? 14 : 4)
+						.padding(.bottom, state.showsProgress && state.bytes == nil ? 8 : 0)
 						.padding(.top, 6)
 				}
 			} compactLeading: {
@@ -97,18 +99,11 @@ private struct DownloadTile: View {
 	let state: DownloadActivityAttributes.ContentState
 	let tint: Color
 
-	/// Only there when the certificate allows an app group
-	private var _icon: Data? {
-		guard state.totalDownloads == 1, let name = state.appNames.first else { return nil }
-		return WidgetSnapshot.load()?.downloads.first { $0.name == name }?.icon
-	}
-
 	var body: some View {
-		if let icon = _icon {
+		if let icon = state.appIcon {
 			WidgetAppIcon(name: "", data: icon, size: 44)
 		} else {
-			// The button already shows the phase once there's no progress
-			Image(systemName: state.showsProgress ? state.icon : "app.fill")
+			Image(systemName: state.icon)
 				.font(.system(size: 19, weight: .bold))
 				.foregroundStyle(tint)
 				.frame(width: 44, height: 44)
@@ -156,7 +151,7 @@ private struct DownloadControl: View {
 				.monospacedDigit()
 				.fixedSize()
 				.frame(height: 44)
-		} else {
+		} else if state.appIcon != nil {
 			_face(state.icon)
 		}
 	}
@@ -219,20 +214,26 @@ private struct DownloadRing: View {
 	let lineWidth: CGFloat
 
 	var body: some View {
-		ZStack {
-			Circle().stroke(tint.opacity(0.25), lineWidth: lineWidth)
-			if state.showsProgress || state.resolvedPhase == .completed {
+		if state.showsProgress || state.resolvedPhase == .completed {
+			ZStack {
+				Circle().stroke(tint.opacity(0.25), lineWidth: lineWidth)
 				Circle()
 					.trim(from: 0, to: state.progress)
 					.stroke(tint, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
 					.rotationEffect(.degrees(-90))
+				// The signature is too wide to fit
+				Image(systemName: state.resolvedPhase == .signing ? "pencil" : state.icon)
+					.font(.system(size: size * 0.46, weight: .bold))
+					.foregroundStyle(tint)
 			}
+			.padding(lineWidth / 2)
+			.frame(width: size, height: size)
+		} else {
 			Image(systemName: state.icon)
-				.font(.system(size: size * 0.42, weight: .bold))
+				.font(.system(size: size * 0.7, weight: .semibold))
 				.foregroundStyle(tint)
+				.frame(height: size)
 		}
-		.padding(lineWidth / 2)
-		.frame(width: size, height: size)
 	}
 }
 
@@ -240,15 +241,15 @@ private struct DownloadShortStatus: View {
 	let state: DownloadActivityAttributes.ContentState
 	let tint: Color
 
-	private var _text: String? {
+	private var _text: String {
 		if state.showsProgress { return state.percent }
-		guard state.resolvedPhase == .completed else { return nil }
 		return state.needsReview == true ? String(localized: "Review") : state.label
 	}
 
 	var body: some View {
 		Group {
-			if let text = _text { Text(text) } else { Image(systemName: "ellipsis") }
+			// Some languages need a whole sentence
+			if _text.count <= 12 { Text(_text) } else { Image(systemName: "ellipsis") }
 		}
 		.font(.system(size: 14, weight: .semibold, design: .rounded))
 		.foregroundStyle(tint)
@@ -273,10 +274,16 @@ private extension DownloadActivityAttributes.ContentState {
 	var icon: String { needsReview == true ? "exclamationmark.shield.fill" : resolvedPhase.icon }
 	var label: String { needsReview == true ? String(localized: "Needs review") : resolvedPhase.label }
 
+	/// Only there when the certificate allows an app group
+	var appIcon: Data? {
+		guard totalDownloads == 1, let name = appNames.first else { return nil }
+		return WidgetSnapshot.load()?.downloads.first { $0.name == name }?.icon
+	}
+
 	/// Signing only knows how many apps are done, and imports before it know nothing yet
 	var showsProgress: Bool {
 		switch resolvedPhase {
-		case .importing: overallProgress > 0
+		case .importing, .installing: overallProgress > 0
 		case .signing: totalDownloads > 1 && currentDownload < totalDownloads
 		case .completed: false
 		default: true
