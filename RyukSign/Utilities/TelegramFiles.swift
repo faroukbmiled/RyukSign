@@ -154,7 +154,7 @@ struct TelegramChatSummary: Identifiable, Hashable, Codable {
 	let isChannel: Bool
 	var fileCount: Int
 	var photoPath: String? = nil   // cached original channel photo (small variant)
-	var latestFileDate: Date? = nil   // newest IPA/deb/dylib message date, for Sort By date
+	var latestFileDate: Foundation.Date? = nil   // newest IPA/deb/dylib message date, for Sort By date
 }
 
 enum TelegramKeychain {
@@ -496,12 +496,12 @@ final class LiveTelegramClient: TelegramClientAdapter {
 		// Real file count per channel/group: only .ipa/.deb/.dylib
 		// documents count (not PDFs/ZIPs/etc). TDLib totalCount per
 		// extension query, summed, fetched in parallel.
-		await withTaskGroup(of: (Int64, Int, Date?).self) { group in
+		await withTaskGroup(of: (Int64, Int, Foundation.Date?).self) { group in
 			for summary in out {
 				group.addTask {
 					var total = 0
 					var any = false
-					var latest: Date?
+					var latest: Foundation.Date?
 					for ext in [".ipa", ".deb", ".dylib"] {
 						if let page = try? await api.searchChatMessages(chatId: summary.id, filter: .searchMessagesFilterDocument, fromMessageId: 0, limit: 1, offset: 0, query: ext, senderId: nil, topicId: nil) {
 							total += page.totalCount
@@ -512,7 +512,7 @@ final class LiveTelegramClient: TelegramClientAdapter {
 								guard case .messageDocument(let md) = message.content,
 								      TelegramFileKind.of(filename: md.document.fileName) != nil
 								else { continue }
-								let date = Date(timeIntervalSince1970: TimeInterval(message.date))
+								let date = Foundation.Date(timeIntervalSince1970: TimeInterval(message.date))
 								if latest == nil || date > latest! { latest = date }
 							}
 						}
