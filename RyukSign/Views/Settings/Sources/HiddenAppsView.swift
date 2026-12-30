@@ -15,6 +15,8 @@ struct HiddenAppsView: View {
 	@State private var _sourceNames: [String: String] = [:]
 	@State private var _isAdding = false
 	@State private var _bundleID = ""
+	@State private var _pullRefresh = HomePullRefreshModel()
+	@State private var _refreshToken = 0
 
 	private struct Entry: Identifiable {
 		let key: String
@@ -50,6 +52,7 @@ struct HiddenAppsView: View {
 
 	var body: some View {
 		NBList(String.localized("Hidden Apps")) {
+			WasmPullMarker(model: _pullRefresh, space: "wasmHiddenAppsScroll")
 			ForEach(_sections) { section in
 				NBSection(section.title, secondary: "\(section.entries.count)") {
 					ForEach(section.entries) { entry in
@@ -108,7 +111,11 @@ struct HiddenAppsView: View {
 		} message: {
 			Text(verbatim: .localized("Hidden in every source."))
 		}
-		.task(id: _collections.hiddenApps) {
+		.wasmPullRefresh(model: _pullRefresh, space: "wasmHiddenAppsScroll") {
+			await SourcesViewModel.shared.fetchSources(Storage.shared.getSources(), refresh: true)
+			_refreshToken += 1
+		}
+		.task(id: _collections.hiddenApps.sorted().joined(separator: ",") + "-\(_refreshToken)") {
 			let bundleIDs = Set(_collections.hiddenApps.map { $0.split(separator: "|").last.map(String.init) ?? $0 })
 			let repositories = Array(SourcesViewModel.shared.sources.values)
 			let found = await Task.detached(priority: .userInitiated) {
