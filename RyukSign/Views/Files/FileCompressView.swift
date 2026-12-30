@@ -75,6 +75,6 @@ struct FileCompressView: View {
 				}
 			}
 		}
-		.presentationDetents([.medium, .large])
+		.adaptiveSheetSizing(phone: [.medium, .large])
 	}
 }
