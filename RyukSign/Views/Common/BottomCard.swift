@@ -165,7 +165,7 @@ private final class BottomCardController: UIPresentationController, UIGestureRec
 		guard let container = containerView, let card = presentedView else { return }
 		_dim.frame = container.bounds
 		_dim.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-		_dim.backgroundColor = UIColor.black.withAlphaComponent(0.4)
+		_dim.backgroundColor = .clear // no fade/dim: page stays at normal brightness behind the card
 		_dim.alpha = 0
 		_dim.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(_close)))
 		container.insertSubview(_dim, at: 0)
@@ -176,7 +176,7 @@ private final class BottomCardController: UIPresentationController, UIGestureRec
 		card.backgroundColor = .clear
 		card.isOpaque = false
 		card.clipsToBounds = false
-		card.accessibilityViewIsModal = true
+		card.accessibilityViewIsModal = false // no focus trap: page behind stays reachable
 		let pan = UIPanGestureRecognizer(target: self, action: #selector(_panned))
 		pan.delegate = self
 		card.addGestureRecognizer(pan)
@@ -272,7 +272,9 @@ private final class BottomCardTransition: NSObject, UIViewControllerAnimatedTran
 
 	init(isPresenting: Bool) { self.isPresenting = isPresenting }
 
-	func transitionDuration(using context: UIViewControllerContextTransitioning?) -> TimeInterval { isPresenting ? 0.42 : 0.28 }
+	func transitionDuration(using context: UIViewControllerContextTransitioning?) -> TimeInterval {
+		UIAccessibility.isReduceMotionEnabled ? 0.15 : (isPresenting ? 0.42 : 0.28)
+	}
 
 	func animateTransition(using context: UIViewControllerContextTransitioning) {
 		guard let controller = context.viewController(forKey: isPresenting ? .to : .from), let card = controller.view else {
@@ -286,13 +288,24 @@ private final class BottomCardTransition: NSObject, UIViewControllerAnimatedTran
 			card.layoutIfNeeded()
 			// The content has only reported its height now
 			card.frame = context.finalFrame(for: controller)
-			card.transform = CGAffineTransform(translationX: 0, y: card.bounds.height)
-			UIView.animate(withDuration: duration, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0, options: .allowUserInteraction) {
-				card.transform = .identity
-			} completion: { _ in context.completeTransition(!context.transitionWasCancelled) }
+			if UIAccessibility.isReduceMotionEnabled {
+				card.alpha = 0
+				UIView.animate(withDuration: duration, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
+					card.alpha = 1
+				} completion: { _ in context.completeTransition(!context.transitionWasCancelled) }
+			} else {
+				card.transform = CGAffineTransform(translationX: 0, y: card.bounds.height)
+				UIView.animate(withDuration: duration, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0, options: .allowUserInteraction) {
+					card.transform = .identity
+				} completion: { _ in context.completeTransition(!context.transitionWasCancelled) }
+			}
 		} else {
 			UIView.animate(withDuration: duration, delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) {
-				card.transform = CGAffineTransform(translationX: 0, y: card.bounds.height)
+				if UIAccessibility.isReduceMotionEnabled {
+					card.alpha = 0
+				} else {
+					card.transform = CGAffineTransform(translationX: 0, y: card.bounds.height)
+				}
 			} completion: { _ in context.completeTransition(!context.transitionWasCancelled) }
 		}
 	}
