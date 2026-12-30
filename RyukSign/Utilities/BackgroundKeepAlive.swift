@@ -61,6 +61,15 @@ final class BackgroundKeepAlive: NSObject, ObservableObject, CLLocationManagerDe
 	private static let _fullCheckEveryTicks = 15
 
 	@Published private(set) var isRunning = false
+	/// True only after proof the method is actually working:
+	/// a location update arrived, or the silent player's time is
+	/// advancing. Never claimed from start calls alone.
+	@Published private(set) var isVerified = false
+	/// True when the fix lives in iOS Settings (system Location
+	/// Services off, or access denied) so the UI can offer the
+	/// deep link. An app cannot switch system Location Services
+	/// on programmatically.
+	@Published private(set) var needsSettings = false
 	@Published private(set) var lastError: String?
 
 	var isEnabled: Bool {
@@ -74,6 +83,11 @@ final class BackgroundKeepAlive: NSObject, ObservableObject, CLLocationManagerDe
 	private var _player: AVAudioPlayer?
 	private var _locationManager: CLLocationManager?
 	private var _checkLoop: Task<Void, Never>?
+	private var _watchdog: Task<Void, Never>?
+	private var _lastLocationUpdate: Date?
+	private var _locationRestartedAt: Date?
+	private var _lastAudioSample: (time: TimeInterval, at: Date)?
+	private var _audioRestartFailures = 0
 	private var _checkLoopGeneration = 0
 	private var _sessionRetained = false
 	private var _observers: [NSObjectProtocol] = []
@@ -113,6 +127,10 @@ final class BackgroundKeepAlive: NSObject, ObservableObject, CLLocationManagerDe
 		_stopAudio()
 		_stopLocation()
 		isRunning = false
+		isVerified = false
+		needsSettings = false
+		_lastLocationUpdate = nil
+		_lastAudioSample = nil
 		start()
 	}
 
@@ -126,6 +144,7 @@ final class BackgroundKeepAlive: NSObject, ObservableObject, CLLocationManagerDe
 		guard started else { return }
 		isRunning = true
 		_observeInterruptions()
+		_startWatchdog()
 		guard _checkLoop == nil else { return }
 		_checkLoopGeneration += 1
 		let generation = _checkLoopGeneration
@@ -170,6 +189,12 @@ final class BackgroundKeepAlive: NSObject, ObservableObject, CLLocationManagerDe
 	func stop() {
 		_checkLoop?.cancel()
 		_checkLoop = nil
+		_watchdog?.cancel()
+		_watchdog = nil
+		isVerified = false
+		needsSettings = false
+		_lastLocationUpdate = nil
+		_lastAudioSample = nil
 		_stopAudio()
 		_stopLocation()
 		for observer in _observers {
@@ -204,11 +229,21 @@ final class BackgroundKeepAlive: NSObject, ObservableObject, CLLocationManagerDe
 	/// are thrown away in the delegate callback — this exists only to
 	/// keep the process alive, and the usage strings say so.
 	private func _startLocation() -> Bool {
+		// System-wide Location Services first: if the master
+		// switch is off, no authorization prompt appears and no
+		// update ever arrives. iOS gives apps no way to turn it
+		// on — the honest path is guidance + a Settings link.
+		guard CLLocationManager.locationServicesEnabled() else {
+			isVerified = false
+			needsSettings = true
+			lastError = String.localized("Location Services is turned off for the whole iPhone. WasmSign can't switch it on for you — turn it on in Settings > Privacy & Security > Location Services, or choose Audio instead.")
+			return false
+		}
 		let manager = _locationManager ?? CLLocationManager()
 		_locationManager = manager
 		manager.delegate = self
 		manager.desiredAccuracy = kCLLocationAccuracyThreeKilometers
-		manager.distanceFilter = 1000
+		manager.distanceFilter = kCLDistanceFilterNone
 		manager.pausesLocationUpdatesAutomatically = false
 		manager.allowsBackgroundLocationUpdates = true
 		manager.showsBackgroundLocationIndicator = true
@@ -216,10 +251,13 @@ final class BackgroundKeepAlive: NSObject, ObservableObject, CLLocationManagerDe
 		switch manager.authorizationStatus {
 		case .notDetermined:
 			manager.requestAlwaysAuthorization()
+			isVerified = false
 			lastError = String.localized("Allow location access so WasmSign can stay running in the background.")
 			return false
 		case .denied, .restricted:
-			lastError = String.localized("Location access is off. Turn it on in Settings, or choose Audio instead.")
+			isVerified = false
+			needsSettings = true
+			lastError = String.localized("Location access is off for WasmSign. Turn it on in Settings, or choose Audio instead.")
 			return false
 		case .authorizedAlways, .authorizedWhenInUse:
 			break
@@ -227,7 +265,9 @@ final class BackgroundKeepAlive: NSObject, ObservableObject, CLLocationManagerDe
 			break
 		}
 		manager.startUpdatingLocation()
+		needsSettings = false
 		lastError = nil
+		// Not verified yet: only an arriving update proves it.
 		return true
 	}
 
@@ -240,7 +280,9 @@ final class BackgroundKeepAlive: NSObject, ObservableObject, CLLocationManagerDe
 			case .denied, .restricted:
 				self._stopLocation()
 				self.isRunning = false
-				self.lastError = String.localized("Location access is off. Turn it on in Settings, or choose Audio instead.")
+				self.isVerified = false
+				self.needsSettings = true
+				self.lastError = String.localized("Location access is off for WasmSign. Turn it on in Settings, or choose Audio instead.")
 			default:
 				break
 			}
@@ -248,7 +290,18 @@ final class BackgroundKeepAlive: NSObject, ObservableObject, CLLocationManagerDe
 	}
 
 	nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-		// Deliberately discarded: keep-alive only, never stored/sent.
+		// Coordinates deliberately discarded: keep-alive only,
+		// never stored/sent. Only the arrival is recorded, as
+		// proof the updates are actually flowing.
+		Task { @MainActor in
+			guard self.isEnabled, self.method == .location else { return }
+			self._lastLocationUpdate = Date()
+			self._locationRestartedAt = nil
+			if !self.isVerified {
+				self.isVerified = true
+				self.lastError = nil
+			}
+		}
 	}
 
 	nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
@@ -260,7 +313,9 @@ final class BackgroundKeepAlive: NSObject, ObservableObject, CLLocationManagerDe
 			guard self.isEnabled, self.method == .location else { return }
 			self._stopLocation()
 			self.isRunning = false
-			self.lastError = String.localized("Location access is off. Turn it on in Settings, or choose Audio instead.")
+			self.isVerified = false
+			self.needsSettings = true
+			self.lastError = String.localized("Location access is off for WasmSign. Turn it on in Settings, or choose Audio instead.")
 		}
 	}
 
@@ -281,16 +336,113 @@ final class BackgroundKeepAlive: NSObject, ObservableObject, CLLocationManagerDe
 			_player?.volume = 0
 			_player?.prepareToPlay()
 		}
-		guard _player?.play() == true else {
+		guard _player?.play() == true, _player?.isPlaying == true else {
+			isVerified = false
 			lastError = String.localized("Couldn't start background audio")
 			return false
 		}
+		_lastAudioSample = (_player?.currentTime ?? 0, Date())
 		if !_sessionRetained {
 			_sessionRetained = true
 			BackgroundTaskManager.retainSharedAudioSession()
 		}
 		lastError = nil
 		return true
+	}
+
+
+	// MARK: - Watchdog (proof, not promises)
+
+	/// Every 10 seconds, verify the chosen method is really
+	/// working — location updates arriving, or the silent
+	/// player's clock advancing — and restart it if it stalled.
+	/// isVerified/lastError always reflect the last proof.
+	private func _startWatchdog() {
+		guard _watchdog == nil else { return }
+		_watchdog = Task { @MainActor [weak self] in
+			while !Task.isCancelled {
+				try? await Task.sleep(nanoseconds: 10_000_000_000)
+				guard let self, self.isEnabled, self.isRunning else { continue }
+				switch self.method {
+				case .audio: self._verifyAudio()
+				case .location: self._verifyLocation()
+				}
+			}
+		}
+	}
+
+	private func _verifyAudio() {
+		guard let player = _player else {
+			_restartAudio(reason: "player missing")
+			return
+		}
+		let now = Date()
+		let advancing: Bool
+		if let sample = _lastAudioSample {
+			// The 1-second loop wraps, so compare modulo the
+			// duration: forward movement (or a wrap) = playing.
+			let duration = max(player.duration, 0.001)
+			var delta = player.currentTime - sample.time
+			if delta < 0 { delta += duration }
+			advancing = delta > 0.05
+		} else {
+			advancing = false
+		}
+		_lastAudioSample = (player.currentTime, now)
+		if player.isPlaying, advancing {
+			_audioRestartFailures = 0
+			if !isVerified {
+				isVerified = true
+				lastError = nil
+			}
+			return
+		}
+		_restartAudio(reason: player.isPlaying ? "clock stalled" : "not playing")
+	}
+
+	private func _restartAudio(reason: String) {
+		_audioRestartFailures += 1
+		isVerified = false
+		_player?.stop()
+		_player = nil
+		_lastAudioSample = nil
+		if _startAudio() {
+			// _startAudio re-seeds the sample; the next watchdog
+			// tick confirms the clock is really advancing.
+			return
+		}
+		if _audioRestartFailures >= 3 {
+			lastError = String.localized("Background audio keeps stopping and couldn't be restarted. Turn Keep WasmSign Running off and on, or choose Location instead.")
+		}
+	}
+
+	private func _verifyLocation() {
+		// System switch flipped off mid-run: surface it honestly.
+		guard CLLocationManager.locationServicesEnabled() else {
+			_stopLocation()
+			isRunning = false
+			isVerified = false
+			needsSettings = true
+			lastError = String.localized("Location Services is turned off for the whole iPhone. WasmSign can't switch it on for you — turn it on in Settings > Privacy & Security > Location Services, or choose Audio instead.")
+			return
+		}
+		let now = Date()
+		if let last = _lastLocationUpdate, now.timeIntervalSince(last) < 180 {
+			if !isVerified { isVerified = true; lastError = nil }
+			return
+		}
+		// No update for 3 minutes: restart the updates once,
+		// then say plainly it isn't verified instead of
+		// claiming it runs.
+		isVerified = false
+		if let restarted = _locationRestartedAt, now.timeIntervalSince(restarted) < 180 {
+			lastError = String.localized("Location updates aren't arriving, so WasmSign may not stay running. Check Location Services in Settings, or choose Audio instead.")
+			needsSettings = true
+			return
+		}
+		_locationRestartedAt = now
+		_locationManager?.stopUpdatingLocation()
+		_locationManager?.startUpdatingLocation()
 	}
 
 	/// Phone calls and other interruptions pause the silent loop;

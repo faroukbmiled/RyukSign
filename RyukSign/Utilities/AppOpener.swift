@@ -45,14 +45,51 @@ enum AppOpener {
 	/// Install/GET for apps that were really on the device,
 	/// while app detail (which also asked LSApplicationProxy
 	/// via InstalledAppState) correctly showed OPEN. Ask both.
+	/// Burst cache: on return to the foreground every visible
+	/// Library cell and Home pill asks this at once, and each
+	/// uncached ask is two synchronous LaunchServices round
+	/// trips on the main thread — dozens of them in one frame
+	/// was the resume hang. Answers are reused for two
+	/// seconds only, so the burst coalesces to one ask per ID
+	/// while a real install/uninstall still flips the button
+	/// on the next foreground (or within two seconds).
+	private static let _installedCacheLock = NSLock()
+	private static var _installedCache: [String: (installed: Bool, at: Date)] = [:]
+
 	static func isInstalled(_ bundleID: String) -> Bool {
-		!bundleID.isEmpty
-			&& (UIApplication.isAppInstalled(with: bundleID)
-				|| InstalledAppState.current(for: bundleID) != nil)
+		guard !bundleID.isEmpty else { return false }
+		_installedCacheLock.lock()
+		if let hit = _installedCache[bundleID],
+		   Date().timeIntervalSince(hit.at) < 2 {
+			_installedCacheLock.unlock()
+			return hit.installed
+		}
+		_installedCacheLock.unlock()
+		let installed = UIApplication.isAppInstalled(with: bundleID)
+			|| InstalledAppState.current(for: bundleID) != nil
+		_installedCacheLock.lock()
+		if _installedCache.count > 512 { _installedCache.removeAll() }
+		_installedCache[bundleID] = (installed, Date())
+		_installedCacheLock.unlock()
+		return installed
+	}
+
+	/// A deliberate tap must never act on a burst-cached
+	/// answer (e.g. installed seconds ago): drop the cache so
+	/// the next check asks iOS fresh.
+	static func invalidateInstalledCache() {
+		_installedCacheLock.lock()
+		_installedCache.removeAll()
+		_installedCacheLock.unlock()
 	}
 
 	static func isInstalled(anyOf bundleIDs: [String]) -> Bool {
-		bundleIDs.contains { isInstalled($0) }
+		// Dedupe first: signed/original/source IDs often repeat,
+		// and each repeat used to be another LaunchServices ask.
+		var seen = Set<String>()
+		return bundleIDs.contains {
+			seen.insert($0).inserted && isInstalled($0)
+		}
 	}
 
 	struct Failure {
@@ -60,9 +97,17 @@ enum AppOpener {
 		let triedIDs: [String]
 		let schemes: [String]
 		var openScheme: String?
+		/// The split Install button's Open: nothing was
+		/// opened because no installed copy could be
+		/// verified by bundle ID *and* installed path.
+		var verifiedPathRequired = false
 		var message: String {
 			let base: String
-			if installedIDs.isEmpty {
+			if verifiedPathRequired && installedIDs.isEmpty {
+				base = .localized("iOS says this app is not installed under %@, so there is no installed copy to open. Install it first, then Open will work.", arguments: triedIDs.joined(separator: ", "))
+			} else if verifiedPathRequired {
+				base = .localized("This app is installed (%@) but WasmSign could not verify its installed path, so it did not open anything rather than risk opening the wrong app. Reinstall it once, then Open will work.", arguments: installedIDs.joined(separator: ", "))
+			} else if installedIDs.isEmpty {
 				base = .localized("iOS says this app is not installed under %@. Install it again, then OPEN will work.", arguments: triedIDs.joined(separator: ", "))
 			} else if schemes.isEmpty {
 				base = .localized("This app is installed (%@) but was signed before WasmSign could guarantee OPEN. Re-sign and reinstall it once, then OPEN will work. Until then, open it from your Home Screen.", arguments: installedIDs.joined(separator: ", "))
@@ -165,19 +210,128 @@ enum AppOpener {
 		}
 	}
 
-	private static func _open(entries: [AppInfoPresentable], extraIDs: [String], completion: @escaping (Failure?) -> Void) {
+	/// Candidate IDs in launch order: signed/PPQ ID first,
+	/// then the ID actually written in the signed copy's
+	/// Info.plist, original last — OPEN must launch the
+	/// installed signed copy, not an App Store duplicate
+	/// under the original ID.
+	private static func candidateIDs(entries: [AppInfoPresentable], extraIDs: [String] = []) -> [String] {
 		var ids: [String] = []
 		for entry in entries.sorted(by: { $0.isSigned && !$1.isSigned }) {
-			// Signed/PPQ ID first, then the ID actually written
-			// in the signed copy's Info.plist, original last:
-			// OPEN must launch the installed signed copy, not
-			// an App Store duplicate under the original ID.
 			let plistID = libraryInfoPlist(for: entry)?["CFBundleIdentifier"] as? String
 			for id in [entry.identifier, plistID, entry.originalIdentifier] {
 				if let id, !id.isEmpty, !ids.contains(id) { ids.append(id) }
 			}
 		}
 		for id in extraIDs where !id.isEmpty && !ids.contains(id) { ids.append(id) }
+		return ids
+	}
+
+	/// An installed copy verified precisely: iOS reports
+	/// the bundle at a real path, the path exists, and the
+	/// Info.plist inside that exact bundle declares the
+	/// exact bundle ID. Anything less is not opened, so
+	/// Open can never launch a different app that happens
+	/// to share a scheme or a stale database ID.
+	struct VerifiedTarget {
+		let bundleID: String
+		let bundlePath: String
+	}
+
+	static func verifiedTarget(entries: [AppInfoPresentable]) -> VerifiedTarget? {
+		for id in candidateIDs(entries: entries) {
+			guard
+				let path = InstalledAppState.current(for: id)?.bundlePath,
+				path.lowercased().hasSuffix(".app"),
+				FileManager.default.fileExists(atPath: path),
+				let plistID = NSDictionary(
+					contentsOf: URL(fileURLWithPath: path)
+						.appendingPathComponent("Info.plist")
+				)?["CFBundleIdentifier"] as? String,
+				plistID == id
+			else { continue }
+			return VerifiedTarget(bundleID: id, bundlePath: path)
+		}
+		return nil
+	}
+
+	/// Open only a verified installed copy (split Install
+	/// button's Open / Install & Open). `waitForInstall`
+	/// polls briefly while installd commits a fresh
+	/// install (placeholder first, real bundle after);
+	/// a plain Open fails honestly at once when no
+	/// verified copy exists. Success still requires iOS
+	/// to confirm the launch, exactly like `open`.
+	static func openVerified(entries: [AppInfoPresentable], waitForInstall: Bool = false,
+							 completion: @escaping (Failure?) -> Void) {
+		DispatchQueue.main.async {
+			_openVerified(entries: entries, attemptsLeft: waitForInstall ? 8 : 0,
+						  completion: completion)
+		}
+	}
+
+	private static func _openVerified(entries: [AppInfoPresentable], attemptsLeft: Int,
+									  completion: @escaping (Failure?) -> Void) {
+		guard let target = verifiedTarget(entries: entries) else {
+			if attemptsLeft > 0 {
+				DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+					_openVerified(entries: entries, attemptsLeft: attemptsLeft - 1,
+								  completion: completion)
+				}
+				return
+			}
+			let ids = candidateIDs(entries: entries)
+			FileLogger.error(
+				"verified open refused ids=\(ids.joined(separator: ","))",
+				category: "open"
+			)
+			completion(Failure(
+				installedIDs: ids.filter { isInstalled($0) },
+				triedIDs: ids,
+				schemes: [],
+				verifiedPathRequired: true
+			))
+			return
+		}
+
+		// Schemes only count when the Library copy's own
+		// plist ID is the verified ID; otherwise a scheme
+		// could belong to a different copy than the bundle
+		// whose path was just verified.
+		let libraryID = entries.compactMap {
+			libraryInfoPlist(for: $0)?["CFBundleIdentifier"] as? String
+		}.first
+		let declared = libraryID == target.bundleID
+			? entries.flatMap { declaredSchemes(for: $0) }
+			: []
+		var openSchemes = [openScheme(for: target.bundleID)]
+		for scheme in declared where scheme.hasPrefix("wasmopen-")
+			&& !openSchemes.contains(scheme) {
+			openSchemes.append(scheme)
+		}
+		let ownSchemes = declared.filter { !$0.hasPrefix("wasmopen-") }
+
+		FileLogger.log(
+			"verified open id=\(target.bundleID) bundle=\(URL(fileURLWithPath: target.bundlePath).lastPathComponent)",
+			category: "open"
+		)
+		_tryRoutes(openSchemes: openSchemes, privateIDs: [target.bundleID],
+				   ownSchemes: ownSchemes) { opened in
+			if opened {
+				completion(nil)
+			} else {
+				completion(Failure(
+					installedIDs: [target.bundleID],
+					triedIDs: [target.bundleID],
+					schemes: ownSchemes,
+					openScheme: openSchemes.first
+				))
+			}
+		}
+	}
+
+	private static func _open(entries: [AppInfoPresentable], extraIDs: [String], completion: @escaping (Failure?) -> Void) {
+		let ids = candidateIDs(entries: entries, extraIDs: extraIDs)
 		let installed = ids.filter { isInstalled($0) }
 		// When iOS confirms an installed copy, only its IDs
 		// are candidates: trying the original/source ID too
@@ -203,33 +357,46 @@ enum AppOpener {
 			category: "open"
 		)
 
+		_tryRoutes(openSchemes: openSchemes, privateIDs: candidates,
+				   ownSchemes: ownSchemes) { opened in
+			if opened {
+				completion(nil)
+			} else {
+				FileLogger.error(
+					"open failed ids=\(ids.joined(separator: ",")) installed=\(installed.joined(separator: ","))",
+					category: "open"
+				)
+				completion(Failure(
+					installedIDs: installed,
+					triedIDs: ids,
+					schemes: ownSchemes,
+					openScheme: openSchemes.first
+				))
+			}
+		}
+	}
+
+	/// Every launch route, most exact first; a route only
+	/// counts when iOS confirms it (public open completion,
+	/// or WasmSign actually resigning active).
+	private static func _tryRoutes(openSchemes: [String], privateIDs: [String],
+								   ownSchemes: [String],
+								   completion: @escaping (Bool) -> Void) {
 		// 1. Our injected scheme: system-confirmed public
 		// open of the exact signed copy.
 		_trySchemes(openSchemes) { opened in
-			if opened { completion(nil); return }
+			if opened { completion(true); return }
 			// 2. Private workspace, exact installed ID first —
 			// the only route for apps signed before the
 			// scheme existed, verified so a lying Bool
 			// cannot claim success.
-			_tryPrivate(candidates) { opened in
-				if opened { completion(nil); return }
+			_tryPrivate(privateIDs) { opened in
+				if opened { completion(true); return }
 				// 3. The app's own declared schemes.
 				_trySchemes(ownSchemes) { opened in
-					if opened { completion(nil); return }
+					if opened { completion(true); return }
 					// 4. Workspace openURL with the same schemes.
-					_tryWorkspaceURLs(openSchemes + ownSchemes) { opened in
-						if opened { completion(nil); return }
-						FileLogger.error(
-							"open failed ids=\(ids.joined(separator: ",")) installed=\(installed.joined(separator: ","))",
-							category: "open"
-						)
-						completion(Failure(
-							installedIDs: installed,
-							triedIDs: ids,
-							schemes: ownSchemes,
-							openScheme: openSchemes.first
-						))
-					}
+					_tryWorkspaceURLs(openSchemes + ownSchemes, completion: completion)
 				}
 			}
 		}

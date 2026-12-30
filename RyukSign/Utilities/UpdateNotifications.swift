@@ -170,7 +170,13 @@ enum UpdateNotifications {
 			await SelfUpdateManager.shared.check(autoPrompt: true)
 		}
 
-		if !forceRefresh, background || !(UserDefaults.standard.object(forKey: AppUpdateChecker.launchCheckKey) as? Bool ?? true) {
+		// On-open/background checks refresh stale sources only.
+		// Forcing every catalog here meant each return to the
+		// app (after the 60s throttle) re-fetched and
+		// re-decoded all sources on top of the launch load —
+		// the resume hang. Manual Check Now still forces all
+		// via forceRefresh.
+		if !forceRefresh {
 			await SourcesViewModel.shared.refreshStale(Storage.shared.getSources())
 		} else {
 			await SourcesViewModel.shared.fetchSources(Storage.shared.getSources(), refresh: true)
