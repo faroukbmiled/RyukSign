@@ -5187,7 +5187,7 @@ private struct _HeroColourField: View {
 		self.bundleID = bundleID
 		self.fallback = fallback
 		self.light = light
-		_palette = State(initialValue: seedImage.flatMap(Self.extract))
+		__palette = State(initialValue: seedImage.flatMap(Self.extract))
 	}
 
 	private var _active: _HeroColourPalette {
