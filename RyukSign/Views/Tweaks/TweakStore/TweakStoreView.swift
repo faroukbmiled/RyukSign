@@ -27,6 +27,10 @@ struct TweakStoreView: View {
 	/// appends as the sentinel scrolls into view.
 	@State private var _visibleCount = Self._pageSize
 	@State private var _query = ""
+	/// Cached filter result (root scroll fix): recomputed
+	/// only when packages/query/category change, never on
+	/// every body pass while scrolling/paginating.
+	@State private var _filteredCache: [StorePackage] = []
 	@State private var _loading = false
 	@State private var _loadGeneration = 0
 	@State private var _error: String?
@@ -73,7 +77,12 @@ struct TweakStoreView: View {
 		return base
 	}
 
-	var body: some View { _content(filtered: _filtered) }
+	var body: some View { _content(filtered: _filteredCache) }
+
+	private func _refreshFiltered() {
+		var seen = Set<String>()
+		_filteredCache = _filtered.filter { seen.insert($0.id).inserted }
+	}
 
 	private func _content(filtered: [StorePackage]) -> some View {
 		ScrollView {
@@ -159,35 +168,32 @@ struct TweakStoreView: View {
 							.lineLimit(1)
 							.fixedSize()
 					}
-					// Landscape: two package columns instead
-					// of one stretched row; same grid in
-					// portrait (one column) so rotation
-					// keeps identity and scroll state.
-					LazyVGrid(
-						columns: Array(
-							repeating: GridItem(.flexible(), alignment: .top),
-							count: _isLandscape ? 2 : 1),
-						alignment: .leading, spacing: 12
-					) {
-						ForEach(Array(filtered.prefix(_visibleCount))) { package in
-							_PackageRow(package: package) { _selected = package }
-								.equatable()
+					// Rows live directly in the outer LazyVStack:
+					// a LazyVGrid nested inside it made scroll
+					// height estimation jump while scrolling
+					// (the glitch). Landscape pairs two fixed-
+					// height rows per line, same identity.
+					let visible = Array(filtered.prefix(_visibleCount))
+					let columns = _isLandscape ? 2 : 1
+					ForEach(Array(stride(from: 0, to: visible.count, by: columns)), id: \.self) { start in
+						HStack(alignment: .top, spacing: 12) {
+							ForEach(visible[start..<min(start + columns, visible.count)]) { package in
+								_PackageRow(package: package) { _selected = package }
+									.equatable()
+									.frame(maxWidth: .infinity)
+							}
+							if columns == 2, start + 1 >= visible.count {
+								Color.clear.frame(maxWidth: .infinity, height: 76)
+							}
 						}
-					}
-					if _visibleCount < filtered.count {
-						HStack {
-							Spacer()
-							ProgressView().controlSize(.small)
-							Text("Loading more…")
-								.font(.caption).foregroundStyle(.secondary)
-							Spacer()
-						}
-						.padding(.vertical, 8)
+						.frame(height: 76)
 						.onAppear {
-							// Next batch only; appending keeps
-							// scroll position and row identity.
-							// Prefetch its icons off-main so
-							// rows paint instantly, no pop-in.
+							// Paginate early (15 rows before the
+							// end), not at a bottom spinner:
+							// appending while the end is off
+							// screen cannot shift scroll.
+							guard start + columns * 15 >= visible.count,
+								_visibleCount < filtered.count else { return }
 							let next = Array(filtered.dropFirst(_visibleCount).prefix(Self._pageSize))
 							_visibleCount += Self._pageSize
 							Task.detached(priority: .utility) {
@@ -199,14 +205,14 @@ struct TweakStoreView: View {
 							}
 						}
 					}
-				}
 			}
 			.padding()
 		}
 		.searchable(text: $_query, prompt: "Search tweaks & themes")
-		.onChange(of: _query) { _ in _visibleCount = Self._pageSize }
-		.onChange(of: _category) { _ in _visibleCount = Self._pageSize }
+		.onChange(of: _query) { _ in _visibleCount = Self._pageSize; _refreshFiltered() }
+		.onChange(of: _category) { _ in _visibleCount = Self._pageSize; _refreshFiltered() }
 		.onChange(of: _source?.id) { _ in _visibleCount = Self._pageSize }
+		.onChange(of: _packages) { _ in _refreshFiltered() }
 		.wasmPullRefresh(model: _pullRefresh, space: "wasmTweakStoreScroll") { await _load(forceRefresh: true) }
 		.task {
 			_restoreSources()
@@ -895,14 +901,21 @@ private struct _PackageIconView: View {
 /// full-size repo icons on the main thread per row —
 /// a scroll-glitch source. Icons decode off-main at
 /// tile size (x3) once, then paint from memory.
-private actor _PackageIconCache {
+private final class _PackageIconCache: @unchecked Sendable {
 	static let shared = _PackageIconCache()
 	private let _cache = NSCache<NSURL, UIImage>()
 	private var _inFlight: [URL: Task<UIImage?, Never>] = [:]
+	private let _lock = NSLock()
 
+	// Not an actor: awaiting inside an actor serialized
+	// every icon load behind the previous one, so rows
+	// painted in bursts while scrolling. Lock only guards
+	// the dictionaries; loads run in parallel off-main.
 	func image(for url: URL, maxPixel: Int) async -> UIImage? {
 		if let hit = _cache.object(forKey: url as NSURL) { return hit }
-		if let task = _inFlight[url] { return await task.value }
+		_lock.lock()
+		if let task = _inFlight[url] { _lock.unlock(); return await task.value }
+		_lock.unlock()
 		let task = Task<UIImage?, Never>.detached(priority: .utility) {
 			var request = URLRequest(url: url)
 			request.cachePolicy = .returnCacheDataElseLoad
@@ -917,9 +930,9 @@ private actor _PackageIconCache {
 			else { return nil }
 			return UIImage(cgImage: thumb)
 		}
-		_inFlight[url] = task
+		_lock.lock(); _inFlight[url] = task; _lock.unlock()
 		let image = await task.value
-		_inFlight[url] = nil
+		_lock.lock(); _inFlight[url] = nil; _lock.unlock()
 		if let image { _cache.setObject(image, forKey: url as NSURL) }
 		return image
 	}
