@@ -21,6 +21,7 @@ struct StorageDetailView: View {
 	@State private var _isEditing = false
 	@State private var _selection: Set<String> = []
 	@State private var _isLoading = true
+	@State private var _pullRefresh = HomePullRefreshModel()
 
 	init(category: StorageCategory) {
 		self.location = .category(category)
@@ -52,6 +53,7 @@ struct StorageDetailView: View {
 	// MARK: Body
 	var body: some View {
 		NBList(_title, type: .list) {
+			WasmPullMarker(model: _pullRefresh, space: "wasmStorageDetailScroll")
 			if let explanation = _explanation, !_isEditing {
 				Section {
 					Text(explanation)
@@ -72,6 +74,7 @@ struct StorageDetailView: View {
 				}
 			}
 		}
+		.wasmPullRefresh(model: _pullRefresh, space: "wasmStorageDetailScroll") { await _manager.refreshEntries(at: location) }
 		.searchable(text: $_query)
 		.overlay { _empty }
 		.toolbar { _toolbar }
