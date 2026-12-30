@@ -255,20 +255,36 @@ struct RepoMakerIcon: View {
 	}
 }
 
+/// Capitalization choice for Repo Maker fields. TextInputAutocapitalization
+/// is not Equatable, so comparing it directly does not compile; this enum
+/// keeps the same call sites (.never / .sentences) and maps to SwiftUI.
+enum RepoMakerCapitalization {
+	case never, sentences, words, characters
+
+	var swiftUI: TextInputAutocapitalization {
+		switch self {
+		case .never: return .never
+		case .sentences: return .sentences
+		case .words: return .words
+		case .characters: return .characters
+		}
+	}
+}
+
 /// Labelled single-line field used across Repo Maker forms.
 struct RepoMakerField: View {
 	let title: String
 	@Binding var text: String
 	var prompt: String = ""
 	var keyboard: UIKeyboardType = .default
-	var autocapitalization: TextInputAutocapitalization = .sentences
+	var autocapitalization: RepoMakerCapitalization = .sentences
 
 	var body: some View {
 		LabeledContent {
 			TextField(prompt.isEmpty ? title : prompt, text: $text)
 				.multilineTextAlignment(.trailing)
 				.keyboardType(keyboard)
-				.textInputAutocapitalization(autocapitalization)
+				.textInputAutocapitalization(autocapitalization.swiftUI)
 				.autocorrectionDisabled(keyboard == .URL || autocapitalization == .never)
 		} label: {
 			Text(title)
