@@ -4870,7 +4870,7 @@ struct WasmProfileCropView: View {
 	init(image: UIImage, onConfirm: @escaping (UIImage) -> Void) {
 		self.image = image
 		self.onConfirm = onConfirm
-		_working = State(initialValue: image)
+		__working = State(initialValue: image)
 	}
 
 	var body: some View {
