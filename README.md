@@ -12,6 +12,8 @@ Version <strong>6.13</strong> · personal fork of <a href="https://github.com/fa
   <a href="https://github.com/MustafaMohammed12/WasmSign/blob/main/LICENSE"><img alt="License" src="https://img.shields.io/github/license/MustafaMohammed12/WasmSign?color=C96FAD"></a>
 </p>
 
+<p align="center"><img alt="WasmSign" src=".github/images/wasmsign-hero.png" width="100%"></p>
+
 <p align="center">
   <a href="#-download">⬇️ Download</a> ·
   <a href="#-why-wasmsign">✨ Why WasmSign</a> ·
