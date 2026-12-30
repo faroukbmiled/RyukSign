@@ -71,6 +71,7 @@ struct TweakStoreView: View {
 							.background(Color.blue, in: Capsule())
 							.foregroundStyle(.white)
 						Spacer()
+						NewTag(setting: "tweakStore.multiSource")
 						Button {
 							_showAddSource = true
 						} label: {
@@ -188,11 +189,40 @@ struct TweakStoreView: View {
 			_detail(package)
 		}
 		.sheet(isPresented: $_showAddSource) {
-			_AddTweakSourceView { source in
-				_sources.append(source)
+			_AddTweakSourceView { newSources, invalidCount in
+				// Dedupe against everything already in the
+				// store (and within the batch itself, which
+				// the parser already collapsed): adding the
+				// same repo twice must never create twins.
+				var seen = Set(_sources.map { _TweakSourceParser.dedupeKey(for: $0.url) })
+				var added: [TweakSource] = []
+				var duplicates = 0
+				for source in newSources {
+					if seen.insert(_TweakSourceParser.dedupeKey(for: source.url)).inserted {
+						added.append(source)
+					} else {
+						duplicates += 1
+					}
+				}
+				_sources += added
 				_persistSources()
-				_source = source
+				// Land on All Sources so everything just
+				// added is visible in one list.
+				_source = nil
 				Task { await _load() }
+				var parts = ["\(added.count) source\(added.count == 1 ? "" : "s") added."]
+				if duplicates > 0 {
+					parts.append("\(duplicates) duplicate\(duplicates == 1 ? "" : "s") skipped.")
+				}
+				if invalidCount > 0 {
+					parts.append("\(invalidCount) invalid link\(invalidCount == 1 ? "" : "s") skipped.")
+				}
+				let summary = parts.joined(separator: " ")
+				// Let the sheet finish dismissing before
+				// the alert tries to present over it.
+				DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+					_toast = summary
+				}
 			}
 		}
 		.sheet(item: $_loginSource) { source in
@@ -451,45 +481,293 @@ private struct _TweakPackageDetailView: View {
 // MARK: - Add source
 
 private struct _AddTweakSourceView: View {
-	var onAdd: (TweakSource) -> Void
+	/// Parsed sources + how many lines were invalid.
+	var onAdd: ([TweakSource], Int) -> Void
 	@Environment(\.dismiss) private var _dismiss
 	@State private var _name = ""
-	@State private var _url = ""
+	@State private var _urlsText = ""
 	@State private var _kind: TweakSourceKind = .sileo
 	@State private var _login = false
+	@State private var _message: String?
+
+	private var _parsed: (sources: [TweakSource], invalid: Int) {
+		_TweakSourceParser.parse(
+			_urlsText, defaultKind: _kind, requiresLogin: _login,
+			customName: _name.trimmingCharacters(in: .whitespaces))
+	}
 
 	var body: some View {
 		NavigationStack {
 			Form {
-				TextField("Name", text: $_name)
-				TextField("https://repo.example.com/ or https://github.com/owner/repo", text: $_url)
-					.keyboardType(.URL).autocorrectionDisabled()
-					.textInputAutocapitalization(.never)
-				Picker("Type", selection: $_kind) {
-					ForEach(TweakSourceKind.allCases, id: \.self) { kind in
-						Text(kind.label).tag(kind)
+				Section {
+					ZStack(alignment: .topLeading) {
+						TextEditor(text: $_urlsText)
+							.frame(minHeight: 110)
+							.keyboardType(.URL).autocorrectionDisabled()
+							.textInputAutocapitalization(.never)
+						if _urlsText.isEmpty {
+							Text("One source URL per line\nhttps://repo.example.com/\nhttps://github.com/owner/repo")
+								.foregroundStyle(.secondary)
+								.padding(.top, 8).padding(.leading, 5)
+								.allowsHitTesting(false)
+						}
 					}
+					Button {
+						_pasteFromClipboard()
+					} label: {
+						Label("Paste from Clipboard", systemImage: "doc.on.clipboard")
+					}
+					.buttonStyle(.wasmGlass)
+					if !_urlsText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+						Text(_parsed.invalid > 0
+							? "\(_parsed.sources.count) valid source\(_parsed.sources.count == 1 ? "" : "s") detected, \(_parsed.invalid) invalid"
+							: "\(_parsed.sources.count) valid source\(_parsed.sources.count == 1 ? "" : "s") detected")
+							.font(.subheadline).foregroundStyle(.secondary)
+					}
+					if let _message {
+						Text(_message).font(.subheadline).foregroundStyle(.secondary)
+					}
+				} header: {
+					Text("Sources")
+				} footer: {
+					Text("Add as many as you like at once — one per line, or separated by commas. Cydia and Sileo add-source links work too; the real repo URL is pulled out of them. GitHub links are detected automatically.")
 				}
-				Toggle("Needs sign-in", isOn: $_login)
+				Section {
+					TextField("Name (optional, single source)", text: $_name)
+					Picker("Type", selection: $_kind) {
+						ForEach(TweakSourceKind.allCases, id: \.self) { kind in
+							Text(kind.label).tag(kind)
+						}
+					}
+					Toggle("Needs sign-in", isOn: $_login)
+				}
 			}
-			.navigationTitle("Add Source")
+			.navigationTitle("Add Sources")
 			.toolbar {
 				ToolbarItem(placement: .cancellationAction) {
 					Button("Cancel") { _dismiss() }
 				}
 				ToolbarItem(placement: .confirmationAction) {
-					Button("Add") {
-						guard let url = URL(string: _url.trimmingCharacters(in: .whitespaces)) else { return }
-						onAdd(TweakSource(
-							name: _name.isEmpty ? (url.host ?? "Source") : _name,
-							url: url, kind: _kind, requiresLogin: _login))
+					Button(_parsed.sources.count > 1 ? "Add \(_parsed.sources.count)" : "Add") {
+						onAdd(_parsed.sources, _parsed.invalid)
 						_dismiss()
 					}
-					.disabled(URL(string: _url.trimmingCharacters(in: .whitespaces)) == nil)
+					.disabled(_parsed.sources.isEmpty)
 				}
 			}
 		}
-		.presentationDetents([.medium])
+		.presentationDetents([.medium, .large])
+	}
+
+	/// Pull every source link out of the clipboard —
+	/// people paste whole lists with names and text
+	/// around the links, so extract, don't just dump.
+	/// Reading the pasteboard may show iOS's own paste
+	/// prompt; that is system-handled.
+	private func _pasteFromClipboard() {
+		let pasteboard = UIPasteboard.general
+		var candidates = _TweakSourceParser.extractLinks(from: pasteboard.string ?? "")
+		for url in pasteboard.urls ?? [] {
+			candidates.append(url.absoluteString)
+		}
+		// Dedupe what the clipboard gave us, then drop
+		// anything already sitting in the field.
+		var seen = Set(_TweakSourceParser.parse(
+			_urlsText, defaultKind: _kind, requiresLogin: _login, customName: ""
+		).sources.map { _TweakSourceParser.dedupeKey(for: $0.url) })
+		var fresh: [String] = []
+		for candidate in candidates {
+			guard let url = _TweakSourceParser.cleanedURL(from: candidate) else { continue }
+			if seen.insert(_TweakSourceParser.dedupeKey(for: url)).inserted {
+				fresh.append(url.absoluteString)
+			}
+		}
+		guard !fresh.isEmpty else {
+			_message = candidates.isEmpty
+				? "No source links found in the clipboard."
+				: "Those clipboard links are already in the list above."
+			return
+		}
+		if !_urlsText.isEmpty, !_urlsText.hasSuffix("\n") {
+			_urlsText += "\n"
+		}
+		_urlsText += fresh.joined(separator: "\n")
+		_message = "Found \(fresh.count) source link\(fresh.count == 1 ? "" : "s") in the clipboard."
+	}
+}
+
+/// Multi-source parsing for the Add Sources sheet:
+/// lines/commas/spaces, cydia:// and sileo:// add-source
+/// deep links unwrapped to the real repo, GitHub links
+/// auto-detected, names derived from the host.
+private enum _TweakSourceParser {
+	static func parse(
+		_ text: String, defaultKind: TweakSourceKind,
+		requiresLogin: Bool, customName: String
+	) -> (sources: [TweakSource], invalid: Int) {
+		let tokens = text
+			.components(separatedBy: CharacterSet.whitespacesAndNewlines
+				.union(CharacterSet(charactersIn: ",;")))
+			.filter { !$0.isEmpty }
+		var sources: [TweakSource] = []
+		var seen = Set<String>()
+		var invalid = 0
+		for token in tokens {
+			guard let url = cleanedURL(from: token) else {
+				invalid += 1
+				continue
+			}
+			// Duplicates inside the batch collapse here;
+			// the store dedupes against existing sources.
+			guard seen.insert(dedupeKey(for: url)).inserted else { continue }
+			sources.append(TweakSource(
+				name: autoName(for: url), url: url,
+				kind: detectedKind(for: url, defaultKind: defaultKind),
+				requiresLogin: requiresLogin))
+		}
+		if sources.count == 1, !customName.isEmpty {
+			sources[0].name = customName
+		}
+		return (sources, invalid)
+	}
+
+	/// Every link-shaped substring in free text, in order.
+	static func extractLinks(from text: String) -> [String] {
+		let schemes = ["https://", "http://", "cydia://", "sileo://", "zebra://"]
+		let lower = text.lowercased()
+		var found: [(offset: Int, link: String)] = []
+		for scheme in schemes {
+			var searchFrom = lower.startIndex
+			while let range = lower.range(of: scheme, range: searchFrom..<lower.endIndex) {
+				var end = range.lowerBound
+				while end < text.endIndex,
+					!text[end].isWhitespace,
+					!text[end].isNewline,
+					!",;<>\"'".contains(text[end]) {
+					end = text.index(after: end)
+				}
+				let link = String(text[range.lowerBound..<end])
+					.trimmingCharacters(in: CharacterSet(charactersIn: ".!?)]}"))
+				if !link.isEmpty {
+					found.append((lower.distance(from: lower.startIndex, to: range.lowerBound), link))
+				}
+				searchFrom = range.upperBound
+			}
+		}
+		return found.sorted { $0.offset < $1.offset }.map { $0.link }
+	}
+
+	/// One token -> a real repo URL, or nil when it is
+	/// not a usable source link.
+	static func cleanedURL(from token: String) -> URL? {
+		var raw = token.trimmingCharacters(
+			in: CharacterSet(charactersIn: "<>\"'()[]{}"))
+		raw = raw.trimmingCharacters(in: CharacterSet(charactersIn: ".!?"))
+		guard !raw.isEmpty else { return nil }
+		let lower = raw.lowercased()
+
+		// Add-source deep links carry the real repo inside:
+		// cydia://url/...#?source=<repo>, sileo://source/<repo>,
+		// zebra://sources/add/<repo>.
+		if lower.hasPrefix("cydia://") || lower.hasPrefix("sileo://")
+			|| lower.hasPrefix("zebra://") {
+			if let marker = raw.range(of: "source=", options: .caseInsensitive) {
+				let inner = String(raw[marker.upperBound...])
+					.removingPercentEncoding ?? String(raw[marker.upperBound...])
+				return cleanedURL(from: inner)
+			}
+			for prefix in ["sileo://source/", "zebra://sources/add/"] where lower.hasPrefix(prefix) {
+				return cleanedURL(from: String(raw.dropFirst(prefix.count)))
+			}
+			// A bare deep link with no repo inside it.
+			return nil
+		}
+
+		// Bare domains people paste without a scheme.
+		if !lower.hasPrefix("http://"), !lower.hasPrefix("https://") {
+			guard raw.contains(".") else { return nil }
+			raw = "https://" + raw
+		}
+		guard let url = URL(string: raw),
+			let scheme = url.scheme?.lowercased(),
+			scheme == "http" || scheme == "https",
+			let host = url.host?.lowercased(),
+			host.contains(".") || host == "localhost"
+		else { return nil }
+
+		// Normalize: lowercase scheme/host, GitHub keeps
+		// owner/repo only (extra path like /releases or a
+		// .git suffix is not part of the source), APT
+		// repos get a trailing slash like the defaults.
+		var components = URLComponents()
+		components.scheme = scheme
+		components.host = host
+		if let port = url.port,
+			!(scheme == "https" && port == 443),
+			!(scheme == "http" && port == 80) {
+			components.port = port
+		}
+		if isGitHub(host: host) {
+			let parts = url.pathComponents.filter { $0 != "/" }
+			guard parts.count >= 2 else { return nil }
+			var repo = parts[1]
+			if repo.lowercased().hasSuffix(".git") { repo = String(repo.dropLast(4)) }
+			components.path = "/\(parts[0])/\(repo)"
+		} else {
+			var path = url.path
+			if path.isEmpty { path = "/" }
+			if !path.hasSuffix("/") { path += "/" }
+			components.path = path
+			components.query = url.query
+		}
+		return components.url
+	}
+
+	/// scheme + host + path, trailing slash ignored, so
+	/// https://repo.x.com and https://repo.x.com/ are
+	/// the same source. http/https stay distinct.
+	static func dedupeKey(for url: URL) -> String {
+		let scheme = url.scheme?.lowercased() ?? ""
+		let host = url.host?.lowercased() ?? ""
+		var path = url.path.lowercased()
+		while path.hasSuffix("/") { path = String(path.dropLast()) }
+		let port = url.port.map { ":\($0)" } ?? ""
+		return "\(scheme)://\(host)\(port)\(path)"
+	}
+
+	private static func isGitHub(host: String) -> Bool {
+		host == "github.com" || host == "www.github.com"
+	}
+
+	private static func detectedKind(
+		for url: URL, defaultKind: TweakSourceKind
+	) -> TweakSourceKind {
+		let host = url.host?.lowercased() ?? ""
+		if isGitHub(host: host) { return .github }
+		// The GitHub fetcher cannot read an APT repo, so
+		// a GitHub picker choice on a non-GitHub link
+		// falls back to Sileo instead of failing later.
+		return defaultKind == .github ? .sileo : defaultKind
+	}
+
+	private static func autoName(for url: URL) -> String {
+		let host = url.host?.lowercased() ?? ""
+		if isGitHub(host: host) {
+			let parts = url.pathComponents.filter { $0 != "/" }
+			if parts.count >= 2 {
+				return parts[1]
+					.replacingOccurrences(of: "-", with: " ")
+					.replacingOccurrences(of: "_", with: " ")
+					.capitalized
+			}
+		}
+		var labels = host.split(separator: ".").map(String.init)
+		while labels.count > 2,
+			["www", "repo", "apt", "cydia", "sileo"].contains(labels[0]) {
+			labels.removeFirst()
+		}
+		let base = labels.first ?? host
+		return base.isEmpty ? "Source" : base.capitalized
 	}
 }
 
