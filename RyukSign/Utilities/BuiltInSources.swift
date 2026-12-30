@@ -25,7 +25,12 @@ enum BuiltInSources {
 	static let tryBoxBaselineVersion = "1.1.24"
 	static let tryBoxIconURL = URL(string: "https://trybox.app/__l5e/assets-v1/fa96f25f-e648-498f-b4f6-cf44857e2518/trybox-logo.png")!
 
-	private static let _seededKey = "wasm.builtin.trybox.seeded"
+	// v2: the v1 flag could be set without the source ever
+	// landing in Sources (set on a build where the seed did
+	// not persist), which then blocked seeding forever and
+	// left TryBox invisible. Re-seed once under the new key;
+	// deleting it after that is respected as before.
+	private static let _seededKey = "wasm.builtin.trybox.seeded.v2"
 	private static let _latestVersionKey = "wasm.builtin.trybox.latestVersion"
 	private static let _latestSizeKey = "wasm.builtin.trybox.latestSize"
 	private static let _latestDateKey = "wasm.builtin.trybox.latestDate"
@@ -60,7 +65,11 @@ enum BuiltInSources {
 			identifier: tryBoxIdentifier,
 			iconURL: tryBoxIconURL
 		) { error in
-			if error == nil {
+			// Only mark seeded once the source is actually
+			// stored and fetchable — a "successful" save that
+			// did not persist must retry on the next launch
+			// instead of hiding TryBox forever.
+			if error == nil, Storage.shared.sourceExists(tryBoxIdentifier) {
 				defaults.set(true, forKey: _seededKey)
 			}
 		}
