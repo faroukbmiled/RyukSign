@@ -95,7 +95,8 @@ private struct _HeroPageTransition: ViewModifier {
 		content.scrollTransition(.interactive, axis: .horizontal) { view, phase in
 			let amount: CGFloat = reduceMotion ? 0 : min(abs(phase.value), 1)
 			let direction: CGFloat = reduceMotion ? 0 : phase.value
-			return view				.opacity(1 - amount * (card ? 0.20 : 0.16))
+			return view
+				.opacity(1 - amount * (card ? 0.20 : 0.16))
 				.scaleEffect(1 - amount * (card ? 0.07 : 0.018))
 				.rotation3DEffect(
 					.degrees(Double(direction) * (card ? -16 : -4)),
