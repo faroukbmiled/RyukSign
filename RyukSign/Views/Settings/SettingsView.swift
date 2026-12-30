@@ -65,8 +65,19 @@ struct SettingsView: View {
             .sheet(isPresented: $_showEditHome) {
                 EditHomeView()
             }
-            .onAppear(perform: _openPendingRoute)
+            .onAppear { _openPendingRoute(); _openPendingSettingsRoute() }
             .onChange(of: _navigation.pendingRoute) { _ in _openPendingRoute() }
+            .onChange(of: _navigation.pendingSettingsRoute) { _ in _openPendingSettingsRoute() }
+    }
+
+    /// What's New Try It / Previous Versions land here: open
+    /// the exact Settings page (anchor focus rides along).
+    private func _openPendingSettingsRoute() {
+        guard let route = _navigation.pendingSettingsRoute else { return }
+        _navigation.finishSettingsRoute(route)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            if _sizeClass == .regular { _route = route } else { _linkedRoute = route }
+        }
     }
 
     private func _openPendingRoute() {

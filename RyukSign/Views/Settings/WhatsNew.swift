@@ -19,6 +19,22 @@ struct WhatsNewItem {
 extension WhatsNewItem {
 	// Tags expire on their own once the app moves two releases past `release`, so this list never needs pruning. Every NewTag(setting:) in the UI needs an entry here, or it can never show.
 	static let all: [WhatsNewItem] = [
+		// v6.11 batch: Tweak Store (architecture never gates
+		// downloads, Sileo-style package pages with
+		// screenshots/icons, glass filter card with
+		// collapse/expand), hero background from the app
+		// icon's own colours in every shape, tab bar
+		// transparency slider fixed (no white rectangle),
+		// and the floating glass What's New card for both
+		// update and post-update.
+		WhatsNewItem(page: .tweaks, setting: "tweakStore.archFree", release: "6.11"),
+		WhatsNewItem(page: .tweaks, setting: "tweakStore.packagePage", release: "6.11"),
+		WhatsNewItem(page: .tweaks, setting: "tweakStore.filterCollapse", release: "6.11"),
+		WhatsNewItem(page: .appearance, setting: "heroStyle", release: "6.11"),
+		WhatsNewItem(page: .appearance, setting: "heroArtworkStyle", release: "6.11"),
+		WhatsNewItem(page: .appearance, setting: "glass.transparency", release: "6.11"),
+		WhatsNewItem(page: .tabBar, setting: "glass.transparency", release: "6.11"),
+		WhatsNewItem(page: .selfUpdates, release: "6.11"),
 		// v6.10 emergency batch: everything below was prepared
 		// for v6.6-v6.9 but dropped from those uploads, so it
 		// only actually ships now — retagged 6.10 or the NEW
