@@ -17,9 +17,27 @@ enum SharedImportInbox {
     @MainActor
     static func drain() {
         guard !isDraining else { return }
+        isDraining = true
+        // Scan + stage copies OFF main: listing the app-group
+        // inbox and copying a shared IPA (hundreds of MB) on
+        // the main actor froze resume whenever a file was
+        // waiting. Only the handoff below runs on main.
+        Task.detached(priority: .utility) {
+            let staged = _stagePending()
+            await MainActor.run {
+                defer { isDraining = false }
+                _handOff(staged)
+            }
+        }
+    }
+
+    /// Nonisolated: directory scan, staging copies and zip
+    /// inspection only — no UI, no managers.
+    private static func _stagePending()
+        -> [(file: URL, staged: URL, staging: URL, wrapsApps: Bool)] {
         guard let container = FileManager.default
             .containerURL(forSecurityApplicationGroupIdentifier: appGroup)
-        else { return }
+        else { return [] }
         let inbox = container.appendingPathComponent(inboxFolder, isDirectory: true)
         let files = (try? FileManager.default.contentsOfDirectory(
             at: inbox, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles]
@@ -27,13 +45,7 @@ enum SharedImportInbox {
         let pending = files.filter {
             (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
         }
-        guard !pending.isEmpty else { return }
-
-        isDraining = true
-        defer { isDraining = false }
-
-        var apps = 0
-        var tweaks = 0
+        var result: [(file: URL, staged: URL, staging: URL, wrapsApps: Bool)] = []
         for file in pending {
             // Stage into the app sandbox first: the archive pipeline and
             // tweak manager move/consume their input, and the app-group
@@ -47,7 +59,22 @@ enum SharedImportInbox {
             } catch {
                 continue // leave in inbox, retry next foreground
             }
+            let wraps = file.pathExtension.lowercased() == "zip"
+                && ZipListing.wrapsApps(staged)
+            result.append((file, staged, staging, wraps))
+        }
+        return result
+    }
 
+    @MainActor
+    private static func _handOff(
+        _ items: [(file: URL, staged: URL, staging: URL, wrapsApps: Bool)]) {
+        var apps = 0
+        var tweaks = 0
+        for item in items {
+            let file = item.file
+            let staged = item.staged
+            let staging = item.staging
             let ext = file.pathExtension.lowercased()
             switch ext {
             case "ipa", "tipa":
@@ -64,7 +91,7 @@ enum SharedImportInbox {
                 }
                 apps += 1
                 try? FileManager.default.removeItem(at: file)
-            case "zip" where ZipListing.wrapsApps(staged):
+            case "zip" where item.wrapsApps:
                 _ = DownloadManager.shared.startArchive(
                     from: staged,
                     id: "FeatherManualDownload_\(UUID().uuidString)"
