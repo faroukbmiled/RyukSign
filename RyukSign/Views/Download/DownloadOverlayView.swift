@@ -29,21 +29,16 @@ struct DownloadMenu: View {
 	@ScaledMetric private var _sectionHeight: CGFloat = 36
 
 	/// Extra clearance under the card, past what the
-	/// presenter already adds (safe area + 12). The old
-	/// 72 double-counted the tab bar on top of that, so
-	/// the card floated ~40pt above the bar with page
-	/// content showing in the gap. 40 puts the card's
-	/// bottom edge just above the floating tab bar
-	/// (~77pt from the screen bottom on home-indicator
-	/// phones, ~49 docked on older ones) — its natural
-	/// resting place, like a bottom sheet. Reported in
+	/// presenter already adds (safe area + 12). 52 lifts
+	/// the card a little above the floating tab bar so
+	/// the two glass surfaces never touch or overlap —
+	/// a small breathing gap, not a float. Reported in
 	/// `cardHeight` below.
 	private var _tabBarClearance: CGFloat {
-		// The landscape bar is shorter and height is scarce:
-		// 16 keeps the card clear of it without wasting a
-		// tenth of the screen. Portrait keeps 40.
+		// The landscape bar is shorter and height is scarce,
+		// so it gets a smaller lift: 24 vs portrait's 52.
 		guard UIDevice.current.userInterfaceIdiom == .phone else { return 0 }
-		return _isLandscape ? 16 : 40
+		return _isLandscape ? 24 : 52
 	}
 
 	/// Readability floor under the card glass. The shared
