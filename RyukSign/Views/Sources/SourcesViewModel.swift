@@ -433,12 +433,14 @@ final class SourcesViewModel: ObservableObject {
 				let headers = item.headers
 				let isPremium = item.isPremium
 				let hasUsableCache = working[item.source]?.apps.isEmpty == false
+				let forceProbe = force || forceURLs.contains(url.absoluteString)
 				group.addTask {
 					(index, await Self._fetchCatalog(
 						service: service, url: url, headers: headers,
 						isPremium: isPremium,
 						cacheURL: url,
-						hasUsableCache: hasUsableCache
+						hasUsableCache: hasUsableCache,
+						forceProbe: forceProbe
 					))
 				}
 			}
@@ -451,12 +453,14 @@ final class SourcesViewModel: ObservableObject {
 					let headers = item.headers
 					let isPremium = item.isPremium
 					let hasUsableCache = working[item.source]?.apps.isEmpty == false
+					let forceProbe = force || forceURLs.contains(url.absoluteString)
 					group.addTask {
 						(index, await Self._fetchCatalog(
 							service: service, url: url, headers: headers,
 							isPremium: isPremium,
 							cacheURL: url,
-							hasUsableCache: hasUsableCache
+							hasUsableCache: hasUsableCache,
+							forceProbe: forceProbe
 						))
 					}
 				}
@@ -488,8 +492,15 @@ final class SourcesViewModel: ObservableObject {
 		headers: [String: String],
 		isPremium: Bool,
 		cacheURL: URL?,
-		hasUsableCache: Bool
+		hasUsableCache: Bool,
+		forceProbe: Bool = false
 	) async -> ASRepository? {
+		// Built-in TryBox source: no catalog JSON exists to
+		// fetch, the catalog is synthesized and its updates
+		// are probed from the official release URLs.
+		if BuiltInSources.isTryBox(url) {
+			return await BuiltInSources.tryBoxCatalog(forceProbe: forceProbe)
+		}
 		// GitHub repo sources are built from the Releases API,
 		// not fetched as AltStore JSON from the repo web page.
 		if let ref = GitHubSource.parse(url) {
