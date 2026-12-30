@@ -618,63 +618,6 @@ enum RepoMaker {
 	}
 }
 
-extension RepoDraft {
-	enum CodingKeys: String, CodingKey {
-		case id, kind, name, identifier, subtitle, description, iconURL,
-			 headerURL, website, tintColor, sourceURL, patreonURL,
-			 apps, tweaks, news, featuredApps, includePermissions,
-			 createdAt, updatedAt
-	}
-
-	/// Tolerant decode so drafts saved before jailbreak
-	/// sources existed (no kind/tweaks keys) still load.
-	init(from decoder: Decoder) throws {
-		let c = try decoder.container(keyedBy: CodingKeys.self)
-		id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
-		kind = try c.decodeIfPresent(RepoKind.self, forKey: .kind) ?? .altStore
-		name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
-		identifier = try c.decodeIfPresent(String.self, forKey: .identifier) ?? ""
-		subtitle = try c.decodeIfPresent(String.self, forKey: .subtitle) ?? ""
-		description = try c.decodeIfPresent(String.self, forKey: .description) ?? ""
-		iconURL = try c.decodeIfPresent(String.self, forKey: .iconURL) ?? ""
-		headerURL = try c.decodeIfPresent(String.self, forKey: .headerURL) ?? ""
-		website = try c.decodeIfPresent(String.self, forKey: .website) ?? ""
-		tintColor = try c.decodeIfPresent(String.self, forKey: .tintColor) ?? ""
-		sourceURL = try c.decodeIfPresent(String.self, forKey: .sourceURL) ?? ""
-		patreonURL = try c.decodeIfPresent(String.self, forKey: .patreonURL) ?? ""
-		apps = try c.decodeIfPresent([RepoAppEntry].self, forKey: .apps) ?? []
-		tweaks = try c.decodeIfPresent([RepoTweakEntry].self, forKey: .tweaks) ?? []
-		news = try c.decodeIfPresent([RepoNewsEntry].self, forKey: .news) ?? []
-		featuredApps = try c.decodeIfPresent([String].self, forKey: .featuredApps) ?? []
-		includePermissions = try c.decodeIfPresent(Bool.self, forKey: .includePermissions) ?? true
-		createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
-		updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date()
-	}
-
-	func encode(to encoder: Encoder) throws {
-		var c = encoder.container(keyedBy: CodingKeys.self)
-		try c.encode(id, forKey: .id)
-		try c.encode(kind, forKey: .kind)
-		try c.encode(name, forKey: .name)
-		try c.encode(identifier, forKey: .identifier)
-		try c.encode(subtitle, forKey: .subtitle)
-		try c.encode(description, forKey: .description)
-		try c.encode(iconURL, forKey: .iconURL)
-		try c.encode(headerURL, forKey: .headerURL)
-		try c.encode(website, forKey: .website)
-		try c.encode(tintColor, forKey: .tintColor)
-		try c.encode(sourceURL, forKey: .sourceURL)
-		try c.encode(patreonURL, forKey: .patreonURL)
-		try c.encode(apps, forKey: .apps)
-		try c.encode(tweaks, forKey: .tweaks)
-		try c.encode(news, forKey: .news)
-		try c.encode(featuredApps, forKey: .featuredApps)
-		try c.encode(includePermissions, forKey: .includePermissions)
-		try c.encode(createdAt, forKey: .createdAt)
-		try c.encode(updatedAt, forKey: .updatedAt)
-	}
-}
-
 // MARK: - Validation & auto-fix
 
 extension RepoMaker {
