@@ -29,7 +29,7 @@ struct AppMetaChip: View, Equatable {
 
 	private var _foreground: Color {
 		switch style {
-		case .plain: onDark ? .white.opacity(0.85) : .secondary
+		case .plain: onDark ? .white : .secondary
 		// Tinted = certificate state: coloured text on a
 		// whisper of the same colour, not a solid block —
 		// same quiet status language as the clean rows.
