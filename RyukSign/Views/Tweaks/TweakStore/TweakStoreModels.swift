@@ -46,6 +46,15 @@ struct StorePackage: Identifiable, Equatable {
 	var depends: [String]
 	var source: TweakSource
 	var directURL: URL?
+	// Package images, only when the source actually
+	// provides them (Mustafa, 2026-12-30): APT Icon /
+	// Depiction / SileoDepiction / Screenshot(s) fields,
+	// GitHub release-body images. Empty/nil hides every
+	// image surface — never a broken placeholder.
+	var iconURL: URL? = nil
+	var depictionURL: URL? = nil
+	var sileoDepictionURL: URL? = nil
+	var screenshotURLs: [URL] = []
 
 	var id: String { source.name + "|" + packageID + "|" + version }
 	var isTheme: Bool {
@@ -57,9 +66,8 @@ struct StorePackage: Identifiable, Equatable {
 		if filename.hasPrefix("http"), let u = URL(string: filename) { return u }
 		return source.url.appendingPathComponent(filename)
 	}
-	var archOK: Bool {
-		["iphoneos-arm64", "iphoneos-arm64e", "all", ""].contains(architecture.lowercased())
-	}
+	// Architecture is plain metadata only: every package downloads
+	// normally whatever its architecture (Mustafa, 2026-12-30).
 	var jailbreakDeps: [String] {
 		let keys = ["mobilesubstrate", "ellekit", "preferenceloader", "snowboard", "libhooker", "substrate"]
 		return depends.filter { d in keys.contains { d.lowercased().contains($0) } }
@@ -70,26 +78,23 @@ struct StorePackage: Identifiable, Equatable {
 }
 
 struct PreInjectionReport {
-	var archOK: Bool
+	// No architecture verdicts: downloading/saving is never gated,
+	// flagged or warned on architecture. Warnings below are factual
+	// and non-blocking (jailbreak libraries, store sign-in).
+	var isTheme: Bool
 	var jailbreakDeps: [String]
 	var warnings: [String]
-	var canInject: Bool { archOK }
 
 	static func check(_ p: StorePackage) -> PreInjectionReport {
 		var w: [String] = []
-		if !p.archOK {
-			w.append("Architecture \(p.architecture) is not arm64 — it will not load on this iPhone.")
-		}
 		if !p.jailbreakDeps.isEmpty {
 			w.append("Needs jailbreak libraries: \(p.jailbreakDeps.joined(separator: ", ")). ElleKit is added automatically when injecting; other libraries must be injected too.")
-		}
-		if p.isTheme {
-			w.append("Icon theme: applies through Icon Themes, not dylib injection.")
 		}
 		if p.source.requiresLogin {
 			w.append("\(p.source.name) packages may need your own account/purchase. Sign in from the source row; paid downloads use the store's signed link.")
 		}
-		return .init(archOK: p.archOK, jailbreakDeps: p.jailbreakDeps, warnings: w)
+		return .init(isTheme: p.isTheme,
+					 jailbreakDeps: p.jailbreakDeps, warnings: w)
 	}
 }
 
@@ -107,6 +112,25 @@ enum APTParser {
 				}
 			}
 			guard let id = f["Package"], let fn = f["Filename"] else { return nil }
+			// Image fields are spelled inconsistently
+			// across repos, so look them up case-insensitively.
+			var lower: [String: String] = [:]
+			for (k, v) in f { lower[k.lowercased()] = v }
+			func field(_ names: [String]) -> String? {
+				for name in names {
+					if let v = lower[name], !v.isEmpty { return v }
+				}
+				return nil
+			}
+			// Screenshot/Screenshots may carry several URLs
+			// separated by spaces, commas or continuation lines.
+			let screenshots = [field(["screenshot"]), field(["screenshots"])]
+				.compactMap { $0 }
+				.flatMap {
+					$0.components(separatedBy: CharacterSet.whitespacesAndNewlines
+						.union(CharacterSet(charactersIn: ",")))
+				}
+				.compactMap { resolveImageURL($0, base: source.url) }
 			return StorePackage(
 				packageID: id, name: f["Name"] ?? id, version: f["Version"] ?? "",
 				architecture: f["Architecture"] ?? "", section: f["Section"] ?? "",
@@ -115,8 +139,28 @@ enum APTParser {
 				depends: (f["Depends"] ?? "").split(separator: ",").map {
 					String($0).trimmingCharacters(in: .whitespaces)
 				},
-				source: source, directURL: nil)
+				source: source, directURL: nil,
+				iconURL: field(["icon"]).flatMap { resolveImageURL($0, base: source.url) },
+				depictionURL: field(["depiction"]).flatMap { resolveImageURL($0, base: source.url) },
+				sileoDepictionURL: field(["sileodepiction"]).flatMap { resolveImageURL($0, base: source.url) },
+				screenshotURLs: Array(screenshots.prefix(12)))
 		}
+	}
+
+	/// Absolute http(s) URL for an image/depiction field,
+	/// resolving relative paths against the repo. Anything
+	/// else (file:, data:, junk) is dropped, never shown.
+	static func resolveImageURL(_ raw: String, base: URL) -> URL? {
+		let trimmed = raw.trimmingCharacters(
+			in: CharacterSet.whitespacesAndNewlines
+				.union(CharacterSet(charactersIn: "<>\"'")))
+		guard !trimmed.isEmpty,
+			let url = URL(string: trimmed, relativeTo: base)?.absoluteURL,
+			let scheme = url.scheme?.lowercased(),
+			scheme == "http" || scheme == "https",
+			url.host != nil
+		else { return nil }
+		return url
 	}
 }
 
@@ -234,10 +278,138 @@ enum TweakStoreService {
 					version: rel.tag_name, architecture: "iphoneos-arm64",
 					section: "GitHub", description: rel.body ?? "",
 					filename: asset.name, size: asset.size, depends: [],
-					source: source, directURL: URL(string: asset.browser_download_url)))
+					source: source, directURL: URL(string: asset.browser_download_url),
+					// Repo owner's avatar as the package icon;
+					// release-body images as screenshots.
+					iconURL: URL(string: "https://github.com/\(parts[0]).png?size=128"),
+					screenshotURLs: bodyImageURLs(rel.body ?? "")))
 			}
 		}
 		return out
+	}
+
+	/// Image URLs from a GitHub release body: markdown
+	/// `![alt](url)` and HTML `<img src="url">`. Badges
+	/// and SVGs are skipped (AsyncImage cannot render
+	/// SVG, and a CI badge is not a screenshot).
+	private static func bodyImageURLs(_ body: String) -> [URL] {
+		var found: [String] = []
+		for marker in ["![", "<img"] {
+			var searchFrom = body.startIndex
+			while let range = body.range(of: marker, options: .caseInsensitive,
+										 range: searchFrom..<body.endIndex) {
+				let tail = body[range.upperBound...]
+				if marker == "![" {
+					if let open = tail.firstIndex(of: "("),
+						let close = tail[open...].firstIndex(of: ")") {
+						found.append(String(tail[tail.index(after: open)..<close]))
+					}
+				} else if let src = tail.range(of: "src=", options: .caseInsensitive) {
+					let after = tail[src.upperBound...]
+						.drop(while: { $0 == "\"" || $0 == "'" || $0.isWhitespace })
+					found.append(String(after.prefix(while: {
+						!$0.isWhitespace && $0 != "\"" && $0 != "'" && $0 != ">"
+					})))
+				}
+				searchFrom = range.upperBound
+			}
+		}
+		var seen = Set<String>()
+		return found.compactMap { raw -> URL? in
+			// Markdown may append a title: (url "title").
+			let first = raw.split(separator: " ").first.map(String.init) ?? raw
+			guard let url = APTParser.resolveImageURL(
+					first, base: URL(string: "https://github.com/")!),
+				!url.path.lowercased().hasSuffix(".svg"),
+				!(url.host?.contains("shields.io") ?? false),
+				!url.absoluteString.lowercased().contains("badge"),
+				seen.insert(url.absoluteString).inserted
+			else { return nil }
+			return url
+		}.prefix(12).map { $0 }
+	}
+
+	/// Lazily fetch a package's SileoDepiction JSON and
+	/// pull its image URLs out. Called only when the
+	/// package page opens — never during list load.
+	/// Any failure returns [] and the section just hides.
+	static func fetchDepictionImages(_ package: StorePackage) async -> [URL] {
+		guard let depiction = package.sileoDepictionURL else { return [] }
+		guard let (data, response) = try? await URLSession.shared.data(
+				for: request(depiction, source: package.source)),
+			(response as? HTTPURLResponse)?.statusCode == 200,
+			let json = try? JSONSerialization.jsonObject(with: data)
+		else { return [] }
+		var screenshots: [URL] = []
+		var header: [URL] = []
+		collectDepictionImages(json, base: depiction,
+							   screenshots: &screenshots, header: &header)
+		var seen = Set<String>()
+		return (screenshots + header).filter {
+			seen.insert($0.absoluteString).inserted
+		}.prefix(12).map { $0 }
+	}
+
+	/// Walk native depiction JSON recursively. Image URLs
+	/// live in DepictionScreenshotsView.screenshots[].url,
+	/// DepictionImageView.url/image, and headerImage.
+	/// A generic "url" elsewhere is a link, not an image,
+	/// so it is only collected inside those known views.
+	private static func collectDepictionImages(
+		_ node: Any, base: URL,
+		screenshots: inout [URL], header: inout [URL]
+	) {
+		if let dict = node as? [String: Any] {
+			let viewClass = (dict["class"] as? String) ?? ""
+			if let raw = dict["headerImage"] as? String,
+				let url = APTParser.resolveImageURL(raw, base: base) {
+				header.append(url)
+			}
+			if viewClass == "DepictionScreenshotsView",
+				let shots = dict["screenshots"] as? [Any] {
+				for shot in shots {
+					if let shotDict = shot as? [String: Any],
+						let raw = (shotDict["url"] as? String)
+							?? (shotDict["image"] as? String),
+						let url = APTParser.resolveImageURL(raw, base: base) {
+						screenshots.append(url)
+					} else if let raw = shot as? String,
+						let url = APTParser.resolveImageURL(raw, base: base) {
+						screenshots.append(url)
+					}
+				}
+			}
+			if viewClass == "DepictionImageView" {
+				for key in ["url", "image", "imageURL"] {
+					if let raw = dict[key] as? String,
+						let url = APTParser.resolveImageURL(raw, base: base) {
+						screenshots.append(url)
+					}
+				}
+			}
+			// Some depictions carry a bare screenshots
+			// array without the view class wrapper.
+			if viewClass != "DepictionScreenshotsView",
+				let shots = dict["screenshots"] as? [Any] {
+				for shot in shots {
+					if let shotDict = shot as? [String: Any],
+						let raw = (shotDict["url"] as? String)
+							?? (shotDict["image"] as? String),
+						let url = APTParser.resolveImageURL(raw, base: base) {
+						screenshots.append(url)
+					}
+				}
+			}
+			for value in dict.values {
+				collectDepictionImages(value, base: base,
+									   screenshots: &screenshots, header: &header)
+			}
+		} else if let array = node as? [Any] {
+			for value in array {
+				collectDepictionImages(value, base: base,
+									   screenshots: &screenshots, header: &header)
+			}
+		}
 	}
 
 	/// Downloads the package file and saves it into the existing tweaks library.

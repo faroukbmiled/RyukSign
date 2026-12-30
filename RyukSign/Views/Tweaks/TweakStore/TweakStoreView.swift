@@ -13,6 +13,12 @@ struct TweakStoreView: View {
 	/// approved mockup's "All" chip.
 	@State private var _source: TweakSource?
 	@State private var _category = "All"
+	/// Filter-card collapse state (2026-12-30): one tap on
+	/// All Sources hides the other source avatars, another
+	/// tap brings them back; same for the All category
+	/// tile. In-memory only, both start expanded.
+	@State private var _sourcesExpanded = true
+	@State private var _categoriesExpanded = true
 	@State private var _packages: [StorePackage] = []
 	@State private var _query = ""
 	@State private var _loading = false
@@ -21,6 +27,7 @@ struct TweakStoreView: View {
 	@State private var _showAddSource = false
 	@State private var _loginSource: TweakSource?
 	@State private var _toast: String?
+	@Environment(\.accessibilityReduceMotion) private var _reduceMotion
 
 	private static let _categories = ["All", "Theming", "Utility", "UI", "Games", "Social"]
 
@@ -65,8 +72,12 @@ struct TweakStoreView: View {
 						.foregroundStyle(.secondary)
 					HStack(alignment: .firstTextBaseline, spacing: 8) {
 						Text("Tweak Store").font(.largeTitle.bold())
+						.lineLimit(1)
+						.minimumScaleFactor(0.8)
 						Text("NEW")
 							.font(.caption2.bold())
+							.lineLimit(1)
+							.fixedSize()
 							.padding(.horizontal, 6).padding(.vertical, 2)
 							.background(Color.blue, in: Capsule())
 							.foregroundStyle(.white)
@@ -85,55 +96,10 @@ struct TweakStoreView: View {
 					}
 				}
 
-				// Sources: All Sources first and selected by
-				// default, then each source on its own.
-				ScrollView(.horizontal, showsIndicators: false) {
-					HStack(spacing: 8) {
-						_sourceChip(name: "All Sources", selected: _source == nil) {
-							_source = nil
-							Task { await _load() }
-						}
-						ForEach(_sources) { source in
-							_sourceChip(
-								name: source.name,
-								selected: _source?.id == source.id,
-								login: source.requiresLogin
-									? (TweakStoreAccount.token(for: source) == nil
-										? "person.crop.circle.badge.questionmark"
-										: "person.crop.circle.badge.checkmark")
-									: nil
-							) {
-								_source = source
-								Task { await _load() }
-							}
-							.contextMenu {
-								if source.requiresLogin {
-									Button("Sign in to \(source.name)") { _loginSource = source }
-								}
-								Button("Remove source", role: .destructive) { _remove(source) }
-							}
-						}
-					}
-				}
-
-				// Category chips from the mockup.
-				ScrollView(.horizontal, showsIndicators: false) {
-					HStack(spacing: 8) {
-						ForEach(Self._categories, id: \.self) { category in
-							Button {
-								_category = category
-							} label: {
-								Text(category).font(.subheadline.bold())
-									.padding(.horizontal, 14).padding(.vertical, 8)
-							}
-							.buttonStyle(.plain)
-							.background(
-								_category == category ? Color.blue : Color.primary.opacity(0.08),
-								in: Capsule())
-							.foregroundStyle(_category == category ? .white : .primary)
-						}
-					}
-				}
+				// Filter card (2026-12-30 redesign): both
+				// rows in one compact clear-glass card —
+				// source avatars over category tiles.
+				_filterCard
 
 				if let source = _source, source.requiresLogin {
 					Button {
@@ -145,6 +111,8 @@ struct TweakStoreView: View {
 								: "Signed in to \(source.name) — tap to update",
 							systemImage: "person.crop.circle")
 							.font(.subheadline)
+							.multilineTextAlignment(.leading)
+							.fixedSize(horizontal: false, vertical: true)
 					}
 				}
 
@@ -171,6 +139,8 @@ struct TweakStoreView: View {
 						Spacer()
 						Text("\(_packages.count) packages")
 							.font(.caption).foregroundStyle(.secondary)
+							.lineLimit(1)
+							.fixedSize()
 					}
 					ForEach(_filtered) { package in
 						_packageRow(package)
@@ -185,8 +155,16 @@ struct TweakStoreView: View {
 			_restoreSources()
 			if _packages.isEmpty { await _load() }
 		}
-		.sheet(item: $_selected) { package in
-			_detail(package)
+		// Sileo-like package page: push inside the Tweaks
+		// tab's NavigationStack (iOS 16 isPresented form,
+		// same pattern as TweaksView's folder push).
+		.navigationDestination(isPresented: Binding(
+			get: { _selected != nil },
+			set: { if !$0 { _selected = nil } }
+		)) {
+			if let package = _selected {
+				_TweakPackageDetailView(package: package)
+			}
 		}
 		.sheet(isPresented: $_showAddSource) {
 			_AddTweakSourceView { newSources, invalidCount in
@@ -237,20 +215,293 @@ struct TweakStoreView: View {
 	}
 
 
-	private func _sourceChip(name: String, selected: Bool, login: String? = nil,
-							 action: @escaping () -> Void) -> some View {
-		Button(action: action) {
-			HStack(spacing: 4) {
-				Text(name).font(.subheadline.bold())
-				if let login {
-					Image(systemName: login).font(.caption)
+	// MARK: - Filter card (sources + categories)
+
+	/// Collapse/expand motion for the filter rows: a light
+	/// spring, opacity + scale only — no live blur, nothing
+	/// that can drag the store to 1 fps. Reduce Motion gets
+	/// a plain crossfade.
+	private var _filterAnimation: Animation {
+		_reduceMotion
+			? .easeInOut(duration: 0.2)
+			: .spring(response: 0.35, dampingFraction: 0.82)
+	}
+
+	private var _collapseTransition: AnyTransition {
+		_reduceMotion
+			? .opacity
+			: .opacity.combined(with: .scale(scale: 0.6, anchor: .leading))
+	}
+
+	/// One compact clear-glass card hugging both filter
+	/// rows: source avatar circles over category icon
+	/// tiles. A single glass surface for the whole card;
+	/// chips inside are flat fills, never blur-per-chip.
+	/// Tapping All Sources (or the All category) toggles
+	/// the rest of its row hidden/shown with animation.
+	private var _filterCard: some View {
+		VStack(spacing: 6) {
+			ScrollView(.horizontal, showsIndicators: false) {
+				HStack(alignment: .top, spacing: 11) {
+					_sourceAvatar(
+						name: "All Sources", selected: _source == nil,
+						symbol: "square.grid.2x2.fill", login: nil,
+						expanded: _sourcesExpanded
+					) {
+						// Every tap selects All Sources and
+						// toggles the other avatars: from a
+						// specific source the first tap selects
+						// All + collapses, the next expands.
+						let wasAll = _source == nil
+						_source = nil
+						withAnimation(_filterAnimation) {
+							_sourcesExpanded.toggle()
+						}
+						if !wasAll { Task { await _load() } }
+					}
+					.accessibilityValue(_sourcesExpanded ? "Expanded" : "Collapsed")
+					.accessibilityHint(_sourcesExpanded
+						? "Double tap to hide the other sources"
+						: "Double tap to show the other sources")
+					if _sourcesExpanded {
+						ForEach(_sources) { source in
+							_sourceAvatar(
+								name: source.name,
+								selected: _source?.id == source.id,
+								symbol: nil,
+								login: source.requiresLogin
+									? (TweakStoreAccount.token(for: source) == nil
+										? "person.crop.circle.badge.questionmark"
+										: "person.crop.circle.badge.checkmark")
+									: nil
+							) {
+								_source = source
+								Task { await _load() }
+							}
+							.transition(_collapseTransition)
+							.contextMenu {
+								if source.requiresLogin {
+									Button("Sign in to \(source.name)") { _loginSource = source }
+								}
+								Button("Remove source", role: .destructive) { _remove(source) }
+							}
+						}
+					}
+					// Add-source circle at the end of the row,
+					// same sheet as the header plus.
+					Button {
+						_showAddSource = true
+					} label: {
+						VStack(spacing: 4) {
+							Image(systemName: "plus")
+								.font(.headline.weight(.semibold))
+								.frame(width: 52, height: 52)
+								.background(Color.primary.opacity(0.06), in: Circle())
+								.overlay(Circle().strokeBorder(
+									Color.primary.opacity(0.14), lineWidth: 0.8))
+								.frame(height: 56)
+							Text("Add")
+								.font(.caption2.weight(.medium))
+								.foregroundStyle(.secondary)
+						}
+						.frame(width: 68)
+					}
+					.buttonStyle(.plain)
+					.accessibilityLabel("Add source")
 				}
+				.padding(.horizontal, 14)
+				.padding(.vertical, 3)
 			}
-			.padding(.horizontal, 12).padding(.vertical, 7)
+
+			Rectangle()
+				.fill(Color.primary.opacity(0.08))
+				.frame(height: 0.7)
+				.padding(.horizontal, 12)
+
+			ScrollView(.horizontal, showsIndicators: false) {
+				HStack(spacing: 7.5) {
+					// All stays visible and toggles the rest,
+					// exactly like All Sources above.
+					_storeCategoryTile("All")
+					if _categoriesExpanded {
+						ForEach(Self._categories.dropFirst(), id: \.self) { category in
+							_storeCategoryTile(category)
+								.transition(_collapseTransition)
+						}
+					}
+				}
+				.padding(.horizontal, 14)
+				.padding(.vertical, 3)
+			}
+		}
+		.padding(.vertical, 10.5)
+		.wasmGlassSurface(corner: 26)
+	}
+
+	/// Circular source avatar with its name underneath.
+	/// All Sources carries the grid symbol on blue; every
+	/// other source gets its initial on a deterministic
+	/// harmonious colour. Selected = blue ring + bold
+	/// label. Login state stays as a small badge.
+	private func _sourceAvatar(name: String, selected: Bool,
+							   symbol: String?, login: String?,
+							   expanded: Bool? = nil,
+							   action: @escaping () -> Void) -> some View {
+		Button(action: action) {
+			VStack(spacing: 4) {
+				ZStack {
+					Circle()
+						.fill(_sourceGradient(name: name, symbol: symbol))
+						.frame(width: 52, height: 52)
+					if let symbol {
+						Image(systemName: symbol)
+							.font(.title3.weight(.semibold))
+							.foregroundStyle(.white)
+					} else {
+						Text(String(name.prefix(1)).uppercased())
+							.font(.title3.bold())
+							.foregroundStyle(.white)
+					}
+					if let login {
+						Image(systemName: login)
+							.font(.system(size: 13, weight: .semibold))
+							.foregroundStyle(.blue)
+							.background(Circle().fill(Color(UIColor.systemBackground)))
+							.offset(x: 18, y: 18)
+					}
+					// Collapse affordance on All Sources only:
+					// chevron points up while expanded (tap to
+					// hide the rest), down while collapsed.
+					if let expanded {
+						Image(systemName: "chevron.down")
+							.font(.system(size: 9, weight: .bold))
+							.foregroundStyle(.blue)
+							.frame(width: 18, height: 18)
+							.background(Circle().fill(Color(UIColor.systemBackground)))
+							.rotationEffect(.degrees(expanded ? 180 : 0))
+							.animation(_reduceMotion ? nil : _filterAnimation, value: expanded)
+							.offset(x: 18, y: 18)
+					}
+				}
+				.frame(width: 56, height: 56)
+				.overlay {
+					if selected {
+						Circle().strokeBorder(Color.blue, lineWidth: 2.5)
+							.frame(width: 56, height: 56)
+					}
+				}
+				.scaleEffect(selected && !_reduceMotion ? 1.0 : 0.97)
+				Text(name)
+					.font(.caption2.weight(selected ? .bold : .medium))
+					.foregroundStyle(selected ? .primary : .secondary)
+					.multilineTextAlignment(.center)
+					.lineLimit(2)
+					.minimumScaleFactor(0.75)
+					.fixedSize(horizontal: false, vertical: true)
+			}
+			// Column widens for long custom names so the
+			// label is never ellipsis-truncated or clipped.
+			.frame(width: name.count > 14 ? 92 : 68)
+			.contentShape(Rectangle())
 		}
 		.buttonStyle(.plain)
-		.background(selected ? Color.blue : Color.primary.opacity(0.08), in: Capsule())
-		.foregroundStyle(selected ? .white : .primary)
+		.animation(_reduceMotion ? nil : .easeOut(duration: 0.18), value: selected)
+		.accessibilityLabel(name)
+		.accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+	}
+
+	/// Stable per-source colour: same source, same hue,
+	/// every launch — no random reshuffle.
+	private func _sourceGradient(name: String, symbol: String?) -> LinearGradient {
+		if symbol != nil {
+			return LinearGradient(colors: [.blue, .indigo],
+								  startPoint: .topLeading, endPoint: .bottomTrailing)
+		}
+		let seed = name.unicodeScalars.reduce(0) { $0 + Int($1.value) }
+		let hue = Double(seed % 360) / 360.0
+		return LinearGradient(
+			colors: [Color(hue: hue, saturation: 0.62, brightness: 0.82),
+					 Color(hue: hue, saturation: 0.78, brightness: 0.62)],
+			startPoint: .topLeading, endPoint: .bottomTrailing)
+	}
+
+	/// Glass category tile: icon over label, filled blue
+	/// when selected, flat clear fill otherwise (the card
+	/// already carries the one glass surface).
+	private func _storeCategoryTile(_ category: String) -> some View {
+		let selected = _category == category
+		let isAll = category == "All"
+		return Button {
+			_category = category
+			// All also toggles the other tiles, mirroring
+			// All Sources: first tap from another category
+			// selects All + collapses, next expands.
+			if isAll {
+				withAnimation(_filterAnimation) {
+					_categoriesExpanded.toggle()
+				}
+			}
+		} label: {
+			VStack(spacing: 3) {
+				Image(systemName: Self._categorySymbol(category))
+					.font(.body.weight(.semibold))
+				Text(category)
+					.font(.caption.weight(.semibold))
+					.lineLimit(1)
+					.fixedSize(horizontal: true, vertical: false)
+			}
+			.frame(minWidth: 62)
+			.padding(.horizontal, 6)
+			.padding(.vertical, 7)
+			.background(
+				selected ? Color.blue : Color.primary.opacity(0.06),
+				in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+			.overlay(
+				RoundedRectangle(cornerRadius: 16, style: .continuous)
+					.strokeBorder(Color.primary.opacity(selected ? 0 : 0.1),
+								  lineWidth: 0.7))
+			.foregroundStyle(selected ? .white : .primary)
+			.contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+			.overlay(alignment: .topTrailing) {
+				// Collapse affordance on All only, mirroring
+				// the All Sources avatar chevron.
+				if isAll {
+					Image(systemName: "chevron.down")
+						.font(.system(size: 8, weight: .bold))
+						.foregroundStyle(selected ? .white : .blue)
+						.frame(width: 16, height: 16)
+						.background(Circle().fill(
+							selected ? Color.white.opacity(0.25)
+								: Color(UIColor.systemBackground)))
+						.rotationEffect(.degrees(
+							_categoriesExpanded ? 180 : 0))
+						.animation(_reduceMotion ? nil : _filterAnimation,
+								   value: _categoriesExpanded)
+						.offset(x: -3, y: 3)
+				}
+			}
+		}
+		.buttonStyle(.plain)
+		.accessibilityLabel("\(category) category")
+		.accessibilityValue(isAll
+			? (_categoriesExpanded ? "Expanded" : "Collapsed") : "")
+		.accessibilityHint(isAll
+			? (_categoriesExpanded
+				? "Double tap to hide the other categories"
+				: "Double tap to show the other categories")
+			: "")
+		.accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+	}
+
+	private static func _categorySymbol(_ category: String) -> String {
+		switch category {
+		case "Theming": return "paintpalette"
+		case "Utility": return "wrench.and.screwdriver"
+		case "UI": return "slider.horizontal.3"
+		case "Games": return "gamecontroller"
+		case "Social": return "person.2"
+		default: return "square.grid.2x2"
+		}
 	}
 
 	/// Mockup's featured card: one static gradient (a
@@ -262,11 +513,10 @@ struct TweakStoreView: View {
 					.font(.caption.bold()).kerning(0.8)
 					.foregroundStyle(.white.opacity(0.85))
 				HStack(spacing: 12) {
-					Image(systemName: package.isTheme ? "paintpalette.fill" : "wrench.and.screwdriver.fill")
-						.font(.title2)
-						.frame(width: 56, height: 56)
-						.background(.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 16))
-						.foregroundStyle(.white)
+					_PackageIconView(package: package, size: 56, cornerRadius: 16,
+									 glyphFont: .title2,
+									 background: .white.opacity(0.18),
+									 foreground: .white)
 					VStack(alignment: .leading, spacing: 2) {
 						Text(package.name).font(.title2.bold()).lineLimit(2)
 							.multilineTextAlignment(.leading)
@@ -283,11 +533,15 @@ struct TweakStoreView: View {
 				HStack {
 					Text(package.source.name)
 						.font(.caption.bold())
+						.lineLimit(1)
+						.minimumScaleFactor(0.75)
 						.padding(.horizontal, 10).padding(.vertical, 5)
 						.background(.white.opacity(0.18), in: Capsule())
 					Spacer()
-					Text(package.archOK ? "GET" : "ARM")
+					Text("GET")
 						.font(.subheadline.bold())
+						.lineLimit(1)
+						.fixedSize()
 						.padding(.horizontal, 22).padding(.vertical, 8)
 						.background(Color.blue, in: Capsule())
 						.foregroundStyle(.white)
@@ -307,26 +561,29 @@ struct TweakStoreView: View {
 	private func _packageRow(_ package: StorePackage) -> some View {
 		Button { _selected = package } label: {
 			HStack(spacing: 12) {
-				Image(systemName: package.isTheme ? "paintpalette.fill" : "wrench.and.screwdriver.fill")
-					.font(.title3)
-					.frame(width: 44, height: 44)
-					.background(Color.blue.opacity(0.14), in: RoundedRectangle(cornerRadius: 14))
-					.foregroundStyle(.blue)
+				_PackageIconView(package: package, size: 44, cornerRadius: 14,
+								 glyphFont: .title3,
+								 background: Color.blue.opacity(0.14),
+								 foreground: .blue)
 				VStack(alignment: .leading, spacing: 2) {
-					Text(package.name).font(.headline).lineLimit(2)
+					Text(package.name).font(.headline).lineLimit(3)
+						.minimumScaleFactor(0.85)
 						.multilineTextAlignment(.leading)
 					Text("\(package.source.name) · v\(package.version)\(package.sizeText.isEmpty ? "" : " · \(package.sizeText)")")
-						.font(.caption).foregroundStyle(.secondary).lineLimit(1)
+						.font(.caption).foregroundStyle(.secondary).lineLimit(2)
 					if !package.section.isEmpty {
 						Text(package.section).font(.caption2).foregroundStyle(.secondary)
 					}
 				}
 				Spacer()
-				Text(package.archOK ? "GET" : "ARM")
+				Text("GET")
 					.font(.caption.bold())
+					.lineLimit(1)
+					.fixedSize()
 					.padding(.horizontal, 14).padding(.vertical, 7)
-					.background(package.archOK ? Color.blue.opacity(0.16) : Color.orange.opacity(0.8), in: Capsule())
-					.foregroundStyle(package.archOK ? .blue : .white)
+					.background(Color.blue.opacity(0.16), in: Capsule())
+					.foregroundStyle(.blue)
+					.layoutPriority(1)
 			}
 			.padding(12)
 			// Flat fill + hairline, never material: a blur
@@ -337,12 +594,6 @@ struct TweakStoreView: View {
 				.strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.7))
 		}
 		.buttonStyle(.plain)
-	}
-
-	private func _detail(_ package: StorePackage) -> some View {
-		_TweakPackageDetailView(package: package) { message in
-			_toast = message
-		}
 	}
 
 	private func _load() async {
@@ -412,56 +663,429 @@ struct TweakStoreView: View {
 	}
 }
 
-// MARK: - Package detail + pre-injection report
+// MARK: - Package images
 
+/// Package icon tile at a fixed size (no layout shift):
+/// the repo's Icon image when it exists and loads, the
+/// paintpalette/wrench glyph otherwise — including when
+/// the image fails, so a dead icon URL never shows a
+/// broken placeholder.
+private struct _PackageIconView: View {
+	let package: StorePackage
+	let size: CGFloat
+	let cornerRadius: CGFloat
+	let glyphFont: Font
+	let background: Color
+	let foreground: Color
+
+	var body: some View {
+		ZStack {
+			if let iconURL = package.iconURL {
+				AsyncImage(url: iconURL) { phase in
+					if let image = phase.image {
+						image.resizable().scaledToFill()
+					} else {
+						_glyph
+					}
+				}
+			} else {
+				_glyph
+			}
+		}
+		.frame(width: size, height: size)
+		.clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+	}
+
+	private var _glyph: some View {
+		Image(systemName: package.isTheme ? "paintpalette.fill" : "wrench.and.screwdriver.fill")
+			.font(glyphFont)
+			.frame(width: size, height: size)
+			.background(background)
+			.foregroundStyle(foreground)
+	}
+}
+
+/// One screenshot, loaded lazily with the shared URL
+/// cache. On failure it reports back so the carousel
+/// drops the item entirely instead of showing a hole.
+private struct _ScreenshotView: View {
+	let url: URL
+	var contentMode: ContentMode = .fit
+	var onFailure: (URL) -> Void = { _ in }
+	@State private var _image: UIImage?
+
+	var body: some View {
+		ZStack {
+			if let _image {
+				Image(uiImage: _image)
+					.resizable()
+					.aspectRatio(contentMode: contentMode)
+			} else {
+				Color.primary.opacity(0.06)
+					.overlay(ProgressView().controlSize(.small))
+			}
+		}
+		.task(id: url) {
+			guard _image == nil else { return }
+			var request = URLRequest(url: url)
+			request.cachePolicy = .returnCacheDataElseLoad
+			if let (data, response) = try? await URLSession.shared.data(for: request),
+				(response as? HTTPURLResponse)?.statusCode == 200,
+				let loaded = UIImage(data: data) {
+				_image = loaded
+			} else if !Task.isCancelled {
+				onFailure(url)
+			}
+		}
+	}
+}
+
+// MARK: - Package page (Sileo-like)
+
+/// Full package page pushed from any row, Essential item or
+/// Tweak of the Day, modelled on Sileo's depiction layout:
+/// big icon + name header with GET, info chips, description,
+/// details list, sticky download bar. Architecture is plain
+/// metadata only — every package downloads normally whatever
+/// its architecture (Mustafa, 2026-12-30).
 private struct _TweakPackageDetailView: View {
 	let package: StorePackage
-	var onDone: (String) -> Void
-	@Environment(\.dismiss) private var _dismiss
+	@Environment(\.openURL) private var _openURL
 	@State private var _downloading = false
+	@State private var _saved = false
+	@State private var _copied = false
 	@State private var _error: String?
+	/// Screenshot URLs: APT/GitHub ones immediately,
+	/// SileoDepiction ones merged in when the lazy
+	/// fetch lands. Failed images remove themselves.
+	@State private var _screenshots: [URL]
+	@State private var _depictionLoaded = false
+	@State private var _viewerIndex: Int?
+
+	init(package: StorePackage) {
+		self.package = package
+		_screenshots = State(initialValue: package.screenshotURLs)
+	}
 
 	var body: some View {
 		let report = PreInjectionReport.check(package)
 		ScrollView {
-			VStack(alignment: .leading, spacing: 14) {
-				Text(package.name).font(.title.bold())
-				Text("v\(package.version) · \(package.architecture) · \(package.source.name)")
-					.foregroundStyle(.secondary)
+			VStack(alignment: .leading, spacing: 20) {
+				_header
+				_infoChips
+				_screenshotsSection
 				if !package.description.isEmpty {
-					Text(package.description)
-				}
-				Divider()
-				Text("Pre-injection check").font(.headline)
-				Label(
-					report.archOK ? "Architecture OK for this iPhone" : "Architecture not supported",
-					systemImage: report.archOK ? "checkmark.circle.fill" : "xmark.circle.fill")
-					.foregroundStyle(report.archOK ? .green : .red)
-				ForEach(report.warnings, id: \.self) { warning in
-					Label(warning, systemImage: "exclamationmark.triangle")
-						.font(.subheadline).foregroundStyle(.orange)
-				}
-				if let _error {
-					Text(_error).font(.subheadline).foregroundStyle(.red)
-				}
-				Button {
-					Task { await _download() }
-				} label: {
-					if _downloading {
-						ProgressView().frame(maxWidth: .infinity)
-					} else {
-						Text(package.isTheme ? "Download Theme to Saved" : "Download to Saved Tweaks")
-							.bold().frame(maxWidth: .infinity)
+					_section("Description") {
+						Text(package.description)
+							.font(.body)
+							.textSelection(.enabled)
+							.frame(maxWidth: .infinity, alignment: .leading)
 					}
 				}
-				.buttonStyle(.borderedProminent)
-				.disabled(_downloading || !report.canInject)
+				if report.isTheme || !report.warnings.isEmpty {
+					VStack(alignment: .leading, spacing: 8) {
+						if report.isTheme {
+							Label("Icon theme — applies through Icon Themes",
+								  systemImage: "paintpalette.fill")
+								.font(.subheadline).foregroundStyle(.green)
+						}
+						ForEach(report.warnings, id: \.self) { warning in
+							Label(warning, systemImage: "exclamationmark.triangle")
+								.font(.subheadline).foregroundStyle(.orange)
+						}
+					}
+				}
+				_section("Details") {
+					VStack(spacing: 0) {
+						_detailRow("Package ID", package.packageID)
+						_detailRow("Source", package.source.name)
+						_detailRow("Version", package.version)
+						_detailRow("Architecture", package.architecture)
+						_detailRow("Section", package.section)
+						_detailRow("Size", package.sizeText)
+						if !package.depends.isEmpty {
+							_detailRow("Depends", package.depends.joined(separator: ", "))
+						}
+						_detailRow("Download host", package.downloadURL.host ?? "")
+					}
+					// Web depiction only when it exists and
+					// no screenshots were found — the page
+					// itself is never scraped for images.
+					if let depictionURL = package.depictionURL,
+						_screenshots.isEmpty, _depictionLoaded {
+						Button {
+							_openURL(depictionURL)
+						} label: {
+							HStack {
+								Label("View depiction", systemImage: "safari")
+									.font(.subheadline)
+								Spacer()
+								Image(systemName: "chevron.right")
+									.font(.caption.bold())
+									.foregroundStyle(.secondary)
+							}
+							.padding(.vertical, 9)
+							.contentShape(Rectangle())
+						}
+						.buttonStyle(.plain)
+						Divider()
+					}
+				}
 				Text("Saved tweaks are injected from the signing screen: pick the app, add this tweak, and sign with your certificate. Themes apply from Icon Themes.")
 					.font(.caption).foregroundStyle(.secondary)
 			}
 			.padding()
+			.padding(.bottom, 8)
 		}
-		.presentationDetents([.medium, .large])
+		.navigationTitle(package.name)
+		.navigationBarTitleDisplayMode(.inline)
+		.toolbar {
+			ToolbarItem(placement: .topBarTrailing) {
+				Menu {
+					ShareLink(item: package.downloadURL) {
+						Label("Share download link", systemImage: "square.and.arrow.up")
+					}
+					Button {
+						UIPasteboard.general.string = package.packageID
+						_copied = true
+					} label: {
+						Label(_copied ? "Package ID copied" : "Copy package ID",
+							  systemImage: _copied ? "checkmark" : "doc.on.doc")
+					}
+				} label: {
+					Image(systemName: "ellipsis.circle")
+				}
+				.accessibilityLabel("Package actions")
+			}
+		}
+		.safeAreaInset(edge: .bottom) { _actionBar }
+		// Lazy depiction fetch, only on this page; the
+		// task cancels itself when the page goes away.
+		.task { await _loadDepictionImages() }
+		.fullScreenCover(isPresented: Binding(
+			get: { _viewerIndex != nil },
+			set: { if !$0 { _viewerIndex = nil } }
+		)) {
+			_screenshotViewer
+		}
+	}
+
+	// MARK: Screenshots
+
+	@ViewBuilder
+	private var _screenshotsSection: some View {
+		if !_screenshots.isEmpty {
+			_section("Screenshots") {
+				ScrollView(.horizontal, showsIndicators: false) {
+					LazyHStack(spacing: 12) {
+						ForEach(Array(_screenshots.enumerated()), id: \.element) { index, url in
+							Button {
+								_viewerIndex = index
+							} label: {
+								_ScreenshotView(url: url) { failed in
+									_screenshots.removeAll { $0 == failed }
+								}
+								.frame(height: 320)
+								.frame(minWidth: 180)
+								.clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+								.overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+									.strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.7))
+							}
+							.buttonStyle(.plain)
+							.accessibilityLabel("Screenshot \(index + 1) of \(_screenshots.count)")
+						}
+					}
+					.padding(.horizontal, 2)
+					.padding(.vertical, 2)
+				}
+			}
+		} else if package.sileoDepictionURL != nil, !_depictionLoaded {
+			HStack(spacing: 8) {
+				ProgressView().controlSize(.small)
+				Text("Loading screenshots…")
+					.font(.subheadline).foregroundStyle(.secondary)
+			}
+		}
+	}
+
+	private var _screenshotViewer: some View {
+		ZStack(alignment: .topTrailing) {
+			Color.black.ignoresSafeArea()
+			TabView(selection: Binding(
+				get: { _viewerIndex ?? 0 },
+				set: { _viewerIndex = $0 }
+			)) {
+				ForEach(Array(_screenshots.enumerated()), id: \.element) { index, url in
+					_ScreenshotView(url: url)
+						.frame(maxWidth: .infinity, maxHeight: .infinity)
+						.tag(index)
+				}
+			}
+			.tabViewStyle(.page(indexDisplayMode: .always))
+			Button {
+				_viewerIndex = nil
+			} label: {
+				Image(systemName: "xmark")
+					.font(.headline)
+					.frame(width: 38, height: 38)
+					.background(.white.opacity(0.18), in: Circle())
+					.foregroundStyle(.white)
+			}
+			.buttonStyle(.plain)
+			.padding()
+			.accessibilityLabel("Close screenshots")
+		}
+	}
+
+	private func _loadDepictionImages() async {
+		guard package.sileoDepictionURL != nil else {
+			_depictionLoaded = true
+			return
+		}
+		let images = await TweakStoreService.fetchDepictionImages(package)
+		guard !Task.isCancelled else { return }
+		var seen = Set(_screenshots.map { $0.absoluteString })
+		_screenshots += images.filter { seen.insert($0.absoluteString).inserted }
+		_screenshots = Array(_screenshots.prefix(12))
+		_depictionLoaded = true
+	}
+
+	// MARK: Header
+
+	private var _header: some View {
+		HStack(alignment: .center, spacing: 16) {
+			_PackageIconView(package: package, size: 88, cornerRadius: 22,
+							 glyphFont: .system(size: 40),
+							 background: Color.blue.opacity(0.14),
+							 foreground: .blue)
+			VStack(alignment: .leading, spacing: 4) {
+				Text(package.name)
+					.font(.title.bold())
+					.minimumScaleFactor(0.75)
+					.multilineTextAlignment(.leading)
+					.fixedSize(horizontal: false, vertical: true)
+				Text(_subtitle)
+					.font(.subheadline).foregroundStyle(.secondary)
+					.fixedSize(horizontal: false, vertical: true)
+				Button {
+					Task { await _download() }
+				} label: {
+					if _downloading {
+						ProgressView().controlSize(.small)
+							.padding(.horizontal, 22).padding(.vertical, 7)
+					} else {
+						Text(_saved ? "SAVED" : "GET")
+							.font(.subheadline.bold())
+							.lineLimit(1)
+							.fixedSize()
+							.padding(.horizontal, 22).padding(.vertical, 7)
+					}
+				}
+				.buttonStyle(.plain)
+				.background(Color.blue.opacity(0.16), in: Capsule())
+				.foregroundStyle(.blue)
+				.disabled(_downloading || _saved)
+				.padding(.top, 2)
+			}
+			Spacer(minLength: 0)
+		}
+	}
+
+	private var _subtitle: String {
+		[package.source.name, package.section]
+			.filter { !$0.isEmpty }
+			.joined(separator: " · ")
+	}
+
+	// MARK: Info chips
+
+	private var _infoChips: some View {
+		ScrollView(.horizontal, showsIndicators: false) {
+			HStack(spacing: 8) {
+				if !package.version.isEmpty { _chip("Version", "v\(package.version)") }
+				if !package.sizeText.isEmpty { _chip("Size", package.sizeText) }
+				if !package.section.isEmpty { _chip("Section", package.section) }
+				if !package.architecture.isEmpty { _chip("Architecture", package.architecture) }
+			}
+			.padding(.horizontal, 2)
+			.padding(.vertical, 2)
+		}
+	}
+
+	private func _chip(_ label: String, _ value: String) -> some View {
+		VStack(spacing: 1) {
+			Text(value).font(.subheadline.bold()).lineLimit(1)
+				.fixedSize(horizontal: true, vertical: false)
+			Text(label).font(.caption2).foregroundStyle(.secondary)
+				.lineLimit(1)
+				.fixedSize(horizontal: true, vertical: false)
+		}
+		.padding(.horizontal, 14).padding(.vertical, 8)
+		.background(Color.primary.opacity(0.06), in: Capsule())
+	}
+
+	// MARK: Sections
+
+	private func _section<Content: View>(
+		_ title: String, @ViewBuilder content: () -> Content
+	) -> some View {
+		VStack(alignment: .leading, spacing: 10) {
+			Text(title).font(.title3.bold())
+			content()
+		}
+	}
+
+	/// Label/value row; empty values hide instead of
+	/// showing a blank (no invented data).
+	@ViewBuilder
+	private func _detailRow(_ label: String, _ value: String) -> some View {
+		if !value.isEmpty {
+			HStack(alignment: .firstTextBaseline, spacing: 12) {
+				Text(label).font(.subheadline).foregroundStyle(.secondary)
+				Spacer(minLength: 12)
+				Text(value)
+					.font(.subheadline)
+					.multilineTextAlignment(.trailing)
+					.textSelection(.enabled)
+			}
+			.padding(.vertical, 9)
+			Divider()
+		}
+	}
+
+	// MARK: Sticky action bar
+
+	private var _actionBar: some View {
+		VStack(spacing: 8) {
+			if let _error {
+				Text(_error)
+					.font(.subheadline).foregroundStyle(.red)
+					.multilineTextAlignment(.center)
+			}
+			Button {
+				Task { await _download() }
+			} label: {
+				if _downloading {
+					HStack(spacing: 8) {
+						ProgressView()
+						Text("Downloading…").bold()
+					}
+					.frame(maxWidth: .infinity)
+				} else if _saved {
+					Label("Saved", systemImage: "checkmark.circle.fill")
+						.bold().frame(maxWidth: .infinity)
+				} else {
+					Label(package.isTheme ? "Download Theme to Saved" : "Download to Saved Tweaks",
+						  systemImage: "arrow.down.circle.fill")
+						.bold().frame(maxWidth: .infinity)
+				}
+			}
+			.buttonStyle(.wasmGlass)
+			.disabled(_downloading || _saved)
+		}
+		.padding(.horizontal)
+		.padding(.vertical, 10)
+		.background(.bar)
 	}
 
 	private func _download() async {
@@ -469,8 +1093,7 @@ private struct _TweakPackageDetailView: View {
 		_error = nil
 		do {
 			_ = try await TweakStoreService.downloadAndSave(package)
-			onDone("\(package.name) saved. Find it in Saved, then inject it while signing an app.")
-			_dismiss()
+			_saved = true
 		} catch {
 			_error = "Download failed. If this is a paid package, sign in to \(package.source.name) first and make sure you own it."
 		}
