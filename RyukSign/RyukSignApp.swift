@@ -233,6 +233,11 @@ struct RyukSignApp: App {
                     }
                 }
                 if newPhase == .active {
+                    // Heal keep-alive on return: restarts silent
+                    // audio paused by an interruption/route change
+                    // and picks up a location grant made in
+                    // Settings. No-op when the option is off.
+                    BackgroundKeepAlive.shared.startIfEnabled()
                     Task { await UpdateNotifications.checkOnOpen() }
                     // The full check above is throttled to once a
                     // minute; the self-update check is one small
