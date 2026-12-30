@@ -88,13 +88,7 @@ private struct _HeroPageTransition: ViewModifier {
 		content.scrollTransition(.interactive, axis: .horizontal) { view, phase in
 			view
 				.opacity(reduceMotion ? 1 : 1 - min(abs(phase.value), 1) * (card ? 0.22 : 0.28))
-				.scaleEffect(reduceMotion ? 1 : 1 - min(abs(phase.value), 1) * (card ? 0.07 : 0.05),
-							 anchor: phase.value > 0 ? .trailing : .leading)
-				.rotation3DEffect(.degrees(reduceMotion ? 0 : Double(phase.value * (card ? 14 : 0))),
-								  axis: (x: 0, y: 1, z: 0),
-								  anchor: phase.value > 0 ? .trailing : .leading,
-								  perspective: 0.72)
-				.offset(x: 0)
+								.offset(x: 0)
 		}
 	}
 }
@@ -2306,11 +2300,11 @@ struct HomeView: View {
 				startPoint: .top, endPoint: .bottom)
 		}
 		.ignoresSafeArea()
-		.animation(_reduceMotion ? nil : .smooth(duration: 0.65, extraBounce: 0),
+		.animation(_reduceMotion ? nil : .easeOut(duration: 0.25),
 				   value: _backgroundHeroEntry?.id)
-		.animation(_reduceMotion ? nil : .smooth(duration: 0.65, extraBounce: 0),
+		.animation(_reduceMotion ? nil : .easeOut(duration: 0.25),
 				   value: hasCustom)
-		.animation(_reduceMotion ? nil : .smooth(duration: 0.65, extraBounce: 0),
+		.animation(_reduceMotion ? nil : .easeOut(duration: 0.25),
 				   value: _bgRevision)
 		.allowsHitTesting(false)
 		.accessibilityHidden(true)
@@ -2374,7 +2368,6 @@ struct HomeView: View {
 				// variant, so neighbours blend without popping.
 				.processors([.resize(width: 32)])
 				.saturation(0.85)
-				.blur(radius: 28)
 				.scaleEffect(1.15)
 				.opacity(opacity)
 			}
@@ -2482,7 +2475,7 @@ struct HomeView: View {
 				.scrollTargetLayout()
 			}
 			.scrollPosition(id: $_heroScrollID)
-			.modifier(_HeroGeometryFeed(model: feedsBackground ? _heroTransition : nil,
+			.modifier(_HeroGeometryFeed(model: nil,
 									   pageWidth: pageWidth + (_heroStyle == .card ? 12 : 0)))
 			.frame(width: _heroStyle == .card ? _viewportWidth : pageWidth, height: _heroHeight)
 			.modifier(_HeroSnap(card: _heroStyle == .card,
@@ -4870,7 +4863,7 @@ struct WasmProfileCropView: View {
 	init(image: UIImage, onConfirm: @escaping (UIImage) -> Void) {
 		self.image = image
 		self.onConfirm = onConfirm
-		__working = State(initialValue: image)
+		_working = State(initialValue: image)
 	}
 
 	var body: some View {
@@ -5154,7 +5147,6 @@ private struct _HeroIconTileImage: View {
 		ZStack {
 			Image(uiImage: image).resizable().scaledToFill()
 				.frame(width: pageWidth / 4, height: height / 4)
-				.blur(radius: 8)
 				.saturation(1.25)
 				.opacity(0.5)
 				.scaleEffect(4)
