@@ -10,6 +10,7 @@ import NimbleViews
 struct IgnoredUpdatesView: View {
 	@ObservedObject private var _manager = SkippedUpdatesManager.shared
 	@State private var _search = ""
+	@State private var _pullRefresh = HomePullRefreshModel()
 
 	private var _filtered: [String] {
 		let all = _manager.sortedBundleIDs
@@ -20,6 +21,7 @@ struct IgnoredUpdatesView: View {
 	// MARK: Body
 	var body: some View {
 		List {
+			WasmPullMarker(model: _pullRefresh, space: "wasmIgnoredUpdatesScroll")
 			if !_manager.bundleIDs.isEmpty {
 				Section {
 					ForEach(_filtered, id: \.self) { bundleID in
@@ -29,6 +31,10 @@ struct IgnoredUpdatesView: View {
 					Text(verbatim: .localized("Ignored apps don't count toward the Library update badge and don't appear in the Updates list. You can still update them manually."))
 				}
 			}
+		}
+		.wasmPullRefresh(model: _pullRefresh, space: "wasmIgnoredUpdatesScroll") {
+			_manager.reload()
+			await AppUpdateChecker.shared.recompute()
 		}
 		.navigationTitle(String.localized("Ignored Updates"))
 		.navigationBarTitleDisplayMode(.inline)

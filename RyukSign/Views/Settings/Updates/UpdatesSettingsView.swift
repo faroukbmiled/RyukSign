@@ -17,11 +17,13 @@ struct UpdatesSettingsView: View {
 	@AppStorage("Feather.selfUpdateMethod") private var _method: Int = 1
 
 	@State private var _selected: SelfUpdateRelease?
+	@State private var _pullRefresh = HomePullRefreshModel()
 
 	private let _certificates = Storage.shared.getAllCertificates()
 
 	var body: some View {
 		NBList(String.localized("WasmSign Updates")) {
+			WasmPullMarker(model: _pullRefresh, space: "wasmUpdatesSettingsScroll")
 			_statusSection
 			_optionsSection
 			if !_manager.ignoredVersions.isEmpty { _ignoredSection }
@@ -37,6 +39,7 @@ struct UpdatesSettingsView: View {
 				SelfUpdateSheet(release: release, offersReminders: false, onClose: { _selected = nil })
 			}
 		}
+		.wasmPullRefresh(model: _pullRefresh, space: "wasmUpdatesSettingsScroll") { await _manager.check() }
 		.task { await _manager.check() }
 	}
 

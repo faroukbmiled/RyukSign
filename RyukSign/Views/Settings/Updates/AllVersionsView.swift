@@ -22,6 +22,7 @@ struct AllVersionsView: View {
 	@State private var _selected: SelfUpdateRelease?
 	@State private var _newestFirst = true
 	@State private var _filter: Filter = .all
+	@State private var _pullRefresh = HomePullRefreshModel()
 
 	private var _filtered: [SelfUpdateRelease] {
 		var list = _releases
@@ -44,6 +45,7 @@ struct AllVersionsView: View {
 
 	var body: some View {
 		NBList(String.localized("All Versions"), type: .list) {
+			WasmPullMarker(model: _pullRefresh, space: "wasmAllVersionsScroll")
 			ForEach(_filtered) { release in
 				Button { _selected = release } label: { _row(release) }
 					.tint(.primary)
@@ -55,6 +57,12 @@ struct AllVersionsView: View {
 			if _isLoadingPage {
 				HStack { Spacer(); ProgressView(); Spacer() }
 			}
+		}
+		.wasmPullRefresh(model: _pullRefresh, space: "wasmAllVersionsScroll") {
+			_releases = []
+			_page = 1
+			_canLoadMore = true
+			await _loadNextPage()
 		}
 		.overlay { _overlay }
 		.searchable(text: $_search, placement: .navigationBarDrawer(displayMode: .always))
