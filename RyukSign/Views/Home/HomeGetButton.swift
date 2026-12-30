@@ -283,17 +283,17 @@ struct HomeGetButton: View {
 		HStack(spacing: 6) {
 			if _update == nil && !_isInstalled {
 				Image(systemName: "arrow.down.circle.fill")
-					.font(.wasm(style == .onImage ? .subheadline : .footnote).weight(.bold))
+					.font(.wasm(size: style == .onImage ? 17 : 13, weight: .bold))
 			}
 			Text(title)
-				.font(.wasm(style == .onImage ? .subheadline : .footnote).weight(.bold))
+				.font(.wasm(size: style == .onImage ? 17 : 13, weight: .bold))
 		}
 			.lineLimit(1)
 			.fixedSize(horizontal: true, vertical: false)
 			.foregroundStyle(_update != nil || style == .onImage ? Color.white : Color.primary)
-			.padding(.horizontal, style == .onImage ? 20 : 14)
-			.frame(minWidth: style == .onImage ? 88 : 72,
-				   minHeight: style == .onImage ? 42 : 34)
+			.padding(.horizontal, style == .onImage ? 22 : 14)
+			.frame(minWidth: style == .onImage ? 96 : 72,
+				   minHeight: style == .onImage ? 46 : 34)
 			// Row pills are flat (they scroll by the dozen);
 			// the hero pill keeps real clear glass.
 			.wasmGlassButton(tone: _update != nil ? .updateGreen : (style == .onImage ? .onDark : .adaptive),
