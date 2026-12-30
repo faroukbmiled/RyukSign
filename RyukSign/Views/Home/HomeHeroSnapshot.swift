@@ -277,13 +277,16 @@ enum HomeHeroSnapshotStore {
 			// has no consumer since the colour-field hero and
 			// doubled every prefetch; dropped.)
 			var seen = Set<String>()
-			let heroWidth: CGFloat = iconStyle ? 560 : 1170
+			// Artwork prefetches at ORIGINAL resolution to
+			// match the hero view's request exactly (highest
+			// quality, cache hit on swipe); icons at tile size.
 			let requests: [ImageRequest] = prefetchURLs.enumerated().compactMap { index, url in
 				guard seen.insert(url.absoluteString).inserted else { return nil }
-				return ImageRequest(
-					url: url,
-					processors: [.resize(width: heroWidth)],
-					priority: index < saved.count ? .normal : .low)
+				return iconStyle
+					? ImageRequest(url: url, processors: [.resize(width: 560)],
+								   priority: index < saved.count ? .normal : .low)
+					: ImageRequest(url: url,
+								   priority: index < saved.count ? .normal : .low)
 			}
 			for start in stride(from: 0, to: requests.count, by: 4) {
 				let chunk = Array(requests[start..<min(start + 4, requests.count)])

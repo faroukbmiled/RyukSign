@@ -160,6 +160,22 @@ struct AppStoreHelper {
 	/// later visits; refreshed in the background after 30 days
 	/// (stale-while-revalidate) instead of being kept forever;
 	/// nil when not listed (miss cached for a day).
+	/// Synchronous cached banner (memory or defaults),
+	/// nil when never resolved — hero uses it to put the
+	/// banner first without waiting on a lookup.
+	static func cachedBannerURL(for bundleId: String) -> URL? {
+		_lock.lock()
+		let memory = _bannerCache[bundleId]
+		_lock.unlock()
+		if let memory { return memory }
+		if let stored = UserDefaults.standard
+			.string(forKey: "appStoreBannerURL.\(bundleId)"),
+		   !stored.isEmpty, let url = URL(string: stored) {
+			return url
+		}
+		return nil
+	}
+
 	static func bannerURL(for bundleId: String) async -> URL? {
 		_lock.lock()
 		let memory = _bannerCache[bundleId]

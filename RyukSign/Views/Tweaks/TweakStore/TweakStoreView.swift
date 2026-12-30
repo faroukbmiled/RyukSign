@@ -266,6 +266,7 @@ struct TweakStoreView: View {
 					if _sourcesExpanded {
 						ForEach(_sources) { source in
 							_sourceAvatar(
+								source: source,
 								name: source.name,
 								selected: _source?.id == source.id,
 								symbol: nil,
@@ -336,10 +337,12 @@ struct TweakStoreView: View {
 
 	/// Circular source avatar with its name underneath.
 	/// All Sources carries the grid symbol on blue; every
-	/// other source gets its initial on a deterministic
-	/// harmonious colour. Selected = blue ring + bold
+	/// other source shows its real repo picture, with its
+	/// initial on a deterministic harmonious colour only
+	/// as the loading/failure fallback. Selected = blue ring + bold
 	/// label. Login state stays as a small badge.
-	private func _sourceAvatar(name: String, selected: Bool,
+	private func _sourceAvatar(source: TweakSource? = nil,
+							   name: String, selected: Bool,
 							   symbol: String?, login: String?,
 							   expanded: Bool? = nil,
 							   action: @escaping () -> Void) -> some View {
@@ -358,6 +361,14 @@ struct TweakStoreView: View {
 							.font(.system(size: 22, weight: .semibold))
 							.foregroundStyle(.white)
 							.frame(width: 52, height: 52)
+					} else if let source {
+						// The source's real picture instead
+						// of the drawn letter circle
+						// (Mustafa, 2026-12-30); the letter
+						// stays only while it loads or if
+						// the repo has no picture.
+						_SourceIconView(source: source, name: name)
+							.id(source.url.absoluteString)
 					} else {
 						Text(String(name.prefix(1)).uppercased())
 							.font(.title3.bold())
@@ -732,6 +743,39 @@ struct TweakStoreView: View {
 /// paintpalette/wrench glyph otherwise — including when
 /// the image fails, so a dead icon URL never shows a
 /// broken placeholder.
+/// A jailbreak source's real picture, circular-cropped
+/// to the 52pt avatar. Letter-on-gradient underneath
+/// while it loads and if the repo has no picture —
+/// never a broken-image hole.
+private struct _SourceIconView: View {
+	let source: TweakSource
+	let name: String
+	@State private var _image: UIImage?
+
+	var body: some View {
+		ZStack {
+			if let _image {
+				Image(uiImage: _image)
+					.resizable()
+					.scaledToFill()
+					.frame(width: 52, height: 52)
+					.clipShape(Circle())
+			} else {
+				Text(String(name.prefix(1)).uppercased())
+					.font(.title3.bold())
+					.foregroundStyle(.white)
+			}
+		}
+		.task(id: source.url) {
+			guard let data = await TweakStoreService
+				.sourceIconData(for: source),
+				let image = UIImage(data: data)
+			else { return }
+			_image = image
+		}
+	}
+}
+
 private struct _PackageIconView: View {
 	let package: StorePackage
 	let size: CGFloat

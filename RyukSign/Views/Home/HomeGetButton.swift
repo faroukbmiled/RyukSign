@@ -140,8 +140,15 @@ struct HomeGetButton: View {
 	var onHideSourceFromHome: (() -> Void)?
 
 	enum Style {
-		/// Clear glass rounded rectangle, primary text.
+		/// Clear glass rounded rectangle, primary text
+		/// (plain pages: Search, Updates).
 		case standard
+		/// Clear glass over the Home colour field: white
+		/// icon + text, same size as standard. Home rows
+		/// sit on the saturated field in BOTH modes, so
+		/// primary (black in light) read as a black pill
+		/// among white titles.
+		case onField
 		/// Clear glass over hero artwork, white text.
 		case onImage
 	}
@@ -227,7 +234,8 @@ struct HomeGetButton: View {
 			if let download {
 				DownloadProgressButton(download: download)
 					.frame(minWidth: 72, minHeight: 34)
-					.wasmGlassButton(flat: style == .standard)
+					.wasmGlassButton(tone: style == .standard ? .adaptive : .onDark,
+										 flat: style != .onImage)
 					.transition(.scale(scale: 0.85).combined(with: .opacity))
 			} else if let update, !_checker.isAutomatic(update) {
 				// Several sources offer it and no rule picks one:
@@ -290,14 +298,14 @@ struct HomeGetButton: View {
 		}
 			.lineLimit(1)
 			.fixedSize(horizontal: true, vertical: false)
-			.foregroundStyle(_update != nil || style == .onImage ? Color.white : Color.primary)
+			.foregroundStyle(_update != nil || style != .standard ? Color.white : Color.primary)
 			.padding(.horizontal, style == .onImage ? 22 : 14)
 			.frame(minWidth: style == .onImage ? 96 : 72,
 				   minHeight: style == .onImage ? 46 : 34)
 			// Row pills are flat (they scroll by the dozen);
 			// the hero pill keeps real clear glass.
-			.wasmGlassButton(tone: _update != nil ? .updateGreen : (style == .onImage ? .onDark : .adaptive),
-							 flat: style == .standard)
+			.wasmGlassButton(tone: _update != nil ? .updateGreen : (style == .standard ? .adaptive : .onDark),
+							 flat: style != .onImage)
 			.wasmAnimated(title)
 	}
 

@@ -188,6 +188,12 @@ extension ASRepository {
 
 		public var iconURL: URL?
 
+		/// App banner/header artwork when the source ships
+		/// one (bannerURL / bannerImage / banner /
+		/// headerImage / headerURL / featuredImage /
+		/// heroImage / tintImage in source JSON).
+		public var bannerURL: URL?
+
 		public var tintColor: Color?
 
 		public var size: Int64?
@@ -288,6 +294,7 @@ extension ASRepository {
 			developer: String? = nil, version: String? = nil,
 			versionDate: DateParsed? = nil, downloadURL: URL? = nil,
 			localizedDescription: String? = nil, iconURL: URL? = nil,
+			bannerURL: URL? = nil,
 			size: Int64? = nil, category: String? = nil,
 			beta: Bool? = nil, screenshotURLs: [URL]? = nil,
 			downloadCount: Int64? = nil
@@ -302,6 +309,7 @@ extension ASRepository {
 			self.downloadURL = downloadURL
 			self.localizedDescription = localizedDescription
 			self.iconURL = iconURL
+			self.bannerURL = bannerURL
 			self.size = size
 			self.category = category
 			self.beta = beta
@@ -359,6 +367,22 @@ extension ASRepository {
 				)
 
 			self.iconURL = try container.decode(URL.self, forKey: .iconURL)
+
+			// Banner/header artwork under any of its source
+			// spellings; first valid http(s) URL wins.
+			self.bannerURL = nil
+			if let dynamic = try? decoder.container(keyedBy: Screenshots.DynamicKey.self) {
+				for key in ["bannerURL", "bannerImage", "banner",
+							"headerImage", "headerURL", "featuredImage",
+							"heroImage", "tintImage"] {
+					if let raw = try? dynamic.decode(String.self, forKey: Screenshots.DynamicKey(key)),
+					   let url = URL(string: raw.trimmingCharacters(in: .whitespacesAndNewlines)),
+					   url.scheme == "http" || url.scheme == "https" {
+						self.bannerURL = url
+						break
+					}
+				}
+			}
 
 			self.tintColor =
 				try container.decodeIfPresent(Color.self, forKey: .tintColor)
