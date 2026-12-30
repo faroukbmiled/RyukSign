@@ -210,20 +210,145 @@ enum AppOpener {
 		}
 	}
 
-	/// Candidate IDs in launch order: signed/PPQ ID first,
-	/// then the ID actually written in the signed copy's
-	/// Info.plist, original last — OPEN must launch the
-	/// installed signed copy, not an App Store duplicate
-	/// under the original ID.
-	private static func candidateIDs(entries: [AppInfoPresentable], extraIDs: [String] = []) -> [String] {
-		var ids: [String] = []
-		for entry in entries.sorted(by: { $0.isSigned && !$1.isSigned }) {
-			let plistID = libraryInfoPlist(for: entry)?["CFBundleIdentifier"] as? String
-			for id in [entry.identifier, plistID, entry.originalIdentifier] {
-				if let id, !id.isEmpty, !ids.contains(id) { ids.append(id) }
+	/// Every Library entry for the same app as `entries`,
+	/// however its bundle ID was rewritten when signed:
+	/// entries are linked when any identifier/original
+	/// identifier matches, transitively, so an imported
+	/// copy, every signed variant and re-signs under
+	/// different modified IDs all resolve to one app.
+	/// This is what Open was missing: the tapped entry
+	/// often carries only the original ID while the copy
+	/// actually installed lives under a signed/PPQ ID
+	/// recorded on a sibling Library entry.
+	private static func relatedEntries(entries: [AppInfoPresentable],
+									   extraIDs: [String] = []) -> [AppInfoPresentable] {
+		var known = Set(extraIDs.filter { !$0.isEmpty })
+		for entry in entries {
+			for id in [entry.identifier, entry.originalIdentifier] {
+				if let id, !id.isEmpty { known.insert(id) }
 			}
 		}
-		for id in extraIDs where !id.isEmpty && !ids.contains(id) { ids.append(id) }
+		var related = entries
+		var relatedUUIDs = Set(entries.compactMap(\.uuid))
+		let allApps = Storage.shared.getAllApps()
+		var grew = true
+		while grew {
+			grew = false
+			for app in allApps {
+				let ids = [app.identifier, app.originalIdentifier]
+					.compactMap { $0 }.filter { !$0.isEmpty }
+				guard ids.contains(where: known.contains) else { continue }
+				for id in ids where known.insert(id).inserted { grew = true }
+				if let uuid = app.uuid, relatedUUIDs.insert(uuid).inserted {
+					related.append(app)
+					grew = true
+				}
+			}
+		}
+		return related
+	}
+
+	/// Ryuk PPQ rewrite, mirroring Options._ppqTransform so
+	/// the ID a Ryuk-protected sign produced can be rebuilt
+	/// from the original alone.
+	private static func ryukPPQBase(_ identifier: String) -> String {
+		let modified = identifier
+			.replacingOccurrences(of: "google", with: "ryu", options: .caseInsensitive)
+			.replacingOccurrences(of: "facebook", with: "ryu", options: .caseInsensitive)
+			.replacingOccurrences(of: "ios", with: "anox", options: .caseInsensitive)
+		switch modified.filter({ $0 == "." }).count {
+		case 2...:
+			guard let firstDot = modified.firstIndex(of: ".") else { return "ryuk." + modified }
+			return "ryuk" + modified[firstDot...]
+		case 1:
+			return "ryuk." + modified
+		default:
+			return "ryuk.app." + modified
+		}
+	}
+
+	/// Candidate IDs in launch order for ANY Library app:
+	/// the tapped signed copy first, then every signed
+	/// Library variant (newest first) with the ID actually
+	/// written in its Info.plist, then IDs remembered from
+	/// identifier mappings, last signing settings and
+	/// install history, then the PPQ IDs the current
+	/// settings would produce, and the original ID last —
+	/// OPEN must launch the installed signed copy, not an
+	/// App Store duplicate under the original ID. Every
+	/// candidate still has to verify by installed path +
+	/// plist before anything launches.
+	private static func candidateIDs(entries: [AppInfoPresentable], extraIDs: [String] = []) -> [String] {
+		let related = relatedEntries(entries: entries, extraIDs: extraIDs)
+		var ids: [String] = []
+		func add(_ id: String?) {
+			if let id, !id.isEmpty, !ids.contains(id) { ids.append(id) }
+		}
+
+		// Signed copies first: tapped entries before
+		// siblings, siblings newest first.
+		let tappedUUIDs = Set(entries.compactMap(\.uuid))
+		let signed = related.filter(\.isSigned).sorted {
+			let lhsTapped = $0.uuid.map(tappedUUIDs.contains) ?? false
+			let rhsTapped = $1.uuid.map(tappedUUIDs.contains) ?? false
+			if lhsTapped != rhsTapped { return lhsTapped }
+			return ($0.date ?? .distantPast) > ($1.date ?? .distantPast)
+		}
+		for entry in signed {
+			add(entry.identifier)
+			add(libraryInfoPlist(for: entry)?["CFBundleIdentifier"] as? String)
+		}
+
+		// Remembered IDs: identifier mappings (either
+		// direction), the exact ID last signing used, and
+		// install-history records for this app.
+		let options = OptionsManager.shared.options
+		let seedIDs = Set(ids + related.flatMap {
+			[$0.identifier, $0.originalIdentifier,
+			 libraryInfoPlist(for: $0)?["CFBundleIdentifier"] as? String]
+				.compactMap { $0 }
+		} + extraIDs)
+		for (from, to) in options.identifiers {
+			if seedIDs.contains(from) { add(to) }
+			if seedIDs.contains(to) { add(from) }
+		}
+		for entry in related {
+			if let settings = LastSigningSettingsStore.shared.settings(for: entry) {
+				add(settings.options.appIdentifier)
+				for (from, to) in settings.options.identifiers {
+					if seedIDs.contains(from) { add(to) }
+					if seedIDs.contains(to) { add(from) }
+				}
+			}
+		}
+		if Thread.isMainThread {
+			let records = MainActor.assumeIsolated { InstallHistory.shared.records }
+			for record in records {
+				let recordIDs = [record.identifier, record.originalIdentifier]
+					.compactMap { $0 }.filter { !$0.isEmpty }
+				if recordIDs.contains(where: seedIDs.contains) {
+					recordIDs.forEach(add)
+				}
+			}
+		}
+
+		// PPQ IDs rebuilt from every known base ID with the
+		// current PPQ string, both protection modes; and
+		// the base recovered by stripping that suffix.
+		if !options.ppqString.isEmpty {
+			for base in seedIDs {
+				add("\(base).\(options.ppqString)")
+				add("\(ryukPPQBase(base)).\(options.ppqString)")
+				if base.hasSuffix(".\(options.ppqString)") {
+					add(String(base.dropLast(options.ppqString.count + 1)))
+				}
+			}
+		}
+
+		// Original IDs last, then any caller-supplied IDs.
+		for entry in related { add(entry.originalIdentifier) }
+		for entry in related where !entry.isSigned { add(entry.identifier) }
+		extraIDs.forEach(add)
 		return ids
 	}
 
@@ -294,16 +419,17 @@ enum AppOpener {
 			return
 		}
 
-		// Schemes only count when the Library copy's own
-		// plist ID is the verified ID; otherwise a scheme
-		// could belong to a different copy than the bundle
-		// whose path was just verified.
-		let libraryID = entries.compactMap {
-			libraryInfoPlist(for: $0)?["CFBundleIdentifier"] as? String
-		}.first
-		let declared = libraryID == target.bundleID
-			? entries.flatMap { declaredSchemes(for: $0) }
-			: []
+		// Schemes only count from a Library copy (tapped
+		// entry or any sibling variant) whose own plist ID
+		// is the verified ID; otherwise a scheme could
+		// belong to a different copy than the bundle whose
+		// path was just verified.
+		let declared = relatedEntries(entries: entries)
+			.filter {
+				libraryInfoPlist(for: $0)?["CFBundleIdentifier"] as? String
+					== target.bundleID
+			}
+			.flatMap { declaredSchemes(for: $0) }
 		var openSchemes = [openScheme(for: target.bundleID)]
 		for scheme in declared where scheme.hasPrefix("wasmopen-")
 			&& !openSchemes.contains(scheme) {
@@ -341,7 +467,8 @@ enum AppOpener {
 		let candidates = installed.isEmpty ? ids : installed
 
 		var declared: [String] = []
-		for scheme in entries.flatMap({ declaredSchemes(for: $0) }) where !declared.contains(scheme) {
+		for scheme in relatedEntries(entries: entries, extraIDs: extraIDs)
+			.flatMap({ declaredSchemes(for: $0) }) where !declared.contains(scheme) {
 			declared.append(scheme)
 		}
 		var openSchemes: [String] = []

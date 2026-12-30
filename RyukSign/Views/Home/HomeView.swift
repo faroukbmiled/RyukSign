@@ -270,6 +270,9 @@ struct HomeView: View {
 	/// so the pager itself moves with the scrub, and release
 	/// snaps to that page.
 	@State private var _dotsScrub: Double?
+	/// Light selection tick for dots navigation, prepared
+	/// at scrub start so the first crossing never lags.
+	private static let _dotsHaptic = UISelectionFeedbackGenerator()
 	/// Wrap last→first snaps instead of springing backwards
 	/// through every page.
 	@State private var _heroWrapSnap = false
@@ -308,6 +311,13 @@ struct HomeView: View {
 	@State private var _viewportHeight: CGFloat = UIScreen.main.bounds.height
 	@State private var _leadingSafeInset: CGFloat = 0
 	@State private var _trailingSafeInset: CGFloat = 0
+	/// Exact ScrollView frame height (safe-area viewport:
+	/// excludes the tab bar). Landscape hero height is
+	/// budgeted from this, never from a % of the window:
+	/// greeting + row + hero + dots must end above the
+	/// tab bar on the first screen (iPhone 12 landscape
+	/// 844x390, tab-safe viewport ~320pt).
+	@State private var _scrollViewportHeight: CGFloat = 0
 	/// Landscape = wider than tall, from measured geometry
 	/// (never the device orientation API, which lags the
 	/// actual window during rotation / split view).
@@ -1763,20 +1773,21 @@ struct HomeView: View {
 					// pulling or bouncing back; only the
 					// sections below slide with the finger.
 					HomePullPinned(model: _pullRefresh) {
-						// Filter row (For You / Updates / GitHub /
-						// Telegram) sits right above the hero in
-						// every style: under the greeting in
-						// Cards, over the colour field above the
-						// Full Screen hero, and under the plain
-						// header when no hero shows. Same flat
-						// glass chips, no extra blur or height.
-						if _showsHero && _heroStyle == .card {
+						// One order in every hero style:
+						// greeting/header first, then the
+						// filter row (For You / Updates /
+						// GitHub / Telegram) directly above
+						// the hero — never at the very top
+						// of the page. No hero: plain header,
+						// then the row. Same flat glass
+						// chips, no extra blur or height.
+						if _showsHero {
 							_greetingRow
 							_filterChips.padding(.horizontal, 20)
-							_heroCarousel()
-						} else if _showsHero {
-							_filterChips.padding(.horizontal, 20)
-							_heroCarousel()
+							// Greeting already sits above the
+							// row, so the carousel carries no
+							// greeting overlay of its own.
+							_heroCarousel(showsChrome: false)
 						} else {
 							_header
 							_filterChips.padding(.horizontal, 20)
@@ -1811,6 +1822,13 @@ struct HomeView: View {
 				.padding(.bottom, _isLandscape ? 104 : 150)
 			}
 			.ignoresSafeArea(edges: _showsHero && _heroStyle == .fullBleed ? .top : [])
+			.background {
+				GeometryReader { proxy in
+					Color.clear
+						.onAppear { _scrollViewportHeight = proxy.size.height }
+						.onChange(of: proxy.size.height) { _scrollViewportHeight = $0 }
+				}
+			}
 			.background { HomeHeroBackgroundHost(model: _heroTransition) { _homeBackground(fractionalPage: $0, live: $1) } }
 			// Finger-on-Home tracking for the hero auto-advance
 			// pause. The old simultaneous DragGesture competed
@@ -2018,7 +2036,50 @@ struct HomeView: View {
 		// tighter, so it clears the tile/artwork zone of
 		// the much shorter hero. Still never truncates.
 		let compact = _isLandscape
-		return HStack(alignment: .top, spacing: 12) {
+		if compact {
+			// Landscape: ONE 34pt line (date, greeting, name
+			// chip, bell, profile). The stacked portrait
+			// header ate ~79pt of a 390pt-tall screen and
+			// pushed the hero dots under the tab bar.
+			return AnyView(HStack(alignment: .center, spacing: 10) {
+				HStack(spacing: 5) {
+					Image(systemName: _colorScheme == .dark
+						  ? "moon.stars.fill" : "sun.max.fill")
+						.font(.wasm(size: 11, weight: .bold))
+						.accessibilityHidden(true)
+					Text(verbatim: Date.now.formatted(
+						.dateTime.weekday(.wide).day().month(.wide)))
+						.font(.wasm(size: 11, weight: .bold))
+						.textCase(.uppercase).kerning(0.8)
+						.lineLimit(1).minimumScaleFactor(0.7)
+				}
+				.foregroundStyle(ink.opacity(0.85))
+				Text(verbatim: _greetingTitle)
+					.font(.wasm(size: 22, weight: .heavy))
+					.kerning(-0.6).foregroundStyle(ink)
+					.lineLimit(1).minimumScaleFactor(0.7)
+				HStack(spacing: 5) {
+					Image(systemName: "person.fill")
+						.font(.wasm(size: 11, weight: .semibold))
+						.accessibilityHidden(true)
+					Text(verbatim: _greetingName)
+						.font(.wasm(size: 13, weight: .semibold))
+						.lineLimit(1).minimumScaleFactor(0.7)
+				}
+				.foregroundStyle(ink)
+				.padding(.horizontal, 10).padding(.vertical, 3)
+				.background(onField || _colorScheme == .dark
+					? Color.black.opacity(0.30)
+					: Color.white.opacity(0.45),
+					in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+				Spacer(minLength: 0)
+				_notificationsBell(onHero: onHero).fixedSize()
+				if _profileButtonEnabled { _profileButton.fixedSize() }
+			}
+			.frame(height: 34)
+			.padding(.horizontal, 20))
+		}
+		return AnyView(HStack(alignment: .top, spacing: 12) {
 			VStack(alignment: .leading, spacing: compact ? 2 : 4) {
 				HStack(spacing: 5) {
 					Image(systemName: _colorScheme == .dark
@@ -2079,14 +2140,19 @@ struct HomeView: View {
 					.layoutPriority(2)
 			}
 		}
-		.padding(.horizontal, 20)
+		.padding(.horizontal, 20))
 	}
 
-	/// Above the Cards hero, like the approved mockup.
+	/// Top of Home in both hero styles, above the filter
+	/// row and the hero. Full Screen ignores the top safe
+	/// area (colour field runs behind the status bar), so
+	/// the greeting itself clears it explicitly; Cards
+	/// keeps the safe area and only needs the small gap.
 	private var _greetingRow: some View {
 		_greetingHeader(onHero: true)
-			.padding(.top, _isLandscape ? 6 : 10)
-			.padding(.bottom, 2)
+			.padding(.top, (_heroStyle == .fullBleed && !_isLandscape ? _topSafeInset : 0)
+					 + (_isLandscape ? 4 : 10))
+			.padding(.bottom, _isLandscape ? 0 : 2)
 	}
 
 	/// Compact top row when the hero is not showing
@@ -2094,7 +2160,7 @@ struct HomeView: View {
 	/// straight into chips and sections.
 	private var _header: some View {
 		_greetingHeader(onHero: false)
-			.padding(.top, _isLandscape ? 6 : 10)
+			.padding(.top, _isLandscape ? 4 : 10)
 	}
 
 	/// Full-bleed hero shows only on For You, and only while the
@@ -2121,7 +2187,7 @@ struct HomeView: View {
 	/// Notifications bell; opens the Updates page. Badge counts
 	/// installed updates + unseen new versions.
 	private func _notificationsBell(onHero: Bool = false) -> some View {
-		_HomeNotificationsBell(onHero: onHero, size: _isLandscape ? 38 : 44)
+		_HomeNotificationsBell(onHero: onHero, size: _isLandscape ? 34 : 44)
 	}
 
 	/// Circular profile avatar next to the bell, exact App Store
@@ -2132,9 +2198,9 @@ struct HomeView: View {
 			TelegramHaptics.tap()
 			_showProfileSettings = true
 		} label: {
-			WasmProfileAvatarView(size: _isLandscape ? 38 : 44)
-				.frame(width: _isLandscape ? 38 : 44,
-					   height: _isLandscape ? 38 : 44)
+			WasmProfileAvatarView(size: _isLandscape ? 34 : 44)
+				.frame(width: _isLandscape ? 34 : 44,
+					   height: _isLandscape ? 34 : 44)
 				.overlay(Circle().strokeBorder(.white.opacity(0.35), lineWidth: 0.7))
 		}
 		.buttonStyle(PressableStyle(scale: 0.92))
@@ -2152,52 +2218,46 @@ struct HomeView: View {
 		.accessibilityHint(String.localized("Opens Settings. Long-press to edit your profile."))
 	}
 
-	/// Gap above the filter row, now that it sits above the
-	/// hero: clear of the status bar over the Full Screen
-	/// colour field (the scroll view ignores the top safe
-	/// area there), one clean gap under the greeting in
-	/// Cards, and the old gap under the plain header.
+	/// Gap above the filter row: one clean gap under the
+	/// greeting in both hero styles, and the old gap
+	/// under the plain header. The row is never pushed
+	/// to the top of the page.
 	private var _filterChipsTopPadding: CGFloat {
-		if _showsHero && _heroStyle == .fullBleed {
-			return _topSafeInset + (_isLandscape ? 10 : 8)
-		}
 		if _showsHero { return _isLandscape ? 4 : 6 }
 		return _isLandscape ? 10 : 8
 	}
 
-	/// Pull ring stays on the bell/profile row: in Full
-	/// Screen that row now sits inside the hero, below the
-	/// filter row above it (chips gap + chips height + the
-	/// greeting's own top padding); everywhere else it is
-	/// the old top row.
+	/// Pull ring stays on the bell/profile row, which is
+	/// the greeting row at the top in every style.
 	private var _pullIndicatorTopPadding: CGFloat {
-		guard _showsHero && _heroStyle == .fullBleed else {
-			return _topSafeInset + 6
-		}
-		return _filterChipsTopPadding
-			+ (_isLandscape ? 48 : 60)
-			+ (_isLandscape ? 12 : 16) - 4
+		_topSafeInset + 6
 	}
 
 	private var _filterChips: some View {
-		ScrollView(.horizontal, showsIndicators: false) {
-			HStack(spacing: 9) {
-				ForEach(["For You", "Updates", "GitHub", "Telegram"], id: \.self) { f in
-					Button { _filter = f; TelegramHaptics.tap() } label: {
-						Text(verbatim: .localized(f)).font(.wasm(size: _isLandscape ? 15 : 16, weight: .semibold)).foregroundStyle(_fieldInk)
-							.padding(.horizontal, _isLandscape ? 16 : 20).frame(minHeight: _isLandscape ? 38 : 48)
-							// Flat, not live glass: chips scroll
-							// with Home, a material blur per chip
-							// is a backdrop pass per chip.
-							.wasmGlassButton(corner: 17, emphasized: _filter == f,
-										tone: _showsHero ? .onDarkSurface : .adaptive, flat: true)
-					}.buttonStyle(PressableStyle(scale: 0.94))
-					.accessibilityAddTraits(_filter == f ? .isSelected : [])
-				}
+		// All four chips share the row width equally, so
+		// For You / Updates / GitHub / Telegram are always
+		// fully visible with no horizontal clipping or
+		// scrolling, in Cards/Full, portrait/landscape,
+		// light/dark.
+		HStack(spacing: 7) {
+			ForEach(["For You", "Updates", "GitHub", "Telegram"], id: \.self) { f in
+				Button { _filter = f; TelegramHaptics.tap() } label: {
+					Text(verbatim: .localized(f)).font(.wasm(size: _isLandscape ? 14 : 15, weight: .semibold)).foregroundStyle(_fieldInk)
+						.lineLimit(1).minimumScaleFactor(0.72)
+						.padding(.horizontal, 4)
+						.frame(maxWidth: .infinity, minHeight: _isLandscape ? 34 : 48)
+						// Flat, not live glass: chips scroll
+						// with Home, a material blur per chip
+						// is a backdrop pass per chip.
+						.wasmGlassButton(corner: 17, emphasized: _filter == f,
+									tone: _showsHero ? .onDarkSurface : .adaptive, flat: true)
+				}.buttonStyle(PressableStyle(scale: 0.94))
+				.frame(maxWidth: .infinity)
+				.accessibilityAddTraits(_filter == f ? .isSelected : [])
 			}
-			.padding(.vertical, _isLandscape ? 4 : 8)
 		}
-		.frame(height: _isLandscape ? 48 : 60)
+		.padding(.vertical, _isLandscape ? 0 : 6)
+		.frame(height: _isLandscape ? 40 : 60)
 		.padding(.top, _filterChipsTopPadding)
 	}
 
@@ -2446,17 +2506,23 @@ struct HomeView: View {
 				// fields crossfade by exact swipe fraction —
 				// finger-following, opacity only, no live blur,
 				// no enlarged artwork/icon ghost, no scrim seam.
-				// Harmony guard: a stale fractional page (batch
-				// rotation / wrap snap / restored page) must
-				// never paint the page a neighbour's colour
-				// behind the settled card — the grey X card on
-				// a saturated blue page. A real swipe/auto-turn
-				// is always within one page of the settled page,
-				// so only stale values snap to the current card.
-				let settled = CGFloat(min(max(_heroPage, 0), _hero.count - 1))
-				let fractional = abs(fractionalPage - settled) > 1.01
-					? settled : fractionalPage
-				let clamped = min(max(fractional, 0), CGFloat(_hero.count - 1))
+				// The field follows the pager's fractional
+				// page exactly, clamped to the batch — never
+				// snapped to the settled page. The old
+				// harmony guard snapped whenever fractional
+				// and _heroPage differed by >1 page, but
+				// dots scrubbing / a fast swipe sets
+				// _heroPage to the target while the pager
+				// (and its geometry) is still pages behind:
+				// the background jumped to the target colour
+				// mid-turn, then jumped back into the blend
+				// as geometry caught up — the visible glitch
+				// during hero change. Stale fractional values
+				// cannot paint here: batch/style/rotation
+				// changes invalidate the model (live = false,
+				// settled entry below) until the next
+				// geometry tick re-measures.
+				let clamped = min(max(fractionalPage, 0), CGFloat(_hero.count - 1))
 				let lower = Int(clamped.rounded(.down))
 				let upper = min(lower + 1, _hero.count - 1)
 				// Linear blend = exact 1:1 with the finger. The
@@ -2484,17 +2550,20 @@ struct HomeView: View {
 				// all. Per-entry identity re-seeds synchronously
 				// from the prewarmed palette cache in the same
 				// frame the page becomes lower/upper.
-				if blend >= 0.999 || upper == lower {
-					_heroColourField(_hero[upper], light: light).equatable()
-						.id(_hero[upper].id)
-				} else {
-					_heroColourField(_hero[lower], light: light).equatable()
-						.id(_hero[lower].id)
-					if blend > 0.001 {
-						_heroColourField(_hero[upper], light: light).equatable()
-							.id(_hero[upper].id)
-							.opacity(blend)
-					}
+				// Identity-stable pair: ForEach keyed by entry
+				// id, so at an integer crossing the incoming
+				// field keeps its mounted view (it only moves
+				// from upper/opacity-blend to lower/full)
+				// instead of remounting its drawingGroup and
+				// flashing a frame. The upper field stays
+				// mounted at opacity 0 at rest, so a turn
+				// never mounts a field mid-gesture either.
+				ForEach(upper == lower ? [_hero[lower]] : [_hero[lower], _hero[upper]],
+						id: \.id) { entry in
+					_heroColourField(entry, light: light).equatable()
+						.id(entry.id)
+						.opacity(upper != lower && entry.id == _hero[upper].id
+								 ? blend : 1)
 				}
 			} else if let entry = _backgroundHeroEntry {
 				_heroColourField(entry, light: light).equatable()
@@ -2502,18 +2571,18 @@ struct HomeView: View {
 					.transition(.opacity)
 			} else if _showsHero, let snapshot = _snapshot, !snapshot.items.isEmpty {
 				// Snapshot hero follows the finger too, same
-				// exact linear blend and same harmony guard
-				// as the live field. Before the first
-				// geometry tick (fractional still 0 while
-				// the restored page may be 8) the settled
-				// snapshot page paints exactly — the old
-				// blend painted item 0 on the first frame
-				// behind a later restored page.
+				// exact linear blend as the live field, and
+				// the same no-snap rule: while live the
+				// fractional page is the truth (dots scrub
+				// can be pages ahead of the pager). Before
+				// the first geometry tick (fractional still
+				// 0 while the restored page may be 8) the
+				// settled snapshot page paints exactly —
+				// the old blend painted item 0 on the first
+				// frame behind a later restored page.
 				let settled = CGFloat(min(max(_heroPage, 0),
 										  snapshot.items.count - 1))
-				let fractional = !live
-					|| abs(fractionalPage - settled) > 1.01
-					? settled : fractionalPage
+				let fractional = live ? fractionalPage : settled
 				let clamped = min(max(fractional, 0),
 								  CGFloat(snapshot.items.count - 1))
 				let lower = Int(clamped.rounded(.down))
@@ -2521,23 +2590,17 @@ struct HomeView: View {
 				let blend = _reduceMotion
 					? (clamped - CGFloat(lower) < 0.5 ? 0 : 1)
 					: clamped - CGFloat(lower)
-				if blend >= 0.999 || upper == lower {
-					_snapshotColourField(snapshot.items[upper],
-										 image: snapshot.images[upper], light: light)
+				// Same identity-stable pair as the live
+				// field: no remount/flash at integer
+				// crossings, upper pre-mounted at opacity 0.
+				ForEach(upper == lower ? [lower] : [lower, upper],
+						id: \.self) { index in
+					_snapshotColourField(snapshot.items[index],
+										 image: snapshot.images[index], light: light)
 						.equatable()
-						.id(snapshot.items[upper].id)
-				} else {
-					_snapshotColourField(snapshot.items[lower],
-										 image: snapshot.images[lower], light: light)
-						.equatable()
-						.id(snapshot.items[lower].id)
-					if blend > 0.001 {
-						_snapshotColourField(snapshot.items[upper],
-											 image: snapshot.images[upper], light: light)
-							.equatable()
-							.id(snapshot.items[upper].id)
-							.opacity(blend)
-					}
+						.id(snapshot.items[index].id)
+						.opacity(upper != lower && index == upper
+								 ? blend : 1)
 				}
 			} else if _customBgShowing {
 				// Custom background only when no hero field is
@@ -2644,16 +2707,42 @@ struct HomeView: View {
 	/// top corners, headline + GET at the bottom. Midnight
 	/// Odysseus sections continue below.
 		private var _heroHeight: CGFloat {
-		// Portrait unchanged. Landscape: the hero takes
-		// (nearly) the short viewport instead of 700/500pt
-		// of vertical scroll — Full Screen ~82% of height
-		// capped 360 (filter row above it + tab bar below
-		// stay clear of the dots), Cards ~78% capped 340 (greeting row
-		// above the card still scrolls into view).
-		guard _isLandscape else { return _heroStyle == .card ? 500 : 700 }
-		return _heroStyle == .card
-			? min(340, _viewportHeight * 0.78)
-			: min(360, _viewportHeight * 0.82)
+		// The greeting and the filter row now sit above
+		// the hero in both styles, so the hero height
+		// leaves room for them plus the tab bar below:
+		// greeting + row + hero + dots all fit the first
+		// screen in portrait, dots clear of the tab bar.
+		// Cards keeps its 500pt card. Full Screen takes
+		// what the viewport leaves after the greeting
+		// (~100pt + top inset), the row (66pt) and the
+		// tab-bar clearance (~126pt), capped so tall
+		// phones keep a calm composition. Landscape:
+		// the short viewport minus the compact greeting
+		// and row, so the tile/title/dots stay grouped
+		// inside the hero with no overlap.
+		if _isLandscape {
+			// Budgeted from the measured tab-safe scroll
+			// viewport, not a % of the window (the old
+			// 0.76/0.72 of 390 = 296/281 PLUS greeting
+			// and row overflowed the screen and put the
+			// dots under the tab bar). iPhone 12
+			// landscape 844x390: viewport ~320, greeting
+			// 38 (34 + 4 top), row 44 (40 + 4 top),
+			// Cards top pad 6, clearance 8 above the
+			// tab bar -> Cards hero 224, Full 230. Dots
+			// capsule sits 16pt inside the hero bottom,
+			// so it ends 24pt above the tab bar; GET
+			// ends 40pt inside, 48pt above it.
+			let viewport = _scrollViewportHeight > 0
+				? _scrollViewportHeight
+				: max(0, _viewportHeight - 70)
+			let chrome: CGFloat = 38 + 44 + 8
+				+ (_heroStyle == .card ? 6 : 0)
+			return min(260, max(190, viewport - chrome))
+		}
+		guard _heroStyle == .fullBleed else { return 500 }
+		return min(540, max(460,
+			_viewportHeight - _topSafeInset - 292))
 	}
 
 	/// The ONE finite width every hero page is built at. The old
@@ -2723,8 +2812,12 @@ struct HomeView: View {
 					_heroWrapSnap = false
 					_heroScrollID = ids[page]
 				} else {
+					// Slow, smooth programmatic turn (dots /
+					// auto-advance): the background blend
+					// follows this same motion by geometry,
+					// so a calmer spring is a calmer field.
 					withAnimation(_reduceMotion ? nil : .spring(
-						response: _dotsScrub != nil ? 0.30 : 0.42,
+						response: _dotsScrub != nil ? 0.45 : 0.62,
 						dampingFraction: _dotsScrub != nil ? 0.92 : 0.90)) {
 						_heroScrollID = ids[page]
 					}
@@ -2766,13 +2859,11 @@ struct HomeView: View {
 				}
 			}
 
-			// Full Screen: the greeting header (greeting +
-			// username, bell, profile) stays put over the top
-			// scrim while pages swipe under it, clear of the
-			// status bar. Cards style: the greeting row above
-			// the carousel already carries it, so no duplicate
-			// overlay on the card. The Featured-section copy
-			// (showsChrome false) carries neither.
+			// The greeting sits above the filter row and
+			// the hero in the body stack (both styles), so
+			// the carousel itself carries no greeting
+			// overlay; showsChrome stays only as an opt-in
+			// for a standalone copy.
 			if showsChrome, _heroStyle != .card {
 				_greetingHeader(onHero: true)
 					.padding(.top, _isLandscape ? 12 : (extendsIntoStatusBar ? _topSafeInset * 2 + 8 : 16))
@@ -2782,11 +2873,25 @@ struct HomeView: View {
 			// room inside the card/hero: clear of the GET
 			// pill above and the card/hero edge below.
 			// Press/drag on the dots scrubs the hero pages.
-			VStack {
+			// The dots view is a 36pt touch strip with the
+			// 7pt capsule centred in it, so the strip's
+			// bottom padding is the VISUAL capsule inset
+			// minus (36 - 7) / 2 = 14.5pt. Padding by the
+			// visual inset directly (the old 22/18/26) put
+			// the capsule ~14pt too high, crowding GET:
+			// portrait capsule now sits 22pt above the
+			// hero/card edge with a calm ~27pt gap under
+			// GET (56pt text-stack inset), landscape Cards
+			// ~16pt / ~19pt gap, landscape Full Screen
+			// 16pt / ~27pt gap. Dots stay inside the hero,
+			// whose height already clears the tab bar.
+			VStack(alignment: .center) {
 				Spacer()
 				_heroDots(count: _hero.isEmpty ? (_snapshot?.items.count ?? 0) : _hero.count)
-					.padding(.bottom, _isLandscape ? (_heroStyle == .card ? 18 : 26) : 22)
+					.padding(.bottom, _isLandscape
+						? (_heroStyle == .card ? 2 : 1.5) : 7.5)
 			}
+			.frame(maxWidth: .infinity, alignment: .center)
 			// Only the dots strip itself takes touches (its
 			// contentShape); the spacer column above it has no
 			// content, so card taps/swipes pass through.
@@ -2795,7 +2900,7 @@ struct HomeView: View {
 		}
 		.frame(width: _heroStyle == .card ? _contentWidth : pageWidth)
 		.frame(height: _heroHeight)
-		.padding(.top, _heroStyle == .card ? 12 : 0)
+		.padding(.top, _heroStyle == .card ? (_isLandscape ? 6 : 12) : 0)
 		// Pull the hero up behind the status bar: the ScrollView
 		// keeps its content inset, so offset by the measured
 		// inset and reclaim the space below, leaving the hero
@@ -2864,7 +2969,12 @@ struct HomeView: View {
 							height: _dotsScrub == nil ? 7 : 9)
 				}
 			}
-			.animation(_reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.86), value: _heroPage)
+			// Slow, smooth pill morph on page change; the
+			// scrub itself stays 1:1 with the finger (no
+			// animation on the fractional value), only the
+			// press grow/shrink eases.
+			.animation(_reduceMotion ? nil : .spring(response: 0.60, dampingFraction: 0.88), value: _heroPage)
+			.animation(_reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.90), value: _dotsScrub == nil)
 			.frame(width: track + 32, height: 36)
 			.contentShape(Rectangle())
 			.gesture(
@@ -2875,16 +2985,29 @@ struct HomeView: View {
 						if _layoutDirection == .rightToLeft {
 							fraction = Double(count - 1) - fraction
 						}
+						if _dotsScrub == nil { Self._dotsHaptic.prepare() }
 						_touch.touching = true
 						_dotsScrub = fraction
 						let target = Int(fraction.rounded())
-						if target != _heroPage { _heroPage = target }
+						// One light tick per page crossed:
+						// _heroPage only changes on a crossing,
+						// so holding/sliding inside one page
+						// never re-fires.
+						if target != _heroPage {
+							_heroPage = target
+							Self._dotsHaptic.selectionChanged()
+							Self._dotsHaptic.prepare()
+						}
 					}
 					.onEnded { _ in
 						_touch.touching = false
-						let target = Int((_dotsScrub ?? Double(_heroPage)).rounded())
-						withAnimation(_reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.86)) {
-							_heroPage = min(max(target, 0), count - 1)
+						let target = min(max(Int((_dotsScrub ?? Double(_heroPage)).rounded()), 0), count - 1)
+						// Snap landing on a new page ticks once;
+						// landing back on the page the scrub
+						// already crossed into does not.
+						if target != _heroPage { Self._dotsHaptic.selectionChanged() }
+						withAnimation(_reduceMotion ? nil : .spring(response: 0.60, dampingFraction: 0.88)) {
+							_heroPage = target
 							_dotsScrub = nil
 						}
 					}
@@ -2922,8 +3045,15 @@ struct HomeView: View {
 		let indices = offsets.map { _heroPage + $0 }
 			.filter { _hero.indices.contains($0) }
 		let entries = indices.map { _hero[$0] }
+		// Palettes for EVERY page in the batch, not only
+		// neighbours: dots scrubbing can jump straight to
+		// a far page, and an unwarmed field mounts on the
+		// slate placeholder then pops to colour mid-turn
+		// — a background glitch. Palette prewarm is a
+		// 128px icon + 32x32 extraction, cached to disk;
+		// artwork predecode below stays neighbour-only.
 		await withTaskGroup(of: Void.self) { group in
-			for entry in entries {
+			for entry in _hero {
 				let iconURL = entry.app.iconURL
 				let bundleID = entry.app.id
 				group.addTask {
@@ -3356,8 +3486,12 @@ struct HomeView: View {
 	) -> some View {
 		// Landscape text may use more of the wide page but
 		// stays capped so lines don't run edge to edge.
+		// Landscape hero is side-by-side: icon/artwork
+		// zone on the leading ~38%, this text block in
+		// the trailing ~54% (offset in the card), so the
+		// title can never overlap the icon tile.
 		let textWidth = _isLandscape
-			? min(max(0, pageWidth - 96), 640)
+			? min(pageWidth * 0.54, 520)
 			: max(0, pageWidth - 48)
 		let compact = _isLandscape
 		// One clean bottom zone in both styles: title (max
@@ -3371,11 +3505,11 @@ struct HomeView: View {
 				// two full lines — a hero title is never
 				// truncated to one line with an ellipsis.
 				.font(.wasm(size: compact
-					? (name.count <= 10 ? 32
-						: name.count <= 18 ? 28
-						: name.count <= 30 ? 23
-						: name.count <= 45 ? 20
-						: name.count <= 60 ? 17 : 16)
+					? (name.count <= 10 ? 30
+						: name.count <= 18 ? 26
+						: name.count <= 30 ? 22
+						: name.count <= 45 ? 19
+						: name.count <= 60 ? 16 : 15)
 					: (name.count <= 10 ? 44
 						: name.count <= 18 ? 37
 						: name.count <= 30 ? 29
@@ -3393,7 +3527,7 @@ struct HomeView: View {
 				.allowsHitTesting(false)
 			if !subtitle.isEmpty {
 				Text(subtitle)
-					.font(.wasm(size: compact ? 15 : 18, weight: .semibold))
+					.font(.wasm(size: compact ? 13 : 18, weight: .semibold))
 					.foregroundStyle(.white.opacity(0.92))
 					.multilineTextAlignment(.center)
 					.lineLimit(2)
@@ -3407,10 +3541,12 @@ struct HomeView: View {
 				.padding(.top, compact ? 6 : 12)
 		}
 		.frame(width: textWidth)
-		// GET ends well above the dots (22pt inset + 7pt
-		// tall portrait, 14 + 7 landscape) with a calm
-		// ~27pt gap, in every shape.
-		.padding(.bottom, compact ? (_heroStyle == .card ? 42 : 50) : 56)
+		// GET ends well above the dots capsule (22pt
+		// visual inset + 7pt tall portrait, ~16 + 7
+		// landscape) with a calm gap under GET in every
+		// shape: ~27pt portrait and landscape Full
+		// Screen, ~19pt landscape Cards.
+		.padding(.bottom, compact ? 40 : 56)
 	}
 
 
@@ -3490,6 +3626,8 @@ struct HomeView: View {
 					.wasmGlassButton(tone: .onDark)
 					.allowsHitTesting(false)
 			}
+			.offset(x: _isLandscape
+				? pageWidth * 0.20 * (_layoutDirection == .rightToLeft ? -1 : 1) : 0)
 			.allowsHitTesting(false)
 		}
 		.frame(width: pageWidth, height: _heroHeight)
@@ -3551,6 +3689,8 @@ struct HomeView: View {
 						   subtitle: entry.subtitle, pageWidth: pageWidth) {
 				_getButton(entry, style: .onImage)
 			}
+			.offset(x: _isLandscape
+				? pageWidth * 0.20 * (_layoutDirection == .rightToLeft ? -1 : 1) : 0)
 		}
 		.frame(width: pageWidth, height: _heroHeight)
 		.clipShape(RoundedRectangle(cornerRadius: _heroStyle == .card ? 28 : 0, style: .continuous))
@@ -5523,13 +5663,20 @@ private struct _HeroWholeImage: View {
 	let image: UIImage
 	let pageWidth: CGFloat
 	let height: CGFloat
+	@Environment(\.layoutDirection) private var _layoutDirection
 
 	var body: some View {
 		let nativeW = CGFloat(image.cgImage?.width ?? Int(image.size.width))
 		let nativeH = CGFloat(image.cgImage?.height ?? Int(image.size.height))
 		let scale = max(UIScreen.main.scale, 1)
 		let aspect = nativeH > 0 ? nativeW / nativeH : 1
-		let width = max(1, min(pageWidth, height * aspect, nativeW / scale))
+		// Landscape: artwork lives in the leading zone
+		// (<=38% of page width, centred at 22%), text in
+		// the trailing 54% starting at 43% — a wide
+		// banner can never run under the title.
+		let landscape = pageWidth > height
+		let width = max(1, min(landscape ? pageWidth * 0.38 : pageWidth,
+							   height * aspect, nativeW / scale))
 		let displayHeight = max(1, min(height, width / max(aspect, 0.01),
 									   nativeH / scale))
 		return ZStack {
@@ -5547,6 +5694,8 @@ private struct _HeroWholeImage: View {
 			], startPoint: .top, endPoint: .bottom)
 		}
 		.frame(width: pageWidth, height: height)
+		.offset(x: landscape
+			? -pageWidth * 0.28 * (_layoutDirection == .rightToLeft ? -1 : 1) : 0)
 		.clipped()
 		.allowsHitTesting(false)
 	}
@@ -5772,6 +5921,7 @@ private struct _HeroLetterTile: View {
 	let pageWidth: CGFloat
 	let height: CGFloat
 	var fullScreen: Bool = false
+	@Environment(\.layoutDirection) private var _layoutDirection
 
 	var body: some View {
 		// Same seat as the icon tile (see
@@ -5789,12 +5939,15 @@ private struct _HeroLetterTile: View {
 		// the hero top, so the tile is smaller and seated
 		// higher — clear of the header above and the
 		// title block below, never overlapping either.
+		// Landscape side-by-side: tile ~44% of hero
+		// height (98pt at 224), centred in the leading
+		// zone (22% of page width), slightly above
+		// centre so it clears the dots strip.
 		let tile: CGFloat = landscape
-			? (fullScreen ? max(56, min(72, height * 0.19))
-				: max(64, min(88, height * 0.22)))
+			? max(72, min(104, height * 0.44))
 			: (height < 560 ? 120 : 140)
 		let centerOffset: CGFloat = landscape
-			? -height * (fullScreen ? 0.27 : 0.24)
+			? -height * 0.06
 			: (height < 560 ? -height * 0.09 : height * 0.04)
 		return Text(String(name.prefix(1)).uppercased())
 			.font(.wasm(size: tile * 0.46, weight: .heavy))
@@ -5806,7 +5959,9 @@ private struct _HeroLetterTile: View {
 				.strokeBorder(.white.opacity(0.22), lineWidth: 0.7))
 			.shadow(color: .black.opacity(0.3), radius: 8, y: 4)
 			.frame(width: pageWidth, height: height)
-			.offset(y: centerOffset)
+			.offset(x: landscape
+				? -pageWidth * 0.28 * (_layoutDirection == .rightToLeft ? -1 : 1) : 0,
+					y: centerOffset)
 			.allowsHitTesting(false)
 	}
 }
@@ -5824,6 +5979,7 @@ private struct _HeroIconTileImage: View {
 	let pageWidth: CGFloat
 	let height: CGFloat
 	var fullScreen: Bool = false
+	@Environment(\.layoutDirection) private var _layoutDirection
 
 	var body: some View {
 		// Same height-scaled tile as _HeroLetterTile:
@@ -5835,8 +5991,7 @@ private struct _HeroIconTileImage: View {
 		// clear of the overlaid greeting header and the
 		// title block (see _HeroLetterTile).
 		let tile: CGFloat = landscape
-			? (fullScreen ? max(56, min(72, height * 0.19))
-				: max(64, min(88, height * 0.22)))
+			? max(72, min(104, height * 0.44))
 			: (height < 560 ? 120 : 140)
 		let radius: CGFloat = landscape ? tile * 0.24 : (height < 560 ? 28 : 34)
 		return Image(uiImage: image).resizable().scaledToFit()
@@ -5851,7 +6006,10 @@ private struct _HeroIconTileImage: View {
 			// tile and title. Cards (500pt): 120pt tile
 			// (36% of the card), centre ~41% down, same
 			// composition inside the peek card.
-			.offset(y: landscape ? -height * (fullScreen ? 0.27 : 0.24) : (height < 560 ? -height * 0.09 : height * 0.04))
+			.offset(x: landscape
+				? -pageWidth * 0.28 * (_layoutDirection == .rightToLeft ? -1 : 1) : 0,
+					y: landscape ? -height * 0.06
+					: (height < 560 ? -height * 0.09 : height * 0.04))
 			.frame(width: pageWidth, height: height)
 			.clipped()
 			.allowsHitTesting(false)

@@ -7,6 +7,7 @@
 
 import SwiftUI
 import UIKit
+import NimbleExtensions
 
 /// Own window, a sheet on the root gets dropped while something else is presenting
 final class InstallQueueWindow {
@@ -102,7 +103,11 @@ private struct InstallQueueSheet: View {
 		.presentationDetents([.height(196)])
 		.presentationDragIndicator(.hidden)
 		.modifier(InstallSheetClearBackground())
-		.onAppear { queue.activate() }
+		.onAppear {
+			// One light success haptic as the install card pops up.
+			NBHaptic.notify(.success)
+			queue.activate()
+		}
 		.onDisappear { queue.isSheetPresented = false }
 	}
 }

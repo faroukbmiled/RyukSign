@@ -447,8 +447,8 @@ extension LibraryCellView {
 	/// Split Install button: one clear-glass pill, Install
 	/// as the main segment and a chevron segment beside it
 	/// (divider between, same glass). The chevron menu has
-	/// exactly two options — Install & Open and Open;
-	/// Install itself is never duplicated in the menu.
+	/// exactly three options — Install & Open, Open and
+	/// Delete; Install itself is never duplicated in the menu.
 	/// Open launches only a copy verified by bundle ID and
 	/// installed path, and says so honestly when there is
 	/// none; Install & Open installs first, then opens
@@ -491,6 +491,14 @@ extension LibraryCellView {
 				} label: {
 					Label(String.localized("Open"),
 						  systemImage: "arrow.up.forward.app")
+				}
+				Divider()
+				Button(role: .destructive) {
+					NBHaptic.tap()
+					Confirmation.delete([app])
+				} label: {
+					Label(String.localized("Delete"),
+						  systemImage: "trash")
 				}
 			} label: {
 				Image(systemName: "chevron.down")
