@@ -195,6 +195,174 @@ extension RepoDraft {
 	}
 }
 
+// MARK: - Tolerant Codable for nested draft entries
+//
+// Explicit conformance (not just synthesis) so RepoDraft's
+// Codable never depends on nested synthesis, and drafts saved
+// by older builds — missing keys added later — still decode
+// with defaults instead of failing the whole drafts file.
+
+extension RepoVersionEntry {
+	enum CodingKeys: String, CodingKey {
+		case id, version, buildVersion, date, localizedDescription,
+			 downloadURL, size, minOSVersion
+	}
+
+	init(from decoder: Decoder) throws {
+		let c = try decoder.container(keyedBy: CodingKeys.self)
+		id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+		version = try c.decodeIfPresent(String.self, forKey: .version) ?? ""
+		buildVersion = try c.decodeIfPresent(String.self, forKey: .buildVersion) ?? ""
+		date = try c.decodeIfPresent(Date.self, forKey: .date) ?? Date()
+		localizedDescription = try c.decodeIfPresent(String.self, forKey: .localizedDescription) ?? ""
+		downloadURL = try c.decodeIfPresent(String.self, forKey: .downloadURL) ?? ""
+		size = try c.decodeIfPresent(Int64.self, forKey: .size) ?? 0
+		minOSVersion = try c.decodeIfPresent(String.self, forKey: .minOSVersion) ?? ""
+	}
+
+	func encode(to encoder: Encoder) throws {
+		var c = encoder.container(keyedBy: CodingKeys.self)
+		try c.encode(id, forKey: .id)
+		try c.encode(version, forKey: .version)
+		try c.encode(buildVersion, forKey: .buildVersion)
+		try c.encode(date, forKey: .date)
+		try c.encode(localizedDescription, forKey: .localizedDescription)
+		try c.encode(downloadURL, forKey: .downloadURL)
+		try c.encode(size, forKey: .size)
+		try c.encode(minOSVersion, forKey: .minOSVersion)
+	}
+}
+
+extension RepoAppEntry {
+	enum CodingKeys: String, CodingKey {
+		case id, name, bundleIdentifier, developerName, subtitle,
+			 localizedDescription, iconURL, tintColor, category, beta,
+			 screenshotURLs, versions
+	}
+
+	init(from decoder: Decoder) throws {
+		let c = try decoder.container(keyedBy: CodingKeys.self)
+		id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+		name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+		bundleIdentifier = try c.decodeIfPresent(String.self, forKey: .bundleIdentifier) ?? ""
+		developerName = try c.decodeIfPresent(String.self, forKey: .developerName) ?? ""
+		subtitle = try c.decodeIfPresent(String.self, forKey: .subtitle) ?? ""
+		localizedDescription = try c.decodeIfPresent(String.self, forKey: .localizedDescription) ?? ""
+		iconURL = try c.decodeIfPresent(String.self, forKey: .iconURL) ?? ""
+		tintColor = try c.decodeIfPresent(String.self, forKey: .tintColor) ?? ""
+		category = try c.decodeIfPresent(String.self, forKey: .category) ?? "utilities"
+		beta = try c.decodeIfPresent(Bool.self, forKey: .beta) ?? false
+		screenshotURLs = try c.decodeIfPresent([String].self, forKey: .screenshotURLs) ?? []
+		versions = try c.decodeIfPresent([RepoVersionEntry].self, forKey: .versions) ?? [RepoVersionEntry()]
+	}
+
+	func encode(to encoder: Encoder) throws {
+		var c = encoder.container(keyedBy: CodingKeys.self)
+		try c.encode(id, forKey: .id)
+		try c.encode(name, forKey: .name)
+		try c.encode(bundleIdentifier, forKey: .bundleIdentifier)
+		try c.encode(developerName, forKey: .developerName)
+		try c.encode(subtitle, forKey: .subtitle)
+		try c.encode(localizedDescription, forKey: .localizedDescription)
+		try c.encode(iconURL, forKey: .iconURL)
+		try c.encode(tintColor, forKey: .tintColor)
+		try c.encode(category, forKey: .category)
+		try c.encode(beta, forKey: .beta)
+		try c.encode(screenshotURLs, forKey: .screenshotURLs)
+		try c.encode(versions, forKey: .versions)
+	}
+}
+
+extension RepoNewsEntry {
+	enum CodingKeys: String, CodingKey {
+		case id, identifier, title, caption, tintColor, imageURL,
+			 url, appID, date, notify, pinned
+	}
+
+	init(from decoder: Decoder) throws {
+		let c = try decoder.container(keyedBy: CodingKeys.self)
+		id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+		identifier = try c.decodeIfPresent(String.self, forKey: .identifier) ?? ""
+		title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
+		caption = try c.decodeIfPresent(String.self, forKey: .caption) ?? ""
+		tintColor = try c.decodeIfPresent(String.self, forKey: .tintColor) ?? ""
+		imageURL = try c.decodeIfPresent(String.self, forKey: .imageURL) ?? ""
+		url = try c.decodeIfPresent(String.self, forKey: .url) ?? ""
+		appID = try c.decodeIfPresent(String.self, forKey: .appID) ?? ""
+		date = try c.decodeIfPresent(Date.self, forKey: .date) ?? Date()
+		notify = try c.decodeIfPresent(Bool.self, forKey: .notify) ?? false
+		pinned = try c.decodeIfPresent(Bool.self, forKey: .pinned) ?? false
+	}
+
+	func encode(to encoder: Encoder) throws {
+		var c = encoder.container(keyedBy: CodingKeys.self)
+		try c.encode(id, forKey: .id)
+		try c.encode(identifier, forKey: .identifier)
+		try c.encode(title, forKey: .title)
+		try c.encode(caption, forKey: .caption)
+		try c.encode(tintColor, forKey: .tintColor)
+		try c.encode(imageURL, forKey: .imageURL)
+		try c.encode(url, forKey: .url)
+		try c.encode(appID, forKey: .appID)
+		try c.encode(date, forKey: .date)
+		try c.encode(notify, forKey: .notify)
+		try c.encode(pinned, forKey: .pinned)
+	}
+}
+
+extension RepoTweakEntry {
+	enum CodingKeys: String, CodingKey {
+		case id, packageID, name, version, architecture, section,
+			 description, author, maintainer, depends, iconURL,
+			 depictionURL, screenshotURLs, downloadURL, localFileName,
+			 size, md5, sha256
+	}
+
+	init(from decoder: Decoder) throws {
+		let c = try decoder.container(keyedBy: CodingKeys.self)
+		id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+		packageID = try c.decodeIfPresent(String.self, forKey: .packageID) ?? ""
+		name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+		version = try c.decodeIfPresent(String.self, forKey: .version) ?? ""
+		architecture = try c.decodeIfPresent(String.self, forKey: .architecture) ?? "iphoneos-arm64"
+		section = try c.decodeIfPresent(String.self, forKey: .section) ?? "Tweaks"
+		description = try c.decodeIfPresent(String.self, forKey: .description) ?? ""
+		author = try c.decodeIfPresent(String.self, forKey: .author) ?? ""
+		maintainer = try c.decodeIfPresent(String.self, forKey: .maintainer) ?? ""
+		depends = try c.decodeIfPresent(String.self, forKey: .depends) ?? ""
+		iconURL = try c.decodeIfPresent(String.self, forKey: .iconURL) ?? ""
+		depictionURL = try c.decodeIfPresent(String.self, forKey: .depictionURL) ?? ""
+		screenshotURLs = try c.decodeIfPresent([String].self, forKey: .screenshotURLs) ?? []
+		downloadURL = try c.decodeIfPresent(String.self, forKey: .downloadURL) ?? ""
+		localFileName = try c.decodeIfPresent(String.self, forKey: .localFileName) ?? ""
+		size = try c.decodeIfPresent(Int64.self, forKey: .size) ?? 0
+		md5 = try c.decodeIfPresent(String.self, forKey: .md5) ?? ""
+		sha256 = try c.decodeIfPresent(String.self, forKey: .sha256) ?? ""
+	}
+
+	func encode(to encoder: Encoder) throws {
+		var c = encoder.container(keyedBy: CodingKeys.self)
+		try c.encode(id, forKey: .id)
+		try c.encode(packageID, forKey: .packageID)
+		try c.encode(name, forKey: .name)
+		try c.encode(version, forKey: .version)
+		try c.encode(architecture, forKey: .architecture)
+		try c.encode(section, forKey: .section)
+		try c.encode(description, forKey: .description)
+		try c.encode(author, forKey: .author)
+		try c.encode(maintainer, forKey: .maintainer)
+		try c.encode(depends, forKey: .depends)
+		try c.encode(iconURL, forKey: .iconURL)
+		try c.encode(depictionURL, forKey: .depictionURL)
+		try c.encode(screenshotURLs, forKey: .screenshotURLs)
+		try c.encode(downloadURL, forKey: .downloadURL)
+		try c.encode(localFileName, forKey: .localFileName)
+		try c.encode(size, forKey: .size)
+		try c.encode(md5, forKey: .md5)
+		try c.encode(sha256, forKey: .sha256)
+	}
+}
+
 // MARK: - Validation
 
 struct RepoIssue: Identifiable, Hashable {
