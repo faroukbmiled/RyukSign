@@ -28,7 +28,10 @@ struct TweakStoreView: View {
 	@State private var _showAddSource = false
 	@State private var _loginSource: TweakSource?
 	@State private var _toast: String?
+	@State private var _pullRefresh = HomePullRefreshModel()
 	@Environment(\.accessibilityReduceMotion) private var _reduceMotion
+	@Environment(\.verticalSizeClass) private var _verticalSizeClass
+	private var _isLandscape: Bool { _verticalSizeClass == .compact }
 
 	private static let _categories = ["All", "Theming", "Utility", "UI", "Games", "Social"]
 
@@ -64,6 +67,7 @@ struct TweakStoreView: View {
 	var body: some View {
 		ScrollView {
 			LazyVStack(alignment: .leading, spacing: 16) {
+				WasmPullMarker(model: _pullRefresh, space: "wasmTweakStoreScroll")
 				// Approved mockup header: date eyebrow over a
 				// big title, add-source trailing.
 				VStack(alignment: .leading, spacing: 2) {
@@ -101,7 +105,7 @@ struct TweakStoreView: View {
 				// tiles, directly on the page — no box.
 				_filterCard
 
-				if let source = _source, source.requiresLogin {
+				if let source = _source, source.requiresLogin || TweakStoreAccount.token(for: source) != nil {
 					Button {
 						_loginSource = source
 					} label: {
@@ -142,15 +146,26 @@ struct TweakStoreView: View {
 							.lineLimit(1)
 							.fixedSize()
 					}
-					ForEach(_filtered) { package in
-						_packageRow(package)
+					// Landscape: two package columns instead
+					// of one stretched row; same grid in
+					// portrait (one column) so rotation
+					// keeps identity and scroll state.
+					LazyVGrid(
+						columns: Array(
+							repeating: GridItem(.flexible(), alignment: .top),
+							count: _isLandscape ? 2 : 1),
+						alignment: .leading, spacing: 12
+					) {
+						ForEach(_filtered) { package in
+							_packageRow(package)
+						}
 					}
 				}
 			}
 			.padding()
 		}
 		.searchable(text: $_query, prompt: "Search tweaks & themes")
-		.refreshable { await _load(forceRefresh: true) }
+		.wasmPullRefresh(model: _pullRefresh, space: "wasmTweakStoreScroll") { await _load(forceRefresh: true) }
 		.task {
 			_restoreSources()
 			if _packages.isEmpty { await _load() }
@@ -240,7 +255,14 @@ struct TweakStoreView: View {
 	/// Tapping All Sources (or the All category) toggles
 	/// the rest of its row hidden/shown with animation.
 	private var _filterCard: some View {
-		VStack(spacing: 6) {
+		// Landscape: source avatars and category tiles sit
+		// side by side (each row scrolls in its half)
+		// instead of stacking ~150pt of filters into a
+		// ~390pt-tall screen. Portrait stacks as before.
+		let layout = _isLandscape
+			? AnyLayout(HStackLayout(alignment: .top, spacing: 6))
+			: AnyLayout(VStackLayout(spacing: 6))
+		layout {
 			ScrollView(.horizontal, showsIndicators: false) {
 				HStack(alignment: .top, spacing: 11) {
 					_sourceAvatar(
@@ -857,6 +879,8 @@ private struct _ScreenshotView: View {
 private struct _TweakPackageDetailView: View {
 	let package: StorePackage
 	@Environment(\.openURL) private var _openURL
+	@Environment(\.verticalSizeClass) private var _verticalSizeClass
+	private var _isLandscape: Bool { _verticalSizeClass == .compact }
 	@State private var _downloading = false
 	@State private var _saved = false
 	@State private var _copied = false
@@ -866,7 +890,10 @@ private struct _TweakPackageDetailView: View {
 	/// fetch lands. Failed images remove themselves.
 	@State private var _screenshots: [URL]
 	@State private var _depictionLoaded = false
+	@State private var _storeInfo: TweakStorePayment.PackageInfo?
+	@State private var _showLogin = false
 	@State private var _viewerIndex: Int?
+	@State private var _pullRefresh = HomePullRefreshModel()
 
 	init(package: StorePackage) {
 		self.package = package
@@ -877,6 +904,7 @@ private struct _TweakPackageDetailView: View {
 		let report = PreInjectionReport.check(package)
 		ScrollView {
 			VStack(alignment: .leading, spacing: 20) {
+				WasmPullMarker(model: _pullRefresh, space: "wasmTweakPackageScroll")
 				_header
 				_infoChips
 				_screenshotsSection
@@ -899,6 +927,18 @@ private struct _TweakPackageDetailView: View {
 							Label(warning, systemImage: "exclamationmark.triangle")
 								.font(.subheadline).foregroundStyle(.orange)
 						}
+					}
+				}
+				if package.isCommercial,
+					TweakStoreAccount.token(for: package.source) == nil {
+					Button {
+						_showLogin = true
+					} label: {
+						Label("Sign in to \(package.source.name) to download your purchase",
+							  systemImage: "person.crop.circle")
+							.font(.subheadline)
+							.multilineTextAlignment(.leading)
+							.fixedSize(horizontal: false, vertical: true)
 					}
 				}
 				_section("Details") {
@@ -942,6 +982,10 @@ private struct _TweakPackageDetailView: View {
 			}
 			.padding()
 			.padding(.bottom, 8)
+			// Landscape: centred 760pt reading column;
+			// portrait is narrower than the cap already.
+			.frame(maxWidth: 760, alignment: .leading)
+			.frame(maxWidth: .infinity, alignment: .center)
 		}
 		.navigationTitle(package.name)
 		.navigationBarTitleDisplayMode(.inline)
@@ -967,7 +1011,18 @@ private struct _TweakPackageDetailView: View {
 		.safeAreaInset(edge: .bottom) { _actionBar }
 		// Lazy depiction fetch, only on this page; the
 		// task cancels itself when the page goes away.
+		.wasmPullRefresh(model: _pullRefresh, space: "wasmTweakPackageScroll") {
+			_screenshots = package.screenshotURLs
+			_depictionLoaded = false
+			await _loadDepictionImages()
+		}
 		.task { await _loadDepictionImages() }
+		.task { await _loadStoreInfo() }
+		.sheet(isPresented: $_showLogin, onDismiss: {
+			Task { await _loadStoreInfo() }
+		}) {
+			_TweakStoreLoginView(source: package.source)
+		}
 		.fullScreenCover(isPresented: Binding(
 			get: { _viewerIndex != nil },
 			set: { if !$0 { _viewerIndex = nil } }
@@ -991,7 +1046,7 @@ private struct _TweakPackageDetailView: View {
 								_ScreenshotView(url: url) { failed in
 									_screenshots.removeAll { $0 == failed }
 								}
-								.frame(height: 320)
+								.frame(height: _isLandscape ? 220 : 320)
 								.frame(minWidth: 180)
 								.clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
 								.overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
@@ -1041,6 +1096,11 @@ private struct _TweakPackageDetailView: View {
 			.padding()
 			.accessibilityLabel("Close screenshots")
 		}
+	}
+
+	private func _loadStoreInfo() async {
+		guard package.isCommercial || package.source.requiresLogin else { return }
+		_storeInfo = await TweakStorePayment.packageInfo(for: package)
 	}
 
 	private func _loadDepictionImages() async {
@@ -1112,6 +1172,11 @@ private struct _TweakPackageDetailView: View {
 				if !package.sizeText.isEmpty { _chip("Size", package.sizeText) }
 				if !package.section.isEmpty { _chip("Section", package.section) }
 				if !package.architecture.isEmpty { _chip("Architecture", package.architecture) }
+				if package.isCommercial { _chip("Store", "Paid") }
+				if let _storeInfo, !_storeInfo.price.isEmpty {
+					_chip("Price", _storeInfo.price)
+				}
+				if _storeInfo?.purchased == true { _chip("Owned", "Purchased") }
 			}
 			.padding(.horizontal, 2)
 			.padding(.vertical, 2)
@@ -1201,7 +1266,7 @@ private struct _TweakPackageDetailView: View {
 			_ = try await TweakStoreService.downloadAndSave(package)
 			_saved = true
 		} catch {
-			_error = "Download failed. If this is a paid package, sign in to \(package.source.name) first and make sure you own it."
+			_error = error.localizedDescription
 		}
 		_downloading = false
 	}
@@ -1285,7 +1350,7 @@ private struct _AddTweakSourceView: View {
 				}
 			}
 		}
-		.presentationDetents([.medium, .large])
+		.adaptiveSheetSizing(phone: [.medium, .large])
 	}
 
 	/// Pull every source link out of the clipboard —
@@ -1502,31 +1567,132 @@ private enum _TweakSourceParser {
 
 // MARK: - Store sign-in
 
+/// Real in-app sign-in (Mustafa, 2026-12-30): discovers
+/// the repo's payment vendor, opens the vendor's own
+/// login page in a secure auth sheet (password goes to
+/// Chariz/Havoc, never to WasmSign), captures the
+/// `sileo://authentication_success` callback, keeps the
+/// token + payment secret in the Keychain, verifies the
+/// session with /user_info, and signs out through the
+/// vendor. Sources without a payment endpoint say so
+/// plainly instead of faking a login.
 private struct _TweakStoreLoginView: View {
 	let source: TweakSource
 	@Environment(\.dismiss) private var _dismiss
-	@State private var _token = ""
+	@State private var _checking = true
+	@State private var _endpoint: URL?
+	@State private var _banner = ""
+	@State private var _bannerButton = ""
+	@State private var _busy = false
+	@State private var _error: String?
+	@State private var _summary: TweakStoreAccount.UserSummary?
+	@State private var _manualToken = ""
+	@State private var _showManual = false
+	/// ASWebAuthenticationSession must stay alive for the
+	/// whole sheet presentation.
+	@State private var _authSession: ASWebAuthenticationSession?
+
+	private var _signedIn: Bool {
+		TweakStoreAccount.token(for: source) != nil
+	}
 
 	var body: some View {
 		NavigationStack {
 			Form {
 				Section {
-					Text("Sign in with your own \(source.name) account in the browser, then paste the store token/API key here. It is kept in the Keychain and only sent to \(source.name). Paid tweaks still need your purchase — WasmSign never bypasses store payment.")
-						.font(.subheadline).foregroundStyle(.secondary)
-					Button("Open \(source.name) sign-in") { _openLogin() }
-				}
-				Section("Store token") {
-					SecureField("Token / API key", text: $_token)
-						.autocorrectionDisabled().textInputAutocapitalization(.never)
-					Button("Save token") {
-						TweakStoreAccount.save(token: _token.trimmingCharacters(in: .whitespaces), for: source)
-						_dismiss()
-					}
-					if TweakStoreAccount.token(for: source) != nil {
-						Button("Sign out", role: .destructive) {
-							TweakStoreAccount.save(token: "", for: source)
-							_dismiss()
+					HStack(spacing: 8) {
+						Text(source.name).font(.headline)
+						NewTag(setting: "tweakStore.storeSignIn")
+						Spacer()
+						if _signedIn {
+							Label("Signed in", systemImage: "checkmark.circle.fill")
+								.font(.subheadline).foregroundStyle(.green)
 						}
+					}
+					if _checking {
+						HStack(spacing: 8) {
+							ProgressView().controlSize(.small)
+							Text("Checking \(source.name) sign-in…")
+								.font(.subheadline).foregroundStyle(.secondary)
+						}
+					} else if _endpoint == nil {
+						Text("\(source.name) does not publish a store sign-in endpoint, so there is no account to sign in to here. Its packages download directly.")
+							.font(.subheadline).foregroundStyle(.secondary)
+					} else if _signedIn {
+						if let _summary {
+							if !_summary.name.isEmpty {
+								LabeledContent("Account", value: _summary.name)
+							}
+							if !_summary.email.isEmpty {
+								LabeledContent("Email", value: _summary.email)
+							}
+							LabeledContent("Purchases",
+										   value: "\(_summary.purchased.count)")
+						} else {
+							Text("Signed in. Your purchased tweaks download with the store's signed link.")
+								.font(.subheadline).foregroundStyle(.secondary)
+						}
+						Button("Refresh account") {
+							Task { await _refreshUser() }
+						}
+						.disabled(_busy)
+						Button("Sign out", role: .destructive) {
+							Task { await _signOut() }
+						}
+						.disabled(_busy)
+					} else {
+						Text(_banner.isEmpty
+							? "Sign in with your own \(source.name) account on the store's own page, inside WasmSign. Your password goes to \(source.name), never to WasmSign; the sign-in token is kept in the Keychain and only sent to \(source.name). Paid tweaks still need your purchase — nothing is bypassed."
+							: _banner)
+							.font(.subheadline).foregroundStyle(.secondary)
+							.fixedSize(horizontal: false, vertical: true)
+						Button {
+							_signIn()
+						} label: {
+							if _busy {
+								HStack(spacing: 8) {
+									ProgressView().controlSize(.small)
+									Text("Signing in…")
+								}
+							} else {
+								Label(_bannerButton.isEmpty
+										? "Sign in to \(source.name)"
+										: _bannerButton,
+									  systemImage: "person.crop.circle")
+							}
+						}
+						.disabled(_busy)
+					}
+					if let _error {
+						Label(_error, systemImage: "exclamationmark.triangle")
+							.font(.subheadline).foregroundStyle(.red)
+							.fixedSize(horizontal: false, vertical: true)
+					}
+				}
+				// Manual token stays only as an advanced
+				// fallback for custom sources whose vendor
+				// hands out tokens some other way.
+				Section {
+					DisclosureGroup("Advanced: paste a store token",
+									isExpanded: $_showManual) {
+						SecureField("Token", text: $_manualToken)
+							.autocorrectionDisabled()
+							.textInputAutocapitalization(.never)
+						Button("Save token") {
+							let token = _manualToken
+								.trimmingCharacters(in: .whitespaces)
+							guard !token.isEmpty else { return }
+							if let _endpoint {
+								TweakStoreAccount.saveCredentials(
+									token: token, paymentSecret: nil,
+									endpoint: _endpoint, for: source)
+							} else {
+								TweakStoreAccount.save(token: token, for: source)
+							}
+							_manualToken = ""
+							Task { await _refreshUser() }
+						}
+						.disabled(_busy)
 					}
 				}
 			}
@@ -1536,20 +1702,100 @@ private struct _TweakStoreLoginView: View {
 					Button("Close") { _dismiss() }
 				}
 			}
+			.task { await _check() }
 		}
-		.presentationDetents([.medium, .large])
+		.adaptiveSheetSizing(phone: [.medium, .large])
 	}
 
-	private func _openLogin() {
-		let loginURL: URL
-		switch source.name {
-		case "Havoc": loginURL = URL(string: "https://havoc.app/login")!
-		case "Chariz": loginURL = URL(string: "https://chariz.com/login")!
-		default: loginURL = source.url
+	private func _check() async {
+		_summary = TweakStoreAccount.userSummary(for: source)
+		_endpoint = await TweakStorePayment.endpoint(for: source)
+		if let info = await TweakStorePayment.vendorInfo(for: source) {
+			_banner = info.bannerMessage
+			_bannerButton = info.bannerButton
 		}
-		let session = ASWebAuthenticationSession(url: loginURL, callbackURLScheme: nil) { _, _ in }
+		_checking = false
+		if _signedIn, _endpoint != nil {
+			await _refreshUser()
+		}
+	}
+
+	private func _signIn() {
+		guard let _endpoint,
+			let url = TweakStorePayment.authenticateURL(endpoint: _endpoint)
+		else {
+			_error = "\(source.name) sign-in is not available for this source."
+			return
+		}
+		_busy = true
+		_error = nil
+		// The vendor redirects to
+		// sileo://authentication_success?token=…&
+		// payment_secret=… — the auth session intercepts
+		// that scheme and hands the URL back here.
+		let session = ASWebAuthenticationSession(
+			url: url, callbackURLScheme: "sileo"
+		) { callback, error in
+			Task { @MainActor in
+				_authSession = nil
+				if let error {
+					_busy = false
+					if (error as? ASWebAuthenticationSessionError)?.code
+						!= .canceledLogin {
+						_error = "Sign-in did not finish: \(error.localizedDescription)"
+					}
+					return
+				}
+				guard let callback,
+					let components = URLComponents(
+						url: callback, resolvingAgainstBaseURL: false),
+					components.host == "authentication_success",
+					let token = components.queryItems?
+						.first(where: { $0.name == "token" })?.value,
+					!token.isEmpty
+				else {
+					_busy = false
+					_error = "\(source.name) did not return a sign-in token. Try again."
+					return
+				}
+				let secret = components.queryItems?
+					.first(where: { $0.name == "payment_secret" })?.value
+				TweakStoreAccount.saveCredentials(
+					token: token, paymentSecret: secret,
+					endpoint: _endpoint, for: source)
+				await _refreshUser()
+				_busy = false
+			}
+		}
 		session.presentationContextProvider = _AuthContext.shared
-		session.start()
+		session.prefersEphemeralWebBrowserSession = false
+		_authSession = session
+		if !session.start() {
+			_authSession = nil
+			_busy = false
+			_error = "Could not open the \(source.name) sign-in page."
+		}
+	}
+
+	private func _refreshUser() async {
+		guard _signedIn else { return }
+		_busy = true
+		do {
+			_summary = try await TweakStorePayment.refreshUser(for: source)
+			_error = nil
+		} catch {
+			_error = error.localizedDescription
+			if !_signedIn { _summary = nil }
+		}
+		_busy = false
+	}
+
+	private func _signOut() async {
+		_busy = true
+		await TweakStorePayment.signOut(for: source)
+		_summary = nil
+		_error = nil
+		_busy = false
 	}
 }
 
