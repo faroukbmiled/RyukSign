@@ -672,7 +672,9 @@ extension RepoMaker {
 			news.tintColor = item.tintColor.map { normalizedHex($0.toHex) } ?? ""
 			news.imageURL = item.imageURL?.absoluteString ?? ""
 			news.url = item.url?.absoluteString ?? ""
-			news.appID = item.appID ?? ""
+			// ASRepository.App.ID is Optional<String>, so
+			// item.appID is String?? — flatten both layers.
+			news.appID = (item.appID ?? nil) ?? ""
 			news.date = item.date?.date ?? Date()
 			news.notify = item.notify
 			news.pinned = item.pinned
