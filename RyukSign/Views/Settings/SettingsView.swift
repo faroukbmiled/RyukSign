@@ -382,3 +382,23 @@ extension SettingsView {
     }
     
 }
+
+
+// MARK: - v6.7 animation helpers (referenced by Settings/Signing views)
+extension View {
+    func wasmAnimated<V: Equatable>(_ value: V) -> some View {
+        animation(.snappy, value: value)
+    }
+    func wasmRowAppear() -> some View {
+        modifier(WasmRowAppearModifier())
+    }
+}
+private struct WasmRowAppearModifier: ViewModifier {
+    @State private var _appeared = false
+    func body(content: Content) -> some View {
+        content
+            .opacity(_appeared ? 1 : 0)
+            .offset(y: _appeared ? 0 : 6)
+            .onAppear { withAnimation(.snappy) { _appeared = true } }
+    }
+}
