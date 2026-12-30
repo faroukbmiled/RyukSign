@@ -70,25 +70,39 @@ private struct _HeroGeometryFeed: ViewModifier {
 	}
 }
 
-/// Delightful hero page pass, tied 1:1 to the finger: the
-/// outgoing page drifts back (parallax), settles a touch
-/// smaller, tilts a whisper in 3D and fades — transform-only
-/// (GPU), no blur/filter, so it stays at full frame rate on
-/// iPhone 12. Kept as its own tiny modifier with explicitly
-/// typed values: inlining this in the pager closure is what
+/// The pre-v6.8 hero page pass, restored: tied 1:1 to the
+/// finger, the outgoing page drifts back (parallax),
+/// settles smaller, tilts in 3D and fades. v6.8 cut this
+/// to a flat opacity fade and the hero read as broken;
+/// the values below are the old look, kept cheap on
+/// purpose — transform/opacity only (compositor), no
+/// blur, no shadow animation, no material, nothing
+/// re-rendered per frame beyond the two visible pages.
+/// Reduce Motion: identity, pages simply page.
+/// Kept as its own tiny modifier with explicitly typed
+/// values: inlining this in the pager closure is what
 /// made the compiler time out type-checking HomeView.
 @available(iOS 17.0, *)
 private struct _HeroPageTransition: ViewModifier {
 	let reduceMotion: Bool
-	/// Cards turn like Kanaba poster cards (strong 3D, side
-	/// peek); Full Screen keeps the same feel, a touch calmer
-	/// so full-bleed artwork never shows its edges.
+	/// Cards turn like Kanaba poster cards (stronger 3D,
+	/// side peek from _HeroSnap); Full Screen keeps the
+	/// same feel a touch calmer, so full-bleed artwork
+	/// barely shows an edge over the matching ambient
+	/// background behind it.
 	let card: Bool
 	func body(content: Content) -> some View {
 		content.scrollTransition(.interactive, axis: .horizontal) { view, phase in
+			let amount: CGFloat = reduceMotion ? 0 : min(abs(phase.value), 1)
+			let direction: CGFloat = reduceMotion ? 0 : phase.value
 			view
-				.opacity(reduceMotion ? 1 : 1 - min(abs(phase.value), 1) * (card ? 0.22 : 0.28))
-								.offset(x: 0)
+				.opacity(1 - amount * (card ? 0.20 : 0.16))
+				.scaleEffect(1 - amount * (card ? 0.07 : 0.018))
+				.rotation3DEffect(
+					.degrees(Double(direction) * (card ? -16 : -4)),
+					axis: (x: 0, y: 1, z: 0),
+					perspective: 0.55)
+				.offset(x: direction * (card ? -14 : -16))
 		}
 	}
 }
@@ -1883,7 +1897,13 @@ struct HomeView: View {
 	/// bell/profile keep their fixed size, so a long name
 	/// can never push them off the edge or overlap them.
 	private func _greetingHeader(onHero: Bool) -> some View {
-		HStack(alignment: .top, spacing: 12) {
+		// Header ink follows the mode only, never the hero
+		// artwork behind it: white in dark, black in light,
+		// so date + greeting + name always read as one
+		// harmonious block (the old teal date clashed with
+		// brown/orange hero ambience).
+		let ink: Color = _colorScheme == .dark ? .white : .black
+		return HStack(alignment: .top, spacing: 12) {
 			VStack(alignment: .leading, spacing: 4) {
 				HStack(spacing: 5) {
 					Image(systemName: _colorScheme == .dark
@@ -1897,14 +1917,13 @@ struct HomeView: View {
 						.kerning(0.8)
 						.fixedSize(horizontal: false, vertical: true)
 				}
-				.foregroundStyle(onHero ? Color.white.opacity(0.82)
-										: Color.teal)
+				.foregroundStyle(ink.opacity(0.85))
 				Text(verbatim: _greetingTitle)
 					.font(.wasm(size: _greetingTitle.count <= 14 ? 32
 								: _greetingTitle.count <= 20 ? 28 : 24,
 								weight: .heavy))
 					.kerning(-0.6)
-					.foregroundStyle(onHero ? Color.white : Color.primary)
+					.foregroundStyle(ink)
 					.lineSpacing(-2)
 					.fixedSize(horizontal: false, vertical: true)
 				HStack(spacing: 5) {
@@ -1915,24 +1934,23 @@ struct HomeView: View {
 						.font(.wasm(size: 15, weight: .semibold))
 						.fixedSize(horizontal: false, vertical: true)
 				}
-				.foregroundStyle(onHero ? Color.white
-										: Color.primary.opacity(0.85))
+				.foregroundStyle(ink)
 				.padding(.horizontal, 11).padding(.vertical, 4)
 				.background(
-					onHero ? Color.black.opacity(0.30)
-						: Color.teal.opacity(0.14),
+					_colorScheme == .dark
+						? Color.black.opacity(0.30)
+						: Color.white.opacity(0.45),
 					in: RoundedRectangle(cornerRadius: 14,
 										 style: .continuous))
 				.overlay(RoundedRectangle(cornerRadius: 14,
 										  style: .continuous)
 					.strokeBorder(
-						onHero ? Color.white.opacity(0.28)
-							: Color.teal.opacity(0.18),
+						ink.opacity(0.25),
 						lineWidth: 0.7))
 			}
 			.frame(maxWidth: .infinity, alignment: .leading)
 			.layoutPriority(1)
-			.shadow(color: onHero ? .black.opacity(0.40) : .clear,
+			.shadow(color: _colorScheme == .dark ? .black.opacity(0.40) : .white.opacity(0.35),
 					radius: 6, y: 2)
 			_notificationsBell(onHero: onHero)
 				.fixedSize()
@@ -2185,10 +2203,34 @@ struct HomeView: View {
 	private func _heroArtworkURL(_ entry: Entry) -> URL? {
 		switch _heroArtworkStyle {
 		case .fullArtwork:
-			return entry.app.firstScreenshotURL ?? entry.source.headerURL
+			return _heroArtworkCandidates(entry).first
 		case .icons:
 			return entry.app.iconURL
 		}
+	}
+
+	/// Full Artwork candidates, best first: the app's own
+	/// screenshots, then its source's header banner.
+	/// A candidate that IS the app icon (same URL — plenty
+	/// of sources list the icon as their only
+	/// "screenshot") is skipped: blown up to fill the hero
+	/// it read as a giant icon over a void (the HALIDE
+	/// screenshot). An icon hiding behind a different URL
+	/// is caught later by aspect ratio in
+	/// _HeroArtworkImage / the snapshot card, which show
+	/// it as a tile on the tint field instead of filling.
+	private func _heroArtworkCandidates(_ entry: Entry) -> [URL] {
+		let icon = entry.app.iconURL?.absoluteString
+		var seen = Set<String>()
+		var out: [URL] = []
+		for url in Array(entry.app.currentScreenshotURLs.prefix(3))
+			+ [entry.source.headerURL].compactMap({ $0 }) {
+			guard url.absoluteString != icon,
+				  seen.insert(url.absoluteString).inserted
+			else { continue }
+			out.append(url)
+		}
+		return out
 	}
 
 	/// Whole-Home background that ALWAYS follows the hero: the
@@ -2272,16 +2314,21 @@ struct HomeView: View {
 						// Already a downscaled copy: scaling it
 						// to fill is the softening, no live
 						// full-screen blur / raster group. An
-						// icon snapshot (Icons style) is only a
-						// colour field here — at artwork opacity
-						// it read as a giant icon behind the
-						// sections on the first frame.
+						// icon snapshot (Icons style, or a
+						// square icon saved as "artwork" by a
+						// source that lists its icon as a
+						// screenshot) is only a colour field
+						// here — at artwork opacity it read as
+						// a giant icon behind the sections on
+						// the first frame.
+						let iconLike = item.isIconArtwork
+							|| _HeroArtworkImage.isIconLike(image)
 						Image(uiImage: image).resizable().scaledToFill()
 							.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-							.saturation(item.isIconArtwork ? 1.25 : 1)
-							.opacity(item.isIconArtwork
+							.saturation(iconLike ? 1.25 : 1)
+							.opacity(iconLike
 								? (light ? 0.30 : 0.38)
-								: (light ? 0.55 : 0.95))
+								: (light ? 0.45 : 0.42))
 					}
 				}
 				.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -2320,9 +2367,16 @@ struct HomeView: View {
 			// under a much stronger white scrim — at the old
 			// 0.95 opacity / 0.48 mid-scrim, dark secondary
 			// section text washed out over bright artwork.
+			// Static ambient, settled page only: the pager
+			// does not feed this per frame (geometry feed
+			// model is nil), it crossfades once when the
+			// page settles. Opacity kept below the old
+			// 0.55 — at that strength a saturated icon/
+			// artwork washed the whole page its colour
+			// (the solid green backdrop in the screenshot).
 			_ambientArtwork(entry, opacity: light
-				? (hasCustom ? 0.38 : 0.55)
-				: (hasCustom ? 0.35 : 0.55))
+				? (hasCustom ? 0.30 : 0.45)
+				: (hasCustom ? 0.28 : 0.42))
 			// Tint wash from the hero app itself: ties the
 			// whole page (custom photo included) to the hero's
 			// colours even while its artwork is still loading.
@@ -2364,11 +2418,14 @@ struct HomeView: View {
 				// upscale at @3x: a soft colour field, never a
 				// sharp giant icon/screenshot behind the page
 				// (320px read as exactly that in Icons mode).
-				// HomeHeroSnapshotStore prefetches this exact
-				// variant, so neighbours blend without popping.
-				.processors([.resize(width: 32)])
+				// The width MUST stay 160: HomeHeroSnapshotStore
+				// prefetches exactly this variant, and the old
+				// 32px here missed that cache on every page —
+				// an extra decode plus a pop-in mid-crossfade.
+				// Small static decode, cached, no live blur,
+				// no full-screen scale layer.
+				.processors([.resize(width: 160)])
 				.saturation(0.85)
-				.scaleEffect(1.15)
 				.opacity(opacity)
 			}
 		}
@@ -2563,7 +2620,9 @@ struct HomeView: View {
 					}
 				}
 				.padding(.bottom, 16)
-				.animation(_reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.82), value: _heroPage)
+				// No spring on the dots (shared motion pass
+				// is off); the active dot swaps instantly
+				// with the page.
 			}
 			// The dots column spans the hero height; it must
 			// never intercept the card tap or the swipe.
@@ -2953,15 +3012,21 @@ struct HomeView: View {
 		// grows up into the greeting header / icon tile.
 		return VStack(alignment: .center, spacing: 8) {
 			Text(name.uppercased())
+				// Steps down by length, then shrinks to fit
+				// two full lines — a hero title is never
+				// truncated to one line with an ellipsis.
 				.font(.wasm(size: name.count <= 10 ? 36
 					: name.count <= 18 ? 31
-					: name.count <= 30 ? 25 : 21, weight: .heavy))
+					: name.count <= 30 ? 25
+					: name.count <= 45 ? 21
+					: name.count <= 60 ? 18 : 16, weight: .heavy))
 				.kerning(-0.5)
 				.lineSpacing(-3)
 				.foregroundStyle(.white)
 				.multilineTextAlignment(.center)
 				.lineLimit(2)
 				.minimumScaleFactor(0.45)
+				.fixedSize(horizontal: false, vertical: true)
 				.frame(width: textWidth)
 				.shadow(color: .black.opacity(0.35), radius: 6, y: 3)
 				.allowsHitTesting(false)
@@ -2972,6 +3037,7 @@ struct HomeView: View {
 					.multilineTextAlignment(.center)
 					.lineLimit(2)
 					.minimumScaleFactor(0.7)
+					.fixedSize(horizontal: false, vertical: true)
 					.frame(width: textWidth)
 					.shadow(color: .black.opacity(0.35), radius: 4, y: 2)
 					.allowsHitTesting(false)
@@ -3032,12 +3098,21 @@ struct HomeView: View {
 												pageWidth: pageWidth,
 												height: _heroHeight)
 							}
-						} else if !item.isIconArtwork {
+						} else if !item.isIconArtwork,
+								  !_HeroArtworkImage.isIconLike(image) {
 							// Full Artwork: the real artwork image
-							// fills the hero. An icon saved by an
-							// older build is never blown up here.
+							// fills the hero, sharp, top-anchored.
 							Image(uiImage: image).resizable().interpolation(.high).scaledToFill()
 								.frame(width: pageWidth, height: _heroHeight, alignment: .top)
+						} else {
+							// Saved "artwork" that is really the
+							// app icon (square, or flagged icon
+							// by an older build): a tile on the
+							// tint field, grouped with the title
+							// below — never blown up to fill.
+							_HeroIconTileImage(image: image,
+											   pageWidth: pageWidth,
+											   height: _heroHeight)
 						}
 					} else if _heroArtworkStyle == .icons {
 						_HeroLetterTile(name: item.name,
@@ -3155,32 +3230,23 @@ struct HomeView: View {
 		} else {
 			// Full Artwork: the real source image (screenshot /
 			// source header) filling the whole hero over the
-			// app's tint field. Smart framing: screenshots are
-			// portrait and their subject (character, headline,
-			// UI hero) sits in the top third, so anchor the
-			// fill crop there instead of centre-cropping it
-			// away. Decoded at 1170px — the full @3x width of
-			// a 390pt page; the old 900px live / 780px snapshot
-			// decodes upscaled visibly soft, and the prefetch
-			// warmed a variant the view never asked for, so
-			// pages popped in late. Loading, failure and
-			// no-artwork all show the tint field alone: the
-			// icon tile belongs to Icons style and is never
-			// blown up here.
+			// app's tint field, decoded at 1170px (the full
+			// @3x width of a 390pt page — smaller decodes
+			// upscaled visibly soft). _HeroArtworkImage
+			// walks the candidates and checks each decoded
+			// image's shape: a square "screenshot" is the
+			// app icon in disguise and becomes a tile on
+			// the tint field, grouped with the title, never
+			// a giant icon filling the page. No artwork at
+			// all falls back to that same icon-on-tint, and
+			// with no icon either, the tint field alone —
+			// never black, never empty.
 			ZStack {
 				_heroTintField(entry, pageWidth: pageWidth)
-				if let artwork = _heroArtworkURL(entry) {
-					LazyImage(url: artwork, transaction: Transaction(animation: _reduceMotion ? nil : .easeOut(duration: 0.45))) { state in
-						if let image = state.image {
-							image.resizable().interpolation(.high).scaledToFill()
-								.frame(width: pageWidth, height: _heroHeight, alignment: .top)
-								.transition(.opacity)
-						}
-					}
-					.processors([.resize(width: 1170)])
-					.frame(width: pageWidth, height: _heroHeight, alignment: .top)
-					.clipped()
-				}
+				_HeroArtworkImage(
+					candidates: _heroArtworkCandidates(entry),
+					iconURL: entry.app.iconURL,
+					pageWidth: pageWidth, height: _heroHeight)
 			}
 			.frame(width: pageWidth, height: _heroHeight)
 			.clipped()
@@ -4863,7 +4929,7 @@ struct WasmProfileCropView: View {
 	init(image: UIImage, onConfirm: @escaping (UIImage) -> Void) {
 		self.image = image
 		self.onConfirm = onConfirm
-		__working = State(initialValue: image)
+		_working = State(initialValue: image)
 	}
 
 	var body: some View {
@@ -5048,6 +5114,96 @@ struct WasmProfileCropView: View {
 }
 
 
+/// Full Artwork picture: the real source artwork filling
+/// the hero, sharp (1170px decode = @3x page width,
+/// aspect-fill, top-anchored so a portrait screenshot's
+/// subject in its top third is not centre-cropped away),
+/// with one cheap opacity crossfade when it lands.
+///
+/// The shape check is the artwork fix: sources routinely
+/// list the app icon as a "screenshot" (sometimes the
+/// icon URL itself — filtered earlier — sometimes the
+/// same square image hosted elsewhere). Filling the hero
+/// with it gave a giant icon over a huge void. A square
+/// decode is therefore treated as the icon: shown as a
+/// tile on the tint field while the next candidate is
+/// tried, and kept as the tile if no real artwork
+/// exists. Real screenshots are portrait (~0.46) and
+/// header banners landscape, so the square band does
+/// not catch them.
+private struct _HeroArtworkImage: View {
+	let candidates: [URL]
+	let iconURL: URL?
+	let pageWidth: CGFloat
+	let height: CGFloat
+
+	@Environment(\.accessibilityReduceMotion) private var _reduceMotion
+	@State private var _image: UIImage?
+	@State private var _isIconLike = false
+
+	/// Square-ish decode = icon/logo, not artwork.
+	static func isIconLike(_ image: UIImage) -> Bool {
+		let size = image.size
+		guard size.width > 0, size.height > 0 else { return false }
+		let aspect = size.width / size.height
+		return aspect > 0.8 && aspect < 1.25
+	}
+
+	var body: some View {
+		Group {
+			if let _image {
+				if _isIconLike {
+					_HeroIconTileImage(image: _image,
+									   pageWidth: pageWidth, height: height)
+						.transition(.opacity)
+				} else {
+					Image(uiImage: _image).resizable()
+						.interpolation(.high).scaledToFill()
+						.frame(width: pageWidth, height: height, alignment: .top)
+						.transition(.opacity)
+				}
+			}
+		}
+		.frame(width: pageWidth, height: height)
+		.clipped()
+		.allowsHitTesting(false)
+		.animation(_reduceMotion ? nil : .easeOut(duration: 0.25),
+				   value: _image != nil)
+		.task(id: candidates.map(\.absoluteString).joined(separator: "|")
+			  + "#" + (iconURL?.absoluteString ?? "")) { await _load() }
+	}
+
+	private func _load() async {
+		// Artwork candidates at hero decode size; the icon
+		// last, at tile size, as the icon-on-tint fallback.
+		var queue: [(url: URL, width: CGFloat)] =
+			candidates.map { ($0, 1170) }
+		if let iconURL, !candidates.contains(iconURL) {
+			queue.append((iconURL, 560))
+		}
+		for item in queue {
+			let request = ImageRequest(
+				url: item.url, processors: [.resize(width: item.width)])
+			guard let image = try? await ImagePipeline.shared.image(for: request)
+			else { continue }
+			guard !Task.isCancelled else { return }
+			if Self.isIconLike(image) {
+				// Icon in disguise: tile for now, keep
+				// walking — a later candidate may be
+				// real artwork.
+				if _image == nil {
+					_image = image
+					_isIconLike = true
+				}
+				continue
+			}
+			_image = image
+			_isIconLike = false
+			return
+		}
+	}
+}
+
 /// Icons style only: the app icon as a tile on a
 /// harmonious field of its own colours, centred in the
 /// zone above the title block. Source icon first; if the
@@ -5107,15 +5263,13 @@ private struct _HeroLetterTile: View {
 	let height: CGFloat
 
 	var body: some View {
-		// Smaller tile on the shorter Cards hero, centred
-		// higher, so its bottom edge always clears the
-		// title/description/GET zone below it. On the 700pt
-		// Full Screen hero the tile instead sits just above
-		// that zone (see _HeroIconTileImage): grouped with
-		// the title, clear of the greeting header, with no
-		// empty void between tile and title.
+		// Same seat as the icon tile (see
+		// _HeroIconTileImage): just above the
+		// title/description/GET zone, grouped with it,
+		// clear of the greeting header — no empty void
+		// between tile and title.
 		let tile: CGFloat = height < 560 ? 118 : 140
-		let centerOffset: CGFloat = height < 560 ? -height * 0.16 : height * 0.03
+		let centerOffset: CGFloat = height < 560 ? -height * 0.08 : height * 0.08
 		return Text(String(name.prefix(1)).uppercased())
 			.font(.wasm(size: tile * 0.46, weight: .heavy))
 			.foregroundStyle(.white.opacity(0.92))
@@ -5131,48 +5285,41 @@ private struct _HeroLetterTile: View {
 	}
 }
 
-/// The Icons treatment shared by the live hero and the
-/// restored snapshot: the app icon as a tile, centred in
-/// the zone above the title block, over a harmonious field
-/// of its own colours filling the whole page. The field is
-/// the icon decoded tiny by the upscale itself (rendered
-/// at a quarter size, scaled up) with a small blur on that
-/// quarter-size copy only — no full-page blur pass.
+/// The icon treatment shared by Icons style, the Full
+/// Artwork icon fallback, and the restored snapshot: the
+/// app icon as a tile on the tint field underneath (the
+/// caller paints that field), seated just above the
+/// title block so icon + title + description + GET read
+/// as one group. The old quarter-size icon scaled up 4x
+/// as a "colour field" behind the tile is gone: it read
+/// as a second, giant ghost icon filling the page (the
+/// screenshot fault) and cost a full-screen scaled
+/// layer on every page.
 private struct _HeroIconTileImage: View {
 	let image: UIImage
 	let pageWidth: CGFloat
 	let height: CGFloat
 
 	var body: some View {
-		ZStack {
-			Image(uiImage: image).resizable().scaledToFill()
-				.frame(width: pageWidth / 4, height: height / 4)
-				.saturation(1.25)
-				.opacity(0.5)
-				.scaleEffect(4)
-				.frame(width: pageWidth, height: height)
-				.clipped()
-			Image(uiImage: image).resizable().scaledToFit()
-				.frame(width: height < 560 ? 118 : 140,
-					   height: height < 560 ? 118 : 140)
-				.clipShape(RoundedRectangle(cornerRadius: height < 560 ? 28 : 34, style: .continuous))
-				.overlay(RoundedRectangle(cornerRadius: height < 560 ? 28 : 34, style: .continuous)
-					.strokeBorder(.white.opacity(0.22), lineWidth: 0.7))
-				.shadow(color: .black.opacity(0.3), radius: 12, y: 6)
-				// Cards (500pt): tile centred high, as before.
-				// Full Screen (700pt): tile centre ~53% down —
-				// top edge ~300pt, well clear of the greeting
-				// header (ends ~190pt; the old -16% offset put
-				// the tile UNDER it), bottom edge ~440pt, just
-				// above the title/description/GET block (top
-				// ~455-500pt), so icon + title + GET read as
-				// one group over the colour field instead of a
-				// tile stranded at the top over a huge void.
-				.offset(y: height < 560 ? -height * 0.16 : height * 0.03)
-		}
-		.frame(width: pageWidth, height: height)
-		.clipped()
-		.allowsHitTesting(false)
+		Image(uiImage: image).resizable().scaledToFit()
+			.frame(width: height < 560 ? 118 : 140,
+				   height: height < 560 ? 118 : 140)
+			.clipShape(RoundedRectangle(cornerRadius: height < 560 ? 28 : 34, style: .continuous))
+			.overlay(RoundedRectangle(cornerRadius: height < 560 ? 28 : 34, style: .continuous)
+				.strokeBorder(.white.opacity(0.22), lineWidth: 0.7))
+			.shadow(color: .black.opacity(0.3), radius: 12, y: 6)
+			// Full Screen (700pt): tile centre ~58% down,
+			// bottom edge ~476pt, just above the
+			// title/description/GET block (top ~500pt),
+			// top edge ~336pt, well clear of the greeting
+			// header (ends ~190pt). Cards (500pt): centre
+			// ~42% down, bottom ~269pt above the same
+			// block. Either way the tile is grouped with
+			// the title, not stranded over a void.
+			.offset(y: height < 560 ? -height * 0.08 : height * 0.08)
+			.frame(width: pageWidth, height: height)
+			.clipped()
+			.allowsHitTesting(false)
 	}
 }
 
