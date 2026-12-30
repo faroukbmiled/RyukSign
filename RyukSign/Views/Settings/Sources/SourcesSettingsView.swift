@@ -180,7 +180,7 @@ struct SourcesSettingsView: View {
 				}
 				.disabled(_cacheSize == 0)
 			} footer: {
-				Text(verbatim: .localized("Sources open instantly from the last copy and refresh in the background."))
+				Text(verbatim: .localized("App and jailbreak sources share one cache: both open instantly from the last copy and refresh in the background. Clear Cache clears both."))
 			}
 		}
 		.task {
