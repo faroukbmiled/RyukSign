@@ -32,6 +32,10 @@ extension WhatsNewItem {
 		WhatsNewItem(page: .sources, setting: "heroSources", release: "6.10"),
 		WhatsNewItem(page: .sources, setting: "top10Sources", release: "6.10"),
 		WhatsNewItem(page: .selfUpdates, release: "6.10"),
+		// v6.10 late addition: Tweak Store adds many
+		// sources at once, or straight from the clipboard.
+		// The tag sits beside the store's add button.
+		WhatsNewItem(page: .tweaks, setting: "tweakStore.multiSource", release: "6.10"),
 		// v6.7 batch: Repo Maker (build your own AltStore
 		// source on-device) in Settings > Sources and the
 		// Sources tab options menu.
