@@ -63,9 +63,18 @@ struct ToastSettingsView: View {
 					.pickerStyle(.segmented)
 					.settingsAnchor(String.localized("Method"))
 					.onChange(of: _keepAliveMethod) { BackgroundKeepAlive.shared.setMethod($0) }
+					if _keepAlive.needsSettings {
+						Button {
+							if let url = URL(string: UIApplication.openSettingsURLString) {
+								UIApplication.shared.open(url)
+							}
+						} label: {
+							_label(String.localized("Open Settings"), systemImage: "gear", newTag: "keepAliveSettings")
+						}
+					}
 				}
 			} footer: {
-				Text(verbatim: String.localized("Keeps WasmSign alive in the background with silent audio or low-accuracy location (your location is never stored or sent), checking for a WasmSign update about every minute and for everything else every 15 minutes, and notifying you without reopening the app. Location needs location access and shows the location indicator while it runs. This uses extra battery the whole time it is on, and force-quitting WasmSign from the app switcher stops it until you open the app again.") + (_keepAliveEnabled && _keepAlive.isRunning ? " " + String.localized("Running now.") : "") + (_keepAliveEnabled ? (_keepAlive.lastError.map { " " + $0 } ?? "") : ""))
+				Text(verbatim: String.localized("Keeps WasmSign alive in the background with silent audio or low-accuracy location (your location is never stored or sent), checking for a WasmSign update about every minute and for everything else every 15 minutes, and notifying you without reopening the app. Location needs location access and shows the location indicator while it runs. This uses extra battery the whole time it is on, and force-quitting WasmSign from the app switcher stops it until you open the app again.") + (_keepAliveEnabled && _keepAlive.isVerified ? " " + String.localized("Running now — verified.") : (_keepAliveEnabled && _keepAlive.isRunning ? " " + String.localized("Starting… not verified yet.") : "")) + (_keepAliveEnabled ? (_keepAlive.lastError.map { " " + $0 } ?? "") : ""))
 			}
 
 			NBSection(String.localized("In the App")) {
