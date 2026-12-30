@@ -221,16 +221,16 @@ struct ExtendedTabbarView: View {
         .onAppear {
             selectedTab = _selection(for: tabSelection.selectedTab)
         }
-        .onChange(of: _tabPrefs.barTabs) { _, tabs in _show(tabs) }
-        .onChange(of: _tabPrefs.separateTabEnabled) { _, _ in _syncSeparate() }
-        .onChange(of: _tabPrefs.separateTabChoice) { _, _ in _syncSeparate() }
-        .onChange(of: tabSelection.selectedTab) { _, newValue in
+        .onChange(of: _tabPrefs.barTabs) { tabs in _show(tabs) }
+        .onChange(of: _tabPrefs.separateTabEnabled) { _ in _syncSeparate() }
+        .onChange(of: _tabPrefs.separateTabChoice) { _ in _syncSeparate() }
+        .onChange(of: tabSelection.selectedTab) { newValue in
             guard _tab(of: selectedTab) != newValue else { return }
             withAnimation(WasmMotion.tab) {
                 selectedTab = _selection(for: newValue)
             }
         }
-        .onChange(of: selectedTab) { _, newValue in
+        .onChange(of: selectedTab) { newValue in
             if let tab = _tab(of: newValue), tabSelection.selectedTab != tab {
                 tabSelection.selectedTab = tab
             }
