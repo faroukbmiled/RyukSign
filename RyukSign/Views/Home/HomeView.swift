@@ -2472,13 +2472,17 @@ struct HomeView: View {
 		.accessibilityHidden(true)
 	}
 
-	private func _heroColourField(_ entry: Entry, light: Bool) -> some View {
+	// Concrete return type, not `some View`: callers use
+	// `.equatable()`, which needs the Equatable conformance
+	// visible — an opaque return hid it and CI read the
+	// requirement as HomeView itself conforming.
+	private func _heroColourField(_ entry: Entry, light: Bool) -> _HeroColourField {
 		_HeroColourField(iconURL: entry.app.iconURL, bundleID: entry.app.id,
 						 fallback: _heroFallbackColor(entry), light: light)
 	}
 
 	private func _snapshotColourField(_ item: HomeHeroSnapshotItem,
-										 image: UIImage?, light: Bool) -> some View {
+										 image: UIImage?, light: Bool) -> _HeroColourField {
 		// Only an icon-like snapshot may seed the palette; a
 		// screenshot (or a stored hashed tint from an old build)
 		// must not paint the first frame a wrong colour.
