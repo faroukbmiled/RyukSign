@@ -28,6 +28,21 @@ final class BackgroundTaskManager {
 		return _sessionUsers == 0
 	}
 
+	/// BackgroundKeepAlive's silent-audio loop shares this session
+	/// and must retain it too: without a retain, the last
+	/// BackgroundTaskManager stopping deactivated the session,
+	/// pausing the keep-alive player and letting iOS suspend the
+	/// app while the settings still claimed it was running.
+	static func retainSharedAudioSession() {
+		_retainSession()
+	}
+
+	static func releaseSharedAudioSession() {
+		if _releaseSession() {
+			try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+		}
+	}
+
 	private var _player: AVAudioPlayer?
 	private var _taskID: UIBackgroundTaskIdentifier = .invalid
 	private var _loop: Task<Void, Never>?

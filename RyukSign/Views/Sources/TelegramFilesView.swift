@@ -16,14 +16,23 @@ struct TelegramFilesView: View {
 	@State private var code = ""
 	@State private var password = ""
 	@State private var search = ""
-	@State private var sort: ChannelSort = .files
+	@AppStorage("telegramChannelSort") private var sortRaw = ChannelSort.files.rawValue
+	private var sort: ChannelSort { ChannelSort(rawValue: sortRaw) ?? .files }
+	private var sortBinding: Binding<ChannelSort> {
+		Binding(get: { sort }, set: { sortRaw = $0.rawValue })
+	}
 	@State private var showAccount = false
 	@State private var isRefreshing = false
 	@State private var appeared = false
 	@AppStorage("telegramPinnedChatIds") private var pinnedIdsRaw = ""
 	@AppStorage(TelegramFilesModel.pinnedNotificationsKey) private var pinnedNotifications = false
 
-	enum ChannelSort: String, CaseIterable { case files = "Most files", name = "Name" }
+	enum ChannelSort: String, CaseIterable {
+		case files = "Most files"
+		case newest = "Date (Newest First)"
+		case oldest = "Date (Oldest First)"
+		case name = "Name"
+	}
 
 	private var pinnedIds: [Int64] {
 		TelegramFilesModel.parsePinnedIds(pinnedIdsRaw)
@@ -53,7 +62,28 @@ struct TelegramFilesView: View {
 			: model.chats.filter { $0.title.localizedCaseInsensitiveContains(search) }
 		switch sort {
 		case .files: return filtered.sorted { ($0.fileCount, $0.title) > ($1.fileCount, $1.title) }
+		case .newest: return filtered.sorted(by: Self.newestFirst)
+		case .oldest: return filtered.sorted(by: Self.oldestFirst)
 		case .name: return filtered.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+		}
+	}
+
+	/// Latest-file date order; channels with no known file date sink
+	/// to the end in both directions, title breaks ties (stable).
+	private static func newestFirst(_ a: TelegramChatSummary, _ b: TelegramChatSummary) -> Bool {
+		switch (a.latestFileDate, b.latestFileDate) {
+		case let (x?, y?): return x == y ? a.title < b.title : x > y
+		case (_?, nil): return true
+		case (nil, _?): return false
+		case (nil, nil): return a.title < b.title
+		}
+	}
+	private static func oldestFirst(_ a: TelegramChatSummary, _ b: TelegramChatSummary) -> Bool {
+		switch (a.latestFileDate, b.latestFileDate) {
+		case let (x?, y?): return x == y ? a.title < b.title : x < y
+		case (_?, nil): return true
+		case (nil, _?): return false
+		case (nil, nil): return a.title < b.title
 		}
 	}
 
@@ -95,7 +125,7 @@ struct TelegramFilesView: View {
 							.foregroundStyle(Color.accentColor)
 						Spacer()
 						Menu {
-							Picker("Sort", selection: $sort) {
+							Picker(String.localized("Sort By"), selection: sortBinding) {
 								ForEach(ChannelSort.allCases, id: \.self) { Text(verbatim: String.localized($0.rawValue)).tag($0) }
 							}
 						} label: {
@@ -379,24 +409,49 @@ struct TelegramChatFilesView: View {
 	@ObservedObject private var model = TelegramFilesModel.shared
 	@State private var search = ""
 	@State private var filter: TelegramFileKind?
-	@State private var sort: FileSort = .newest
+	@AppStorage("telegramFileSort") private var sortRaw = FileSort.newest.rawValue
+	private var sort: FileSort { FileSort(rawValue: sortRaw) ?? .newest }
+	private var sortBinding: Binding<FileSort> {
+		Binding(get: { sort }, set: { sortRaw = $0.rawValue })
+	}
 	@State private var _pullRefresh = HomePullRefreshModel()
 	@State private var downloading: Set<Int64> = []
 	@State private var done: Set<Int64> = []
 	@State private var appeared = false
 	@State private var isRefreshing = false
 
-	enum FileSort: String, CaseIterable { case newest = "Newest", name = "Name", size = "Largest" }
+	enum FileSort: String, CaseIterable {
+		case newest = "Date (Newest First)"
+		case oldest = "Date (Oldest First)"
+		case name = "Name"
+		case size = "Largest"
+	}
 
 	private var files: [TelegramChatFile] {
 		var out = model.files.filter { $0.chatId == chat.id }
 		if let filter { out = out.filter { $0.kind == filter } }
 		if !search.isEmpty { out = out.filter { $0.filename.localizedCaseInsensitiveContains(search) } }
 		switch sort {
-		case .newest: return out.sorted { $0.date > $1.date }
+		case .newest: return out.sorted(by: Self.newestFirst)
+		case .oldest: return out.sorted(by: Self.oldestFirst)
 		case .name: return out.sorted { $0.filename.localizedCaseInsensitiveCompare($1.filename) == .orderedAscending }
 		case .size: return out.sorted { $0.size > $1.size }
 		}
+	}
+
+	/// Message-date order; unknown (epoch) dates sink to the end in
+	/// both directions, filename then id break ties (stable).
+	private static func newestFirst(_ a: TelegramChatFile, _ b: TelegramChatFile) -> Bool {
+		let x = a.date.timeIntervalSince1970, y = b.date.timeIntervalSince1970
+		if (x <= 0) != (y <= 0) { return y <= 0 }
+		if x != y { return x > y }
+		return (a.filename, a.id) < (b.filename, b.id)
+	}
+	private static func oldestFirst(_ a: TelegramChatFile, _ b: TelegramChatFile) -> Bool {
+		let x = a.date.timeIntervalSince1970, y = b.date.timeIntervalSince1970
+		if (x <= 0) != (y <= 0) { return y <= 0 }
+		if x != y { return x < y }
+		return (a.filename, a.id) < (b.filename, b.id)
 	}
 
 	var body: some View {
@@ -410,10 +465,13 @@ struct TelegramChatFilesView: View {
 					}
 					Spacer()
 					Menu {
-						Picker("Sort", selection: $sort) {
+						Picker(String.localized("Sort By"), selection: sortBinding) {
 							ForEach(FileSort.allCases, id: \.self) { Text(verbatim: String.localized($0.rawValue)).tag($0) }
 						}
-					} label: { Image(systemName: "arrow.up.arrow.down.circle.fill").font(.wasm(.title2)) }
+					} label: {
+						Label(String.localized(sort.rawValue), systemImage: "arrow.up.arrow.down")
+							.font(.wasm(.subheadline).weight(.semibold))
+					}
 				}.telegramRow()
 				ScrollView(.horizontal, showsIndicators: false) {
 					HStack(spacing: 8) {
@@ -626,18 +684,11 @@ enum TelegramHaptics {
 }
 
 /// Press scale + haptic feedback for cards, rows and chips.
-struct PressableStyle: ButtonStyle {
-	var scale: CGFloat = 0.97
-	func makeBody(configuration: Configuration) -> some View {
-		configuration.label
-			.scaleEffect(configuration.isPressed ? scale : 1)
-			.brightness(configuration.isPressed ? -0.03 : 0)
-			.animation(.spring(response: 0.28, dampingFraction: 0.7), value: configuration.isPressed)
-			.onChange(of: configuration.isPressed) { pressed in
-				if pressed { TelegramHaptics.tap() }
-			}
-	}
-}
+/// Now the shared WasmPressStyle (WasmMotion.swift): same
+/// scale/haptic, spring in the 0.35–0.5 band, transform
+/// only (the old brightness dip forced a filter pass), and
+/// Reduce Motion swaps the scale for a plain fade.
+typealias PressableStyle = WasmPressStyle
 
 /// Animated circular download progress with percentage.
 struct DownloadRing: View {

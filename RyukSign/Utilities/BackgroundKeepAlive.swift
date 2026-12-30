@@ -74,6 +74,8 @@ final class BackgroundKeepAlive: NSObject, ObservableObject, CLLocationManagerDe
 	private var _player: AVAudioPlayer?
 	private var _locationManager: CLLocationManager?
 	private var _checkLoop: Task<Void, Never>?
+	private var _checkLoopGeneration = 0
+	private var _sessionRetained = false
 	private var _observers: [NSObjectProtocol] = []
 
 	private override init() { super.init() }
@@ -125,7 +127,20 @@ final class BackgroundKeepAlive: NSObject, ObservableObject, CLLocationManagerDe
 		isRunning = true
 		_observeInterruptions()
 		guard _checkLoop == nil else { return }
+		_checkLoopGeneration += 1
+		let generation = _checkLoopGeneration
 		_checkLoop = Task { @MainActor [weak self] in
+			// Clear the stored task on exit: a loop that breaks
+			// (e.g. isRunning momentarily false during a failed
+			// method switch) must not leave a dead Task behind,
+			// or every later start() would see _checkLoop != nil
+			// and never recreate the loop — keep-alive running
+			// with no checks until toggled off and on.
+			defer {
+				if let self, self._checkLoopGeneration == generation {
+					self._checkLoop = nil
+				}
+			}
 			var ticksSinceFullCheck = 0
 			while !Task.isCancelled {
 				guard let self, self.isRunning else { break }
@@ -134,8 +149,12 @@ final class BackgroundKeepAlive: NSObject, ObservableObject, CLLocationManagerDe
 				// the app is in the foreground the watch loop owns
 				// the self-update check and prompts with the card,
 				// so the fast path only notifies from background.
-				if UIApplication.shared.applicationState != .active,
-				   UpdateNotifications.backgroundChecksEnabled {
+				// No backgroundChecksEnabled gate here: turning
+				// keep-alive on is itself the opt-in to background
+				// checks (the full check below already runs
+				// regardless), and checkInBackground still honours
+				// the master notification toggle before posting.
+				if UIApplication.shared.applicationState != .active {
 					await SelfUpdateManager.shared.checkInBackground()
 				}
 				ticksSinceFullCheck += 1
@@ -158,15 +177,20 @@ final class BackgroundKeepAlive: NSObject, ObservableObject, CLLocationManagerDe
 		}
 		_observers = []
 		isRunning = false
-		// Deliberately no setActive(false): the audio session is shared
-		// with BackgroundTaskManager (downloads/signing keep-alives),
-		// and deactivating here could cut those off. A silent,
-		// mixWithOthers session left active costs nothing audible.
+		lastError = nil
+		// No direct setActive(false): _stopAudio releases this
+		// feature's retain on the shared session, and the session
+		// only deactivates when no BackgroundTaskManager
+		// (downloads/signing) is using it either.
 	}
 
 	private func _stopAudio() {
 		_player?.stop()
 		_player = nil
+		if _sessionRetained {
+			_sessionRetained = false
+			BackgroundTaskManager.releaseSharedAudioSession()
+		}
 	}
 
 	private func _stopLocation() {
@@ -228,7 +252,16 @@ final class BackgroundKeepAlive: NSObject, ObservableObject, CLLocationManagerDe
 	}
 
 	nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-		// Transient location errors don't stop the updates.
+		// Transient location errors don't stop the updates, but a
+		// denial (access revoked mid-run) must surface instead of
+		// leaving the settings claiming it is running.
+		guard (error as? CLError)?.code == .denied else { return }
+		Task { @MainActor in
+			guard self.isEnabled, self.method == .location else { return }
+			self._stopLocation()
+			self.isRunning = false
+			self.lastError = String.localized("Location access is off. Turn it on in Settings, or choose Audio instead.")
+		}
 	}
 
 	// MARK: - Silent audio
@@ -245,11 +278,16 @@ final class BackgroundKeepAlive: NSObject, ObservableObject, CLLocationManagerDe
 		if _player == nil {
 			_player = try? AVAudioPlayer(data: Self._silence)
 			_player?.numberOfLoops = -1
+			_player?.volume = 0
 			_player?.prepareToPlay()
 		}
 		guard _player?.play() == true else {
 			lastError = String.localized("Couldn't start background audio")
 			return false
+		}
+		if !_sessionRetained {
+			_sessionRetained = true
+			BackgroundTaskManager.retainSharedAudioSession()
 		}
 		lastError = nil
 		return true
@@ -268,6 +306,23 @@ final class BackgroundKeepAlive: NSObject, ObservableObject, CLLocationManagerDe
 			guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
 				  AVAudioSession.InterruptionType(rawValue: raw) == .ended else { return }
 			Task { @MainActor in if self?.method == .audio { self?.start() } }
+		})
+		// Unplugging headphones / losing the output route pauses
+		// playback; restart the silent loop so the keep-alive
+		// survives route changes too.
+		_observers.append(center.addObserver(
+			forName: AVAudioSession.routeChangeNotification,
+			object: AVAudioSession.sharedInstance(),
+			queue: .main
+		) { [weak self] note in
+			guard let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+				  AVAudioSession.RouteChangeReason(rawValue: raw) == .oldDeviceUnavailable
+			else { return }
+			Task { @MainActor in
+				guard let self, self.isEnabled, self.method == .audio,
+					  self._player?.isPlaying != true else { return }
+				self.start()
+			}
 		})
 		_observers.append(center.addObserver(
 			forName: AVAudioSession.mediaServicesWereResetNotification,

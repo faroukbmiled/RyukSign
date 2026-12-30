@@ -20,17 +20,38 @@ struct DownloadMenu: View {
 	@ObservedObject private var _manager = DownloadManager.shared
 	@StateObject private var _model = DownloadsSummaryModel()
 	@AppStorage("Feather.dynamicOverlaySize") private var _fitsContent = true
+	@Environment(\.glassClarity) private var _clarity
 
 	@State private var _headerHeight: CGFloat = 78
 	@ScaledMetric private var _rowHeight: CGFloat = 68
 	@ScaledMetric private var _sectionHeight: CGFloat = 36
 
-	/// The presented frame only clears the home indicator,
-	/// not the tab bar floating above it, so the card
-	/// carries its own clearance underneath (tab bar +
-	/// gap) and reports it in `cardHeight` below.
+	/// Extra clearance under the card, past what the
+	/// presenter already adds (safe area + 12). The old
+	/// 72 double-counted the tab bar on top of that, so
+	/// the card floated ~40pt above the bar with page
+	/// content showing in the gap. 40 puts the card's
+	/// bottom edge just above the floating tab bar
+	/// (~77pt from the screen bottom on home-indicator
+	/// phones, ~49 docked on older ones) — its natural
+	/// resting place, like a bottom sheet. Reported in
+	/// `cardHeight` below.
 	private var _tabBarClearance: CGFloat {
-		UIDevice.current.userInterfaceIdiom == .phone ? 72 : 0
+		UIDevice.current.userInterfaceIdiom == .phone ? 40 : 0
+	}
+
+	/// Readability floor under the card glass. The shared
+	/// surface frost is only ~13% at the default clarity
+	/// (flat fill, no blur), so over a text-heavy page
+	/// the rows behind read straight through the card
+	/// and collided with its own title and rows. This
+	/// card is modal, so it keeps a floor: the slider
+	/// still moves it (frostier towards Frosted), but
+	/// even at Clear the page behind stays a faint
+	/// shape, never readable text. Plain fill, no blur
+	/// pass, so scrolling the list stays free.
+	private var _readabilityFloor: Double {
+		min(0.88, 0.52 + GlassTransparency.surfaceFrost(_clarity) * 0.5)
 	}
 
 	private var _summary: DownloadProgressSummary { _model.summary }
@@ -65,6 +86,10 @@ struct DownloadMenu: View {
 			_list
 		}
 		.frame(height: _height)
+		.background {
+			RoundedRectangle(cornerRadius: 32, style: .continuous)
+				.fill(Color(.systemBackground).opacity(_readabilityFloor))
+		}
 		.clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
 		.wasmGlassSurface(corner: 32)
 		.overlay {

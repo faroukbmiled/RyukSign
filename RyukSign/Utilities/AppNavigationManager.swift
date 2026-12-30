@@ -13,6 +13,10 @@ class AppNavigationManager: ObservableObject {
     
     @Published var pendingAppNavigation: PendingAppNavigation?
     @Published private(set) var pendingRoute: AppRoute?
+    /// What's New Try It / Previous Versions: an exact
+    /// Settings page (with optional anchor focus) to open
+    /// once the Settings tab is up. SettingsView consumes it.
+    @Published private(set) var pendingSettingsRoute: SettingsRoute?
     /// Notification deep links: one source, or one Telegram channel.
     @Published var pendingSourceID: String?
     @Published var pendingTelegramChatID: Int64?
@@ -97,6 +101,28 @@ class AppNavigationManager: ObservableObject {
 
     func finish(_ route: AppRoute) {
         if pendingRoute == route { pendingRoute = nil }
+    }
+
+    /// Opens Settings, then the exact page. Called only after
+    /// the What's New card's dismissal animation has finished,
+    /// so navigation never fights the card for frames.
+    func openSettings(_ route: SettingsRoute) {
+        pendingSettingsRoute = nil
+        let selection = TabSelectionObserver.shared
+        let switchesTab = selection.presentedTab != .settings
+            && (selection.selectedTab != .settings || selection.presentedTab != nil)
+        selection.open(.settings)
+        let delay = TabBarPreferences.shared.barTabs.contains(.settings) ? 0.5 : 1
+        DispatchQueue.main.asyncAfter(deadline: .now() + (switchesTab ? delay : 0.1)) { [self] in
+            pendingSettingsRoute = route
+            DispatchQueue.main.asyncAfter(deadline: .now() + 60) { [self] in
+                if pendingSettingsRoute == route { pendingSettingsRoute = nil }
+            }
+        }
+    }
+
+    func finishSettingsRoute(_ route: SettingsRoute) {
+        if pendingSettingsRoute == route { pendingSettingsRoute = nil }
     }
 
     func navigationCompletedSuccessfully() {

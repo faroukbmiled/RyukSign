@@ -2030,8 +2030,8 @@ struct HomeView: View {
 							// Flat, not live glass: chips scroll
 							// with Home, a material blur per chip
 							// is a backdrop pass per chip.
-							.wasmGlassButton(corner: 17, emphasized: _filter == f, flat: true)
-							.foregroundStyle(Color.wasmAction)
+							.wasmGlassButton(corner: 17, emphasized: _filter == f,
+										tone: _showsHero ? .onDark : .adaptive, flat: true)
 					}.buttonStyle(PressableStyle(scale: 0.94))
 					.accessibilityAddTraits(_filter == f ? .isSelected : [])
 				}
@@ -2252,42 +2252,12 @@ struct HomeView: View {
 	/// app with no tint — or artwork still loading/failed — sat
 	/// on a page of a different colour than its own card.
 	private func _heroFallbackColor(_ entry: Entry) -> Color {
-		if let tint = entry.app.tintColor { return tint }
-		// Deterministic vibrant colour per app: a missing tint
-		// must never leave a black/empty hero card (v6.5 fault).
-		let hash = abs(entry.name.unicodeScalars.reduce(0) { $0 &* 31 &+ Int($1.value) })
-		return Color(hue: Double(hash % 360) / 360.0, saturation: 0.72, brightness: 0.82)
+		// Source tint only as a last resort (icon palette is
+		// primary); never a hashed vivid colour — that painted
+		// Telegram magenta. Neutral slate until the icon lands.
+		entry.app.tintColor ?? Color(red: 0.16, green: 0.23, blue: 0.32)
 	}
 
-	/// The screenshot hero field: the app's own colour bright
-	/// at the top, deepening through the same family to a
-	/// near-black version of itself at the bottom (OVERDROP
-	/// teal-to-deep-teal, HALIDE green-to-near-black) — never
-	/// a flat navy every app shares. A near-black, near-white
-	/// or desaturated tint cannot carry that field, so it
-	/// falls back to the same vivid hashed colour as Top 10.
-	private func _heroGradientColors(_ entry: Entry) -> [Color] {
-		var hue: CGFloat = 0, saturation: CGFloat = 0
-		var brightness: CGFloat = 0, alpha: CGFloat = 1
-		UIColor(_heroFallbackColor(entry)).getHue(
-			&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha)
-		if saturation < 0.22 || brightness < 0.30 || brightness > 0.97 {
-			let hash = abs(entry.name.unicodeScalars.reduce(0) { $0 &* 31 &+ Int($1.value) })
-			hue = CGFloat(hash % 360) / 360
-			saturation = 0.72
-			brightness = 0.82
-		}
-		let bright = Color(hue: Double(hue),
-						   saturation: Double(min(saturation + 0.08, 0.92)),
-						   brightness: Double(max(brightness, 0.62)))
-		let mid = Color(hue: Double((hue + 0.03).truncatingRemainder(dividingBy: 1)),
-						saturation: Double(min(saturation + 0.10, 0.95)),
-						brightness: Double(max(brightness * 0.62, 0.34)))
-		let deep = Color(hue: Double((hue + 0.05).truncatingRemainder(dividingBy: 1)),
-						 saturation: Double(min(saturation + 0.06, 0.95)),
-						 brightness: Double(max(brightness * 0.26, 0.10)))
-		return [bright, mid, deep]
-	}
 
 	/// True only when a custom background is actually showing:
 	/// stored file decoded, or a link-only background (restored
@@ -2301,166 +2271,65 @@ struct HomeView: View {
 
 	@ViewBuilder
 	private func _homeBackground(fractionalPage: CGFloat, live: Bool) -> some View {
-		let entry = _backgroundHeroEntry
-		let hasCustom = _customBgShowing
 		let light = _colorScheme != .dark
 		ZStack {
 			WasmHomeTheme.midnight
-			if hasCustom {
-				_customBackground
-					.id(_bgRevision + _bgPath + _bgURL)
-					.transition(.opacity)
-			}
 			if live, _showsHero, !_hero.isEmpty {
-				// Continuous blend: the backdrop is the two hero
-				// pages the finger is between, crossfaded by the
-				// exact swipe fraction (smoothstepped, so it
-				// eases at both ends like native paging) — no
-				// settle delay, no timed swap after the swipe.
+				// One full-bleed icon-colour field behind header,
+				// hero, chips and tab area. Two prepared gradient
+				// fields crossfade by exact swipe fraction —
+				// finger-following, opacity only, no live blur,
+				// no enlarged artwork/icon ghost, no scrim seam.
 				let clamped = min(max(fractionalPage, 0), CGFloat(_hero.count - 1))
 				let lower = Int(clamped.rounded(.down))
 				let upper = min(lower + 1, _hero.count - 1)
 				let raw = clamped - CGFloat(lower)
 				let blend = _reduceMotion ? (raw < 0.5 ? 0 : 1)
 					: raw * raw * (3 - 2 * raw)
-				_ambientLayer(_hero[lower], light: light, hasCustom: hasCustom)
+				_heroColourField(_hero[lower], light: light)
 				if upper != lower, blend > 0.001 {
-					_ambientLayer(_hero[upper], light: light, hasCustom: hasCustom)
+					_heroColourField(_hero[upper], light: light)
 						.opacity(blend)
 				}
-			} else if let entry {
-				// Pre-iOS 18 (no scroll geometry): settled-page
-				// crossfade, long and soft instead of a 0.3s swap.
-				_ambientLayer(entry, light: light, hasCustom: hasCustom)
+			} else if let entry = _backgroundHeroEntry {
+				_heroColourField(entry, light: light)
 					.id(entry.id)
 					.transition(.opacity)
-			}
-			if entry == nil, let snapshot = _snapshot, !snapshot.items.isEmpty {
+			} else if _showsHero, let snapshot = _snapshot, !snapshot.items.isEmpty {
 				let index = min(max(_heroBackgroundPage, 0), snapshot.items.count - 1)
-				let item = snapshot.items[index]
-				ZStack {
-					LinearGradient(colors: [item.tint.opacity(0.95), item.tint.opacity(0.55), .black.opacity(0.88)],
-								   startPoint: .topLeading, endPoint: .bottomTrailing)
-					if let image = snapshot.images[index] {
-						// Already a downscaled copy: scaling it
-						// to fill is the softening, no live
-						// full-screen blur / raster group. An
-						// icon snapshot (Icons style, or a
-						// square icon saved as "artwork" by a
-						// source that lists its icon as a
-						// screenshot) is only a colour field
-						// here — at artwork opacity it read as
-						// a giant icon behind the sections on
-						// the first frame.
-						let iconLike = item.isIconArtwork
-							|| _HeroArtworkImage.isIconLike(image)
-						Image(uiImage: image).resizable().scaledToFill()
-							.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-							.saturation(iconLike ? 1.25 : 1)
-							.opacity(iconLike
-								? (light ? 0.45 : 0.68)
-								: (light ? 0.55 : 0.62))
-					}
-				}
-				.frame(maxWidth: .infinity, maxHeight: .infinity)
-				.clipped()
+				_snapshotColourField(snapshot.items[index],
+									 image: snapshot.images[index], light: light)
+			} else if _customBgShowing {
+				// Custom background only when no hero field is
+				// showing; it never fights/tints the hero colours.
+				_customBackground
+					.id(_bgRevision + _bgPath + _bgURL)
+					.transition(.opacity)
 			}
-			// Readability scrim: lighter behind the hero itself,
-			// settling into the theme where the sections scroll.
-			// Light mode scrims toward white so the dark section
-			// text stays readable over bright artwork.
-			LinearGradient(
-				colors: _colorScheme == .dark
-					? [.black.opacity(0.02), .black.opacity(0.16),
-					   .black.opacity(0.46)]
-					: [.white.opacity(0.28), .white.opacity(0.60),
-					   .white.opacity(0.88)],
-				startPoint: .top, endPoint: .bottom)
 		}
 		.ignoresSafeArea()
 		.animation(_reduceMotion ? nil : .easeOut(duration: 0.25),
 				   value: _backgroundHeroEntry?.id)
-		.animation(_reduceMotion ? nil : .easeOut(duration: 0.25),
-				   value: hasCustom)
-		.animation(_reduceMotion ? nil : .easeOut(duration: 0.25),
-				   value: _bgRevision)
 		.allowsHitTesting(false)
 		.accessibilityHidden(true)
 	}
 
-	/// One hero page's ambient layer: blurred artwork + tint
-	/// wash together, so a blend crossfades both as one colour
-	/// field instead of artwork and wash drifting apart.
-	@ViewBuilder
-	private func _ambientLayer(_ entry: Entry, light: Bool, hasCustom: Bool) -> some View {
-		ZStack {
-			// Light mode: artwork is paler and less saturated
-			// under a much stronger white scrim — at the old
-			// 0.95 opacity / 0.48 mid-scrim, dark secondary
-			// section text washed out over bright artwork.
-			// Finger-following ambient: the pager feeds the
-			// fractional page (1% steps, background host
-			// isolated), and this layer crossfades by
-			// opacity only — prepared 160px artwork, no
-			// live blur. Opacity/saturation are back at
-			// reference-screenshot richness: the whole
-			// page IS the hero app's colour field.
-			_ambientArtwork(entry, opacity: light
-				? (hasCustom ? 0.38 : 0.58)
-				: (hasCustom ? 0.46 : 0.74))
-			// Tint wash from the hero app itself: ties the
-			// whole page (custom photo included) to the hero's
-			// colours even while its artwork is still loading.
-			LinearGradient(
-				colors: [_heroFallbackColor(entry).opacity(light ? 0.18 : 0.34),
-						 _heroFallbackColor(entry).opacity(light ? 0.08 : 0.14),
-						 .clear],
-				startPoint: .top, endPoint: .bottom)
-		}
+	private func _heroColourField(_ entry: Entry, light: Bool) -> some View {
+		_HeroColourField(iconURL: entry.app.iconURL, bundleID: entry.app.id,
+						 fallback: _heroFallbackColor(entry), light: light)
 	}
 
-	/// Hero artwork filling the page, top-anchored like the
-	/// hero card's framing so the colours behind the page are
-	/// the colours in the hero. Decoded tiny (160px) and scaled
-	/// to fill — the upscale itself is the softening. There is
-	/// deliberately NO live blur and NO drawingGroup here: two
-	/// full-screen blur+raster passes crossfading on every
-	/// hero swipe (and under every Home scroll) was a root
-	/// cause of the scroll lag on iPhone 12. The base is the
-	/// SAME gradient the hero card falls back to, so card and
-	/// page never disagree while loading or after a failure.
-	@ViewBuilder
-	private func _ambientArtwork(_ entry: Entry, opacity: Double) -> some View {
-		ZStack {
-			LinearGradient(
-				colors: _heroGradientColors(entry),
-				startPoint: .topLeading, endPoint: .bottomTrailing)
-			if let url = _heroArtworkURL(entry) {
-				LazyImage(url: url) { state in
-					if let image = state.image {
-						image.resizable().scaledToFill()
-							.frame(maxWidth: .infinity,
-									   maxHeight: .infinity, alignment: .top)
-							.transition(.opacity)
-					}
-				}
-				// 160px stretched over a 390pt page is a ~7x
-				// upscale at @3x: a soft colour field, never a
-				// sharp giant icon/screenshot behind the page
-				// (320px read as exactly that in Icons mode).
-				// The width MUST stay 160: HomeHeroSnapshotStore
-				// prefetches exactly this variant, and the old
-				// 32px here missed that cache on every page —
-				// an extra decode plus a pop-in mid-crossfade.
-				// Small static decode, cached, no live blur,
-				// no full-screen scale layer.
-				.processors([.resize(width: 160)])
-				.saturation(1.18)
-				.opacity(opacity)
-			}
+	private func _snapshotColourField(_ item: HomeHeroSnapshotItem,
+										 image: UIImage?, light: Bool) -> some View {
+		// Only an icon-like snapshot may seed the palette; a
+		// screenshot (or a stored hashed tint from an old build)
+		// must not paint the first frame a wrong colour.
+		let seed = image.flatMap { img in
+			(item.isIconArtwork || _HeroArtworkImage.isIconLike(img)) ? img : nil
 		}
-		.frame(maxWidth: .infinity, maxHeight: .infinity)
-		.clipped()
+		return _HeroColourField(iconURL: nil, bundleID: nil,
+							   fallback: Color(red: 0.16, green: 0.23, blue: 0.32),
+							   light: light, seedImage: seed)
 	}
 
 	/// User-chosen background photo/link. Deliberately muted —
@@ -3079,38 +2948,17 @@ struct HomeView: View {
 		.padding(.bottom, _heroStyle == .card ? 38 : 48)
 	}
 
-	/// The one hero scrim, shared by the live and snapshot
-	/// cards: a top shade only where the Full Screen
-	/// greeting header sits (Cards carry the greeting above
-	/// the card, so their top stays clean), a clear middle
-	/// so the artwork/icon reads untouched, and a bottom
-	/// shade under the title/description/GET zone only.
-	private var _heroScrim: LinearGradient {
-		// Full Screen: the top shade must cover the whole
-		// greeting header (date eyebrow + 32pt title + name
-		// capsule ends ~27% down the 700pt hero) even over a
-		// bright screenshot, and the bottom shade starts
-		// above the title block so white title/description/
-		// GET stay readable over any artwork. Cards keep
-		// their previous, lighter stops exactly.
-		let full = _heroStyle != .card
-		return LinearGradient(
-			stops: [
-				.init(color: .black.opacity(full ? 0.20 : 0.06), location: 0),
-				.init(color: .clear, location: full ? 0.30 : 0.24),
-				.init(color: .clear, location: full ? 0.55 : 0.56),
-				.init(color: .black.opacity(full ? 0.36 : 0.32), location: 0.82),
-				.init(color: .black.opacity(full ? 0.60 : 0.56), location: 1),
-			],
-			startPoint: .top, endPoint: .bottom)
-	}
 
 	private func _snapshotCard(_ item: HomeHeroSnapshotItem, image: UIImage?, pageWidth: CGFloat) -> some View {
 		ZStack(alignment: .bottom) {
 			Group {
 				ZStack {
-					LinearGradient(colors: [item.tint.opacity(0.95), item.tint.opacity(0.55), .black.opacity(0.88)],
-								   startPoint: .topLeading, endPoint: .bottomTrailing)
+					if _heroStyle == .card {
+						_snapshotColourField(item, image: image,
+											 light: _colorScheme != .dark)
+							.frame(width: pageWidth, height: _heroHeight)
+							.clipped()
+					}
 					if let image {
 						if _heroArtworkStyle == .icons {
 							// Icons: the icon as a tile on its own
@@ -3152,17 +3000,7 @@ struct HomeView: View {
 				}
 				.frame(width: pageWidth, height: _heroHeight)
 				.clipped()
-				_heroScrim
 			}
-			.mask(
-				LinearGradient(
-					stops: _heroStyle == .card
-						? [.init(color: .black, location: 0),
-						   .init(color: .black, location: 1)]
-						: [.init(color: .black, location: 0),
-						   .init(color: .black, location: 0.82),
-						   .init(color: .clear, location: 1)],
-					startPoint: .top, endPoint: .bottom))
 			.allowsHitTesting(false)
 
 			_heroTextStack(name: item.name,
@@ -3198,25 +3036,18 @@ struct HomeView: View {
 			// melts into the ambient page background below it —
 			// no black slab, no shadow edge, no rounded cut.
 			Group {
+				if _heroStyle == .card {
+					_heroColourField(entry, light: _colorScheme != .dark)
+						.frame(width: pageWidth, height: _heroHeight)
+						.clipped()
+				}
 				// LazyHStack only builds the visible page and its
 				// neighbours, so artwork is always live here — the
 				// old artworkLive toggle swapped gradient->image
 				// mid-swipe as pages crossed the neighbour line,
 				// which read as a weak, stuttering transition.
 				_heroArtwork(entry, pageWidth: pageWidth)
-				_heroScrim
 			}
-			// Full-bleed melts into the matching ambient background
-			// below; Card style stays a solid rounded card.
-			.mask(
-				LinearGradient(
-					stops: _heroStyle == .card
-						? [.init(color: .black, location: 0),
-						   .init(color: .black, location: 1)]
-						: [.init(color: .black, location: 0),
-						   .init(color: .black, location: 0.82),
-						   .init(color: .clear, location: 1)],
-					startPoint: .top, endPoint: .bottom))
 			.allowsHitTesting(false)
 
 			// Tap the hero artwork/title area opens the app.
@@ -3255,57 +3086,26 @@ struct HomeView: View {
 	/// the other's picture.
 	@ViewBuilder
 	private func _heroArtwork(_ entry: Entry, pageWidth: CGFloat) -> some View {
+		// Transparent over the ONE icon-colour field (page
+		// background in Full Screen, card field in Cards):
+		// no second gradient, scrim or mask to seam against it.
 		if _heroArtworkStyle == .icons {
-			_heroIconField(entry, pageWidth: pageWidth)
-		} else {
-			// Full Artwork: the real source image (screenshot /
-			// source header) filling the whole hero over the
-			// app's tint field, decoded at 1170px (the full
-			// @3x width of a 390pt page — smaller decodes
-			// upscaled visibly soft). _HeroArtworkImage
-			// walks the candidates and checks each decoded
-			// image's shape: a square "screenshot" is the
-			// app icon in disguise and becomes a tile on
-			// the tint field, grouped with the title, never
-			// a giant icon filling the page. No artwork at
-			// all falls back to that same icon-on-tint, and
-			// with no icon either, the tint field alone —
-			// never black, never empty.
-			ZStack {
-				_heroTintField(entry, pageWidth: pageWidth)
-				_HeroArtworkImage(
-					candidates: _heroArtworkCandidates(entry),
-					iconURL: entry.app.iconURL,
-					pageWidth: pageWidth, height: _heroHeight)
-			}
-			.frame(width: pageWidth, height: _heroHeight)
-			.clipped()
-			.allowsHitTesting(false)
-		}
-	}
-
-	/// Full Artwork with no real artwork to show: the app's
-	/// own tint field, clean — never its icon enlarged.
-	private func _heroTintField(_ entry: Entry, pageWidth: CGFloat) -> some View {
-		LinearGradient(
-			colors: _heroGradientColors(entry),
-			startPoint: .topLeading, endPoint: .bottomTrailing)
-			.frame(width: pageWidth, height: _heroHeight)
-			.clipped()
-	}
-
-	/// Icons: tint field + the app icon tile (letter tile
-	/// when the source ships no icon), centred in the zone
-	/// above the title block so nothing overlaps the text.
-	private func _heroIconField(_ entry: Entry, pageWidth: CGFloat) -> some View {
-		ZStack {
-			LinearGradient(
-				colors: _heroGradientColors(entry),
-				startPoint: .topLeading, endPoint: .bottomTrailing)
 			_HeroIcon(entry: entry, pageWidth: pageWidth, height: _heroHeight)
+				.frame(width: pageWidth, height: _heroHeight)
+				.clipped()
+				.allowsHitTesting(false)
+		} else {
+			// Full Artwork: real screenshot/header fills the
+			// hero; a square icon-as-screenshot becomes the
+			// tile over the field, never a giant icon/void.
+			_HeroArtworkImage(
+				candidates: _heroArtworkCandidates(entry),
+				iconURL: entry.app.iconURL,
+				pageWidth: pageWidth, height: _heroHeight)
+				.frame(width: pageWidth, height: _heroHeight)
+				.clipped()
+				.allowsHitTesting(false)
 		}
-		.frame(width: pageWidth, height: _heroHeight)
-		.clipped()
 	}
 
 	// MARK: - Updates shelf
@@ -5344,6 +5144,220 @@ private struct _HeroIconTileImage: View {
 			.frame(width: pageWidth, height: height)
 			.clipped()
 			.allowsHitTesting(false)
+	}
+}
+
+
+/// The reference hero background, one idea in every mode:
+/// a smooth full-bleed colour field derived from the app
+/// ICON itself (spatial palette: top-leading / top-trailing /
+/// centre / bottom), bright at the top and deepening to a
+/// near-black version of itself at the bottom in dark mode,
+/// a lighter harmonious version in light mode. Vector
+/// gradients only — no enlarged icon/artwork image, so no
+/// ghost icon, no pixelation, no black void, no seam.
+/// Palette is extracted once per icon (32x32 sample) and
+/// cached; page blends crossfade two fields by opacity.
+private struct _HeroColourPalette: Equatable {
+	var topLeading: Color
+	var topTrailing: Color
+	var center: Color
+	var bottom: Color
+	var saturation: Double
+}
+
+private final class _HeroPaletteBox: NSObject {
+	let palette: _HeroColourPalette
+	init(_ palette: _HeroColourPalette) { self.palette = palette }
+}
+
+private struct _HeroColourField: View {
+	let iconURL: URL?
+	let bundleID: String?
+	let fallback: Color
+	let light: Bool
+	@State private var _palette: _HeroColourPalette?
+	@State private var _failed = false
+
+	private static let cache = NSCache<NSString, _HeroPaletteBox>()
+
+	init(iconURL: URL?, bundleID: String?, fallback: Color, light: Bool,
+		 seedImage: UIImage? = nil) {
+		self.iconURL = iconURL
+		self.bundleID = bundleID
+		self.fallback = fallback
+		self.light = light
+		__palette = State(initialValue: seedImage.flatMap(Self.extract))
+	}
+
+	private var _active: _HeroColourPalette {
+		if let _palette { return _palette }
+		// Neutral slate while the icon palette loads — never
+		// the source tint first (Telegram flashed magenta).
+		// Tint is only the failure fallback.
+		let base = _failed ? fallback : Color(red: 0.16, green: 0.23, blue: 0.32)
+		return _HeroColourPalette(topLeading: base, topTrailing: base,
+								  center: base, bottom: base, saturation: 0.4)
+	}
+
+	var body: some View {
+		let palette = _active
+		let topLeading = _adjusted(palette.topLeading, palette: palette,
+								   dark: (0.52, 0.76), lightRange: (0.68, 0.90))
+		let topTrailing = _adjusted(palette.topTrailing, palette: palette,
+									dark: (0.50, 0.74), lightRange: (0.66, 0.88))
+		let center = _adjusted(palette.center, palette: palette,
+							   dark: (0.34, 0.58), lightRange: (0.55, 0.78))
+		let bottom = _adjusted(palette.bottom, palette: palette,
+							   dark: (0.07, 0.20), lightRange: (0.34, 0.52))
+		return ZStack {
+			LinearGradient(stops: [
+				.init(color: topLeading, location: 0),
+				.init(color: center, location: 0.48),
+				.init(color: bottom, location: 1),
+			], startPoint: .topLeading, endPoint: .bottomTrailing)
+			// Spatial colour from the icon: OVERDROP reads
+			// teal/green top-leading into blue top-trailing.
+			RadialGradient(colors: [topTrailing.opacity(0.90), .clear],
+						   center: .topTrailing, startRadius: 0, endRadius: 560)
+			RadialGradient(colors: [topLeading.opacity(0.55), .clear],
+						   center: .topLeading, startRadius: 0, endRadius: 480)
+			// Deepen only towards the bottom (title/chips/tab
+			// zone), gradually — no cutoff, no white wash.
+			LinearGradient(stops: [
+				.init(color: .clear, location: 0.42),
+				.init(color: bottom.opacity(0.55), location: 0.78),
+				.init(color: bottom, location: 1),
+			], startPoint: .top, endPoint: .bottom)
+		}
+		.frame(maxWidth: .infinity, maxHeight: .infinity)
+		.clipped()
+		.animation(.easeOut(duration: 0.35), value: _palette)
+		.task(id: iconURL?.absoluteString ?? bundleID ?? "none") { await _load() }
+		.allowsHitTesting(false)
+		.accessibilityHidden(true)
+	}
+
+	private func _adjusted(_ color: Color, palette: _HeroColourPalette,
+						   dark: (Double, Double),
+						   lightRange: (Double, Double),
+						   borrowCenter: Bool = true) -> Color {
+		var hue: CGFloat = 0, saturation: CGFloat = 0
+		var brightness: CGFloat = 0, alpha: CGFloat = 1
+		UIColor(color).getHue(&hue, saturation: &saturation,
+							  brightness: &brightness, alpha: &alpha)
+		// Near-white icon regions borrow the centre colour
+		// instead of washing the field out.
+		if brightness > 0.93, saturation < 0.12, borrowCenter {
+			return _adjusted(palette.center, palette: palette,
+							 dark: dark, lightRange: lightRange,
+							 borrowCenter: false)
+		}
+		var fallbackHue: CGFloat = 0, fallbackSat: CGFloat = 0
+		var fallbackBright: CGFloat = 0
+		UIColor(fallback).getHue(&fallbackHue, saturation: &fallbackSat,
+								 brightness: &fallbackBright, alpha: &alpha)
+		// Desaturated icon (HALIDE grey): keep its brightness
+		// but take a saturated source tint's hue family.
+		if palette.saturation < 0.16, fallbackSat > 0.28 {
+			hue = fallbackHue
+			saturation = max(saturation, 0.32)
+		} else if saturation > 0.05 {
+			saturation = min(0.92, saturation * 1.2 + 0.06)
+		}
+		let range = light ? lightRange : dark
+		let clamped = min(max(Double(brightness), range.0), range.1)
+		return Color(hue: Double(hue), saturation: Double(saturation),
+					 brightness: clamped)
+	}
+
+	private func _load() async {
+		guard _palette == nil else { return }
+		var urls: [URL] = []
+		if let iconURL { urls.append(iconURL) }
+		if let bundleID, !bundleID.isEmpty,
+		   let artwork = await AppMetadataLookup.metadata(for: bundleID).artworkURL,
+		   !urls.contains(artwork) {
+			urls.append(artwork)
+		}
+		for url in urls {
+			let key = url.absoluteString as NSString
+			if let cached = Self.cache.object(forKey: key) {
+				_palette = cached.palette
+				return
+			}
+			let request = ImageRequest(url: url, processors: [.resize(width: 128)])
+			guard let image = try? await ImagePipeline.shared.image(for: request),
+				  let palette = Self.extract(image)
+			else { continue }
+			guard !Task.isCancelled else { return }
+			Self.cache.setObject(_HeroPaletteBox(palette), forKey: key)
+			_palette = palette
+			return
+		}
+		_failed = true
+	}
+
+	/// Spatial palette from a 32x32 sample, saturated pixels
+	/// weighted up and near-white/near-black down, so a white
+	/// icon background never washes out its own colours.
+	static func extract(_ image: UIImage) -> _HeroColourPalette? {
+		let side = 32
+		guard let cgImage = image.cgImage else { return nil }
+		var pixels = [UInt8](repeating: 0, count: side * side * 4)
+		guard let context = CGContext(
+			data: &pixels, width: side, height: side,
+			bitsPerComponent: 8, bytesPerRow: side * 4,
+			space: CGColorSpaceCreateDeviceRGB(),
+			bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+		else { return nil }
+		context.translateBy(x: 0, y: CGFloat(side))
+		context.scaleBy(x: 1, y: -1)
+		context.draw(cgImage, in: CGRect(x: 0, y: 0, width: side, height: side))
+
+		struct Accumulator {
+			var red = 0.0, green = 0.0, blue = 0.0, weight = 0.0
+			mutating func add(_ r: Double, _ g: Double, _ b: Double, _ w: Double) {
+				red += r * w; green += g * w; blue += b * w; weight += w
+			}
+			func color(fallback: Color) -> Color {
+				guard weight > 0.001 else { return fallback }
+				return Color(red: red / weight, green: green / weight,
+							 blue: blue / weight)
+			}
+		}
+		var topLeading = Accumulator(), topTrailing = Accumulator()
+		var center = Accumulator(), bottom = Accumulator(), overall = Accumulator()
+		var saturationSum = 0.0, saturationWeight = 0.0
+		for y in 0..<side {
+			for x in 0..<side {
+				let i = (y * side + x) * 4
+				let alpha = Double(pixels[i + 3]) / 255
+				guard alpha > 0.5 else { continue }
+				let r = min(Double(pixels[i]) / 255 / alpha, 1)
+				let g = min(Double(pixels[i + 1]) / 255 / alpha, 1)
+				let b = min(Double(pixels[i + 2]) / 255 / alpha, 1)
+				let maxC = max(r, g, b), minC = min(r, g, b)
+				let saturation = maxC > 0 ? (maxC - minC) / maxC : 0
+				var weight = alpha * (0.3 + saturation * 2.2)
+				if maxC > 0.96, saturation < 0.08 { weight *= 0.04 }
+				if maxC < 0.05 { weight *= 0.15 }
+				overall.add(r, g, b, weight)
+				saturationSum += saturation * weight
+				saturationWeight += weight
+				if y < side / 2, x < side / 2 { topLeading.add(r, g, b, weight) }
+				if y < side / 2, x >= side / 2 { topTrailing.add(r, g, b, weight) }
+				if x >= 8, x < 24, y >= 8, y < 24 { center.add(r, g, b, weight) }
+				if y >= 20 { bottom.add(r, g, b, weight) }
+			}
+		}
+		let base = overall.color(fallback: Color(red: 0.16, green: 0.23, blue: 0.32))
+		return _HeroColourPalette(
+			topLeading: topLeading.color(fallback: base),
+			topTrailing: topTrailing.color(fallback: base),
+			center: center.color(fallback: base),
+			bottom: bottom.color(fallback: base),
+			saturation: saturationWeight > 0 ? saturationSum / saturationWeight : 0)
 	}
 }
 

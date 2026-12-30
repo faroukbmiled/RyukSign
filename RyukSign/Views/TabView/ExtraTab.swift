@@ -69,6 +69,16 @@ extension View {
 private struct TabPage: ViewModifier {
 	let isRoot: Bool
 	@Environment(\.closesTabPage) private var _closes
+	// Read here, not only in the UIKit setup view, so
+	// committing the Glass Transparency slider invalidates
+	// this modifier and `updateUIView` restyles the native
+	// bar directly. Relying on the UserDefaults change
+	// notification alone left the bar unchanged on device:
+	// the notification could arrive before the new value
+	// was readable, the guard then swallowed it, and no
+	// later event re-applied the slider.
+	@AppStorage(GlassTransparency.key)
+	private var _clarity = GlassTransparency.defaultClarity
 
 	func body(content: Content) -> some View {
 		content.toolbar {
@@ -84,14 +94,21 @@ private struct TabPage: ViewModifier {
 			}
 		}
 		.background {
-			if isRoot, !_closes, TabBarPreferences.isPhone { TabPageSetup() }
+			if isRoot, !_closes, TabBarPreferences.isPhone {
+				TabPageSetup(clarity: _clarity)
+			}
 		}
 	}
 }
 
 private struct TabPageSetup: UIViewRepresentable {
+	let clarity: Double
+
 	func makeUIView(context: Context) -> SetupView { SetupView() }
-	func updateUIView(_ view: SetupView, context: Context) {}
+
+	func updateUIView(_ view: SetupView, context: Context) {
+		view.applyClarity(clarity)
+	}
 
 	final class SetupView: UIView {
 		private weak var _container: UIViewController?
@@ -106,6 +123,22 @@ private struct TabPageSetup: UIViewRepresentable {
 			// Right away, or a crowded bar shows its wide layout for a moment
 			_find()
 			if _container == nil { DispatchQueue.main.async { [weak self] in self?._find() } }
+		}
+
+		/// Slider commit path: SwiftUI hands the new clarity
+		/// straight here, so the bar restyles even if the
+		/// defaults notification was missed or swallowed.
+		func applyClarity(_ clarity: Double) {
+			if _container == nil { _find() }
+			guard _container != nil else {
+				DispatchQueue.main.async { [weak self] in
+					self?._find()
+					self?._updateBar()
+				}
+				return
+			}
+			guard clarity != _lastClarity else { return }
+			_updateBar(clarity: clarity)
 		}
 
 		private func _find() {
@@ -124,8 +157,16 @@ private struct TabPageSetup: UIViewRepresentable {
 				.publisher(for: UserDefaults.didChangeNotification)
 				.receive(on: DispatchQueue.main)
 				.sink { [weak self] _ in
-					guard let self, GlassTransparency.stored != self._lastClarity else { return }
-					self._updateBar()
+					// One more runloop turn: the notification
+					// can land before the committed slider
+					// value is readable from defaults, and
+					// comparing too early swallowed the
+					// change for good (dead slider, white
+					// rectangle stuck behind the bar).
+					DispatchQueue.main.async { [weak self] in
+						guard let self, GlassTransparency.stored != self._lastClarity else { return }
+						self._updateBar()
+					}
 				}
 		}
 
@@ -139,7 +180,7 @@ private struct TabPageSetup: UIViewRepresentable {
 		/// override an older build left on it, keep its items
 		/// evenly spaced, and apply the Glass Transparency
 		/// slider to it.
-		private func _updateBar() {
+		private func _updateBar(clarity: Double? = nil) {
 			guard let bar = _container?.tabBarController?.tabBar else { return }
 			if #available(iOS 17.0, *), bar.traitOverrides.contains(UITraitHorizontalSizeClass.self) {
 				bar.traitOverrides.remove(UITraitHorizontalSizeClass.self)
@@ -154,36 +195,39 @@ private struct TabPageSetup: UIViewRepresentable {
 			bar.itemWidth = 0
 			bar.itemSpacing = 0
 
-			_applyGlass(to: bar)
+			_applyGlass(to: bar, clarity: clarity)
 		}
 
 		/// Glass Transparency for the native bar. iOS 26+
 		/// keeps its real Liquid Glass (assigning a
 		/// UITabBarAppearance there replaces the glass with
-		/// a flat material bar): the slider's frosted half
-		/// lays a page-coloured wash over the glass, and
-		/// from the default clarity up the wash is gone, so
-		/// the top end is the system's own fully clear
-		/// glass with nothing added. Before iOS 26 there is
+		/// a flat material bar), so the slider's frost is a
+		/// capsule-shaped wash *behind* the glass pill and
+		/// the separate circle, clipped to their shapes
+		/// (`TabBarFrostView`). Never paint
+		/// `bar.backgroundColor`/`barTintColor` here: those
+		/// fill the tab bar's whole rectangular bounds,
+		/// which is the white rectangle that appeared
+		/// behind the floating bar. At the clear end the
+		/// wash alpha is exactly 0 and only the system's
+		/// own clear glass remains. Before iOS 26 there is
 		/// no glass to preserve, so the appearance itself
 		/// carries the slider: material blur + wash,
 		/// thinning to fully transparent at the top end.
-		private func _applyGlass(to bar: UITabBar) {
-			let clarity = GlassTransparency.stored
+		private func _applyGlass(to bar: UITabBar, clarity: Double? = nil) {
+			// The slider-commit path passes its value in
+			// directly, so the bar restyles even if the
+			// defaults write is not readable yet.
+			let clarity = clarity ?? GlassTransparency.stored
 			_lastClarity = clarity
 
 			if #available(iOS 26.0, *) {
-				let frost = GlassTransparency.frostOpacity(clarity)
-				if frost > 0.01 {
-					let wash = UIColor.systemBackground.withAlphaComponent(CGFloat(frost))
-					bar.backgroundColor = wash
-					bar.barTintColor = wash
-				} else {
-					bar.backgroundColor = .clear
-					bar.barTintColor = nil
-				}
+				bar.backgroundColor = .clear
+				bar.barTintColor = nil
+				TabBarFrostView.install(in: bar, frost: GlassTransparency.frostOpacity(clarity))
 				return
 			}
+			TabBarFrostView.remove(from: bar)
 
 			let appearance = UITabBarAppearance()
 			if let blur = GlassTransparency.blurStyle(clarity) {
@@ -204,6 +248,145 @@ private struct TabPageSetup: UIViewRepresentable {
 			bar.barTintColor = nil
 		}
 
+	}
+}
+
+/// Capsule frost behind the iOS 26 floating glass tab
+/// bar, shaped like the bar itself: one capsule under the
+/// pill, one circle under the separate tab, following the
+/// item controls as the bar expands/minimizes. Inserted at
+/// the back of the tab bar so the real Liquid Glass sits
+/// over it and the wash reads as frosted glass, never as
+/// a rectangle. Plain shape layers, no blur pass.
+private final class TabBarFrostView: UIView {
+	private weak var _bar: UITabBar?
+	private var _frost: Double = 0
+	private var _shapes: [CAShapeLayer] = []
+	private var _observations: [NSKeyValueObservation] = []
+	private var _observedIDs: Set<ObjectIdentifier> = []
+
+	static func install(in bar: UITabBar, frost: Double) {
+		let view = bar.subviews.compactMap { $0 as? TabBarFrostView }.first
+			?? TabBarFrostView(bar: bar)
+		view._frost = frost
+		view._refresh()
+	}
+
+	static func remove(from bar: UITabBar) {
+		bar.subviews.compactMap { $0 as? TabBarFrostView }.forEach { $0.removeFromSuperview() }
+	}
+
+	private init(bar: UITabBar) {
+		_bar = bar
+		super.init(frame: bar.bounds)
+		isUserInteractionEnabled = false
+		backgroundColor = .clear
+		autoresizingMask = [.flexibleWidth, .flexibleHeight]
+		accessibilityElementsHidden = true
+	}
+
+	@available(*, unavailable)
+	required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+	override func layoutSubviews() {
+		super.layoutSubviews()
+		_layoutShapes()
+	}
+
+	override func traitCollectionDidChange(_ previous: UITraitCollection?) {
+		super.traitCollectionDidChange(previous)
+		_layoutShapes()
+	}
+
+	private func _refresh() {
+		guard let bar = _bar else { return }
+		// The system can drop unknown subviews while
+		// relayouting the bar; always re-seat at the back,
+		// behind the glass background and the items.
+		if superview !== bar || bar.subviews.first !== self {
+			removeFromSuperview()
+			bar.insertSubview(self, at: 0)
+		}
+		frame = bar.bounds
+		_observeControls()
+		_layoutShapes()
+	}
+
+	/// Item frames move as the bar minimizes to the
+	/// selected circle and expands again, without this
+	/// view's own bounds changing, so follow the controls.
+	private func _observeControls() {
+		guard let bar = _bar else { return }
+		let controls = bar.subviews.compactMap { $0 as? UIControl }
+		let ids = Set(controls.map { ObjectIdentifier($0) })
+		guard ids != _observedIDs else { return }
+		_observedIDs = ids
+		_observations = controls.map { control in
+			control.observe(\.frame, options: [.new]) { [weak self] _, _ in
+				self?._layoutShapes()
+			}
+		}
+	}
+
+	private func _layoutShapes() {
+		guard let bar = _bar, superview === bar else { return }
+		_observeControls()
+
+		let controls = bar.subviews
+			.compactMap { $0 as? UIControl }
+			.filter { !$0.isHidden && $0.alpha > 0.01 && $0.frame.width > 1 && $0.frame.height > 1 }
+			.sorted { $0.frame.minX < $1.frame.minX }
+
+		// Cluster contiguous items: the pill's tabs form
+		// one cluster, the separate circle its own, and a
+		// minimized bar leaves the selected circle alone.
+		var clusters: [CGRect] = []
+		for control in controls {
+			if let last = clusters.last, control.frame.minX - last.maxX <= 28 {
+				clusters[clusters.count - 1] = last.union(control.frame)
+			} else {
+				clusters.append(control.frame)
+			}
+		}
+
+		while _shapes.count < clusters.count {
+			let shape = CAShapeLayer()
+			layer.addSublayer(shape)
+			_shapes.append(shape)
+		}
+		while _shapes.count > clusters.count {
+			_shapes.removeLast().removeFromSuperlayer()
+		}
+
+		let fill = UIColor.systemBackground
+			.resolvedColor(with: traitCollection)
+			.withAlphaComponent(CGFloat(min(max(_frost, 0), 1)))
+		for (shape, cluster) in zip(_shapes, clusters) {
+			// Match the glass pill around the items: grow
+			// a short item row to pill height, keep a lone
+			// minimized circle round, never exceed bounds.
+			var rect = cluster
+			let pillHeight: CGFloat = 62
+			if rect.height < pillHeight {
+				rect = rect.insetBy(dx: 0, dy: -(pillHeight - rect.height) / 2)
+			}
+			if rect.width <= pillHeight + 14 {
+				let side = max(rect.width, rect.height)
+				rect = CGRect(
+					x: rect.midX - side / 2, y: rect.midY - side / 2,
+					width: side, height: side
+				)
+			} else {
+				rect = rect.insetBy(dx: -8, dy: 0)
+			}
+			rect = rect.intersection(bounds)
+			shape.frame = bounds
+			shape.path = UIBezierPath(
+				roundedRect: rect, cornerRadius: rect.height / 2
+			).cgPath
+			shape.fillColor = fill.cgColor
+		}
+		isHidden = _frost <= 0.005 || clusters.isEmpty
 	}
 }
 

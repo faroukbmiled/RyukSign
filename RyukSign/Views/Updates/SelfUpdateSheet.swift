@@ -8,306 +8,235 @@
 import SwiftUI
 import NimbleViews
 
-// MARK: - Liquid-glass update card
+// MARK: - Watusi-style What's New, glass and floating
 //
-// Mockup-approved spectacular glass: app icon + name + version
-// chip, UPDATE AVAILABLE eyebrow, What's New feature rows with
-// colourful glass tiles, glowing green glass pill with size.
-// Small floating center card; the app stays visible around it.
+// Mustafa's order 2026-12-30: exactly like Watusi's What's New
+// (paged: What's New / More Features / Fixes & Improvements,
+// outline icon + title + detail rows, Try It pills, Continue,
+// Previous Versions) but glass and floating — and this is BOTH
+// the update-available card and the post-update card. It must
+// be completely soft and smooth, zero stutter:
+//  - presentation/dismissal: one spring, transform + opacity
+//    only (no layout animation, no animated shadows);
+//  - paging: native TabView paging, finger-following, no
+//    custom gesture math per frame;
+//  - glass: ONE wasmGlassSurface for the whole card (flat
+//    frost fill honouring the transparency slider, no live
+//    backdrop blur); rows and Try It pills are flat fills,
+//    never a material/glassEffect per row;
+//  - pages are parsed once when the card is built, no fetch
+//    or heavy work on present;
+//  - Try It / Previous Versions navigate only after the
+//    dismissal animation finishes;
+//  - Reduce Motion: plain crossfade.
+// The old card's heaviness (blurred sheen ellipse, stacked
+// shadows, colourful shadowed tiles, double spring) is gone.
 
 private let _watusiGreen = Color(red: 0.075, green: 0.66, blue: 0.42)
 private let _watusiPill = Color(red: 0.145, green: 0.827, blue: 0.4)
-private let _mintBottom = Color(red: 0.71, green: 0.933, blue: 0.808)
 
-/// One What's New feature row, Watusi style.
-private struct _WatusiFeature: Identifiable {
+/// Where a feature's Try It pill takes him.
+private enum _TryDestination {
+	case tab(TabEnum)
+	case settings(SettingsRoute)
+
+	@MainActor
+	func open() {
+		switch self {
+		case .tab(let tab): TabSelectionObserver.shared.open(tab)
+		case .settings(let route): AppNavigationManager.shared.openSettings(route)
+		}
+	}
+}
+
+/// One What's New row, Watusi style.
+private struct _Feature: Identifiable {
 	let id: Int
 	let title: String
 	let detail: String
+	let isFix: Bool
+	let isMore: Bool
 
 	var icon: String {
 		let text = (title + " " + detail).lowercased()
 		switch true {
-		case text.contains("librar"): return "books.vertical.fill"
-		case text.contains("categor"): return "square.grid.2x2.fill"
-		case text.contains("game"): return "gamecontroller.fill"
-		case text.contains("notif"): return "bell.badge.fill"
-		case text.contains("icon"): return "app.badge.fill"
-		case text.contains("banner") || text.contains("background"): return "photo.fill"
-		case text.contains("button") || text.contains("glass"): return "circle.hexagongrid.fill"
-		case text.contains("hero") || text.contains("home"): return "house.fill"
-		case text.contains("source") || text.contains("cache"): return "tray.full.fill"
-		case text.contains("certif") || text.contains("revoke") || text.contains("sign"): return "checkmark.seal.fill"
-		case text.contains("telegram"): return "paperplane.fill"
-		case text.contains("search"): return "magnifyingglass"
-		case text.contains("speed") || text.contains("fast") || text.contains("smooth"): return "bolt.fill"
+		case text.contains("tweak") || text.contains("تويك"): return "wrench.and.screwdriver"
+		case text.contains("telegram") || text.contains("تيليجرام"): return "paperplane"
+		case text.contains("librar") || text.contains("مكتبة"): return "books.vertical"
+		case text.contains("categor") || text.contains("تصنيف"): return "square.grid.2x2"
+		case text.contains("game") || text.contains("ألعاب"): return "gamecontroller"
+		case text.contains("notif") || text.contains("إشعار"): return "bell.badge"
+		case text.contains("tab bar") || text.contains("تاب بار"): return "rectangle.split.3x1"
+		case text.contains("glass") || text.contains("transparen") || text.contains("زجاج") || text.contains("شفافية"): return "circle.hexagongrid"
+		case text.contains("hero") || text.contains("home") || text.contains("هيرو"): return "house"
+		case text.contains("source") || text.contains("repo") || text.contains("trybox") || text.contains("مصدر") || text.contains("سورس"): return "square.stack.3d.up"
+		case text.contains("certif") || text.contains("revoke") || text.contains("شهادة"): return "checkmark.seal"
+		case text.contains("sign") || text.contains("توقيع"): return "signature"
+		case text.contains("search") || text.contains("بحث"): return "magnifyingglass"
+		case text.contains("download") || text.contains("تحميل") || text.contains("تنزيل"): return "arrow.down.circle"
+		case text.contains("icon") || text.contains("أيقونة"): return "app.badge"
+		case text.contains("background") || text.contains("banner") || text.contains("خلفية"): return "photo"
+		case text.contains("speed") || text.contains("fast") || text.contains("smooth") || text.contains("سرعة") || text.contains("ناعم"): return "bolt"
+		case text.contains("update") || text.contains("تحديث"): return "arrow.triangle.2.circlepath"
+		case text.contains("fix") || text.contains("crash") || text.contains("إصلاح"): return "hammer"
 		default: return "sparkles"
 		}
 	}
 
-	/// Release notes bullets ("- **Title** — detail") become rows.
-	/// Headings and the bilingual duplicate tail are skipped; plain
-	/// paragraphs fall back to one row each.
-	static func parse(_ notes: String) -> [_WatusiFeature] {
-		var features: [_WatusiFeature] = []
+	var destination: _TryDestination {
+		let text = (title + " " + detail).lowercased()
+		switch true {
+		case text.contains("tweak") || text.contains("تويك"):
+			return .tab(.tweaks)
+		case text.contains("telegram") || text.contains("source") || text.contains("repo")
+			|| text.contains("trybox") || text.contains("مصدر") || text.contains("سورس"):
+			return .tab(.sources)
+		case text.contains("librar") || text.contains("مكتبة"):
+			return .tab(.library)
+		case text.contains("search") || text.contains("بحث"):
+			return .tab(.search)
+		case text.contains("tab bar") || text.contains("تاب بار"):
+			return .settings(SettingsRoute(page: .tabBar))
+		case text.contains("glass") || text.contains("transparen") || text.contains("appearance")
+			|| text.contains("font") || text.contains("زجاج") || text.contains("شفافية"):
+			return .settings(SettingsRoute(page: .appearance))
+		case text.contains("app icon") || text.contains("أيقونة التطبيق"):
+			return .settings(SettingsRoute(page: .appIcon))
+		case text.contains("notif") || text.contains("keep") || text.contains("إشعار"):
+			return .settings(SettingsRoute(page: .notifications))
+		case text.contains("certif") || text.contains("revoke") || text.contains("شهادة"):
+			return .settings(SettingsRoute(page: .certificates))
+		case text.contains("sign") || text.contains("file picker") || text.contains("توقيع"):
+			return .settings(SettingsRoute(page: .signingOptions))
+		case text.contains("download") || text.contains("تحميل") || text.contains("تنزيل"):
+			return .tab(.downloads)
+		case text.contains("update") || text.contains("تحديث"):
+			return .settings(SettingsRoute(page: .selfUpdates))
+		default:
+			return .tab(.home)
+		}
+	}
+}
+
+private enum _PageKind: Int, Identifiable {
+	case whatsNew, more, fixes
+	var id: Int { rawValue }
+
+	var title: String {
+		switch self {
+		case .whatsNew: .localized("What's New")
+		case .more: .localized("More Features")
+		case .fixes: .localized("Fixes & Improvements")
+		}
+	}
+
+	var subtitle: String {
+		switch self {
+		case .whatsNew: ""
+		case .more: .localized("Other additions in this update.")
+		case .fixes: .localized("Other notable changes in this update.")
+		}
+	}
+
+	var icon: String {
+		switch self {
+		case .whatsNew: "sparkles"
+		case .more: "wand.and.stars"
+		case .fixes: "wrench.and.screwdriver"
+		}
+	}
+}
+
+private struct _Page: Identifiable {
+	let kind: _PageKind
+	let features: [_Feature]
+	var id: Int { kind.id }
+}
+
+/// Release notes ("- **Title** — detail" bullets, English then
+/// Arabic) become paged rows. Headings steer the page when the
+/// notes carry them; otherwise fix-words land on Fixes, the
+/// first five features headline What's New and the rest go to
+/// More Features — Watusi's exact split. Parsed once.
+private enum _NotesParser {
+	static func pages(from notes: String) -> [_Page] {
+		let features = _features(from: notes)
+		guard !features.isEmpty else { return [] }
+		var headline = features.filter { !$0.isFix && !$0.isMore }
+		var more = features.filter { $0.isMore && !$0.isFix }
+		let fixes = features.filter(\.isFix)
+		if headline.count > 5 {
+			more = Array(headline.dropFirst(5)) + more
+			headline = Array(headline.prefix(5))
+		}
+		var pages: [_Page] = []
+		if !headline.isEmpty { pages.append(_Page(kind: .whatsNew, features: headline)) }
+		if !more.isEmpty { pages.append(_Page(kind: .more, features: more)) }
+		if !fixes.isEmpty { pages.append(_Page(kind: .fixes, features: fixes)) }
+		return pages
+	}
+
+	private static func _features(from notes: String) -> [_Feature] {
+		let wantArabic = AppLanguage.current.isRightToLeft
+		var english: [_Feature] = []
+		var arabic: [_Feature] = []
+		var sectionFix = false
+		var sectionMore = false
+
 		for rawLine in notes.components(separatedBy: .newlines) {
-			var line = rawLine.trimmingCharacters(in: .whitespaces)
-			if line.isEmpty || line.hasPrefix("#") { continue }
-			let lower = line.lowercased()
+			let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
+			if trimmed.isEmpty { continue }
+			let lower = trimmed.lowercased()
+			if trimmed.hasPrefix("#") {
+				sectionFix = lower.contains("fix") || trimmed.contains("إصلاح")
+				sectionMore = lower.contains("more") || lower.contains("other")
+					|| trimmed.contains("المزيد") || trimmed.contains("أخرى")
+				continue
+			}
 			if lower.hasPrefix("what's new") || lower.hasPrefix("download") { continue }
-			// Stop at the Arabic half of bilingual notes: rows show once.
-			if line.unicodeScalars.contains(where: { (0x0600...0x06FF).contains($0.value) }),
-			   !features.isEmpty { break }
+			var line = trimmed
 			for prefix in ["- ", "• ", "* "] where line.hasPrefix(prefix) {
 				line = String(line.dropFirst(prefix.count))
 			}
 			line = line.replacingOccurrences(of: "**", with: "")
 				.trimmingCharacters(in: .whitespaces)
 			if line.isEmpty { continue }
+			let isArabic = line.unicodeScalars.contains { (0x0600...0x06FF).contains($0.value) }
 			let parts = line.components(separatedBy: " — ")
-			if parts.count > 1 {
-				features.append(_WatusiFeature(
-					id: features.count,
-					title: parts[0].trimmingCharacters(in: .whitespaces),
-					detail: parts.dropFirst().joined(separator: " — ")
-						.trimmingCharacters(in: .whitespaces)))
-			} else {
-				features.append(_WatusiFeature(id: features.count, title: line, detail: ""))
-			}
-			if features.count >= 3 { break }
+			let title = parts[0].trimmingCharacters(in: .whitespaces)
+			let detail = parts.dropFirst().joined(separator: " — ")
+				.trimmingCharacters(in: .whitespaces)
+			let text = line.lowercased()
+			let fixWords = ["fix", "fixed", "crash", "bug", "broken", "resolve", "repair",
+			                "corrected", "no longer", "إصلاح", "اتصلح", "مشكلة"]
+			let isFix = sectionFix || fixWords.contains { text.contains($0) }
+			let feature = _Feature(
+				id: (isArabic ? arabic : english).count,
+				title: title, detail: detail,
+				isFix: isFix, isMore: sectionMore && !isFix)
+			if isArabic { arabic.append(feature) } else { english.append(feature) }
+			if english.count + arabic.count >= 60 { break }
 		}
-		return features
+		let chosen = wantArabic && !arabic.isEmpty ? arabic : english
+		return Array(chosen.prefix(30))
 	}
 }
 
-private struct _WatusiFeatureRows: View {
-	let notes: String
-	let maxHeight: CGFloat
+// MARK: - Floating glass presentation
 
-	private func _tileColors(_ index: Int) -> [Color] {
-		let palette: [[Color]] = [
-			[Color(red: 0.1, green: 0.8, blue: 0.55), Color(red: 0.05, green: 0.55, blue: 0.5)],
-			[Color(red: 0.72, green: 0.45, blue: 1.0), Color(red: 0.45, green: 0.3, blue: 0.95)],
-			[Color(red: 0.25, green: 0.55, blue: 1.0), Color(red: 0.1, green: 0.35, blue: 0.9)],
-			[Color(red: 0.15, green: 0.75, blue: 0.7), Color(red: 0.05, green: 0.5, blue: 0.45)],
-			[Color(red: 1.0, green: 0.6, blue: 0.3), Color(red: 0.95, green: 0.35, blue: 0.45)],
-		]
-		return palette[abs(index) % palette.count]
-	}
+/// The card floats over the app: transparent all around, tap
+/// outside or drag the grabber down to dismiss. Presentation
+/// and dismissal are a single spring on transform + opacity;
+/// Reduce Motion crossfades. Nothing here animates layout.
+private struct _FloatingGlassCard<Content: View>: View {
+	var fixedHeight: Bool = true
+	let onDismiss: () -> Void
+	@ViewBuilder let content: (_ dismiss: @escaping (@escaping () -> Void) -> Void) -> Content
 
-	var body: some View {
-		let features = _WatusiFeature.parse(notes)
-		ScrollView(showsIndicators: false) {
-			VStack(alignment: .leading, spacing: 16) {
-				if features.isEmpty {
-					MarkdownView(text: notes)
-						.foregroundStyle(.secondary)
-						.frame(maxWidth: .infinity, alignment: .leading)
-				} else {
-					ForEach(features) { feature in
-						HStack(alignment: .top, spacing: 13) {
-							ZStack {
-								RoundedRectangle(cornerRadius: 13, style: .continuous)
-									.fill(LinearGradient(
-										colors: _tileColors(feature.id).map { $0.opacity(0.85) },
-										startPoint: .topLeading, endPoint: .bottomTrailing))
-									.frame(width: 42, height: 42)
-									.overlay(RoundedRectangle(cornerRadius: 13, style: .continuous)
-										.strokeBorder(Color.white.opacity(0.45), lineWidth: 0.8))
-									.shadow(color: _tileColors(feature.id)[0].opacity(0.45), radius: 8, y: 3)
-								Image(systemName: feature.icon)
-									.font(.wasm(.body).weight(.semibold))
-									.foregroundStyle(.white)
-							}
-							VStack(alignment: .leading, spacing: 3) {
-								Text(verbatim: feature.title)
-									.font(.wasm(.body).weight(.semibold))
-									.fixedSize(horizontal: false, vertical: true)
-								if !feature.detail.isEmpty {
-									Text(verbatim: feature.detail)
-										.font(.wasm(.subheadline))
-										.foregroundStyle(.secondary)
-										.fixedSize(horizontal: false, vertical: true)
-								}
-							}
-							.frame(maxWidth: .infinity, alignment: .leading)
-						}
-					}
-				}
-			}
-			.padding(.vertical, 2)
-		}
-		.frame(maxHeight: maxHeight)
-	}
-}
-
-/// Spectacular liquid-glass update card (mockup-approved):
-/// app icon + name + version chip on top, "UPDATE AVAILABLE"
-/// eyebrow, What's New feature rows with colourful glass tiles,
-/// one glowing green glass pill. Small, floating in the exact
-/// center, app visible all around — no sheet, no dim page.
-private struct _WatusiCard<Footer: View>: View {
-	let title: String
-	let subtitle: String
-	let notes: String
-	let notesMaxHeight: CGFloat
-	var eyebrow: String? = nil
-	var versionChip: String? = nil
-	var onClose: (() -> Void)? = nil
-	@ViewBuilder let footer: () -> Footer
-
-	@Environment(\.colorScheme) private var _scheme
-
-	var body: some View {
-		VStack(alignment: .leading, spacing: 10) {
-			_header
-			VStack(alignment: .leading, spacing: 3) {
-				if let eyebrow {
-					Label(eyebrow, systemImage: "sparkles")
-						.font(.wasm(.caption2).weight(.bold))
-						.foregroundStyle(_watusiGreen)
-				}
-				Text(eyebrow != nil && !notes.isEmpty
-					? String.localized("What's New") : title)
-					.font(.wasm(.title3).bold())
-			}
-			if !notes.isEmpty {
-				_WatusiFeatureRows(notes: notes, maxHeight: notesMaxHeight)
-			}
-			footer()
-		}
-		.padding(16)
-		.frame(maxWidth: 320)
-		.background { _glassBackground }
-		.clipShape(RoundedRectangle(cornerRadius: 38, style: .continuous))
-		.overlay(
-			RoundedRectangle(cornerRadius: 38, style: .continuous)
-				.strokeBorder(
-					LinearGradient(
-						colors: [.white.opacity(0.85), _mintBottom.opacity(0.5),
-						         Color(red: 0.72, green: 0.45, blue: 1).opacity(0.45),
-						         .white.opacity(0.25)],
-						startPoint: .topLeading, endPoint: .bottomTrailing),
-					lineWidth: 1.4)
-		)
-		.shadow(color: _watusiGreen.opacity(0.35), radius: 34, y: 14)
-		.shadow(color: .black.opacity(0.3), radius: 22, y: 10)
-	}
-
-	private var _header: some View {
-		HStack(alignment: .top, spacing: 12) {
-			Image.currentAppIcon.appIconStyle(size: 44)
-				.shadow(color: .black.opacity(0.25), radius: 10, y: 4)
-			VStack(alignment: .leading, spacing: 2) {
-				Text(verbatim: "WasmSign")
-					.font(.wasm(.title3).bold())
-				Text(verbatim: subtitle)
-					.font(.wasm(.footnote))
-					.foregroundStyle(.secondary)
-					.lineLimit(1)
-					.minimumScaleFactor(0.8)
-			}
-			Spacer(minLength: 6)
-			if let versionChip {
-				Text(verbatim: versionChip)
-					.font(.wasm(.footnote).weight(.bold))
-					.padding(.horizontal, 11)
-					.padding(.vertical, 6)
-					.background(.ultraThinMaterial, in: Capsule())
-					.overlay(Capsule().strokeBorder(Color.white.opacity(0.5), lineWidth: 0.8))
-			}
-			if let onClose {
-				Button(action: onClose) {
-					Image(systemName: "xmark")
-						.font(.wasm(.caption).weight(.bold))
-						.frame(width: 26, height: 26)
-						.background(.ultraThinMaterial, in: Circle())
-						.overlay(Circle().strokeBorder(Color.white.opacity(0.45), lineWidth: 0.8))
-				}
-				.accessibilityLabel(String.localized("Close"))
-			}
-		}
-	}
-
-	/// Real glass: material blur of the app behind, an aurora
-	/// tint wash, a specular sheen and a glass bubble — light,
-	/// one card only, no per-row live blur.
-	private var _glassBackground: some View {
-		ZStack {
-			RoundedRectangle(cornerRadius: 38, style: .continuous)
-				.fill(.ultraThinMaterial)
-			RoundedRectangle(cornerRadius: 38, style: .continuous)
-				.fill(LinearGradient(
-					colors: [
-						Color(red: 0.15, green: 0.85, blue: 0.6).opacity(_scheme == .dark ? 0.20 : 0.14),
-						Color(red: 0.2, green: 0.6, blue: 0.95).opacity(0.10),
-						Color(red: 0.72, green: 0.45, blue: 1).opacity(0.14),
-					],
-					startPoint: .topLeading, endPoint: .bottomTrailing))
-			// Specular sheen sweeping the top edge.
-			Ellipse()
-				.fill(LinearGradient(colors: [.white.opacity(_scheme == .dark ? 0.28 : 0.55), .clear],
-				                     startPoint: .top, endPoint: .bottom))
-				.frame(height: 150)
-				.offset(y: -95)
-				.blur(radius: 18)
-		}
-	}
-}
-
-private struct _WatusiGreenPill: View {
-	let title: String
-	var trailing: String? = nil
-	let action: () -> Void
-
-	var body: some View {
-		Button(action: action) {
-			HStack(spacing: 10) {
-				Spacer(minLength: 0)
-				Text(title)
-					.font(.wasm(.headline))
-					.lineLimit(1)
-					.minimumScaleFactor(0.8)
-				Image(systemName: "arrow.triangle.2.circlepath")
-					.font(.wasm(.subheadline).weight(.bold))
-					.frame(width: 34, height: 34)
-					.background(Color.white.opacity(0.28), in: Circle())
-					.overlay(Circle().strokeBorder(Color.white.opacity(0.55), lineWidth: 0.8))
-				if let trailing {
-					Text(verbatim: trailing)
-						.font(.wasm(.footnote).weight(.semibold))
-						.opacity(0.9)
-				}
-				Spacer(minLength: 0)
-			}
-			.foregroundStyle(.white)
-			.frame(maxWidth: .infinity)
-			.frame(height: 50)
-			.background(
-				ZStack {
-					Capsule().fill(LinearGradient(
-						colors: [Color(red: 0.25, green: 0.95, blue: 0.55),
-						         Color(red: 0.05, green: 0.72, blue: 0.38)],
-						startPoint: .top, endPoint: .bottom))
-					Capsule().fill(LinearGradient(
-						colors: [.white.opacity(0.45), .clear],
-						startPoint: .top, endPoint: .center))
-				}
-			)
-			.overlay(Capsule().strokeBorder(Color.white.opacity(0.6), lineWidth: 1))
-			.shadow(color: _watusiPill.opacity(0.65), radius: 18, y: 7)
-		}
-		.buttonStyle(PressableStyle(scale: 0.98))
-	}
-}
-
-/// Floating presentation: the card sits in the exact center of the
-/// screen, transparent all around it so the page behind stays fully
-/// visible. Tapping the transparent area dismisses.
-private struct _FloatingCard<Content: View>: View {
-	let onTapOutside: () -> Void
-	@ViewBuilder let content: (CGFloat) -> Content
 	@State private var _appeared = false
+	@State private var _leaving = false
+	@State private var _dragY: CGFloat = 0
+	@Environment(\.accessibilityReduceMotion) private var _reduceMotion
 
 	var body: some View {
 		GeometryReader { geometry in
@@ -315,23 +244,282 @@ private struct _FloatingCard<Content: View>: View {
 				Color.clear
 					.contentShape(Rectangle())
 					.ignoresSafeArea()
-					.onTapGesture { onTapOutside() }
+					.onTapGesture { _dismiss() }
 
-				content(geometry.size.height)
-					.frame(width: min(320, geometry.size.width - 48))
-					.frame(maxHeight: min(520, geometry.size.height - 96))
-					.scaleEffect(_appeared ? 1 : 0.92)
-					.offset(y: _appeared ? 0 : 24)
-					.opacity(_appeared ? 1 : 0)
+				VStack(spacing: 0) {
+					_grabber
+					content { then in _dismiss(then: then) }
+				}
+				.frame(width: min(560, geometry.size.width - 28))
+				.frame(height: fixedHeight ? min(760, geometry.size.height - 64) : nil)
+				.frame(maxHeight: min(760, geometry.size.height - 64))
+				.wasmGlassSurface(corner: 36)
+				.overlay(
+					RoundedRectangle(cornerRadius: 36, style: .continuous)
+						.strokeBorder(Color.white.opacity(0.35), lineWidth: 0.8)
+				)
+				.shadow(color: .black.opacity(0.28), radius: 30, y: 16)
+				.scaleEffect(_scale)
+				.offset(y: _offsetY)
+				.opacity(_appeared && !_leaving ? 1 : 0)
 			}
 			.frame(width: geometry.size.width, height: geometry.size.height)
 		}
 		.background(Color.clear)
 		.onAppear {
-			withAnimation(.spring(response: 0.42, dampingFraction: 0.84)) {
-				_appeared = true
+			if _reduceMotion {
+				withAnimation(.easeOut(duration: 0.2)) { _appeared = true }
+			} else {
+				withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
+					_appeared = true
+				}
 			}
 		}
+	}
+
+	private var _scale: CGFloat {
+		if _reduceMotion { return 1 }
+		return _appeared && !_leaving ? 1 : 0.94
+	}
+
+	private var _offsetY: CGFloat {
+		if _leaving { return _reduceMotion ? 0 : 36 }
+		if !_appeared { return _reduceMotion ? 0 : 28 }
+		return _dragY
+	}
+
+	private var _grabber: some View {
+		Capsule()
+			.fill(Color.secondary.opacity(0.45))
+			.frame(width: 40, height: 5)
+			.frame(maxWidth: .infinity)
+			.frame(height: 22)
+			.contentShape(Rectangle())
+			.gesture(
+				DragGesture(minimumDistance: 4)
+					.onChanged { value in
+						_dragY = max(0, value.translation.height)
+					}
+					.onEnded { value in
+						if value.translation.height > 90 {
+							_dismiss()
+						} else {
+							withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+								_dragY = 0
+							}
+						}
+					}
+			)
+			.accessibilityHidden(true)
+	}
+
+	/// Animate out first; the caller's close/navigation runs
+	/// only after the card is gone, so nothing fights the
+	/// dismissal for frames.
+	private func _dismiss(then: (() -> Void)? = nil) {
+		guard !_leaving else { return }
+		_leaving = true
+		let finish = {
+			onDismiss()
+			then?()
+		}
+		if _reduceMotion {
+			withAnimation(.easeOut(duration: 0.18)) { _dragY = 0 }
+			DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { finish() }
+		} else {
+			withAnimation(.spring(response: 0.34, dampingFraction: 0.9)) { _dragY = 0 }
+			DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { finish() }
+		}
+	}
+}
+
+// MARK: - Paged What's New content
+
+private struct _WhatsNewPager: View {
+	let version: String
+	let subtitle: String
+	let notes: String
+	let onTryIt: (_Feature) -> Void
+	/// Parsed once when the card is built — paging and
+	/// re-renders never re-parse the notes.
+	private let _pages: [_Page]
+
+	init(version: String, subtitle: String, notes: String,
+	     onTryIt: @escaping (_Feature) -> Void) {
+		self.version = version
+		self.subtitle = subtitle
+		self.notes = notes
+		self.onTryIt = onTryIt
+		_pages = _NotesParser.pages(from: notes)
+	}
+
+	@State private var _page = 0
+	@Environment(\.accessibilityReduceMotion) private var _reduceMotion
+
+	var body: some View {
+		let pages = _pages
+		VStack(spacing: 0) {
+			_header(pages: pages)
+			if pages.isEmpty {
+				ScrollView(showsIndicators: false) {
+					MarkdownView(text: notes)
+						.foregroundStyle(.secondary)
+						.frame(maxWidth: .infinity, alignment: .leading)
+						.padding(.horizontal, 24)
+						.padding(.bottom, 16)
+				}
+			} else {
+				TabView(selection: $_page) {
+					ForEach(Array(pages.enumerated()), id: \.offset) { index, page in
+						_pageView(page)
+							.tag(index)
+					}
+				}
+				.tabViewStyle(.page(indexDisplayMode: .never))
+				_dots(count: pages.count)
+			}
+		}
+	}
+
+	private func _header(pages: [_Page]) -> some View {
+		let kind = pages.indices.contains(_page) ? pages[_page].kind : .whatsNew
+		return VStack(spacing: 6) {
+			Image.currentAppIcon.appIconStyle(size: 56)
+			HStack(spacing: 8) {
+				Image(systemName: kind.icon)
+					.font(.wasm(size: 22, weight: .semibold))
+				Text(verbatim: kind.title)
+					.font(.wasm(size: 28, weight: .bold))
+					.lineLimit(1)
+					.minimumScaleFactor(0.75)
+			}
+			Text(verbatim: kind == .whatsNew ? subtitle : kind.subtitle)
+				.font(.wasm(.subheadline))
+				.foregroundStyle(.secondary)
+				.lineLimit(2)
+				.multilineTextAlignment(.center)
+		}
+		.padding(.horizontal, 24)
+		.padding(.top, 10)
+		.padding(.bottom, 14)
+		.animation(_reduceMotion ? nil : .easeInOut(duration: 0.2), value: _page)
+	}
+
+	private func _pageView(_ page: _Page) -> some View {
+		ScrollView(showsIndicators: false) {
+			LazyVStack(alignment: .leading, spacing: 22) {
+				ForEach(page.features) { feature in
+					_row(feature)
+				}
+			}
+			.padding(.horizontal, 24)
+			.padding(.top, 4)
+			.padding(.bottom, 18)
+		}
+	}
+
+	private func _row(_ feature: _Feature) -> some View {
+		HStack(alignment: .top, spacing: 16) {
+			Image(systemName: feature.icon)
+				.font(.wasm(size: 25, weight: .regular))
+				.frame(width: 32)
+				.padding(.top, 2)
+			VStack(alignment: .leading, spacing: 3) {
+				Text(verbatim: feature.title)
+					.font(.wasm(.body).weight(.semibold))
+					.fixedSize(horizontal: false, vertical: true)
+				if !feature.detail.isEmpty {
+					Text(verbatim: feature.detail)
+						.font(.wasm(.subheadline))
+						.foregroundStyle(.secondary)
+						.fixedSize(horizontal: false, vertical: true)
+				}
+			}
+			.frame(maxWidth: .infinity, alignment: .leading)
+			Button {
+				onTryIt(feature)
+			} label: {
+				Text(verbatim: .localized("Try It"))
+					.font(.wasm(.footnote).weight(.semibold))
+					.padding(.horizontal, 14)
+					.padding(.vertical, 7)
+					.wasmGlassButton(corner: 15, flat: true)
+			}
+			.buttonStyle(.plain)
+			.accessibilityLabel(String.localized("Try It: %@", arguments: feature.title))
+		}
+	}
+
+	private func _dots(count: Int) -> some View {
+		HStack(spacing: 7) {
+			ForEach(0..<count, id: \.self) { index in
+				Capsule()
+					.fill(Color.primary.opacity(index == _page ? 0.85 : 0.25))
+					.frame(width: index == _page ? 22 : 7, height: 7)
+					.onTapGesture {
+						withAnimation(_reduceMotion ? nil
+							: .spring(response: 0.4, dampingFraction: 0.9)) {
+							_page = index
+						}
+					}
+			}
+		}
+		.padding(.vertical, 12)
+		.animation(_reduceMotion ? nil : .easeInOut(duration: 0.2), value: _page)
+		.accessibilityHidden(true)
+	}
+}
+
+/// Watusi's full-width primary button: black in light mode,
+/// white in dark (Continue), or the standing green glass for
+/// the actual update action. Flat fill — no shadow to animate.
+private struct _PrimaryButton: View {
+	let title: String
+	var trailing: String? = nil
+	var green: Bool = false
+	let action: () -> Void
+
+	var body: some View {
+		Button(action: action) {
+			HStack(spacing: 10) {
+				Spacer(minLength: 0)
+				Text(verbatim: title)
+					.font(.wasm(.headline))
+					.lineLimit(1)
+					.minimumScaleFactor(0.8)
+				if let trailing {
+					Text(verbatim: trailing)
+						.font(.wasm(.footnote).weight(.semibold))
+						.opacity(0.85)
+				}
+				Spacer(minLength: 0)
+			}
+			.frame(maxWidth: .infinity)
+			.frame(height: 54)
+			// The exact Home glass: clear interactive glass
+			// driven by the transparency slider. UPDATE uses
+			// Home's green signal tone; Continue is the dark
+			// glass tone with white text, harmonious in both
+			// modes. No parallel material invented here.
+			.wasmGlassButton(corner: 18, emphasized: !green,
+			                 tone: green ? .updateGreen : .onDarkSurface)
+		}
+		.buttonStyle(PressableStyle(scale: 0.98))
+	}
+}
+
+private struct _PreviousVersionsButton: View {
+	let action: () -> Void
+
+	var body: some View {
+		Button(action: action) {
+			Text(verbatim: .localized("Previous Versions"))
+				.font(.wasm(.subheadline).weight(.semibold))
+				.frame(maxWidth: .infinity)
+				.frame(height: 44)
+				.wasmGlassButton(corner: 16)
+		}
+		.buttonStyle(.plain)
 	}
 }
 
@@ -379,12 +567,12 @@ struct SelfUpdateSheet: View {
 	}
 
 	private var _subtitle: String {
-		var parts = ["WasmSign v\(release.version)"]
-		if release.assetSize > 0 {
-			parts.append(ByteCountFormatter.string(fromByteCount: release.assetSize, countStyle: .file))
-		}
+		var parts = [String.localized("Version %@", arguments: release.version)]
 		if let date = release.publishedAt {
 			parts.append(date.formatted(date: .abbreviated, time: .omitted))
+		}
+		if release.assetSize > 0 {
+			parts.append(ByteCountFormatter.string(fromByteCount: release.assetSize, countStyle: .file))
 		}
 		return parts.joined(separator: " • ")
 	}
@@ -405,62 +593,65 @@ struct SelfUpdateSheet: View {
 	}
 
 	var body: some View {
-		_FloatingCard(onTapOutside: {
+		_FloatingGlassCard(fixedHeight: !_isWorking, onDismiss: {
 			if _isWorking { _hide() } else { _close() }
-		}) { containerHeight in
-			_card(containerHeight: containerHeight)
+		}) { dismissCard in
+			if _isWorking {
+				_workingContent(dismissCard: dismissCard)
+			} else {
+				_offerContent(dismissCard: dismissCard)
+			}
 		}
 		.onAppear { _manager.setShown(true) }
 		.onDisappear { _manager.setShown(false) }
 	}
 
-	@ViewBuilder
-	private func _card(containerHeight: CGFloat) -> some View {
-		if _isWorking {
-			_WatusiCard(title: _title, subtitle: _subtitle, notes: "",
-			            notesMaxHeight: 0,
-			            versionChip: "v\(release.version)",
-			            onClose: _isCancellable ? nil : { _close() }) {
-				VStack(spacing: 14) {
-					SelfUpdateProgressView(release: release)
-					_hideButton
-					if _isCancellable {
-						Button(String.localized("Cancel")) { _manager.endFlow() }
-							.font(.wasm(.subheadline).weight(.semibold))
-							.foregroundStyle(_watusiGreen)
-					}
-				}
+	private func _offerContent(
+		dismissCard: @escaping (@escaping () -> Void) -> Void
+	) -> some View {
+		VStack(spacing: 0) {
+			_WhatsNewPager(
+				version: release.version,
+				subtitle: _subtitle,
+				notes: release.notes
+			) { feature in
+				dismissCard { feature.destination.open() }
 			}
-			.transition(.opacity)
-		} else {
-			_WatusiCard(title: _title, subtitle: _subtitle, notes: release.notes,
-			            notesMaxHeight: 118,
-			            eyebrow: release.change == .update
-			            	? String.localized("Update Available") : nil,
-			            versionChip: "v\(release.version)",
-			            onClose: { _close() }) {
-				_footer
-			}
+			_footer(dismissCard: dismissCard)
+				.padding(.horizontal, 20)
+				.padding(.bottom, 14)
 		}
 	}
 
-	/// Secondary glass capsule: put the card away, keep the
-	/// update (or the offer) alive behind the floating pill.
-	private var _hideButton: some View {
-		Button(action: _hide) {
-			Label(String.localized("Hide"), systemImage: "eye.slash")
-				.font(.wasm(.subheadline).weight(.semibold))
-				.frame(maxWidth: .infinity)
-				.frame(height: 40)
-				.background(.ultraThinMaterial, in: Capsule())
-				.overlay(Capsule().strokeBorder(Color.white.opacity(0.45), lineWidth: 0.8))
+	private func _workingContent(
+		dismissCard: @escaping (@escaping () -> Void) -> Void
+	) -> some View {
+		VStack(spacing: 16) {
+			Image.currentAppIcon.appIconStyle(size: 56)
+			Text(verbatim: _title)
+				.font(.wasm(size: 26, weight: .bold))
+			Text(verbatim: _subtitle)
+				.font(.wasm(.subheadline))
+				.foregroundStyle(.secondary)
+			SelfUpdateProgressView(release: release)
+			_PrimaryButton(title: .localized("Hide")) {
+				dismissCard { _manager.hideCard(release) }
+			}
+			if _isCancellable {
+				Button(String.localized("Cancel")) { _manager.endFlow() }
+					.font(.wasm(.subheadline).weight(.semibold))
+					.foregroundStyle(_watusiGreen)
+			}
 		}
-		.buttonStyle(PressableStyle(scale: 0.98))
-		.accessibilityHint(String.localized("Hide the update card and keep browsing. The update continues in the background."))
+		.padding(.horizontal, 24)
+		.padding(.top, 8)
+		.padding(.bottom, 20)
 	}
 
-	private var _footer: some View {
-		VStack(spacing: 14) {
+	private func _footer(
+		dismissCard: @escaping (@escaping () -> Void) -> Void
+	) -> some View {
+		VStack(spacing: 10) {
 			if _manager.phase == .signedReady {
 				Label(
 					String.localized("Downloaded and signed with your remembered certificate. Set up pairing in Installation settings, then try again. Update files are deleted after use and never stay in the Library."),
@@ -487,28 +678,42 @@ struct SelfUpdateSheet: View {
 					.multilineTextAlignment(.center)
 			}
 
-			_WatusiGreenPill(
+			_PrimaryButton(
 				title: _failure == nil ? _actionTitle : String.localized("Try Again"),
 				trailing: release.assetSize > 0
 					? ByteCountFormatter.string(fromByteCount: release.assetSize, countStyle: .file)
-					: nil
+					: nil,
+				green: true
 			) {
 				_manager.beginUpdate(to: release)
 			}
 
-			_hideButton
+			_PreviousVersionsButton {
+				dismissCard {
+					AppNavigationManager.shared.openSettings(
+						SettingsRoute(page: .selfUpdates,
+						              focus: .localized("All Versions")))
+				}
+			}
 
-			if offersReminders, _failure == nil {
-				HStack(spacing: 28) {
-					Button(String.localized("Remind Me Later")) { _close() }
-						.foregroundStyle(_watusiGreen)
+			HStack(spacing: 24) {
+				Button {
+					dismissCard { _manager.hideCard(release) }
+				} label: {
+					Label(String.localized("Hide"), systemImage: "eye.slash")
+						.padding(.horizontal, 14)
+						.padding(.vertical, 8)
+						.wasmGlassButton(corner: 16)
+				}
+				if offersReminders, _failure == nil {
+					Button(String.localized("Remind Me Later")) { dismissCard {} }
 					Button(String.localized("Ignore This Version"), role: .destructive) {
-						_manager.ignore(release.tag)
-						_close()
+						dismissCard { _manager.ignore(release.tag) }
 					}
 				}
-				.font(.wasm(.subheadline).weight(.semibold))
 			}
+			.font(.wasm(.subheadline).weight(.semibold))
+			.foregroundStyle(_watusiGreen)
 
 			if release.downloadURL != nil || release.releaseURL != nil {
 				HStack(spacing: 22) {
@@ -532,25 +737,38 @@ struct SelfUpdateSheet: View {
 
 // MARK: - Post-update card
 
-/// Same liquid-glass card, shown once on first launch after
-/// updating, with that version's What's New as feature rows.
+/// The same floating glass What's New card, shown once on
+/// first launch after updating. Continue closes it; Try It
+/// and Previous Versions navigate after it is gone.
 struct PostUpdateSheet: View {
 	let info: PostUpdateInfo
 	var onClose: (() -> Void)? = nil
 	@Environment(\.dismiss) private var dismiss
 
 	var body: some View {
-		_FloatingCard(onTapOutside: { _close() }) { containerHeight in
-			_WatusiCard(
-				title: .localized("You're on the latest version"),
-				subtitle: "WasmSign v\(info.version)",
-				notes: info.notes,
-				notesMaxHeight: 118,
-				eyebrow: String.localized("You're on the latest version"),
-				versionChip: "v\(info.version)",
-				onClose: { _close() }
-			) {
-				_WatusiGreenPill(title: .localized("Got It")) { _close() }
+		_FloatingGlassCard(onDismiss: { _close() }) { dismissCard in
+			VStack(spacing: 0) {
+				_WhatsNewPager(
+					version: info.version,
+					subtitle: String.localized("Version %@", arguments: info.version),
+					notes: info.notes
+				) { feature in
+					dismissCard { feature.destination.open() }
+				}
+				VStack(spacing: 6) {
+					_PrimaryButton(title: .localized("Continue")) {
+						dismissCard {}
+					}
+					_PreviousVersionsButton {
+						dismissCard {
+							AppNavigationManager.shared.openSettings(
+								SettingsRoute(page: .selfUpdates,
+								              focus: .localized("All Versions")))
+						}
+					}
+				}
+				.padding(.horizontal, 20)
+				.padding(.bottom, 14)
 			}
 		}
 		.onDisappear { SelfUpdateManager.shared.markPostUpdateSeen() }
@@ -636,12 +854,8 @@ struct SelfUpdateHiddenPill: View {
 				}
 				.padding(.horizontal, 15)
 				.padding(.vertical, 11)
-				.background(.ultraThinMaterial, in: Capsule())
-				.overlay(Capsule().strokeBorder(
-					LinearGradient(colors: [.white.opacity(0.7), _mintBottom.opacity(0.45)],
-					               startPoint: .topLeading, endPoint: .bottomTrailing),
-					lineWidth: 1))
-				.shadow(color: (_isFailed ? Color.red : _watusiGreen).opacity(0.35), radius: 16, y: 6)
+				.wasmGlassButton(corner: 24)
+				.shadow(color: (_isFailed ? Color.red : _watusiGreen).opacity(0.3), radius: 14, y: 6)
 			}
 			.buttonStyle(PressableStyle(scale: 0.97))
 			.accessibilityLabel(String.localized("Show update card"))
