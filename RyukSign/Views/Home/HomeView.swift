@@ -924,6 +924,7 @@ struct HomeView: View {
 		var topByCategory: [String: [Entry]] = [:]
 		var topAll: [Entry] = []
 		var top10: [Entry] = []
+		var top10Games: [Entry] = []
 		/// Catalogs these sections were built from, and the
 		/// full catalog app count (snapshot entries are only
 		/// the shelf-sized union, so the All chip needs this).
@@ -974,7 +975,7 @@ struct HomeView: View {
 		var sourceSetKey: Int?
 		/// Due swap held back while the user is scrolling;
 		/// applied by the waiter once scroll is idle.
-		var pending: (hero: [Entry], top10: [Entry])?
+		var pending: (hero: [Entry], top10: [Entry], top10Games: [Entry])?
 		var waiterRunning = false
 	}
 	private static let _heroTop10Gate = _HeroTop10Gate()
@@ -1134,6 +1135,13 @@ struct HomeView: View {
 	private var _top10: [Entry] {
 		_visible(_sections.top10.filter { _inTop10Sources($0) }, limit: 10)
 	}
+	/// Top 10 Games: the strict Arcade Games aggregate
+	/// only (hard-veto classifier in BuiltInSources, so
+	/// games only — no emulators, no apps), latest first.
+	/// Built and gated with hero/Top 10 (5-minute freeze).
+	private var _top10Games: [Entry] {
+		_visible(_sections.top10Games, limit: 10)
+	}
 	private var _topApps: [Entry] {
 		_visible(_category.flatMap { _sections.topByCategory[$0] } ?? _sections.topAll, limit: 10)
 	}
@@ -1173,47 +1181,14 @@ struct HomeView: View {
 		_heroSourcesRaw + "|" + _top10SourcesRaw
 	}
 
-	/// The stored sources feeding hero + Top 10: the union
-	/// of both chosen selections (max 3 each, matched by
-	/// the same repo id/name key the pickers store, or the
-	/// stored identifier). Either selection empty means
-	/// every source (the pickers' own meaning), so the
-	/// union is every source. A chosen selection that
-	/// matches nothing yet (catalogs still loading)
-	/// returns empty — never a fallback to unchosen
-	/// sources.
+	/// Sources the 5-minute refresh re-fetches. Arcade
+	/// Games is synthesized from every source and the
+	/// Top 10 Games row always feeds from it, so the
+	/// refresh covers every stored source; unchanged
+	/// catalogs answer 304 via ETag revalidation and
+	/// publish nothing, keeping the tick light.
 	private func _heroTop10RefreshSources() -> [AltSource] {
-		let all = Array(_sources)
-		let heroPicked = _heroPicked
-		let top10Picked = _top10Picked
-		guard !heroPicked.isEmpty, !top10Picked.isEmpty else { return all }
-		let picked = heroPicked.union(top10Picked)
-		// Arcade Games is synthesized from every source, so
-		// refreshing it means refreshing its origins: forcing
-		// only the aggregate row would rebuild it from stale
-		// catalogs and the hero games would never move.
-		if picked.contains(BuiltInSources.gamesIdentifier)
-			|| picked.contains(BuiltInSources.gamesName) {
-			return all
-		}
-		let reposByURL: [String: ASRepository] = Dictionary(
-			_sourcesVM.sources.compactMap { pair in
-				pair.key.sourceURL.map { ($0.absoluteString, pair.value) }
-			},
-			uniquingKeysWith: { first, _ in first }
-		)
-		return all.filter { alt in
-			if let identifier = alt.identifier, picked.contains(identifier) {
-				return true
-			}
-			guard let url = alt.sourceURL,
-				  let repo = reposByURL[url.absoluteString]
-			else { return false }
-			let key = [repo.id, repo.name]
-				.compactMap { $0?.trimmingCharacters(in: .whitespaces) }
-				.first { !$0.isEmpty }
-			return key.map { picked.contains($0) } ?? false
-		}
+		Array(_sources)
 	}
 
 	/// Every 5 minutes while the app is active, re-fetch
@@ -1226,8 +1201,6 @@ struct HomeView: View {
 	/// and forces one rebuild to consume it. Publishes
 	/// landing during the fetch rebuild the other shelves
 	/// and keep the frozen capture. Light by construction:
-	/// at most the 6 chosen sources are forced (none
-	/// chosen = every source, as the pickers say),
 	/// unchanged catalogs answer 304 via ETag
 	/// revalidation and publish nothing, other sources
 	/// stay stale-filtered inside reload(). The first
@@ -1552,26 +1525,44 @@ struct HomeView: View {
 			func heroCategory(_ category: String, game: Bool) -> String {
 				category.isEmpty ? (game ? "games" : "apps") : category
 			}
-			// Arcade Games hero entries, built only when the
-			// user actually chose it as a hero source (the
-			// picker stores its repo id). The aggregate is
-			// already strict-games-only and deduped to the
-			// newest copy per game by BuiltInSources, and
-			// the hero dedupe below collapses any game also
-			// carried by another chosen source to one card.
-			var arcadeHeroEntries: [Entry] = []
-			if let arcadeRepo,
-			   heroPicked.contains(BuiltInSources.gamesIdentifier)
-				|| heroPicked.contains(BuiltInSources.gamesName) {
+			// Arcade Games entries, built every rebuild:
+			// they feed Top 10 Games always, and the hero
+			// when the user chose Arcade as a hero source
+			// (the picker stores its repo id). The aggregate
+			// is already strict-games-only and deduped to
+			// the newest copy per game by BuiltInSources,
+			// with artwork merged across copies.
+			var arcadeEntries: [Entry] = []
+			if let arcadeRepo {
 				var arcadeIDCounts: [String: Int] = [:]
-				for app in arcadeRepo.apps {
+				// Light: the aggregate can hold 2,000 games
+				// but hero + Top 10 Games only ever show the
+				// latest few — date-sort the raw apps first
+				// (cheap) and build Entries (subtitle
+				// cleaning etc.) for the newest 300 only,
+				// ample headroom for hidden games.
+				func arcadeLatest(_ app: ASRepository.App) -> Date {
+					var latest = app.currentDate?.date ?? .distantPast
+					if let d = app.versionDate?.date, d > latest { latest = d }
+					if let d = app.date?.date, d > latest { latest = d }
+					for v in app.versions ?? [] {
+						if let d = v.date?.date, d > latest { latest = d }
+					}
+					return latest
+				}
+				let arcadeApps = arcadeRepo.apps
+					.map { (app: $0, date: arcadeLatest($0)) }
+					.sorted { $0.date > $1.date }
+					.prefix(300)
+				for dated in arcadeApps {
+					let app = dated.app
 					if SourceCollections.isHidden(app, in: arcadeRepo, hidden: globallyHidden) { continue }
 					let appName = app.currentName
 					let stableBase = HomeView._stableEntryID(
 						sourceKey: BuiltInSources.gamesIdentifier, app: app)
 					let stableCount = arcadeIDCounts[stableBase, default: 0]
 					arcadeIDCounts[stableBase] = stableCount + 1
-					arcadeHeroEntries.append(Entry(
+					arcadeEntries.append(Entry(
 						source: arcadeRepo, app: app,
 						sourceID: BuiltInSources.gamesIdentifier,
 						isGitHub: false,
@@ -1599,11 +1590,14 @@ struct HomeView: View {
 			// every comparison — with no hero sources chosen
 			// the candidate list is the whole catalog, so one
 			// rebuild paid ~n·log n version walks.
+			let arcadeForHero = (heroPicked.contains(BuiltInSources.gamesIdentifier)
+				|| heroPicked.contains(BuiltInSources.gamesName))
+				? arcadeEntries : []
 			let heroCandidates = (entries.filter {
 				heroPicked.isEmpty
 					|| heroPicked.contains($0.sourceKey)
 					|| ($0.sourceID.map { heroPicked.contains($0) } ?? false)
-			} + arcadeHeroEntries)
+			} + arcadeForHero)
 				.map { (entry: $0, date: HomeView._heroLatestDate($0)) }
 				.sorted {
 					if $0.date != $1.date { return $0.date > $1.date }
@@ -1618,6 +1612,25 @@ struct HomeView: View {
 				if hero.count >= 10 { break }
 			}
 			out.hero = hero
+			// Top 10 Games: latest strict Arcade games,
+			// one copy per game (bundle + normalized name),
+			// dated once before sorting like the hero.
+			// Keep 30 so hiding a game still leaves ten.
+			let gamesDated = arcadeEntries
+				.map { (entry: $0, date: HomeView._heroLatestDate($0)) }
+				.sorted {
+					if $0.date != $1.date { return $0.date > $1.date }
+					return $0.entry.id < $1.entry.id
+				}
+			var gamesSeen = Set<String>()
+			for dated in gamesDated {
+				let entry = dated.entry
+				guard gamesSeen.insert(heroKey(entry)).inserted,
+					  gamesSeen.insert("n:" + entry.normalizedName).inserted
+				else { continue }
+				out.top10Games.append(entry)
+				if out.top10Games.count >= 30 { break }
+			}
 			var seen = Set<String>()
 			for e in out.hero + byDate where e.hasScreenshots {
 				// Bundle key, not entry id: an Arcade hero game
@@ -1837,12 +1850,21 @@ struct HomeView: View {
 				}
 				.prefix(5)
 				.map { SourceRow(source: $0[0].source, sourceKey: $0[0].sourceKey, apps: Array($0.prefix(30))) }
-			// Today news, kept useful: deduped (same card from several
-			// sources shows once), one per source, no far-future dates
-			// ("in 24 years" filler), nothing stale, capped at 3.
+			// Today, kept fresh and rich: up to 7 real
+			// source-news cards (was 3), at most 2 per
+			// source so one repo can't fill the section,
+			// deduped across sources. Freshness wins: a
+			// pinned card only leads while it is recent
+			// (<=14 days); dated cards older than 60 days
+			// drop out (pinned: 90), far-future filler and
+			// ended cards never show, undated cards rank
+			// below dated ones. When news is sparse the
+			// view fills the grid with real fresh drops
+			// from `recent`, so Today always feels alive
+			// without inventing stories.
 			let newsNow = Date.now
 			var seenNews = Set<String>()
-			var newsSources = Set<String>()
+			var newsPerSource: [String: Int] = [:]
 			out.news = pairs.flatMap { pair in
 					(pair.repo.news ?? []).map { (pair.repo, $0, pair.fallbackKey) }
 				}
@@ -1850,13 +1872,21 @@ struct HomeView: View {
 					if let end = pair.1.endDate?.date, end <= newsNow { return false }
 					if let date = pair.1.date?.date {
 						if date > newsNow.addingTimeInterval(7 * 24 * 3600) { return false }
-						if date < newsNow.addingTimeInterval(-90 * 24 * 3600) { return false }
+						let maxAge: TimeInterval = pair.1.pinned ? 90 * 24 * 3600 : 60 * 24 * 3600
+						if date < newsNow.addingTimeInterval(-maxAge) { return false }
 					}
 					return true
 				}
-				.sorted {
-					if $0.1.pinned != $1.1.pinned { return $0.1.pinned }
-					return ($0.1.date?.date ?? .distantPast) > ($1.1.date?.date ?? .distantPast)
+				.sorted { a, b in
+					func rank(_ pair: (ASRepository, ASRepository.News, String)) -> (Int, Date) {
+						let date = pair.1.date?.date
+						let freshPinned = pair.1.pinned
+							&& (date.map { $0 > newsNow.addingTimeInterval(-14 * 24 * 3600) } ?? false)
+						return (freshPinned ? 0 : (date == nil ? 2 : 1), date ?? .distantPast)
+					}
+					let ra = rank(a), rb = rank(b)
+					if ra.0 != rb.0 { return ra.0 < rb.0 }
+					return ra.1 > rb.1
 				}
 				.filter { pair in
 					let key = pair.1.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -1864,9 +1894,12 @@ struct HomeView: View {
 					let sourceKey = [pair.0.id, pair.0.name]
 						.compactMap { $0?.trimmingCharacters(in: .whitespaces) }
 						.first { !$0.isEmpty } ?? pair.2
-					return seenNews.insert(key).inserted && newsSources.insert(sourceKey).inserted
+					guard seenNews.insert(key).inserted,
+						(newsPerSource[sourceKey] ?? 0) < 2 else { return false }
+					newsPerSource[sourceKey, default: 0] += 1
+					return true
 				}
-				.prefix(3).map { pair in
+				.prefix(7).map { pair in
 					(pair.0,
 					 [pair.0.id, pair.0.name]
 						.compactMap { $0?.trimmingCharacters(in: .whitespaces) }
@@ -1939,6 +1972,7 @@ struct HomeView: View {
 				&& heroGate.sourceSetKey != _sourceSetKey)
 		let displayedHero = _sections.hero
 		let displayedTop10 = _sections.top10
+		let displayedTop10Games = _sections.top10Games
 		// A swap deferred for scrolling flushes on the
 		// first rebuild after scroll idle too (the waiter
 		// normally beats it; this covers Home being
@@ -1949,18 +1983,25 @@ struct HomeView: View {
 			? nextBuilt.hero : (flushPending?.hero ?? displayedHero)
 		let newTop10 = swapAllowed || displayedTop10.isEmpty
 			? nextBuilt.top10 : (flushPending?.top10 ?? displayedTop10)
+		let newTop10Games = swapAllowed || displayedTop10Games.isEmpty
+			? nextBuilt.top10Games
+			: (flushPending?.top10Games ?? displayedTop10Games)
 		let heroChanged = newHero.map(\.id) != displayedHero.map(\.id)
 		let top10Changed = newTop10.map(\.id) != displayedTop10.map(\.id)
+		let top10GamesChanged = newTop10Games.map(\.id)
+			!= displayedTop10Games.map(\.id)
 		// A due swap landing mid-scroll waits for scroll
 		// idle: reordering the hero/Top 10 under the
 		// finger is exactly the jump being fixed. Filling
 		// an empty list never waits.
 		let deferSwap = _touch.touching
 			&& ((heroChanged && !displayedHero.isEmpty)
-				|| (top10Changed && !displayedTop10.isEmpty))
+				|| (top10Changed && !displayedTop10.isEmpty)
+				|| (top10GamesChanged && !displayedTop10Games.isEmpty))
 		let isCapture = swapAllowed
 			|| (displayedHero.isEmpty && heroChanged)
 			|| (displayedTop10.isEmpty && top10Changed)
+			|| (displayedTop10Games.isEmpty && top10GamesChanged)
 		// The clock starts only on a complete capture:
 		// first-install partial rebuilds paint
 		// progressively and may keep swapping until the
@@ -1986,13 +2027,16 @@ struct HomeView: View {
 			heroGate.userSwapDue = false
 		}
 		if deferSwap {
-			heroGate.pending = (hero: newHero, top10: newTop10)
+			heroGate.pending = (hero: newHero, top10: newTop10,
+								top10Games: newTop10Games)
 			nextBuilt.hero = displayedHero
 			nextBuilt.top10 = displayedTop10
+			nextBuilt.top10Games = displayedTop10Games
 		} else {
 			heroGate.pending = nil
 			nextBuilt.hero = newHero
 			nextBuilt.top10 = newTop10
+			nextBuilt.top10Games = newTop10Games
 		}
 		// Keep the page across rebuilds (clamped to the
 		// hero actually on screen), so a rebuild landing
@@ -2025,8 +2069,10 @@ struct HomeView: View {
 					heroGate.pending = nil
 					_sections.hero = pending.hero
 					_sections.top10 = pending.top10
+					_sections.top10Games = pending.top10Games
 					HomeView._cachedSections.hero = pending.hero
 					HomeView._cachedSections.top10 = pending.top10
+					HomeView._cachedSections.top10Games = pending.top10Games
 					_heroPage = min(
 						_heroPage, max(0, min(10, pending.hero.count) - 1))
 					_persistSectionsSnapshot()
@@ -2459,7 +2505,7 @@ struct HomeView: View {
 		case .recentlyAdded:
 			if !_recentlyAdded.isEmpty { _recentlyAddedSection }
 		case .todayNews:
-			if !_news.isEmpty { _todaySection }
+			if !_news.isEmpty || !_todayDrops.isEmpty { _todaySection }
 		case .topSources:
 			if !_topSourceRows.isEmpty { _topSourcesSection }
 		case .gitHub:
@@ -2470,6 +2516,8 @@ struct HomeView: View {
 			if !_topApps.isEmpty { _topSection }
 		case .top10:
 			if !_top10.isEmpty { _top10Section }
+		case .top10Games:
+			if !_top10Games.isEmpty { _top10GamesSection }
 		}
 	}
 
@@ -2946,6 +2994,14 @@ struct HomeView: View {
 	/// never a screenshot. No artwork in Artwork style means
 	/// the harmonious tint field alone, not a giant icon.
 	private func _heroArtworkURL(_ entry: Entry) -> URL? {
+		// Arcade Games hero pages always lead with the
+		// game's own screenshot/banner (owner's word),
+		// whichever Full Hero style is picked; the icon
+		// tile on its gradient is only the fallback when
+		// no real picture exists anywhere.
+		if entry.sourceID == BuiltInSources.gamesIdentifier {
+			return _heroArtworkCandidates(entry).first ?? entry.app.iconURL
+		}
 		switch _heroArtworkStyle {
 		case .fullArtwork:
 			return _heroArtworkCandidates(entry).first
@@ -2974,7 +3030,7 @@ struct HomeView: View {
 			AppStoreHelper.cachedBannerURL(for: $0)
 		}
 		for url in [entry.app.bannerURL, cachedBanner].compactMap({ $0 })
-			+ Array(entry.app.currentScreenshotURLs.prefix(3))
+			+ Array(entry.app.currentScreenshotURLs.prefix(6))
 			+ [entry.source.headerURL].compactMap({ $0 }) {
 			guard url.absoluteString != icon,
 				  seen.insert(url.absoluteString).inserted
@@ -3632,16 +3688,19 @@ struct HomeView: View {
 		let artwork = _heroArtworkStyle == .fullArtwork
 		// Resolve candidate URLs here (sync, main actor);
 		// only URLs/ids cross into the parallel tasks.
-		let jobs: [(artwork: URL?, bundleID: String?, icon: URL?)] =
+		// Arcade pages prewarm artwork in either style.
+		let jobs: [(artwork: URL?, bundleID: String?, icon: URL?, wantsArtwork: Bool)] =
 			entries.map { entry in
-				(artwork ? _heroArtworkCandidates(entry).first : nil,
-				 entry.app.id, entry.app.iconURL)
+				let wants = artwork
+					|| entry.sourceID == BuiltInSources.gamesIdentifier
+				return (wants ? _heroArtworkCandidates(entry).first : nil,
+					 entry.app.id, entry.app.iconURL, wants)
 			}
 		await withTaskGroup(of: Void.self) { group in
 			for job in jobs {
 				group.addTask {
 					var first = job.artwork
-					if artwork, first == nil, let bundleID = job.bundleID {
+					if job.wantsArtwork, first == nil, let bundleID = job.bundleID {
 						first = await AppStoreHelper.bannerURL(for: bundleID)
 					}
 					if let first {
@@ -3783,6 +3842,7 @@ struct HomeView: View {
 		out.gamesToTry = list(snap.gamesToTry)
 		out.topAll = list(snap.topAll)
 		out.top10 = list(snap.top10)
+		out.top10Games = list(snap.top10Games ?? [])
 		out.topByCategory = snap.topByCategory.mapValues(list)
 		out.categories = snap.categories.compactMap {
 			$0.count == 2 ? (name: $0[0], count: Int($0[1]) ?? 0) : nil
@@ -3906,6 +3966,7 @@ struct HomeView: View {
 			let games = indices(sections.gamesToTry, cap: 18)
 			let topAll = indices(sections.topAll, cap: 18)
 			let top10 = indices(sections.top10, cap: 18)
+			let top10Games = indices(sections.top10Games, cap: 18)
 			// Only the categories the chip row can select.
 			var byCategory: [String: [Int]] = [:]
 			for category in sections.categories {
@@ -3962,7 +4023,8 @@ struct HomeView: View {
 				recent: recent, topRows: rows,
 				categories: sections.categories.map { [$0.name, String($0.count)] },
 				gamesToTry: games, topByCategory: byCategory,
-				topAll: topAll, top10: top10, browseCategories: browse))
+				topAll: topAll, top10: top10, top10Games: top10Games,
+				browseCategories: browse))
 		}
 	}
 
@@ -3990,7 +4052,10 @@ struct HomeView: View {
 				// the hero shows title + description only now.
 				meta: "",
 				artworkURL: artwork?.absoluteString,
-				isIconArtwork: _heroArtworkStyle == .icons && artwork != nil,
+				isIconArtwork: artwork != nil
+					&& (artwork == entry.app.iconURL
+						|| (_heroArtworkStyle == .icons
+							&& entry.sourceID != BuiltInSources.gamesIdentifier)),
 				artworkFile: nil,
 				tintRed: Double(red), tintGreen: Double(green), tintBlue: Double(blue),
 				iconURL: entry.app.iconURL?.absoluteString,
@@ -4289,7 +4354,8 @@ struct HomeView: View {
 		// Transparent over the ONE icon-colour field (page
 		// background in Full Screen, card field in Cards):
 		// no second gradient, scrim or mask to seam against it.
-		if _heroArtworkStyle == .icons {
+		if _heroArtworkStyle == .icons,
+		   entry.sourceID != BuiltInSources.gamesIdentifier {
 			_HeroIcon(entry: entry, pageWidth: pageWidth, height: _heroHeight,
 					  fullScreen: _heroStyle != .card, landscape: _isLandscape)
 				.frame(width: pageWidth, height: _heroHeight)
@@ -4727,57 +4793,247 @@ struct HomeView: View {
 
 	// MARK: - Today (source news)
 
+	/// Real fresh drops that fill Today when source news
+	/// is sparse: newest catalog entries from the last
+	/// 7 days (already built + snapshot-persisted in
+	/// `recent`, so this is a cheap filter, no rescan),
+	/// one copy per app, hidden apps/sources excluded.
+	private var _todayDrops: [Entry] {
+		let cutoff = Date.now.addingTimeInterval(-7 * 24 * 3600)
+		var seen = Set<String>()
+		return _visible(_sections.recent).filter { entry in
+			entry.date > cutoff && entry.date <= Date.now.addingTimeInterval(24 * 3600)
+				&& seen.insert(entry.normalizedName).inserted
+		}
+	}
+
 	private var _todaySection: some View {
-		_shelf(
+		let news = _news
+		let drops = Array(_todayDrops.prefix(max(0, 7 - news.count)))
+		let total = news.count + drops.count
+		let newest = news.compactMap { $0.item.date?.date }.max()
+		let subtitle: String = {
+			var parts = ["\(total) " + String.localized(total == 1 ? "fresh story" : "fresh stories")]
+			if let newest {
+				parts.append(String.localized("updated")
+					+ " " + newest.formatted(.relative(presentation: .named)))
+			}
+			return parts.joined(separator: " · ")
+		}()
+		return _shelf(
 			HomeSectionID.todayNews.title,
-			subtitle: .localized("From your sources"),
+			subtitle: subtitle,
 			section: .todayNews
 		) {
-			LazyVStack(spacing: 14) {
-				ForEach(Array(_news.enumerated()), id: \.offset) { _, pair in
-					_todayCard(source: pair.source, item: pair.item)
+			VStack(spacing: 14) {
+				if let lead = news.first {
+					_todayCard(source: lead.source, item: lead.item)
+				}
+				let compactNews = Array(news.dropFirst())
+				if !compactNews.isEmpty || !drops.isEmpty {
+					LazyVGrid(
+						columns: [GridItem(.flexible(), spacing: 14),
+								  GridItem(.flexible(), spacing: 14)],
+						alignment: .leading, spacing: 14
+					) {
+						ForEach(Array(compactNews.enumerated()), id: \.offset) { _, pair in
+							_todayCompactCard(source: pair.source, item: pair.item)
+						}
+						ForEach(drops) { entry in
+							_todayDropCard(entry)
+						}
+					}
 				}
 			}
+		}
+	}
+
+	/// Shared Today-card app resolution (memoized): exact
+	/// appID, then case-insensitive ID, then the news
+	/// title naming the app. Tapping always opens the
+	/// app page inside WasmSign, never a browser/store.
+	private func _todayLinked(source: ASRepository,
+							  item: ASRepository.News)
+		-> (app: ASRepository.App?, source: ASRepository, entry: Entry?) {
+		let linkKey = "\(item.title)|\(item.appID ?? "")|\(source.name ?? "")|\(_lastBuiltRevision)|\(_entries.count)"
+		if let cached = _todayLinkCache.values[linkKey] {
+			return (cached.app, cached.entry?.source ?? source, cached.entry)
+		}
+		let ownApp = item.appID.flatMap { id in
+			source.apps.first { $0.id == id }
+				?? source.apps.first { $0.id?.lowercased() == id?.lowercased() }
+		} ?? source.apps.first {
+			!$0.currentName.isEmpty
+				&& item.title.localizedCaseInsensitiveContains($0.currentName)
+		}
+		let linkedEntry = ownApp == nil ? _entries.first { entry in
+			if let id = item.appID, let appID = entry.app.id,
+			   appID.lowercased() == id?.lowercased() { return true }
+			return !entry.name.isEmpty
+				&& item.title.localizedCaseInsensitiveContains(entry.name)
+		} : nil
+		if _todayLinkCache.values.count > 64 { _todayLinkCache.values.removeAll() }
+		_todayLinkCache.values[linkKey] = (ownApp, linkedEntry)
+		return (ownApp ?? linkedEntry?.app, linkedEntry?.source ?? source, linkedEntry)
+	}
+
+	private func _todayBadge(_ item: ASRepository.News) -> String {
+		if item.pinned { return String.localized("PINNED") }
+		if let date = item.date?.date,
+		   date > Date.now.addingTimeInterval(-24 * 3600) {
+			return String.localized("NEW TODAY")
+		}
+		return String.localized("HAPPENING NOW")
+	}
+
+	/// Compact Today card for the 2-column grid under the
+	/// lead story: artwork, source + relative date, title,
+	/// caption, then the linked app row with GET.
+	@ViewBuilder
+	private func _todayCompactCard(source: ASRepository,
+								   item: ASRepository.News) -> some View {
+		let base = Color(red: 0.05, green: 0.12, blue: 0.22)
+		let linked = _todayLinked(source: source, item: item)
+		let artwork = item.allImageURLs.first
+			?? linked.app?.bannerURL
+			?? linked.app?.screenshotURLs?.first
+		let card = VStack(alignment: .leading, spacing: 0) {
+			ZStack(alignment: .topLeading) {
+				Color.clear.frame(height: 88).overlay {
+					if let artwork {
+						LazyImage(url: artwork) { state in
+							if let img = state.image { img.resizable().scaledToFill() }
+							else { LinearGradient(colors: [.blue, .purple], startPoint: .topLeading, endPoint: .bottomTrailing) }
+						}.processors([.resize(width: 480)])
+					} else {
+						LinearGradient(colors: [.blue, .purple], startPoint: .topLeading, endPoint: .bottomTrailing)
+					}
+				}.clipped()
+				Text(verbatim: _todayBadge(item))
+					.font(.wasm(size: 10, weight: .bold)).foregroundStyle(.white)
+					.padding(.horizontal, 10).padding(.vertical, 5)
+					.background(base.opacity(0.92),
+						in: UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 0, bottomTrailingRadius: 12, topTrailingRadius: 0, style: .continuous))
+			}
+			VStack(alignment: .leading, spacing: 4) {
+				Text([(source.name ?? "").uppercased(),
+					  item.date?.date.formatted(.relative(presentation: .named)) ?? ""]
+					.filter { !$0.isEmpty }.joined(separator: " · "))
+					.font(.wasm(size: 10, weight: .bold))
+					.foregroundStyle(.white.opacity(0.65)).lineLimit(1)
+				Text(item.title)
+					.font(.wasm(size: 16, weight: .bold)).foregroundStyle(.white)
+					.lineLimit(2).minimumScaleFactor(0.75)
+					.fixedSize(horizontal: false, vertical: true)
+				if !item.caption.isEmpty {
+					Text(item.caption).font(.wasm(size: 12))
+						.foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+				}
+				Spacer(minLength: 6)
+				HStack(spacing: 8) {
+					HomeAppIcon(url: linked.app?.iconURL ?? source.iconURL, size: 34)
+					Text(linked.app?.currentName ?? source.name ?? "")
+						.font(.wasm(size: 13, weight: .semibold))
+						.foregroundStyle(.white).lineLimit(1)
+					Spacer(minLength: 4)
+					if let app = linked.app {
+						HomeGetButton(app: app, source: linked.source,
+									  sourceID: linked.entry?.sourceID,
+									  style: .onImage, compact: true)
+					}
+				}
+			}
+			.padding(14)
+			.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+			.background(base)
+		}
+		.frame(height: 268)
+		.clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+		if let app = linked.app {
+			card.background {
+				NavigationLink { SourceAppsDetailView(source: linked.source, app: app) } label: { Color.clear }
+					.buttonStyle(.plain)
+			}
+		} else {
+			card.background {
+				NavigationLink { SourceNewsCardInfoView(new: item) } label: { Color.clear }
+					.buttonStyle(.plain)
+			}
+		}
+	}
+
+	/// Fresh-drop filler card: a real newest catalog entry
+	/// (last 7 days) in the same compact shape, so Today
+	/// stays full and current even when sources post no
+	/// news. Artwork is the app's own banner/screenshot.
+	private func _todayDropCard(_ entry: Entry) -> some View {
+		let base = Color(red: 0.05, green: 0.12, blue: 0.22)
+		let artwork = entry.app.bannerURL ?? entry.app.screenshotURLs?.first
+		let card = VStack(alignment: .leading, spacing: 0) {
+			ZStack(alignment: .topLeading) {
+				Color.clear.frame(height: 88).overlay {
+					if let artwork {
+						LazyImage(url: artwork) { state in
+							if let img = state.image { img.resizable().scaledToFill() }
+							else { LinearGradient(colors: [.teal, .blue], startPoint: .topLeading, endPoint: .bottomTrailing) }
+						}.processors([.resize(width: 480)])
+					} else {
+						LinearGradient(colors: [.teal, .blue], startPoint: .topLeading, endPoint: .bottomTrailing)
+					}
+				}.clipped()
+				Text(verbatim: String.localized("JUST DROPPED"))
+					.font(.wasm(size: 10, weight: .bold)).foregroundStyle(.white)
+					.padding(.horizontal, 10).padding(.vertical, 5)
+					.background(base.opacity(0.92),
+						in: UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 0, bottomTrailingRadius: 12, topTrailingRadius: 0, style: .continuous))
+			}
+			VStack(alignment: .leading, spacing: 4) {
+				Text([(entry.source.name ?? "").uppercased(),
+					  entry.dateText ?? ""]
+					.filter { !$0.isEmpty }.joined(separator: " · "))
+					.font(.wasm(size: 10, weight: .bold))
+					.foregroundStyle(.white.opacity(0.65)).lineLimit(1)
+				Text(entry.name)
+					.font(.wasm(size: 16, weight: .bold)).foregroundStyle(.white)
+					.lineLimit(2).minimumScaleFactor(0.75)
+					.fixedSize(horizontal: false, vertical: true)
+				if !entry.subtitle.isEmpty {
+					Text(entry.subtitle).font(.wasm(size: 12))
+						.foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+				}
+				Spacer(minLength: 6)
+				HStack(spacing: 8) {
+					HomeAppIcon(url: entry.app.iconURL, size: 34)
+					Text(entry.version.map { "v\($0)" } ?? "")
+						.font(.wasm(size: 13, weight: .semibold))
+						.foregroundStyle(.white.opacity(0.85)).lineLimit(1)
+					Spacer(minLength: 4)
+					_getButton(entry, style: .onImage)
+				}
+			}
+			.padding(14)
+			.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+			.background(base)
+		}
+		.frame(height: 268)
+		.clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+		return card.background {
+			NavigationLink { SourceAppsDetailView(source: entry.source, app: entry.app) } label: { Color.clear }
+				.buttonStyle(.plain)
 		}
 	}
 
 	@ViewBuilder
 	private func _todayCard(source: ASRepository, item: ASRepository.News) -> some View {
 		let base = Color(red: 0.05, green: 0.12, blue: 0.22)
-		// Resolve the card's app inside this source: exact
-		// appID, then case-insensitive ID, then the news
-		// title naming the app. Tapping always opens the
-		// app page inside WasmSign, never a browser/store.
-		let linkKey = "\(item.title)|\(item.appID ?? "")|\(source.name ?? "")|\(_lastBuiltRevision)|\(_entries.count)"
-		let cachedLink = _todayLinkCache.values[linkKey]
-		let link: (app: ASRepository.App?, entry: Entry?) = { [self] in var ownApp: ASRepository.App?
-		var linkedEntry: Entry?
-		if let cachedLink {
-			ownApp = cachedLink.app
-			linkedEntry = cachedLink.entry
-		} else {
-			ownApp = item.appID.flatMap { id in
-				source.apps.first { $0.id == id }
-					?? source.apps.first { $0.id?.lowercased() == id?.lowercased() }
-			} ?? source.apps.first {
-				!$0.currentName.isEmpty
-					&& item.title.localizedCaseInsensitiveContains($0.currentName)
-			}
-			linkedEntry = ownApp == nil ? _entries.first { entry in
-				if let id = item.appID, let appID = entry.app.id,
-				   appID.lowercased() == id?.lowercased() { return true }
-				return !entry.name.isEmpty
-					&& item.title.localizedCaseInsensitiveContains(entry.name)
-			} : nil
-			if _todayLinkCache.values.count > 64 { _todayLinkCache.values.removeAll() }
-			_todayLinkCache.values[linkKey] = (ownApp, linkedEntry) }; return (ownApp, linkedEntry) }(); let ownApp = link.app; let linkedEntry = link.entry; if false {
-		}
-		let linkedApp = ownApp ?? linkedEntry?.app
-		let linkedSource = linkedEntry?.source ?? source
+		let linked = _todayLinked(source: source, item: item)
+		let linkedApp = linked.app
+		let linkedSource = linked.source
+		let linkedEntry = linked.entry
 		let card = ZStack(alignment: .topLeading) {
 			VStack(spacing: 0) {
 				ZStack(alignment: .bottomLeading) {
-					if let image = item.allImageURLs.first {
+					if let image = item.allImageURLs.first ?? linkedApp?.bannerURL ?? linkedApp?.screenshotURLs?.first {
 						Color.clear.frame(height: 220).overlay {
 							LazyImage(url: image) { state in
 								if let img = state.image { img.resizable().scaledToFill() }
@@ -4812,7 +5068,7 @@ struct HomeView: View {
 				}
 				.padding(20).background(base)
 			}
-			Text(verbatim: item.pinned ? String.localized("PINNED") : String.localized("HAPPENING NOW"))
+			Text(verbatim: _todayBadge(item))
 				.font(.wasm(.caption).weight(.bold)).foregroundStyle(.white)
 				.padding(.horizontal, 14).padding(.vertical, 8)
 				.background(base, in: UnevenRoundedRectangle(topLeadingRadius: 24, bottomLeadingRadius: 0, bottomTrailingRadius: 16, topTrailingRadius: 0, style: .continuous))
@@ -4865,6 +5121,31 @@ struct HomeView: View {
 		}
 	}
 
+	/// Top 10 Games, directly under Top 10 Apps: same
+	/// poster/rank/GET cards, latest strict Arcade games.
+	private var _top10GamesSection: some View {
+		_shelf(
+			HomeSectionID.top10Games.title,
+			subtitle: .localized("Latest games from Arcade Games"),
+			section: .top10Games,
+			seeAll: { AnyView(_seeAllPage(
+				title: HomeSectionID.top10Games.title,
+				entries: _visible(_sections.top10Games, limit: 30),
+				ranked: true)) }
+		) {
+			ScrollView(.horizontal, showsIndicators: false) {
+				LazyHStack(alignment: .top, spacing: 14) {
+					ForEach(Array(_top10Games.enumerated()), id: \.element.id) { index, entry in
+						_top10Card(entry, rank: index + 1)
+					}
+				}
+				.padding(.horizontal, 20)
+				.padding(.vertical, 8)
+			}
+			.padding(.horizontal, -20)
+		}
+	}
+
 	private func _top10Card(_ entry: Entry, rank: Int) -> some View {
 		let colors = _Top10Poster.gradientColors(for: entry)
 		// Approved style: huge outlined rank behind the
@@ -4886,12 +5167,27 @@ struct HomeView: View {
 		.accessibilityLabel("\(rank). \(entry.name)")
 	}
 
+	private func _top10PosterMeta(_ entry: Entry) -> String {
+		let genre = entry.app.category?
+			.trimmingCharacters(in: .whitespacesAndNewlines)
+		let left = (genre?.isEmpty == false) ? genre!.capitalized : "App"
+		if entry.date != .distantPast {
+			let year = Calendar.current.component(.year, from: entry.date)
+			if year >= 2000 { return "\(left) | \(year)" }
+		}
+		if let version = entry.version, !version.isEmpty {
+			return "\(left) | v\(version)"
+		}
+		return left
+	}
+
 	private func _top10PosterCard(_ entry: Entry,
 								  colors: [Color]) -> some View {
-		ZStack(alignment: .bottomLeading) {
-			// App-colour gradient is the card itself: artwork
-			// sits on it, the info block melts into it, and a
-			// missing/failed poster still leaves a rich card.
+		// Exact reference poster shape: full-bleed artwork,
+		// category sash flush with the top-centre edge, deep
+		// bottom gradient carrying centred title/meta, then
+		// GET. Rank remains outside/behind, separated.
+		ZStack(alignment: .bottom) {
 			LinearGradient(colors: colors,
 						   startPoint: .topLeading,
 						   endPoint: .bottomTrailing)
@@ -4901,60 +5197,62 @@ struct HomeView: View {
 				_Top10Poster(entry: entry)
 			}
 			.buttonStyle(PressableStyle(scale: 0.97))
-			.frame(maxWidth: .infinity, maxHeight: .infinity,
-				   alignment: .top)
-			// Melt artwork into the gradient info block.
+			.frame(width: 140, height: 252)
+			// Reference bottom melt: transparent through the
+			// artwork, then a deep app-colour/black floor.
 			LinearGradient(
-				colors: [.clear, colors[1].opacity(0.55), colors[1]],
-				startPoint: .center, endPoint: .bottom)
-			.frame(height: 150)
+				colors: [.clear, colors[1].opacity(0.38),
+						 colors[1].opacity(0.92), .black.opacity(0.88)],
+				startPoint: .top, endPoint: .bottom)
+			.frame(height: 158)
 			.frame(maxHeight: .infinity, alignment: .bottom)
 			.allowsHitTesting(false)
-			// Info block: icon + complete two-line title,
-			// meta, GET — all inside the poster card.
-			VStack(alignment: .leading, spacing: 7) {
+			VStack(alignment: .center, spacing: 5) {
 				NavigationLink {
 					SourceAppsDetailView(source: entry.source, app: entry.app)
 				} label: {
-				HStack(alignment: .top, spacing: 9) {
-					HomeAppIcon(url: entry.app.iconURL, size: 32)
-						.overlay(RoundedRectangle(cornerRadius: 10,
-												  style: .continuous)
-							.strokeBorder(.white.opacity(0.35),
-										  lineWidth: 0.7))
-					VStack(alignment: .leading, spacing: 2) {
-						Text(entry.name)
-							.font(.wasm(
-								size: entry.name.count <= 26 ? 15
-									: entry.name.count <= 44 ? 13 : 12,
-								weight: .bold))
-							.foregroundStyle(.white)
-							.lineLimit(3).lineSpacing(-1)
-							.minimumScaleFactor(0.55)
-							.fixedSize(horizontal: false, vertical: true)
-							.multilineTextAlignment(.leading)
-							.frame(minHeight: 34, alignment: .topLeading)
-						Text(_rowMeta(entry))
-							.font(.wasm(.caption))
-							.foregroundStyle(.white.opacity(0.78))
-							.lineLimit(2)
-							.minimumScaleFactor(0.8)
-							.fixedSize(horizontal: false, vertical: true)
+					VStack(alignment: .center, spacing: 4) {
+						HStack(alignment: .center, spacing: 7) {
+							HomeAppIcon(url: entry.app.iconURL, size: 28)
+								.overlay(RoundedRectangle(cornerRadius: 8,
+														  style: .continuous)
+									.strokeBorder(.white.opacity(0.38),
+												  lineWidth: 0.7))
+							Text(entry.name)
+								.font(.wasm(
+									size: entry.name.count <= 18 ? 17
+										: entry.name.count <= 34 ? 14 : 12,
+									weight: .bold).italic())
+								.foregroundStyle(.white)
+								.shadow(color: .black.opacity(0.45),
+										radius: 3, y: 1)
+								.lineLimit(2).lineSpacing(-2)
+								.minimumScaleFactor(0.62)
+								.multilineTextAlignment(.center)
+								.fixedSize(horizontal: false, vertical: true)
+						}
+						.frame(maxWidth: .infinity, alignment: .center)
+						Text(_top10PosterMeta(entry))
+							.font(.wasm(size: 12, weight: .semibold))
+							.foregroundStyle(.white.opacity(0.94))
+							.lineLimit(1)
+							.minimumScaleFactor(0.68)
+							.multilineTextAlignment(.center)
+							.frame(maxWidth: .infinity, alignment: .center)
 					}
-					.frame(maxWidth: .infinity, alignment: .leading)
-				}
-				.contentShape(Rectangle())
+					.contentShape(Rectangle())
 				}
 				.buttonStyle(.plain)
 				_getButton(entry, style: .onImage)
-					.frame(maxWidth: .infinity, alignment: .leading)
+					.frame(maxWidth: .infinity, alignment: .center)
 			}
-			.padding(12)
+			.padding(.horizontal, 10)
+			.padding(.bottom, 10)
 		}
 		.frame(width: 140, height: 252)
-		.clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-		.overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
-			.strokeBorder(.white.opacity(0.16), lineWidth: 0.7))
+		.clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+		.overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+			.strokeBorder(.white.opacity(0.18), lineWidth: 0.7))
 	}
 
 	// MARK: - Browse Categories (AresSign tiles)
@@ -6303,7 +6601,13 @@ private struct _HeroWholeImage: View {
 		// Cards and Full Screen alike — never a raw
 		// full-height rectangle running under the title.
 		// Aspect-fit, no crop, never upscaled past native.
-		let zoneHeight = landscape ? height * 0.84 : min(height * 0.34, 120)
+		// Portrait game screenshots get a taller zone
+		// (aspect-fit, whole, never cropped/upscaled):
+		// in the old 120pt cap a 0.46-aspect shot was a
+		// 55pt sliver. Banners keep the calmer cap.
+		let zoneHeight = landscape ? height * 0.84
+			: (aspect < 0.75 ? min(height * 0.42, 210)
+				: min(height * 0.34, 140))
 		let zoneWidth = landscape ? pageWidth * 0.36 : pageWidth - 64
 		let width = max(1, min(zoneWidth, zoneHeight * aspect, nativeW / scale))
 		let displayHeight = max(1, min(zoneHeight, width / max(aspect, 0.01),
@@ -6479,6 +6783,26 @@ private struct _HeroArtworkImage: View {
 			_isIconLike = false
 			_imageKey = _key
 			return
+		}
+		// Still only an icon tile / letter: the game's
+		// real App Store screenshots (cached 7 days by
+		// AppStoreHelper) become the hero picture —
+		// sources for games routinely ship none.
+		if (_image == nil || _imageKey != _key || _isIconLike),
+		   let bundleID, !bundleID.isEmpty {
+			for shot in await AppStoreHelper.screenshots(for: bundleID).prefix(3)
+			where !queue.contains(where: { $0.url == shot }) {
+				guard !Task.isCancelled else { return }
+				if let image = try? await ImagePipeline.shared.image(
+					for: ImageRequest(url: shot,
+						processors: [.resize(width: 1200)])),
+				   !Self.isIconLike(image) {
+					_image = image
+					_isIconLike = false
+					_imageKey = _key
+					return
+				}
+			}
 		}
 		// Every candidate and the source icon failed (or
 		// none existed): the real App Store icon for the
@@ -7240,28 +7564,34 @@ private struct _Top10Poster: View {
 		}
 		.frame(width: 140, height: 252)
 		.clipped()
-		// Badge pinned as an overlay on the poster's own
-		// frame: as a ZStack child its 140pt frame was
-		// centred inside whatever larger size the poster
-		// image proposed, so the outer clip cut the
-		// badge's trailing edge (the clipped
-		// "Entertainment" badge). Same place, same size.
-		.overlay(alignment: .topTrailing) {
+		// Reference sash: category pill centred and flush
+		// with the poster's top edge, square top corners,
+		// rounded lower corners, inside the poster clip.
+		.overlay(alignment: .top) {
 			if let category = entry.app.category?
-				.trimmingCharacters(in: .whitespaces),
+				.trimmingCharacters(in: .whitespacesAndNewlines),
 			   !category.isEmpty {
 				Text(category.capitalized)
-					.font(.wasm(.caption2).weight(.bold))
-					.minimumScaleFactor(0.5)
+					.font(.wasm(size: 11, weight: .semibold))
+					.minimumScaleFactor(0.62)
 					.foregroundStyle(.white)
-					.lineLimit(2)
+					.lineLimit(1)
 					.truncationMode(.tail)
 					.multilineTextAlignment(.center)
-					.fixedSize(horizontal: false, vertical: true)
-					.padding(.horizontal, 8).padding(.vertical, 4)
-					.background(.black.opacity(0.42), in: Capsule())
-					.frame(maxWidth: 120, alignment: .trailing)
-					.padding(.top, 10).padding(.trailing, 10)
+					.padding(.horizontal, 12)
+					.frame(minWidth: 76, maxWidth: 118, minHeight: 25)
+					.background(
+						Color.black.opacity(0.58),
+						in: UnevenRoundedRectangle(
+							topLeadingRadius: 0, bottomLeadingRadius: 10,
+							bottomTrailingRadius: 10, topTrailingRadius: 0,
+							style: .continuous))
+					.overlay(
+						UnevenRoundedRectangle(
+							topLeadingRadius: 0, bottomLeadingRadius: 10,
+							bottomTrailingRadius: 10, topTrailingRadius: 0,
+							style: .continuous)
+						.strokeBorder(.white.opacity(0.14), lineWidth: 0.6))
 					.allowsHitTesting(false)
 			}
 		}

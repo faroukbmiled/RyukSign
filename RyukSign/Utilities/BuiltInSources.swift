@@ -148,9 +148,25 @@ enum BuiltInSources {
 					              skipIdentityVeto: true)
 				else { continue }
 				if let existing = best[key] {
-					if _isNewerCopy(app, than: existing.app) {
-						best[key] = _GamesEntry(app: app, fromGamesSource: fromGamesSource)
+					// Newest copy wins for version/download, but
+					// artwork merges across copies: the newest
+					// listing often ships no banner/screenshots
+					// while another source's copy has the game's
+					// real picture — losing it left the hero on
+					// a bare icon/letter.
+					var winner = _isNewerCopy(app, than: existing.app)
+						? app : existing.app
+					let donor = _isNewerCopy(app, than: existing.app)
+						? existing.app : app
+					if winner.bannerURL == nil { winner.bannerURL = donor.bannerURL }
+					if winner.currentScreenshotURLs.isEmpty {
+						winner.screenshotURLs = donor.currentScreenshotURLs
+						winner.screenshots = donor.screenshots
 					}
+					if winner.tintColor == nil { winner.tintColor = donor.tintColor }
+					best[key] = _GamesEntry(
+						app: winner,
+						fromGamesSource: existing.fromGamesSource || fromGamesSource)
 				} else {
 					best[key] = _GamesEntry(app: app, fromGamesSource: fromGamesSource)
 				}
@@ -291,7 +307,7 @@ enum BuiltInSources {
 			if let banner = app.bannerURL { dict["bannerURL"] = banner.absoluteString }
 			let shots = app.currentScreenshotURLs
 			if !shots.isEmpty {
-				dict["screenshotURLs"] = shots.map(\.absoluteString)
+				dict["screenshotURLs"] = Array(shots.prefix(6)).map(\.absoluteString)
 			}
 			if let versions = app.versions, !versions.isEmpty {
 				dict["versions"] = versions.compactMap { version -> [String: Any]? in

@@ -212,13 +212,14 @@ extension SettingsView {
     }
 
 
-    static let defaultSectionIDs = ["general", "certificates", "signing", "sourcesUpdates", "files", "data", "about"]
+    static let defaultSectionIDs = ["general", "certificates", "signing", "tools", "sourcesUpdates", "files", "data", "about"]
 
     static func sectionTitle(_ id: String) -> String {
         switch id {
         case "general": return String.localized("General")
         case "certificates": return String.localized("Certificates")
         case "signing": return String.localized("Signing")
+        case "tools": return String.localized("Tools")
         case "sourcesUpdates": return String.localized("Sources & Updates")
         case "files": return String.localized("Files")
         case "data": return String.localized("Data")
@@ -282,8 +283,12 @@ extension SettingsView {
         NBSection(String.localized("Signing")) {
             _link(.signingOptions)
             _link(.tweaks)
-            _link(.converter)
             _link(.installation)
+        }
+        case "tools":
+        NBSection(String.localized("Tools")) {
+            _link(.converter)
+            _link(.repoMaker)
         }
         case "sourcesUpdates":
         NBSection(String.localized("Sources & Updates")) {
