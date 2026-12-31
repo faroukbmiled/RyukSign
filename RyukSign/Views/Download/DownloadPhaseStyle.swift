@@ -95,6 +95,7 @@ struct DownloadPhaseRing: View {
 	var isWaiting = false
 	var size: CGFloat = 28
 	var lineWidth: CGFloat = 3
+	var trackOpacity: Double = 0.18
 
 	@Environment(\.accessibilityReduceMotion) private var _reducesMotion
 
@@ -102,7 +103,7 @@ struct DownloadPhaseRing: View {
 
 	var body: some View {
 		ZStack {
-			Circle().stroke(tint.opacity(0.18), lineWidth: lineWidth)
+			Circle().stroke(tint.opacity(trackOpacity), lineWidth: lineWidth)
 			if isWaiting, !_reducesMotion {
 				TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
 					Circle()
