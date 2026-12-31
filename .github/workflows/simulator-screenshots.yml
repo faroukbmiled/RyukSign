@@ -164,6 +164,16 @@ jobs:
           # Keep the first hero still while capturing.
           xcrun simctl spawn "$UDID" defaults write "$BUNDLE_ID" \
             wasm.hero.autoAdvanceInterval -int 0
+          # Pin hero/Top 10 to the seeded artwork sources below
+          # (sourceKey = repository identifier), so the built-in
+          # TryBox icon-on-colour card cannot win the hero and
+          # the posters carry real screenshot artwork.
+          for key in wasm.hero.sources wasm.top10.sources \
+                     wasm.top10Games.sources; do
+            xcrun simctl spawn "$UDID" defaults write "$BUNDLE_ID" \
+              "$key" -string \
+              "com.rileytestut.AltStore,dev.crystall1ne.alt,eu.pokemmo.altstore"
+          done
 
           # Notifications: simctl privacy has no notifications
           # service, and DownloadManager requests authorization on
@@ -263,6 +273,24 @@ jobs:
               RyukSign.home.hiddenSections -array "${hidden[@]}"
           }
 
+          # Seed real artwork sources (all already in the app's
+          # recommended list, verified live with screenshots on
+          # every app): AltStore (apps + Delta), crystall1ne
+          # (games), PokeMMO (game). feather://source/<url> is
+          # the app's own add-source deep link; first launch
+          # first so the handler is registered, then one openurl
+          # per source with time to fetch + cache each catalog.
+          xcrun simctl launch "$UDID" "$BUNDLE_ID"
+          sleep 10
+          for src in "https://apps.altstore.io" \
+                     "https://alt.crystall1ne.dev" \
+                     "https://pokemmo.com/altstore"; do
+            xcrun simctl openurl "$UDID" "feather://source/$src" || true
+            sleep 8
+          done
+          # Catalogs + artwork settle before the first capture.
+          sleep "$SETTLE"
+
           mkdir -p screenshots
           capture() {
             # $1 appearance, $2 shot name, $3 visible sections, $4 wait
@@ -280,7 +308,8 @@ jobs:
           capture_mode() {
             local mode="$1" first_wait="$2"
             capture "$mode" home-hero "featured" "$first_wait"
-            capture "$mode" top10-posters "top10 top10Games" 8
+            capture "$mode" top10-posters "top10" 8
+            capture "$mode" top10-games "top10Games" 8
           }
           case "$APPEARANCE" in
             light) capture_mode light "$SETTLE" ;;
