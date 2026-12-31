@@ -46,7 +46,7 @@ name: Simulator screenshots
       settle_seconds:
         description: 'Seconds to wait after launch before each screenshot'
         type: string
-        default: '12'
+        default: '25'
 
 concurrency:
   group: simulator-screenshots-${{ github.ref }}
@@ -96,6 +96,10 @@ jobs:
       - name: Build for iOS Simulator (unsigned)
         run: |
           set -o pipefail
+          ARCH_ARGS=()
+          if [ "$(uname -m)" = "arm64" ]; then
+            ARCH_ARGS=(ARCHS=arm64 ONLY_ACTIVE_ARCH=YES)
+          fi
           xcodebuild \
             -project RyukSign.xcodeproj \
             -scheme RyukSign \
@@ -105,6 +109,7 @@ jobs:
             -derivedDataPath .build-sim \
             -skipPackagePluginValidation \
             CODE_SIGNING_ALLOWED=NO \
+            "${ARCH_ARGS[@]}" \
             build 2>&1 | tee build.log | tail -50
 
       - name: Boot simulator, install, launch, screenshot
@@ -146,26 +151,141 @@ jobs:
 
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b
-          # Clean status bar for presentable screenshots.
+          xcrun simctl install "$UDID" "$APP"
+
+          # --- Seed first-launch state (no UI tapping on a runner) ---
+          # Launch tab: TabBarPreferences defaults to Library; the
+          # stored JSON (Feather.tabBarPreferences) is the only way
+          # to land on Home -- there is no ryuksign://home route.
+          TAB_JSON='{"order":["home","search","sources","library","tweaks","files","downloads","settings"],"hidden":["search","files","downloads","settings"],"defaultLaunch":"home","showsNames":true,"shrinksWhileScrolling":false,"shrinked":true,"shrinkedSeparateTab":"search"}'
+          TAB_HEX=$(printf '%s' "$TAB_JSON" | xxd -p -c 1000000)
+          xcrun simctl spawn "$UDID" defaults write "$BUNDLE_ID" \
+            Feather.tabBarPreferences -data "$TAB_HEX"
+          # Keep the first hero still while capturing.
+          xcrun simctl spawn "$UDID" defaults write "$BUNDLE_ID" \
+            wasm.hero.autoAdvanceInterval -int 0
+
+          # Notifications: simctl privacy has no notifications
+          # service, and DownloadManager requests authorization on
+          # first launch, so pre-grant by writing the app's
+          # BBSectionInfo entry (authorizationStatus 2) into
+          # SpringBoard's VersionedSectionInfo.plist, the same
+          # mechanism Detox/applesimutils uses, then restart
+          # SpringBoard so it re-reads it before first launch.
+          python3 - "$UDID" "$BUNDLE_ID" <<'PY'
+          import os, plistlib, sys
+          udid, bundle = sys.argv[1], sys.argv[2]
+          uid = plistlib.UID
+          blob = plistlib.dumps({
+              "$archiver": "NSKeyedArchiver",
+              "$version": 100000,
+              "$top": {"root": uid(1)},
+              "$objects": [
+                  "$null",
+                  {"$class": uid(7), "appName": uid(5),
+                   "dataProviderIDs": uid(0), "displayName": uid(0),
+                   "factorySectionID": uid(0), "hideWeeApp": False,
+                   "icon": uid(0), "isAppClip": False,
+                   "isModificationAllowed": False, "isRestricted": False,
+                   "managedSectionInfoSettings": uid(0),
+                   "pathToWeeAppPluginBundle": uid(0),
+                   "sectionCategory": 0, "sectionID": uid(2),
+                   "sectionInfoSettings": uid(3), "sectionType": 0,
+                   "subsectionID": uid(0), "subsectionPriority": 0,
+                   "subsections": uid(0), "suppressFromSettings": False,
+                   "suppressedSettings": 0, "version": uid(6)},
+                  bundle,
+                  {"$class": uid(4), "alertType": 1,
+                   "authorizationExpirationDate": uid(0),
+                   "authorizationStatus": 2, "bulletinGroupingSetting": 0,
+                   "carPlaySetting": 0, "contentPreviewSetting": 0,
+                   "criticalAlertSetting": 0,
+                   "lastUserGrantedAuthorizationDate": uid(0),
+                   "lockScreenSetting": 2, "notificationCenterSetting": 2,
+                   "pushSettings": 63, "showsCustomSettingsLink": False,
+                   "showsInLockScreen": True,
+                   "showsInNotificationCenter": True,
+                   "showsOnExternalDevices": True,
+                   "spokenNotificationSetting": 0},
+                  {"$classes": ["BBSectionInfoSettings", "NSObject"],
+                   "$classname": "BBSectionInfoSettings"},
+                  "WasmSign",
+                  0,
+                  {"$classes": ["BBSectionInfo", "NSObject"],
+                   "$classname": "BBSectionInfo"},
+              ],
+          }, fmt=plistlib.FMT_BINARY)
+          path = os.path.expanduser(
+              "~/Library/Developer/CoreSimulator/Devices/%s/data"
+              "/Library/BulletinBoard/VersionedSectionInfo.plist" % udid)
+          os.makedirs(os.path.dirname(path), exist_ok=True)
+          outer = {}
+          if os.path.exists(path):
+              try:
+                  with open(path, "rb") as f:
+                      outer = plistlib.load(f)
+              except Exception:
+                  outer = {}
+          outer.setdefault("sectionInfo", {})[bundle] = blob
+          with open(path, "wb") as f:
+              plistlib.dump(outer, f, fmt=plistlib.FMT_BINARY)
+          print("notifications pre-granted:", path)
+          PY
+          xcrun simctl spawn "$UDID" launchctl stop com.apple.SpringBoard || \
+            xcrun simctl spawn "$UDID" killall SpringBoard || true
+          sleep 8
+          xcrun simctl bootstatus "$UDID" -b || true
+          # Clean status bar for presentable screenshots (after the
+          # SpringBoard restart, which would drop the override).
           xcrun simctl status_bar "$UDID" override \
             --time "9:41" --batteryState charged --batteryLevel 100 \
             --cellularBars 4 --wifiBars 3 || true
-          xcrun simctl install "$UDID" "$APP"
+
+          # Home sections (HomePreferences): hero shot shows only
+          # Featured; Top 10 shot hides everything except the two
+          # Top 10 shelves and orders them first, so the posters
+          # are at the top without scrolling (simctl cannot swipe).
+          ALL_SECTIONS="featured certificates updates categories gamesToTry suggested recentlyAdded todayNews topSources gitHub telegram topApps top10 top10Games"
+          seed_sections() {
+            # $1 = space-separated sections to KEEP visible, in order
+            local keep=" $1 " hidden=() order=()
+            local sec
+            for sec in $1; do order+=("$sec"); done
+            for sec in $ALL_SECTIONS; do
+              case "$keep" in
+                *" $sec "*) ;;
+                *) hidden+=("$sec"); order+=("$sec") ;;
+              esac
+            done
+            xcrun simctl spawn "$UDID" defaults write "$BUNDLE_ID" \
+              RyukSign.home.sectionOrder -array "${order[@]}"
+            xcrun simctl spawn "$UDID" defaults write "$BUNDLE_ID" \
+              RyukSign.home.hiddenSections -array "${hidden[@]}"
+          }
 
           mkdir -p screenshots
           capture() {
-            local mode="$1"
+            # $1 appearance, $2 shot name, $3 visible sections, $4 wait
+            local mode="$1" name="$2" sections="$3" wait="$4"
             xcrun simctl ui "$UDID" appearance "$mode" || true
             xcrun simctl terminate "$UDID" "$BUNDLE_ID" || true
+            seed_sections "$sections"
             xcrun simctl launch "$UDID" "$BUNDLE_ID"
-            sleep "$SETTLE"
-            xcrun simctl io "$UDID" screenshot "screenshots/home-$mode.png"
-            echo "captured screenshots/home-$mode.png"
+            sleep "$wait"
+            xcrun simctl io "$UDID" screenshot "screenshots/$name-$mode.png"
+            echo "captured screenshots/$name-$mode.png"
+          }
+          # First launch pays the catalog/artwork load (SETTLE);
+          # later relaunches reuse the cache, so they wait less.
+          capture_mode() {
+            local mode="$1" first_wait="$2"
+            capture "$mode" home-hero "featured" "$first_wait"
+            capture "$mode" top10-posters "top10 top10Games" 8
           }
           case "$APPEARANCE" in
-            light) capture light ;;
-            dark)  capture dark ;;
-            *)     capture light; capture dark ;;
+            light) capture_mode light "$SETTLE" ;;
+            dark)  capture_mode dark "$SETTLE" ;;
+            *)     capture_mode light "$SETTLE"; capture_mode dark 8 ;;
           esac
           ls -lh screenshots/
 
