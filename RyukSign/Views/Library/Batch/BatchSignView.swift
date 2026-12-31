@@ -131,22 +131,18 @@ struct BatchSignView: View {
 				Rectangle()
 					.foregroundStyle(.clear)
 					.frame(height: 30)
-					.listRowBackground(EmptyView())
+					.listRowBackground(Color.clear)
+					.listRowSeparator(.hidden)
 			}
 			.overlay {
 				VStack(spacing: 0) {
 					Spacer()
-					NBVariableBlurView()
-						.frame(height: UIDevice.current.userInterfaceIdiom == .pad ? 60 : 80)
-						.rotationEffect(.degrees(180))
-						.overlay {
-							Button(action: _start) {
-								NBSheetButton(title: _actionTitle, style: .prominent)
-									.padding()
-							}
-							.buttonStyle(.plain)
-							.offset(y: UIDevice.current.userInterfaceIdiom == .pad ? -20 : -40)
-						}
+					Button(action: _start) {
+						NBSheetButton(title: _actionTitle, style: .prominent)
+					}
+					.buttonStyle(.plain)
+					.padding(.horizontal)
+					.padding(.bottom, UIDevice.current.userInterfaceIdiom == .pad ? 24 : 36)
 				}
 				.ignoresSafeArea(edges: .bottom)
 			}

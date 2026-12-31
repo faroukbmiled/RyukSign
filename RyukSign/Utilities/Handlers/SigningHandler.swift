@@ -114,11 +114,15 @@ final class SigningHandler: NSObject {
 				!["CFBundleName", "CFBundleDisplayName", "CFBundleIcons", "CFBundleIcons~ipad", "CFBundleIdentifier"].contains($0)
 			}
 			appIcon = nil
+			// Match by file name, not exact path spelling: a
+			// remembered "./FilePickerFix.dylib" or
+			// "Frameworks//FilePickerFix.dylib" must not strip
+			// the bundled fix from our own bundle either.
 			_options.removeFiles = _options.removeFiles.filter {
-				!["Assets.car", "Info.plist", "FilePickerFix.dylib", "SandboxEscapeBlock.dylib",
-				  "Frameworks/FilePickerFix.dylib", "Frameworks/SandboxEscapeBlock.dylib"].contains($0)
-					&& !$0.hasPrefix("AppIcon")
-					&& !$0.hasPrefix("Wasm")
+				let fileName = ($0 as NSString).lastPathComponent
+				return !["Assets.car", "Info.plist", "FilePickerFix.dylib", "SandboxEscapeBlock.dylib"].contains(fileName)
+					&& !fileName.hasPrefix("AppIcon")
+					&& !fileName.hasPrefix("Wasm")
 			}
 		}
 
@@ -754,8 +758,10 @@ extension SigningHandler {
 				// during a self-update it may be NEWER than the
 				// running app's. Only a missing or empty (stripped/
 				// truncated) copy is restored.
-				let existingSize = (try? _fileManager.attributesOfItem(atPath: destination.path))?[.size] as? NSNumber
-				guard (existingSize?.intValue ?? 0) == 0 else { continue }
+				// Keep only a valid Mach-O copy (it may be newer
+				// during self-update); missing, empty or corrupt
+				// copies are restored from the running bundle.
+				guard !BundledDylib._isValidMachO(at: destination) else { continue }
 				do {
 					try _fileManager.createDirectoryIfNeeded(at: directory)
 					try? _fileManager.removeItem(at: destination)

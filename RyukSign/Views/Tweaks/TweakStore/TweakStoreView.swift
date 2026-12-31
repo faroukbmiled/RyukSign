@@ -31,6 +31,11 @@ struct TweakStoreView: View {
 	/// only when packages/query/category change, never on
 	/// every body pass while scrolling/paginating.
 	@State private var _filteredCache: [StorePackage] = []
+	/// Tweak of the Day pool: built only from the
+	/// All-Sources merge (every jailbreak source),
+	/// retained when a single source is picked so
+	/// the shelf always draws from all sources.
+	@State private var _featuredPool: [StorePackage] = []
 	/// Unique package count (versions collapsed) for
 	/// the list header; _packages keeps every version.
 	@State private var _uniqueTotal = 0
@@ -107,6 +112,55 @@ struct TweakStoreView: View {
 		}
 	}
 
+	/// Round-robin across sources so no single repo
+	/// fills the shelf; deterministic daily seed so
+	/// picks rotate day to day without reshuffling
+	/// under the finger. Capped at 24, computed once
+	/// per packages publish, never per body pass.
+	private static func _makeFeaturedPool(from packages: [StorePackage]) -> [StorePackage] {
+		var latest: [String: StorePackage] = [:]
+		for package in packages {
+			let key = package.packageID.lowercased()
+			if let current = latest[key] {
+				if StorePackage.newestFirst(package, current) { latest[key] = package }
+			} else { latest[key] = package }
+		}
+		let day = Calendar.current.ordinality(of: .day, in: .era, for: Date()) ?? 0
+		func seed(_ package: StorePackage) -> UInt64 {
+			var hash: UInt64 = 1469598103934665603 ^ UInt64(day)
+			for byte in package.packageID.lowercased().utf8 {
+				hash = (hash ^ UInt64(byte)) &* 1099511628211
+			}
+			return hash
+		}
+		var bySource: [String: [StorePackage]] = [:]
+		for package in latest.values { bySource[package.source.name, default: []].append(package) }
+		// Scores precomputed once: hashing inside a sort
+		// comparator over thousands of packages would
+		// hitch the main thread on every publish.
+		var queues: [[StorePackage]] = bySource.values.map { queue in
+			queue.map { package in
+				(rank: (package.iconURL != nil && !package.description.isEmpty) ? 0 : 1,
+				 seed: seed(package), package: package)
+			}
+			.sorted { ($0.rank, $0.seed) < ($1.rank, $1.seed) }
+			.map(\.package)
+		}
+		queues.sort { ($0.first?.source.name ?? "") < ($1.first?.source.name ?? "") }
+		var pool: [StorePackage] = []
+		var round = 0
+		while pool.count < 24 {
+			var added = false
+			for queue in queues where round < queue.count {
+				pool.append(queue[round]); added = true
+				if pool.count >= 24 { break }
+			}
+			if !added { break }
+			round += 1
+		}
+		return pool
+	}
+
 	/// Every known version of a package, newest first,
 	/// exact duplicates (same source/version/arch/file)
 	/// collapsed — for the package page picker.
@@ -137,7 +191,7 @@ struct TweakStoreView: View {
 		.onChange(of: _query) { _ in _visibleCount = Self._pageSize; _refreshFiltered() }
 		.onChange(of: _category) { _ in _visibleCount = Self._pageSize; _refreshFiltered() }
 		.onChange(of: _source?.id) { _ in _visibleCount = Self._pageSize }
-		.onChange(of: _packages) { _ in _refreshFiltered() }
+		.onChange(of: _packages) { _ in _refreshFiltered(); if _source == nil { _featuredPool = Self._makeFeaturedPool(from: _packages) } }
 		.wasmPullRefresh(model: _pullRefresh, space: "wasmTweakStoreScroll") { await _load(forceRefresh: true) }
 		.task {
 			_restoreSources()
@@ -322,8 +376,9 @@ struct TweakStoreView: View {
 
 	@ViewBuilder
 	private func _packageList(filtered: [StorePackage]) -> some View {
-		if _query.isEmpty, let featured: StorePackage = filtered.first {
-			_featuredCard(featured)
+		if _query.isEmpty, !_featuredPool.isEmpty {
+			_TweakOfDayShelf(pool: _featuredPool) { _selected = $0 }
+				.equatable()
 		}
 		_listHeader(filteredCount: filtered.count)
 		_packageRows(filtered: filtered)
@@ -739,60 +794,6 @@ struct TweakStoreView: View {
 		}
 	}
 
-	/// Mockup's featured card: one static gradient (a
-	/// single fill, no live blur), real package data only.
-	private func _featuredCard(_ package: StorePackage) -> some View {
-		Button { _selected = package } label: {
-			VStack(alignment: .leading, spacing: 10) {
-				Label("TWEAK OF THE DAY", systemImage: "sparkles")
-					.font(.caption.bold()).kerning(0.8)
-					.foregroundStyle(.white.opacity(0.85))
-				HStack(spacing: 12) {
-					_PackageIconView(package: package, size: 56, cornerRadius: 16,
-									 glyphFont: .title2,
-									 background: .white.opacity(0.18),
-									 foreground: .white)
-					VStack(alignment: .leading, spacing: 2) {
-						Text(package.name).font(.title2.bold()).lineLimit(2)
-							.multilineTextAlignment(.leading)
-						Text("\(package.section.isEmpty ? package.source.name : package.section) · v\(package.version)")
-							.font(.subheadline).foregroundStyle(.white.opacity(0.85))
-					}
-					Spacer()
-				}
-				if !package.description.isEmpty {
-					Text(package.description)
-						.font(.subheadline).foregroundStyle(.white.opacity(0.9))
-						.lineLimit(2).multilineTextAlignment(.leading)
-				}
-				HStack {
-					Text(package.source.name)
-						.font(.caption.bold())
-						.lineLimit(1)
-						.minimumScaleFactor(0.75)
-						.padding(.horizontal, 10).padding(.vertical, 5)
-						.background(.white.opacity(0.18), in: Capsule())
-					Spacer()
-					Text("GET")
-						.font(.subheadline.bold())
-						.lineLimit(1)
-						.fixedSize()
-						.padding(.horizontal, 22).padding(.vertical, 8)
-						.background(Color.blue, in: Capsule())
-						.foregroundStyle(.white)
-				}
-			}
-			.foregroundStyle(.white)
-			.padding(18)
-			.frame(maxWidth: .infinity, alignment: .leading)
-			.background(
-				LinearGradient(colors: [.indigo, .purple, .blue],
-							   startPoint: .topLeading, endPoint: .bottomTrailing),
-				in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-		}
-		.buttonStyle(.plain)
-	}
-
 	private func _load(forceRefresh: Bool = false) async {
 		_loadGeneration += 1
 		let generation = _loadGeneration
@@ -926,6 +927,110 @@ struct TweakStoreView: View {
 			Task { await _load() }
 		}
 		_persistSources()
+	}
+}
+
+
+/// Tweak of the Day shelf (Mustafa, 2026-12-31):
+/// several cards side by side in a horizontal lazy
+/// shelf, rotating continuously through a pool drawn
+/// round-robin from ALL jailbreak sources. No-hang
+/// rules: fixed card size, LazyHStack (only visible
+/// cards build), cached downsampled icons, flat
+/// gradients (no live blur), rotation state lives in
+/// this child only so the store list never re-renders,
+/// and rotation pauses under Reduce Motion.
+private struct _TweakOfDayShelf: View, Equatable {
+	let pool: [StorePackage]
+	let onTap: (StorePackage) -> Void
+	@State private var _offset = 0
+	@Environment(\.accessibilityReduceMotion) private var _reduceMotion
+
+	static func == (lhs: _TweakOfDayShelf, rhs: _TweakOfDayShelf) -> Bool {
+		lhs.pool.map(\.id) == rhs.pool.map(\.id)
+	}
+
+	private var _visible: [StorePackage] {
+		guard !pool.isEmpty else { return [] }
+		let start = _offset % pool.count
+		return Array((pool[start...] + pool[..<start]).prefix(12))
+	}
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: 10) {
+			Label("TWEAK OF THE DAY", systemImage: "sparkles")
+				.font(.caption.bold()).kerning(0.8)
+				.foregroundStyle(.secondary)
+			ScrollView(.horizontal, showsIndicators: false) {
+				LazyHStack(spacing: 12) {
+					ForEach(Array(_visible.enumerated()), id: \.element.id) { index, package in
+						_card(package, index: index)
+					}
+				}
+				.padding(.horizontal, 16).padding(.vertical, 2)
+			}
+			// Bleed to the page edges like Home shelves.
+			.padding(.horizontal, -16)
+		}
+		.task(id: pool.count) {
+			guard pool.count > 3, !_reduceMotion else { return }
+			while !Task.isCancelled {
+				try? await Task.sleep(nanoseconds: 5_000_000_000)
+				guard !Task.isCancelled, UIApplication.shared.applicationState == .active else { continue }
+				withAnimation(.spring(response: 0.55, dampingFraction: 0.88)) {
+					_offset += 1
+				}
+			}
+		}
+	}
+
+	private func _card(_ package: StorePackage, index: Int) -> some View {
+		let palettes: [[Color]] = [
+			[.indigo, .purple, .blue], [.teal, .blue], [.purple, .pink],
+			[.orange, .red], [.green, .teal], [.blue, .cyan],
+		]
+		return Button { onTap(package) } label: {
+			VStack(alignment: .leading, spacing: 8) {
+				HStack(spacing: 10) {
+					_PackageIconView(package: package, size: 48, cornerRadius: 14,
+									 glyphFont: .title3,
+									 background: .white.opacity(0.18),
+									 foreground: .white)
+					VStack(alignment: .leading, spacing: 2) {
+						Text(package.name).font(.headline).lineLimit(2)
+							.multilineTextAlignment(.leading)
+						Text("\(package.section.isEmpty ? package.source.name : package.section) · v\(package.version)")
+							.font(.caption).foregroundStyle(.white.opacity(0.85))
+							.lineLimit(1).minimumScaleFactor(0.75)
+					}
+					Spacer(minLength: 0)
+				}
+				Text(package.description.isEmpty ? package.source.name : package.description)
+					.font(.subheadline).foregroundStyle(.white.opacity(0.9))
+					.lineLimit(2).multilineTextAlignment(.leading)
+					.frame(height: 42, alignment: .topLeading)
+				HStack {
+					Text(package.source.name)
+						.font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.75)
+						.padding(.horizontal, 10).padding(.vertical, 5)
+						.background(.white.opacity(0.18), in: Capsule())
+					Spacer()
+					Text("GET")
+						.font(.subheadline.bold()).lineLimit(1).fixedSize()
+						.padding(.horizontal, 20).padding(.vertical, 7)
+						.background(Color.blue, in: Capsule())
+						.foregroundStyle(.white)
+				}
+			}
+			.foregroundStyle(.white)
+			.padding(16)
+			.frame(width: 264, height: 188, alignment: .topLeading)
+			.background(
+				LinearGradient(colors: palettes[index % palettes.count],
+							   startPoint: .topLeading, endPoint: .bottomTrailing),
+				in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+		}
+		.buttonStyle(.plain)
 	}
 }
 
@@ -1408,7 +1513,7 @@ private struct _TweakPackageDetailView: View {
 						}
 					}
 					.padding(.horizontal, 2)
-					.padding(.vertical, 2)
+					.padding(.horizontal, 16).padding(.vertical, 2)
 				}
 			}
 		} else if package.sileoDepictionURL != nil, !_depictionLoaded {

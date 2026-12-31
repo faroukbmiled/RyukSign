@@ -228,38 +228,36 @@ extension SigningView {
 		Rectangle()
 			.foregroundStyle(.clear)
 			.frame(height: 30)
-			.listRowBackground(EmptyView())
+			.listRowBackground(Color.clear)
+			.listRowSeparator(.hidden)
 	}
 
 	private var _signBar: some View {
+		// No backing bar/blur rectangle behind the button in
+		// any mode — the glass button floats on its own.
 		VStack(spacing: 0) {
 			Spacer()
-			NBVariableBlurView()
-				.frame(height: UIDevice.current.userInterfaceIdiom == .pad ? 60 : 80)
-				.rotationEffect(.degrees(180))
-				.overlay {
-					Button {
-						if _isSigning {
-							_isLogPresenting = true
-						} else {
-							_start()
-						}
-					} label: {
-						NBSheetButton(title: .localized(_isSigning ? "Show Logs" : "Start Signing"), style: .prominent)
-							.overlay(alignment: .trailing) {
-								if _isSigning {
-									ProgressView()
-										.progressViewStyle(.circular)
-										.tint(.white)
-										.padding(.trailing, 28)
-										.allowsHitTesting(false)
-								}
-							}
-							.padding()
-					}
-					.buttonStyle(.plain)
-					.offset(y: UIDevice.current.userInterfaceIdiom == .pad ? -20 : -40)
+			Button {
+				if _isSigning {
+					_isLogPresenting = true
+				} else {
+					_start()
 				}
+			} label: {
+				NBSheetButton(title: .localized(_isSigning ? "Show Logs" : "Start Signing"), style: .prominent)
+					.overlay(alignment: .trailing) {
+						if _isSigning {
+							ProgressView()
+								.progressViewStyle(.circular)
+								.tint(.white)
+								.padding(.trailing, 28)
+								.allowsHitTesting(false)
+							}
+						}
+			}
+			.buttonStyle(.plain)
+			.padding(.horizontal)
+			.padding(.bottom, UIDevice.current.userInterfaceIdiom == .pad ? 24 : 36)
 		}
 		.ignoresSafeArea(edges: .bottom)
 	}

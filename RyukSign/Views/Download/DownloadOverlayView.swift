@@ -52,11 +52,15 @@ struct DownloadMenu: View {
 	/// shape, never readable text. Plain fill, no blur
 	/// pass, so scrolling the list stays free.
 	private var _readabilityFloor: Double {
-		// A little clearer than before (was 0.52 base /
-		// 0.88 cap): less blur/frost over the page behind,
-		// still enough floor that text behind never reads
-		// through the card's own rows.
-		min(0.80, 0.42 + GlassTransparency.surfaceFrost(_clarity) * 0.45)
+		// Strong frost (reported unreadable 2026-12-31:
+		// page text showed straight through at the old
+		// 0.42 base / 0.80 cap). Floor is now 0.88 even
+		// at Clear, up to 0.97 towards Frosted, so the
+		// page behind is only a faint colour wash and
+		// never readable text, in light or dark. The
+		// glass surface + top sheen above this fill keep
+		// the glass look; plain fill, no blur pass.
+		min(0.97, 0.88 + GlassTransparency.surfaceFrost(_clarity) * 0.30)
 	}
 
 	private var _summary: DownloadProgressSummary { _model.summary }
@@ -140,8 +144,8 @@ struct DownloadMenu: View {
 							Image(systemName: "chevron.forward").font(.wasm(.footnote).bold()).foregroundStyle(.secondary)
 						}
 						Text(_status)
-							.font(.wasm(.subheadline))
-							.foregroundStyle(.secondary)
+							.font(.wasm(.subheadline).weight(.medium))
+							.foregroundStyle(Color.primary.opacity(0.75))
 							.monospacedDigit()
 					}
 					.lineLimit(1)
@@ -203,7 +207,7 @@ struct DownloadMenu: View {
 			if !_manager.recent.isEmpty {
 				Text(verbatim: .localized("Recent"))
 					.font(.wasm(.subheadline).weight(.semibold))
-					.foregroundStyle(.secondary)
+					.foregroundStyle(Color.primary.opacity(0.75))
 					.frame(maxWidth: .infinity, alignment: .leading)
 					.modifier(MenuRow(height: _sectionHeight))
 				ForEach(_manager.recent) { record in

@@ -7,7 +7,10 @@
 
 import SwiftUI
 
-/// Tapping Sources again goes back to its first page right away, this scrolls the open one up first
+/// Tapping Sources/Home again scrolls the open page up first.
+/// UIKit setContentOffset starts immediately; SwiftUI scrollTo
+/// over Home's huge LazyVStack materialised every cell between
+/// and hung before moving.
 private final class SourcesReselect: NSObject, UIGestureRecognizerDelegate {
 	static let shared = SourcesReselect()
 
@@ -25,7 +28,7 @@ private final class SourcesReselect: NSObject, UIGestureRecognizerDelegate {
 	}
 
 	func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-		TabSelectionObserver.shared.selectedTab == .sources && _isOnSelectedTab(touch) && _scrolledList != nil
+		(TabSelectionObserver.shared.selectedTab == .sources || TabSelectionObserver.shared.selectedTab == .home) && _isOnSelectedTab(touch) && _scrolledList != nil
 	}
 
 	func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool { true }
