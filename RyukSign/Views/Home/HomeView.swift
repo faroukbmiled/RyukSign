@@ -2789,9 +2789,8 @@ struct HomeView: View {
 				+ (_heroStyle == .card ? 6 : 0)
 			return min(215, max(190, viewport - chrome))
 		}
-		guard _heroStyle == .fullBleed else { return 385 }
-		return min(400, max(375,
-			_viewportHeight - _topSafeInset - 405))
+		guard _heroStyle == .fullBleed else { return 500 }
+		return 700
 	}
 
 	/// The ONE finite width every hero page is built at. The old
@@ -3623,19 +3622,22 @@ struct HomeView: View {
 								_HeroIconTileImage(image: image,
 												   pageWidth: pageWidth,
 												   height: _heroHeight,
-												   fullScreen: _heroStyle != .card)
+												   fullScreen: _heroStyle != .card,
+											   landscape: _isLandscape)
 							} else {
 								_HeroLetterTile(name: item.name,
 												pageWidth: pageWidth,
 												height: _heroHeight,
-												fullScreen: _heroStyle != .card)
+												fullScreen: _heroStyle != .card,
+											   landscape: _isLandscape)
 							}
 						} else if !item.isIconArtwork,
 								  !_HeroArtworkImage.isIconLike(image) {
 							// Full Artwork: whole banner/screenshot,
 							// aspect-fit, never cropped/pixelated.
 							_HeroWholeImage(image: image,
-											pageWidth: pageWidth, height: _heroHeight)
+											pageWidth: pageWidth, height: _heroHeight,
+											landscape: _isLandscape)
 						} else {
 							// Saved "artwork" that is really the
 							// app icon (square, or flagged icon
@@ -3645,7 +3647,8 @@ struct HomeView: View {
 							_HeroIconTileImage(image: image,
 											   pageWidth: pageWidth,
 											   height: _heroHeight,
-											   fullScreen: _heroStyle != .card)
+											   fullScreen: _heroStyle != .card,
+											   landscape: _isLandscape)
 						}
 					} else {
 						// No saved picture at all: letter tile in
@@ -3654,7 +3657,8 @@ struct HomeView: View {
 						_HeroLetterTile(name: item.name,
 										pageWidth: pageWidth,
 										height: _heroHeight,
-										fullScreen: _heroStyle != .card)
+										fullScreen: _heroStyle != .card,
+											   landscape: _isLandscape)
 					}
 				}
 				.frame(width: pageWidth, height: _heroHeight)
@@ -3677,7 +3681,7 @@ struct HomeView: View {
 					.wasmGlassButton(tone: .onDark)
 					.allowsHitTesting(false)
 			}
-			.padding(.top, _isLandscape ? 0 : 160)
+			.padding(.top, _isLandscape ? 0 : 160 + max(0, (_heroHeight - 385) / 2))
 			.frame(width: pageWidth, height: _heroHeight,
 				   alignment: _isLandscape ? .bottom : .top)
 			.offset(x: _isLandscape
@@ -3745,7 +3749,7 @@ struct HomeView: View {
 						   subtitle: entry.subtitle, pageWidth: pageWidth) {
 				_getButton(entry, style: .onImage)
 			}
-			.padding(.top, _isLandscape ? 0 : 160)
+			.padding(.top, _isLandscape ? 0 : 160 + max(0, (_heroHeight - 385) / 2))
 			.frame(width: pageWidth, height: _heroHeight,
 				   alignment: _isLandscape ? .bottom : .top)
 			.offset(x: _isLandscape
@@ -3775,7 +3779,7 @@ struct HomeView: View {
 		// no second gradient, scrim or mask to seam against it.
 		if _heroArtworkStyle == .icons {
 			_HeroIcon(entry: entry, pageWidth: pageWidth, height: _heroHeight,
-					  fullScreen: _heroStyle != .card)
+					  fullScreen: _heroStyle != .card, landscape: _isLandscape)
 				.frame(width: pageWidth, height: _heroHeight)
 				.clipped()
 				.allowsHitTesting(false)
@@ -3788,7 +3792,7 @@ struct HomeView: View {
 				iconURL: entry.app.iconURL,
 				name: entry.name, bundleID: entry.app.id,
 				pageWidth: pageWidth, height: _heroHeight,
-				fullScreen: _heroStyle != .card)
+				fullScreen: _heroStyle != .card, landscape: _isLandscape)
 				.frame(width: pageWidth, height: _heroHeight)
 				.clipped()
 				.allowsHitTesting(false)
@@ -4363,12 +4367,12 @@ struct HomeView: View {
 			LinearGradient(
 				colors: [.clear, colors[1].opacity(0.55), colors[1]],
 				startPoint: .center, endPoint: .bottom)
-			.frame(height: 190)
+			.frame(height: 150)
 			.frame(maxHeight: .infinity, alignment: .bottom)
 			.allowsHitTesting(false)
 			// Big rank, top-leading over the artwork.
 			Text("\(rank)")
-				.font(.wasm(size: 64, weight: .black))
+				.font(.wasm(size: 52, weight: .black))
 				.foregroundStyle(.white)
 				.shadow(color: .black.opacity(0.35), radius: 3, y: 1)
 				.padding(.leading, 14)
@@ -4383,7 +4387,7 @@ struct HomeView: View {
 					SourceAppsDetailView(source: entry.source, app: entry.app)
 				} label: {
 				HStack(alignment: .top, spacing: 9) {
-					HomeAppIcon(url: entry.app.iconURL, size: 42)
+					HomeAppIcon(url: entry.app.iconURL, size: 38)
 						.overlay(RoundedRectangle(cornerRadius: 10,
 												  style: .continuous)
 							.strokeBorder(.white.opacity(0.35),
@@ -4417,7 +4421,7 @@ struct HomeView: View {
 			}
 			.padding(14)
 		}
-		.frame(width: 190, height: 348)
+		.frame(width: 158, height: 290)
 		.clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
 		.overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
 			.strokeBorder(.white.opacity(0.16), lineWidth: 0.7))
@@ -5742,6 +5746,12 @@ private struct _HeroWholeImage: View {
 	let image: UIImage
 	let pageWidth: CGFloat
 	let height: CGFloat
+	// Real orientation from the caller, NEVER inferred
+	// from pageWidth > height: portrait Full Screen is
+	// 390 wide and was ~385-392 tall, so inference flipped
+	// to landscape and seated the tile/artwork in the
+	// leading side zone under the portrait title.
+	var landscape: Bool = false
 	@Environment(\.layoutDirection) private var _layoutDirection
 
 	var body: some View {
@@ -5753,15 +5763,14 @@ private struct _HeroWholeImage: View {
 		// (<=38% of page width, centred at 22%), text in
 		// the trailing 54% starting at 43% — a wide
 		// banner can never run under the title.
-		let landscape = pageWidth > height
 		// Artwork is a rounded card in its own zone ABOVE
 		// the title (portrait title starts 160pt into the
-		// hero): zone capped at 132 + 4 top padding ends
+		// hero): zone capped at 120 + 16 top padding ends
 		// at 136, a clear 24pt gap above the headline in
 		// Cards and Full Screen alike — never a raw
 		// full-height rectangle running under the title.
 		// Aspect-fit, no crop, never upscaled past native.
-		let zoneHeight = landscape ? height * 0.84 : min(height * 0.34, 132)
+		let zoneHeight = landscape ? height * 0.84 : min(height * 0.34, 120)
 		let zoneWidth = landscape ? pageWidth * 0.36 : pageWidth - 64
 		let width = max(1, min(zoneWidth, zoneHeight * aspect, nativeW / scale))
 		let displayHeight = max(1, min(zoneHeight, width / max(aspect, 0.01),
@@ -5778,9 +5787,23 @@ private struct _HeroWholeImage: View {
 				.clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
 				.overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
 					.strokeBorder(.white.opacity(0.18), lineWidth: 0.7))
-				.padding(.top, landscape ? 0 : 4)
+				// Centre a short wide banner in its
+				// 120pt zone instead of top-anchoring
+				// it: top-anchored, a 4:1 banner left
+				// a ~77pt void above the title while
+				// a screenshot filled the zone exactly.
+				.padding(.top, landscape ? 0
+					: 16 + max(0, (height - 385) / 2)
+						+ max(0, (zoneHeight - displayHeight) / 2))
 		}
-		.frame(width: pageWidth, height: height)
+		// Frame alignment is the root fix: the ZStack is
+		// only as tall as the artwork, so a default-centred
+		// frame seated it mid-hero (126-258 in a 385 card)
+		// under the title at 160 with a huge empty top.
+		// Top-anchored, it sits 16-136 grouped above the
+		// title; landscape stays centred in its side zone.
+		.frame(width: pageWidth, height: height,
+			   alignment: landscape ? .center : .top)
 		.offset(x: landscape
 			? -pageWidth * 0.28 * (_layoutDirection == .rightToLeft ? -1 : 1) : 0)
 		.clipped()
@@ -5813,6 +5836,7 @@ private struct _HeroArtworkImage: View {
 	let pageWidth: CGFloat
 	let height: CGFloat
 	var fullScreen: Bool = false
+	var landscape: Bool = false
 
 	@Environment(\.accessibilityReduceMotion) private var _reduceMotion
 	@State private var _image: UIImage?
@@ -5841,11 +5865,13 @@ private struct _HeroArtworkImage: View {
 				if _isIconLike {
 					_HeroIconTileImage(image: _image,
 									   pageWidth: pageWidth, height: height,
-									   fullScreen: fullScreen)
+									   fullScreen: fullScreen,
+									   landscape: landscape)
 						.transition(.opacity)
 				} else {
 					_HeroWholeImage(image: _image,
-									pageWidth: pageWidth, height: height)
+									pageWidth: pageWidth, height: height,
+									landscape: landscape)
 						.transition(.opacity)
 				}
 			} else {
@@ -5856,7 +5882,8 @@ private struct _HeroArtworkImage: View {
 				// like Icons mode's last resort.
 				_HeroLetterTile(name: name,
 								pageWidth: pageWidth, height: height,
-								fullScreen: fullScreen)
+								fullScreen: fullScreen,
+								landscape: landscape)
 			}
 		}
 		.frame(width: pageWidth, height: height)
@@ -5951,6 +5978,7 @@ private struct _HeroIcon: View {
 	let pageWidth: CGFloat
 	let height: CGFloat
 	var fullScreen: Bool = false
+	var landscape: Bool = false
 	@State private var _image: UIImage?
 	@State private var _failed = false
 	/// Owner of the stored icon (entry + icon URL):
@@ -5965,12 +5993,14 @@ private struct _HeroIcon: View {
 			if let _image, _imageKey == _key {
 				_HeroIconTileImage(image: _image,
 								   pageWidth: pageWidth, height: height,
-								   fullScreen: fullScreen)
+								   fullScreen: fullScreen,
+								   landscape: landscape)
 					.transition(.opacity)
 			} else {
 				_HeroLetterTile(name: entry.name,
 								pageWidth: pageWidth, height: height,
-								fullScreen: fullScreen)
+								fullScreen: fullScreen,
+								landscape: landscape)
 			}
 		}
 		.animation(.easeOut(duration: 0.35),
@@ -6008,6 +6038,7 @@ private struct _HeroLetterTile: View {
 	let pageWidth: CGFloat
 	let height: CGFloat
 	var fullScreen: Bool = false
+	var landscape: Bool = false
 	@Environment(\.layoutDirection) private var _layoutDirection
 
 	var body: some View {
@@ -6019,9 +6050,8 @@ private struct _HeroLetterTile: View {
 		// Tile scales with hero height: portrait Full 140 /
 		// Cards 120; landscape (~343-440pt hero) ~24% of
 		// height so tile + compact title/GET + greeting all
-		// fit without overlap. Landscape page is wider
-		// than tall, which is how the tile knows.
-		let landscape = pageWidth > height
+		// fit without overlap. Orientation is passed in
+		// (landscape), never inferred from dimensions.
 		// Full Screen landscape: greeting header overlays
 		// the hero top, so the tile is smaller and seated
 		// higher — clear of the header above and the
@@ -6035,7 +6065,7 @@ private struct _HeroLetterTile: View {
 			: (height < 560 ? 120 : 140)
 		let centerOffset: CGFloat = landscape
 			? -height * 0.06
-			: (136 - tile / 2) - height / 2
+			: (136 + max(0, (height - 385) / 2) - tile / 2) - height / 2
 		return Text(String(name.prefix(1)).uppercased())
 			.font(.wasm(size: tile * 0.46, weight: .heavy))
 			.foregroundStyle(.white.opacity(0.92))
@@ -6045,7 +6075,7 @@ private struct _HeroLetterTile: View {
 			.overlay(RoundedRectangle(cornerRadius: tile * 0.24, style: .continuous)
 				.strokeBorder(.white.opacity(0.22), lineWidth: 0.7))
 			.shadow(color: .black.opacity(0.3), radius: 8, y: 4)
-			.frame(width: pageWidth, height: height)
+			.frame(width: pageWidth, height: height, alignment: .center)
 			.offset(x: landscape
 				? -pageWidth * 0.28 * (_layoutDirection == .rightToLeft ? -1 : 1) : 0,
 					y: centerOffset)
@@ -6066,14 +6096,14 @@ private struct _HeroIconTileImage: View {
 	let pageWidth: CGFloat
 	let height: CGFloat
 	var fullScreen: Bool = false
+	var landscape: Bool = false
 	@Environment(\.layoutDirection) private var _layoutDirection
 
 	var body: some View {
 		// Same height-scaled tile as _HeroLetterTile:
-		// landscape (page wider than tall) ~24% of the
+		// landscape ~24% of the
 		// short hero height, seated above the compact
 		// title/GET zone and clear of the greeting.
-		let landscape = pageWidth > height
 		// Full Screen landscape: smaller, higher tile —
 		// clear of the overlaid greeting header and the
 		// title block (see _HeroLetterTile).
@@ -6095,8 +6125,8 @@ private struct _HeroIconTileImage: View {
 			// composition inside the peek card.
 			.offset(x: landscape
 				? -pageWidth * 0.28 * (_layoutDirection == .rightToLeft ? -1 : 1) : 0,
-					y: landscape ? -height * 0.06 : (136 - tile / 2) - height / 2)
-			.frame(width: pageWidth, height: height)
+					y: landscape ? -height * 0.06 : (136 + max(0, (height - 385) / 2) - tile / 2) - height / 2)
+			.frame(width: pageWidth, height: height, alignment: .center)
 			.clipped()
 			.allowsHitTesting(false)
 	}
