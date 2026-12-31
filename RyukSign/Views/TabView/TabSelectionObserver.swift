@@ -18,6 +18,8 @@ final class TabSelectionObserver: ObservableObject {
 	@Published var sourcesRetapped = false
 	/// Tapping Home while already on Home: scroll Home to top.
 	@Published var homeRetapped = false
+	/// A shared .dylib/.deb landed in Saved: Tweaks opens on Saved.
+	@Published var tweaksSavedRequested = false
 
 	/// A sheet asked for while a menu was open never shows but stays set
 	var isSheetVisible = false
@@ -37,6 +39,11 @@ final class TabSelectionObserver: ObservableObject {
 				DispatchQueue.main.async { self.presentedTab = tab }
 			}
 		}
+	}
+
+	func openTweaksSaved() {
+		tweaksSavedRequested = true
+		open(.tweaks)
 	}
 
 	func navigateToLibraryWithHighlight(uuid: String) {
