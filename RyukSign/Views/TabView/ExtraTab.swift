@@ -43,6 +43,13 @@ extension TabEnum {
 		Self.view(for: self)
 			.environment(\.horizontalSizeClass, sizeClass)
 			.background { HomeTabLongPressSetup() }
+			// Tab-bar glass setup on EVERY tab, Home and
+			// Search included: it used to ride `tabPage()`,
+			// which Home never calls, so with Settings
+			// sheeted over Home (and no other tab visited
+			// yet) the Glass Transparency slider had no
+			// live receiver at all and the bar never moved.
+			.background { TabBarGlassSetup() }
 			.safeAreaInset(edge: .bottom, spacing: 0) {
 				Color.clear.frame(height: Self.tabBarBottomClearance)
 			}
@@ -54,6 +61,12 @@ extension TabEnum {
 			.environment(\.closesTabPage, true)
 			.environment(\.managedObjectContext, Storage.shared.context)
 			.environmentObject(selection)
+			// The sheet itself is a receiver too: its setup
+			// view finds the tab bar behind the sheet by
+			// window lookup, so the slider restyles the bar
+			// live even if the tab underneath has no setup
+			// mounted (or was never visited).
+			.background { TabBarGlassSetup() }
 			.onAppear { selection.isSheetVisible = true }
 			.onDisappear { selection.isSheetVisible = false }
 	}
@@ -69,16 +82,6 @@ extension View {
 private struct TabPage: ViewModifier {
 	let isRoot: Bool
 	@Environment(\.closesTabPage) private var _closes
-	// Read here, not only in the UIKit setup view, so
-	// committing the Glass Transparency slider invalidates
-	// this modifier and `updateUIView` restyles the native
-	// bar directly. Relying on the UserDefaults change
-	// notification alone left the bar unchanged on device:
-	// the notification could arrive before the new value
-	// was readable, the guard then swallowed it, and no
-	// later event re-applied the slider.
-	@AppStorage(GlassTransparency.key)
-	private var _clarity = GlassTransparency.defaultClarity
 
 	func body(content: Content) -> some View {
 		content.toolbar {
@@ -93,10 +96,29 @@ private struct TabPage: ViewModifier {
 				}
 			}
 		}
-		.background {
-			if isRoot, !_closes, TabBarPreferences.isPhone {
-				TabPageSetup(clarity: _clarity)
-			}
+	}
+}
+
+/// Hosts the UIKit tab-bar setup. Installed by `barPage`
+/// (every tab) and `sheetPage` (every presented tab), never
+/// by `tabPage()` — Home/Search don't call that, and sheet
+/// roots were excluded from it, which is exactly where the
+/// slider lives. Reads the stored clarity here so committing
+/// the slider invalidates this view and `updateUIView`
+/// restyles the native bar directly; relying on the
+/// UserDefaults change notification alone left the bar
+/// unchanged on device (the notification could arrive before
+/// the new value was readable, the guard then swallowed it,
+/// and no later event re-applied the slider).
+private struct TabBarGlassSetup: View {
+	@AppStorage(GlassTransparency.key)
+	private var _clarity = GlassTransparency.defaultClarity
+
+	var body: some View {
+		if TabBarPreferences.isPhone {
+			TabPageSetup(clarity: _clarity)
+		} else {
+			Color.clear
 		}
 	}
 }
@@ -111,30 +133,45 @@ private struct TabPageSetup: UIViewRepresentable {
 	}
 
 	final class SetupView: UIView {
-		private weak var _container: UIViewController?
+		private weak var _bar: UITabBar?
+		private var _subscribed = false
 		private var _changes: AnyCancellable?
 		private var _glassChanges: AnyCancellable?
 		private var _draftChanges: AnyCancellable?
 		private var _lastClarity: Double?
+		/// Every tab + sheet hosts a setup view now; they
+		/// all resolve to the same bar, so the apply itself
+		/// is deduped across instances — first receiver
+		/// wins, the rest no-op for that clarity.
+		private static weak var _appliedBar: UITabBar?
+		private static var _appliedClarity: Double?
 
 		override func didMoveToWindow() {
 			super.didMoveToWindow()
 			isUserInteractionEnabled = false
-			guard window != nil, _container == nil else { return }
-			// Right away, or a crowded bar shows its wide layout for a moment
-			_find()
-			if _container == nil { DispatchQueue.main.async { [weak self] in self?._find() } }
+			guard window != nil else { return }
+			_subscribeIfNeeded()
+			// Right away, or a crowded bar shows its wide
+			// layout for a moment; retry next turn if the
+			// bar is not in the window hierarchy yet.
+			_updateBar()
+			if _bar == nil {
+				DispatchQueue.main.async { [weak self] in self?._updateBar() }
+			}
 		}
 
 		/// Slider commit path: SwiftUI hands the new clarity
 		/// straight here, so the bar restyles even if the
 		/// defaults notification was missed or swallowed.
 		func applyClarity(_ clarity: Double) {
-			if _container == nil { _find() }
-			guard _container != nil else {
+			guard _findBar() != nil else {
+				// Bar not reachable yet (first frames, sheet
+				// still presenting): the lookup silently
+				// no-opped and nothing retried, leaving the
+				// slider dead until the next trait/clarity
+				// change. Retry next turn.
 				DispatchQueue.main.async { [weak self] in
-					self?._find()
-					self?._updateBar()
+					self?._updateBar(clarity: clarity)
 				}
 				return
 			}
@@ -142,14 +179,59 @@ private struct TabPageSetup: UIViewRepresentable {
 			_updateBar(clarity: clarity)
 		}
 
-		private func _find() {
-			let page = sequence(first: self as UIResponder, next: \.next).lazy.compactMap { $0 as? UIViewController }
-			guard let navigation = page.compactMap({ $0 as? UINavigationController ?? $0.navigationController }).first else { return }
-			_container = navigation.splitViewController ?? navigation
-			_updateBar()
+		/// The native tab bar for this setup view, however
+		/// it is hosted: inside a tab (responder chain to
+		/// the tab controller), inside a sheet over the
+		/// tabs (no tab controller in the chain — search
+		/// the window hierarchy for the bar behind the
+		/// sheet), or on a tab whose root has no navigation
+		/// controller at all (Home). Cached weak; a bar
+		/// that left the window is looked up again.
+		private func _findBar() -> UITabBar? {
+			if let _bar, _bar.window != nil { return _bar }
+			let controllers = sequence(first: self as UIResponder, next: \.next)
+				.lazy.compactMap { $0 as? UIViewController }
+			for controller in controllers {
+				if let tab = controller as? UITabBarController {
+					_bar = tab.tabBar
+					return _bar
+				}
+				if let bar = controller.tabBarController?.tabBar {
+					_bar = bar
+					return bar
+				}
+			}
+			guard let window else { return nil }
+			var found: UITabBar?
+			var stack = [window as UIView]
+			while let view = stack.popLast() {
+				if let bar = view as? UITabBar {
+					if !bar.isHidden, bar.alpha > 0.01,
+					   bar.frame.width > 1, bar.frame.height > 1 {
+						_bar = bar
+						return bar
+					}
+					if found == nil { found = bar }
+					continue
+				}
+				stack.append(contentsOf: view.subviews)
+			}
+			_bar = found
+			return found
+		}
+
+		private func _subscribeIfNeeded() {
+			guard !_subscribed else { return }
+			_subscribed = true
 			_changes = TabBarPreferences.shared.objectWillChange
 				.receive(on: DispatchQueue.main)
-				.sink { [weak self] in self?._updateBar() }
+				.sink { [weak self] in
+					// Bar structure may change (tab count,
+					// separate tab): re-seat the frost even
+					// at the same clarity.
+					Self._appliedClarity = nil
+					self?._updateBar()
+				}
 			// Glass Transparency slider: restyle the native
 			// bar live while the user drags it in Settings.
 			// Guarded on the value actually changing, since
@@ -169,9 +251,11 @@ private struct TabPageSetup: UIViewRepresentable {
 						self._updateBar()
 					}
 				}
-			// Live slider drag: restyle only this bar from
-			// the draft value, no defaults write. Visible
-			// tab only, so hidden roots don't redo the work.
+			// Live slider drag: restyle the bar from the
+			// quantized draft, no defaults write. The sheet
+			// receiver and the tabs behind it all hear this;
+			// the cross-instance dedupe in `_applyGlass`
+			// keeps it to one apply per step.
 			_draftChanges = NotificationCenter.default
 				.publisher(for: GlassTransparency.draftNotification)
 				.receive(on: DispatchQueue.main)
@@ -179,12 +263,21 @@ private struct TabPageSetup: UIViewRepresentable {
 					guard let self, self.window != nil,
 						let value = (note.object as? NSNumber)?.doubleValue
 					else { return }
+					// Slider already posts quantized steps
+					// while dragging and the exact value on
+					// commit; take it as posted.
 					self._updateBar(clarity: value)
 				}
 		}
 
 		override func traitCollectionDidChange(_ previous: UITraitCollection?) {
 			super.traitCollectionDidChange(previous)
+			if previous?.userInterfaceStyle != traitCollection.userInterfaceStyle {
+				// Frost fill / appearance colours resolve
+				// against the style: same clarity, new
+				// style must re-apply, not dedupe away.
+				Self._appliedClarity = nil
+			}
 			_updateBar()
 		}
 
@@ -194,7 +287,7 @@ private struct TabPageSetup: UIViewRepresentable {
 		/// evenly spaced, and apply the Glass Transparency
 		/// slider to it.
 		private func _updateBar(clarity: Double? = nil) {
-			guard let bar = _container?.tabBarController?.tabBar else { return }
+			guard let bar = _findBar() else { return }
 			if #available(iOS 17.0, *), bar.traitOverrides.contains(UITraitHorizontalSizeClass.self) {
 				bar.traitOverrides.remove(UITraitHorizontalSizeClass.self)
 			}
@@ -234,6 +327,20 @@ private struct TabPageSetup: UIViewRepresentable {
 			let clarity = clarity ?? GlassTransparency.stored
 			_lastClarity = clarity
 
+			// One apply per (bar, clarity) across every
+			// setup instance — unless the system dropped
+			// the frost view while relayouting the bar,
+			// which must re-seat even at the same clarity.
+			if Self._appliedBar === bar, Self._appliedClarity == clarity {
+				if #available(iOS 26.0, *),
+				   TabBarFrostView.isInstalled(in: bar) {
+					return
+				}
+				if #unavailable(iOS 26.0) { return }
+			}
+			Self._appliedBar = bar
+			Self._appliedClarity = clarity
+
 			if #available(iOS 26.0, *) {
 				bar.backgroundColor = .clear
 				bar.barTintColor = nil
@@ -262,31 +369,61 @@ private struct TabPageSetup: UIViewRepresentable {
 		}
 
 	}
+
 }
 
 /// Capsule frost behind the iOS 26 floating glass tab
 /// bar, shaped like the bar itself: one capsule under the
 /// pill, one circle under the separate tab, following the
-/// item controls as the bar expands/minimizes. Inserted at
-/// the back of the tab bar so the real Liquid Glass sits
-/// over it and the wash reads as frosted glass, never as
-/// a rectangle. Plain shape layers, no blur pass.
+/// item controls as the bar expands/minimizes (shrink
+/// behaviour untouched — the frost only follows it). The
+/// real Liquid Glass sits over the wash, so it reads as
+/// frosted glass, never as a rectangle. Plain shape
+/// layers, no blur pass.
+///
+/// iOS 26 nests the item controls inside container views,
+/// so they are NOT direct subviews of the bar: scanning
+/// `bar.subviews` for controls found none, the frost
+/// seated itself on top of the bar and clustered nothing.
+/// Controls are therefore collected recursively, frames
+/// converted into the frost's own superview, and the
+/// frost seats in the controls' common superview, below
+/// the first control but above that container's glass
+/// background.
 private final class TabBarFrostView: UIView {
 	private weak var _bar: UITabBar?
 	private var _frost: Double = 0
 	private var _shapes: [CAShapeLayer] = []
+	private var _lastClusters: [CGRect] = []
+	private var _lastFrost: Double = -1
+	private var _lastStyle: UIUserInterfaceStyle = .unspecified
 	private var _observations: [NSKeyValueObservation] = []
 	private var _observedIDs: Set<ObjectIdentifier> = []
+	private var _refreshing = false
 
 	static func install(in bar: UITabBar, frost: Double) {
-		let view = bar.subviews.compactMap { $0 as? TabBarFrostView }.first
-			?? TabBarFrostView(bar: bar)
+		let view = _installed(in: bar) ?? TabBarFrostView(bar: bar)
 		view._frost = frost
 		view._refresh()
 	}
 
+	static func isInstalled(in bar: UITabBar) -> Bool {
+		_installed(in: bar) != nil
+	}
+
 	static func remove(from bar: UITabBar) {
-		bar.subviews.compactMap { $0 as? TabBarFrostView }.forEach { $0.removeFromSuperview() }
+		_installed(in: bar)?.removeFromSuperview()
+	}
+
+	/// The frost may sit nested in the controls' container,
+	/// not directly in the bar, so look recursively.
+	private static func _installed(in bar: UITabBar) -> TabBarFrostView? {
+		var stack = bar.subviews
+		while let view = stack.popLast() {
+			if let frost = view as? TabBarFrostView { return frost }
+			stack.append(contentsOf: view.subviews)
+		}
+		return nil
 	}
 
 	private init(bar: UITabBar) {
@@ -311,71 +448,153 @@ private final class TabBarFrostView: UIView {
 		_layoutShapes()
 	}
 
+	/// Every item control in the bar, however deeply the
+	/// system nests it. A control's own subviews are not
+	/// descended into (the outermost control is the item;
+	/// anything inside it is its label/icon plumbing).
+	private func _controls(in bar: UITabBar) -> [UIControl] {
+		var controls: [UIControl] = []
+		var stack = bar.subviews
+		while let view = stack.popLast() {
+			if view is TabBarFrostView { continue }
+			if let control = view as? UIControl {
+				controls.append(control)
+				continue
+			}
+			stack.append(contentsOf: view.subviews)
+		}
+		return controls
+	}
+
+	/// Visible on screen: the control and every ancestor
+	/// up to the bar shown, with a real frame. (Minimized
+	/// bar: the unselected items are hidden/faded by the
+	/// system, possibly via their container.)
+	private func _isVisible(_ control: UIControl, in bar: UITabBar) -> Bool {
+		guard control.frame.width > 1, control.frame.height > 1 else { return false }
+		var view: UIView? = control
+		while let current = view, current !== bar {
+			if current.isHidden || current.alpha <= 0.01 { return false }
+			view = current.superview
+		}
+		return view === bar
+	}
+
 	private func _refresh() {
-		guard let bar = _bar else { return }
-		// Seat above the glass background but below the
-		// item controls: behind the background the wash
-		// was swallowed by the pill's own material and
-		// the slider barely showed on the bar; here its
-		// alpha is exactly the frost the slider asks for,
-		// 0 at Clear (system clear glass only, Chroma
-		// style) to near-opaque at Frosted. The system
-		// can drop unknown subviews while relayouting,
-		// so re-seat whenever the order drifts.
-		let firstControl = bar.subviews.first { $0 is UIControl }
-		let seated = superview === bar && firstControl.map {
-			bar.subviews.firstIndex(of: self) ?? .max
-				< (bar.subviews.firstIndex(of: $0) ?? .max)
-		} ?? false
+		guard let bar = _bar, !_refreshing else { return }
+		_refreshing = true
+		defer { _refreshing = false }
+
+		let controls = _controls(in: bar)
+		// Seat in the controls' common superview, below
+		// the first control: behind the background the
+		// wash was swallowed by the pill's own material
+		// and the slider barely showed on the bar; here
+		// its alpha is exactly the frost the slider asks
+		// for, 0 at Clear (system clear glass only,
+		// Chroma style) to near-opaque at Frosted. The
+		// system can drop unknown subviews while
+		// relayouting, so re-seat whenever the seat drifts.
+		let parents = Set(controls.compactMap { $0.superview }.map { ObjectIdentifier($0) })
+		let parent: UIView = parents.count == 1
+			? (controls.first?.superview ?? bar)
+			: bar
+		let firstControl = controls.first { $0.superview === parent }
+		let seated = superview === parent && firstControl.map {
+			parent.subviews.firstIndex(of: self) ?? .max
+				< (parent.subviews.firstIndex(of: $0) ?? .max)
+		} ?? (superview === parent)
 		if !seated {
 			removeFromSuperview()
 			if let firstControl {
-				bar.insertSubview(self, belowSubview: firstControl)
+				parent.insertSubview(self, belowSubview: firstControl)
 			} else {
-				bar.addSubview(self)
+				parent.insertSubview(self, at: 0)
 			}
+			// New superview = new coordinate space: the
+			// cached clusters no longer describe shapes.
+			_lastClusters = []
+			_lastFrost = -1
 		}
-		frame = bar.bounds
-		_observeControls()
+		if frame != parent.bounds { frame = parent.bounds }
+		_observeControls(controls, in: bar)
 		_layoutShapes()
 	}
 
 	/// Item frames move as the bar minimizes to the
 	/// selected circle and expands again, without this
-	/// view's own bounds changing, so follow the controls.
-	private func _observeControls() {
-		guard let bar = _bar else { return }
-		let controls = bar.subviews.compactMap { $0 as? UIControl }
-		let ids = Set(controls.map { ObjectIdentifier($0) })
+	/// view's own bounds changing, so follow the controls
+	/// — and their ancestors, since the minimize may move
+	/// a container while each control's own frame (in
+	/// container coordinates) stays put.
+	private func _observeControls(_ controls: [UIControl], in bar: UITabBar) {
+		var watched: [UIView] = []
+		var seen = Set<ObjectIdentifier>()
+		for control in controls {
+			var view: UIView? = control
+			while let current = view, current !== bar {
+				if seen.insert(ObjectIdentifier(current)).inserted {
+					watched.append(current)
+				}
+				view = current.superview
+			}
+		}
+		let ids = Set(watched.map { ObjectIdentifier($0) })
 		guard ids != _observedIDs else { return }
 		_observedIDs = ids
-		_observations = controls.map { control in
-			control.observe(\.frame, options: [.new]) { [weak self] _, _ in
+		_observations = watched.map { view in
+			view.observe(\.frame, options: [.new]) { [weak self] _, _ in
 				self?._layoutShapes()
 			}
 		}
 	}
 
 	private func _layoutShapes() {
-		guard let bar = _bar, superview === bar else { return }
-		_observeControls()
+		guard let bar = _bar, let parent = superview else { return }
+		let controls = _controls(in: bar)
+		// The system restructured the bar under us (the
+		// controls' container changed): re-seat in the
+		// new common superview instead of painting
+		// clusters in a stale coordinate space.
+		let parents = Set(controls.compactMap { $0.superview }.map { ObjectIdentifier($0) })
+		if parents.count == 1, let only = controls.first?.superview, only !== parent {
+			_refresh()
+			return
+		}
+		_observeControls(controls, in: bar)
+		// The container may relayout unknown subviews;
+		// keep covering it exactly, then measure control
+		// frames in this view's own coordinates.
+		if frame != parent.bounds { frame = parent.bounds }
 
-		let controls = bar.subviews
-			.compactMap { $0 as? UIControl }
-			.filter { !$0.isHidden && $0.alpha > 0.01 && $0.frame.width > 1 && $0.frame.height > 1 }
-			.sorted { $0.frame.minX < $1.frame.minX }
+		let rects = controls
+			.filter { _isVisible($0, in: bar) }
+			.map { $0.convert($0.bounds, to: self) }
+			.sorted { $0.minX < $1.minX }
 
 		// Cluster contiguous items: the pill's tabs form
 		// one cluster, the separate circle its own, and a
 		// minimized bar leaves the selected circle alone.
 		var clusters: [CGRect] = []
-		for control in controls {
-			if let last = clusters.last, control.frame.minX - last.maxX <= 28 {
-				clusters[clusters.count - 1] = last.union(control.frame)
+		for rect in rects {
+			if let last = clusters.last, rect.minX - last.maxX <= 28 {
+				clusters[clusters.count - 1] = last.union(rect)
 			} else {
-				clusters.append(control.frame)
+				clusters.append(rect)
 			}
 		}
+
+		// KVO fires per animation frame while the bar
+		// minimizes on Home scroll; identical clusters +
+		// frost + style need no layer invalidation.
+		let style = traitCollection.userInterfaceStyle
+		if clusters == _lastClusters, _frost == _lastFrost,
+		   style == _lastStyle, _shapes.count == clusters.count {
+			return
+		}
+		_lastClusters = clusters
+		_lastFrost = _frost
+		_lastStyle = style
 
 		while _shapes.count < clusters.count {
 			let shape = CAShapeLayer()
