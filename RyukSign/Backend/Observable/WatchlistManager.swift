@@ -171,7 +171,7 @@ final class WatchlistManager: ObservableObject {
 			entries[index].lastSeenVersion = version
 			changed = true
 			if posted < Self._maxIndividual {
-				_post(entry: entry, version: version, sourceName: match.sourceName ?? entry.sourceName ?? "", appID: match.app.currentUniqueId, sourceID: match.sourceID ?? entry.sourceID)
+				_post(entry: entry, version: version, sourceName: match.sourceName ?? entry.sourceName ?? "", appID: match.app.currentUniqueId, sourceID: match.sourceID ?? entry.sourceID, iconURL: match.app.iconURL)
 				posted += 1
 			} else {
 				overflow += 1
@@ -180,11 +180,8 @@ final class WatchlistManager: ObservableObject {
 
 		if overflow > 0 {
 			let content = UNMutableNotificationContent()
-			content.title = .localized("Watched App Updated")
-			content.body = .localized(
-				"%lld more apps have updates waiting.",
-				arguments: overflow
-			)
+			content.title = "WasmSign"
+			content.body = "\(overflow) more updates available"
 			content.sound = .default
 			NotificationRouter.configure(content, kind: .watchlist, route: .updates)
 			Task { try? await UNUserNotificationCenter.current().add(
@@ -226,21 +223,23 @@ final class WatchlistManager: ObservableObject {
 		return best
 	}
 
-	private func _post(entry: Entry, version: String, sourceName: String, appID: String, sourceID: String?) {
+	private func _post(entry: Entry, version: String, sourceName: String, appID: String, sourceID: String?, iconURL: URL?) {
 		let content = UNMutableNotificationContent()
-		content.title = .localized("Watched App Updated")
-		content.body = .localized(
-			"%@ %@ just landed in %@.",
-			arguments: entry.name, version, sourceName
-		)
+		content.title = entry.name
+		content.body = "Update \(version) available"
 		content.sound = .default
 		NotificationRouter.configure(content, kind: .watchlist, route: .app(appID: appID, appName: entry.name, sourceID: sourceID))
-		Task { try? await UNUserNotificationCenter.current().add(
-			UNNotificationRequest(
-				identifier: "watchlist.\(entry.id).\(version)",
-				content: content,
-				trigger: nil
-			)) }
+		Task {
+			let decorated = await NotificationAppIcon.decorate(
+				content, appName: entry.name,
+				bundleID: entry.bundleID, iconURL: iconURL)
+			try? await UNUserNotificationCenter.current().add(
+				UNNotificationRequest(
+					identifier: "watchlist.\(entry.id).\(version)",
+					content: decorated,
+					trigger: nil
+				))
+		}
 	}
 
 	private func _save() {

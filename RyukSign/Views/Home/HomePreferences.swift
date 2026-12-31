@@ -79,6 +79,8 @@ final class HomePreferences: ObservableObject {
 
 	@Published private(set) var order: [HomeSectionID]
 	@Published private(set) var hiddenSections: Set<HomeSectionID>
+	/// Owner-renamed section titles (long-press a title).
+	@Published private(set) var customTitles: [HomeSectionID: String]
 	/// `SourceCollections.appKey` values ("source|bundleID").
 	@Published private(set) var hiddenApps: Set<String>
 	/// Source keys: repository id, falling back to its name.
@@ -88,6 +90,7 @@ final class HomePreferences: ObservableObject {
 	private enum Key {
 		static let order = "RyukSign.home.sectionOrder"
 		static let hiddenSections = "RyukSign.home.hiddenSections"
+		static let customTitles = "RyukSign.home.customTitles"
 		static let hiddenApps = "RyukSign.home.hiddenApps"
 		static let hiddenSources = "RyukSign.home.hiddenSources"
 		static let hiddenChannels = "RyukSign.home.hiddenChannels"
@@ -108,6 +111,14 @@ final class HomePreferences: ObservableObject {
 		order = merged
 		hiddenSections = Set((_defaults.stringArray(forKey: Key.hiddenSections) ?? [])
 			.compactMap(HomeSectionID.init(rawValue:)))
+		customTitles = Dictionary(
+			uniqueKeysWithValues: (_defaults.dictionary(forKey: Key.customTitles) ?? [:])
+				.compactMap { key, value in
+					guard let section = HomeSectionID(rawValue: key),
+						  let title = value as? String, !title.isEmpty
+					else { return nil }
+					return (section, title)
+				})
 		hiddenApps = Set(_defaults.stringArray(forKey: Key.hiddenApps) ?? [])
 		hiddenSources = Set(_defaults.stringArray(forKey: Key.hiddenSources) ?? [])
 		hiddenChannels = Set((_defaults.array(forKey: Key.hiddenChannels) as? [NSNumber] ?? [])
@@ -122,6 +133,23 @@ final class HomePreferences: ObservableObject {
 
 	func isSectionHidden(_ section: HomeSectionID) -> Bool {
 		hiddenSections.contains(section)
+	}
+
+	/// Custom title if renamed, else the default title.
+	func title(for section: HomeSectionID) -> String {
+		customTitles[section] ?? section.title
+	}
+
+	func setCustomTitle(_ title: String, for section: HomeSectionID) {
+		let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+		if trimmed.isEmpty || trimmed == section.title {
+			customTitles.removeValue(forKey: section)
+		} else {
+			customTitles[section] = trimmed
+		}
+		_defaults.set(
+			Dictionary(uniqueKeysWithValues: customTitles.map { ($0.key.rawValue, $0.value) }),
+			forKey: Key.customTitles)
 	}
 
 	func setSection(_ section: HomeSectionID, hidden: Bool) {
@@ -197,16 +225,17 @@ final class HomePreferences: ObservableObject {
 	}
 
 	var isDefault: Bool {
-		order == HomeSectionID.defaultOrder && hiddenSections.isEmpty && !hasHiddenContent
+		order == HomeSectionID.defaultOrder && hiddenSections.isEmpty && customTitles.isEmpty && !hasHiddenContent
 	}
 
 	func reset() {
 		order = HomeSectionID.defaultOrder
 		hiddenSections = []
+		customTitles = [:]
 		hiddenApps = []
 		hiddenSources = []
 		hiddenChannels = []
-		for key in [Key.order, Key.hiddenSections, Key.hiddenApps, Key.hiddenSources, Key.hiddenChannels] {
+		for key in [Key.order, Key.hiddenSections, Key.customTitles, Key.hiddenApps, Key.hiddenSources, Key.hiddenChannels] {
 			_defaults.removeObject(forKey: key)
 		}
 	}

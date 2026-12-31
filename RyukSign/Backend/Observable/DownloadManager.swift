@@ -471,8 +471,7 @@ class DownloadManager: NSObject, ObservableObject {
 			let totalFormatted = formatBytes(download.totalBytes)
 
 			content.title = download.fileName
-			content.body = "\(bytesFormatted) / \(totalFormatted)"
-			content.subtitle = .localized("Progress: %lld%%", arguments: percent)
+			content.body = "Downloading \(percent)% • \(bytesFormatted) / \(totalFormatted)"
 		} else {
 			let totalProgress = notifiableDownloads.reduce(0.0) { $0 + $1.progress }
 			let averageProgress = totalProgress / Double(notifiableDownloads.count)
@@ -484,9 +483,8 @@ class DownloadManager: NSObject, ObservableObject {
 			let bytesFormatted = formatBytes(totalBytesDownloaded)
 			let totalFormatted = formatBytes(totalBytesExpected)
 
-			content.title = .localized("Downloading %lld files", arguments: notifiableDownloads.count)
-			content.subtitle = .localized("Overall Progress: %lld%%", arguments: percent)
-			content.body = "\(bytesFormatted) / \(totalFormatted)"
+			content.title = "WasmSign"
+			content.body = "Downloading \(notifiableDownloads.count) files \(percent)% • \(bytesFormatted) / \(totalFormatted)"
 		}
 
 		content.sound = nil

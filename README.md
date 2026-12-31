@@ -3,7 +3,7 @@
 <h1 align="center">WasmSign</h1>
 
 <p align="center"><strong>Sign and install iOS apps on your device, with your own certificate — your mark, your apps.</strong><br>
-Version <strong>6.19</strong> · personal fork of <a href="https://github.com/faroukbmiled/RyukSign">RyukSign</a></p>
+Version <strong>6.20</strong> · personal fork of <a href="https://github.com/faroukbmiled/RyukSign">RyukSign</a></p>
 
 <p align="center">
   <a href="https://github.com/MustafaMohammed12/WasmSign/releases"><img alt="Release" src="https://img.shields.io/github/v/release/MustafaMohammed12/WasmSign?include_prereleases&label=release&color=0fb5ae"></a>
