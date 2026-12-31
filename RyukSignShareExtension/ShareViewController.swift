@@ -127,7 +127,12 @@ final class ShareViewController: UIViewController {
                 else { continuation.resume(throwing: error ?? NSError(domain: "RyukSignShare", code: 2)) }
             }
         }
-        let name = uniqueName(provider.suggestedName ?? "SharedFile", in: inbox)
+        var fallbackName = provider.suggestedName ?? "SharedFile"
+        if (fallbackName as NSString).pathExtension.isEmpty,
+           let ext = UTType(type)?.preferredFilenameExtension {
+            fallbackName += ".\(ext)"
+        }
+        let name = uniqueName(fallbackName, in: inbox)
         try data.write(to: inbox.appendingPathComponent(name), options: .atomic)
         return name
     }
@@ -141,7 +146,23 @@ final class ShareViewController: UIViewController {
                 }
                 // The provided URL is only valid inside this closure.
                 let suggested = provider.suggestedName
-                let base = (suggested?.isEmpty == false ? suggested! : url.lastPathComponent)
+                var base = (suggested?.isEmpty == false ? suggested! : url.lastPathComponent)
+                // Routing is by extension (.dylib/.deb → Tweaks
+                // Saved, IPA → Library): restore it when the
+                // sharing app dropped it from the suggested name.
+                if (base as NSString).pathExtension.isEmpty {
+                    let known = [
+                        "thewonderofyou.Feather.ipa": "ipa",
+                        "com.apple.itunes.ipa": "ipa",
+                        "thewonderofyou.Feather.tipa": "tipa",
+                        "thewonderofyou.Feather.dylib": "dylib",
+                        "thewonderofyou.Feather.deb": "deb",
+                        UTType.zip.identifier: "zip",
+                    ]
+                    if let ext = known[type] ?? (url.pathExtension.isEmpty ? nil : url.pathExtension) {
+                        base += ".\(ext)"
+                    }
+                }
                 let name = self.uniqueName(base, in: inbox)
                 do {
                     try FileManager.default.copyItem(at: url, to: inbox.appendingPathComponent(name))
