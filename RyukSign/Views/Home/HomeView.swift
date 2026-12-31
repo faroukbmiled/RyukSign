@@ -2941,7 +2941,8 @@ struct HomeView: View {
 			// the capsule ~14pt too high, crowding GET.
 			// Portrait capsule sits 12pt above the
 			// hero/card edge (nudged 6pt down at his
-			// word) with a calm 26pt gap under GET,
+			// word) with a calm 18pt gap under GET
+			// (GET lowered a little at his word),
 			// landscape Cards
 			// ~16pt / ~19pt gap, landscape Full Screen
 			// 16pt / ~27pt gap. Dots stay inside the hero,
@@ -3606,7 +3607,7 @@ struct HomeView: View {
 		// GET ends well above the dots capsule (12pt
 		// visual inset + 7pt tall portrait, ~16 + 7
 		// landscape) with a calm gap under GET in every
-		// shape: 26pt portrait, ~27pt landscape Full
+		// shape: 18pt portrait, ~27pt landscape Full
 		// Screen, ~19pt landscape Cards.
 		.padding(.bottom, compact ? 40 : 0)
 	}
@@ -3695,12 +3696,13 @@ struct HomeView: View {
 					.wasmGlassButton(tone: .onDark)
 					.allowsHitTesting(false)
 			}
-			// Bottom-anchored portrait: GET ends 45pt
-			// above the hero edge, dots capsule 12pt
-			// above it — a calm 26pt gap right below
+			// Bottom-anchored portrait: GET ends 37pt
+			// above the hero edge (lowered a little at
+			// the owner's word), dots capsule 12pt
+			// above it — a calm 18pt gap right below
 			// GET in every style, never stranded at
 			// the hero bottom far from GET.
-			.padding(.bottom, _isLandscape ? 0 : 45)
+			.padding(.bottom, _isLandscape ? 0 : 37)
 			.frame(width: pageWidth, height: _heroHeight,
 				   alignment: .bottom)
 			.offset(x: _isLandscape
@@ -3768,12 +3770,13 @@ struct HomeView: View {
 						   subtitle: entry.subtitle, pageWidth: pageWidth) {
 				_getButton(entry, style: .onImage)
 			}
-			// Bottom-anchored portrait: GET ends 45pt
-			// above the hero edge, dots capsule 12pt
-			// above it — a calm 26pt gap right below
+			// Bottom-anchored portrait: GET ends 37pt
+			// above the hero edge (lowered a little at
+			// the owner's word), dots capsule 12pt
+			// above it — a calm 18pt gap right below
 			// GET in every style, never stranded at
 			// the hero bottom far from GET.
-			.padding(.bottom, _isLandscape ? 0 : 45)
+			.padding(.bottom, _isLandscape ? 0 : 37)
 			.frame(width: pageWidth, height: _heroHeight,
 				   alignment: .bottom)
 			.offset(x: _isLandscape
