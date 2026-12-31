@@ -19,7 +19,11 @@ struct WhatsNewItem {
 extension WhatsNewItem {
 	// Tags expire on their own once the app moves two releases past `release`, so this list never needs pruning. Every NewTag(setting:) in the UI needs an entry here, or it can never show.
 	static let all: [WhatsNewItem] = [
-		// v6.21: download card readability with far less transparency, Home GET clear glass buttons showing live download progress, hero Cards/Full Screen swap in place without reloading Home, Home tab retap scrolls to top instantly, Tweak of the Day rotating multi-card shelf from all sources with no lag, pencil in Settings to reorder sections freely, built-in Arcade Games source gathering every game from all your sources, games only.
+		// v6.22: update card buttons fully inside the card in every state, Home hang root fixes, Home GET buttons show live download progress, install never hangs on Sending Payload with Retry, full-app audit fixes, glass slider visibly changes the tab bar live, Home icons stay cached, hero and Top 10 refresh only every 5 minutes, Arcade Games strictly games only, Tweak of the Day never auto-rotates.
+		WhatsNewItem(page: .appearance, setting: "glass.transparency", release: "6.22"),
+		WhatsNewItem(page: .sources, setting: "sources.arcadeGames", release: "6.22"),
+		WhatsNewItem(page: .selfUpdates, release: "6.22"),
+		// v6.21: download card readability with far less transparency, Home GET clear glass buttons showing live download progress, hero Cards/Full Screen swap in place without reloading Home, Home tab retap scrolls to top instantly, Tweak of the Day manual-swipe multi-card shelf (never auto-rotates) from all sources with no lag, pencil in Settings to reorder sections freely, built-in Arcade Games source gathering every game from all your sources, games only.
 		WhatsNewItem(page: .appearance, setting: "heroStyle", release: "6.21"),
 		WhatsNewItem(page: .appearance, setting: "settings.editSections", release: "6.21"),
 		WhatsNewItem(page: .sources, setting: "sources.arcadeGames", release: "6.21"),
