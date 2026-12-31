@@ -320,13 +320,17 @@ struct HomeView: View {
 	private var _isLandscape: Bool {
 		_viewportHeight > 0 && _viewportWidth > _viewportHeight
 	}
-	/// Width actually usable by Home content: full window
-	/// minus side safe areas. Portrait side insets are 0,
-	/// so portrait layout is byte-for-byte the old width;
-	/// landscape drops the notch side instead of letting
-	/// the fixed-width stack overflow/clip on both edges.
+	/// Width actually usable by Home content. The measuring
+	/// GeometryReader sits inside the safe area, so
+	/// _viewportWidth is ALREADY the safe-area width
+	/// (750 on iPhone 12 landscape) — subtracting the side
+	/// insets again double-counted the notch: content and
+	/// the ambient background shrank to 656 centred on
+	/// screen, leaving black bars/corners on both sides
+	/// and clipping the right column. Portrait side
+	/// insets are 0, so portrait is unchanged.
 	private var _contentWidth: CGFloat {
-		max(0, _viewportWidth - _leadingSafeInset - _trailingSafeInset)
+		max(0, _viewportWidth)
 	}
 	/// Finger-on-Home flag (reference box, deliberately not
 	/// @State/@Published: flipping it must not re-render Home
@@ -2615,6 +2619,16 @@ struct HomeView: View {
 					.transition(.opacity)
 			}
 		}
+		// Explicit full-window size: ignoresSafeArea inside
+		// a .background did not stretch the field past the
+		// ScrollView frame in landscape, so the gradient
+		// stopped at the safe area and black bars showed
+		// at both corners. The field is centred on the
+		// ScrollView (screen centre), so safe width + both
+		// side insets reaches both physical edges; the
+		// extra height covers top inset + tab-bar area.
+		.frame(width: _viewportWidth + _leadingSafeInset + _trailingSafeInset + 4,
+		       height: _viewportHeight + _topSafeInset + 160)
 		.ignoresSafeArea()
 		// Crossfade only on the non-live path (iOS 16 / no
 		// geometry feed). When live, opacity already follows
