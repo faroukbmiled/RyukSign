@@ -60,4 +60,3 @@ workflows:
             branches:
               only:
                 - main
-                - staging-v6.25-20261231
