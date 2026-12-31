@@ -66,6 +66,69 @@ struct LibraryCellView: View {
 	/// on appear and on return to foreground, so installing
 	/// flips Install to OPEN without relaunching.
 	@State private var _isInstalled = false
+	/// True only when this app actually carries `.dylib`s
+	/// (root / Frameworks flat scan, cached, off-main) —
+	/// gates the Extract Dylibs menu item.
+	@State private var _hasDylibs = false
+	@State private var _showExtractPrompt = false
+	private func _scanDylibs() {
+		guard let appURL = Storage.shared.getAppDirectory(for: app) else {
+			_hasDylibs = false
+			return
+		}
+		let uuid = app.uuid
+		Task.detached(priority: .utility) {
+			let found = !TweakExtractor.dylibs(inApp: appURL).isEmpty
+			await MainActor.run {
+				if app.uuid == uuid { _hasDylibs = found }
+			}
+		}
+	}
+	/// Extract Dylibs: copy every dylib (+ companion filter
+	/// plist) out of the app, detached so the Library never
+	/// hangs; the prompt chooses Saved Tweaks (one tweak per
+	/// dylib) or Files (export picker).
+	private enum _ExtractDestination { case tweaks, files }
+	private func _extractDylibs(to destination: _ExtractDestination) {
+		guard let appURL = Storage.shared.getAppDirectory(for: app) else {
+			Toast.error(String.localized("Couldn't open that app"))
+			return
+		}
+		Task.detached(priority: .utility) {
+			let result = try? TweakExtractor.stageDylibs(inApp: appURL)
+			await MainActor.run {
+				guard let result, !result.staged.isEmpty else {
+					if let result { try? FileManager.default.removeItem(at: result.workDir) }
+					Toast.error(String.localized("No dylibs were found inside this app"))
+					return
+				}
+				if destination == .files {
+					// Export picker copies out (asCopy);
+					// clean the staged folder when it ends.
+					let workDir = result.workDir
+					DocumentPicker.export(result.staged.flatMap { $0.files }) {
+						try? FileManager.default.removeItem(at: workDir)
+					}
+					return
+				}
+				var added = 0
+				for item in result.staged
+				where TweakManager.shared.addTweak(name: item.name, fromFiles: item.files) != nil {
+					added += 1
+				}
+				try? FileManager.default.removeItem(at: result.workDir)
+				if added == 0 {
+					Toast.error(String.localized("Couldn't import tweak"))
+				} else if added == 1 {
+					Toast.success(String.localized("Extracted %@ to Saved Tweaks", arguments: result.staged[0].name),
+								  systemImage: "wrench.and.screwdriver.fill")
+				} else {
+					Toast.success(String.localized("Extracted %lld dylibs to Saved Tweaks", arguments: added),
+								  systemImage: "wrench.and.screwdriver.fill")
+				}
+			}
+		}
+	}
 	/// In-flight download of this row's update, so the
 	/// UPDATE pill shows live progress like Home's GET
 	/// instead of staying tappable-looking UPDATE.
@@ -208,8 +271,17 @@ struct LibraryCellView: View {
 		} message: {
 			Text(_openFailure ?? "")
 		}
-		.onAppear { _refreshInstalled(); _syncUpdateDownload() }
-		.onChange(of: app.uuid) { _ in _refreshInstalled(); _syncUpdateDownload() }
+		.confirmationDialog(String.localized("Extract Dylibs"),
+							isPresented: $_showExtractPrompt,
+							titleVisibility: .visible) {
+			Button(String.localized("Save to Tweaks")) { _extractDylibs(to: .tweaks) }
+			Button(String.localized("Save to Files")) { _extractDylibs(to: .files) }
+			Button(String.localized("Cancel"), role: .cancel) {}
+		} message: {
+			Text(verbatim: .localized("Where should the extracted dylibs go?"))
+		}
+		.onAppear { _refreshInstalled(); _syncUpdateDownload(); _scanDylibs() }
+		.onChange(of: app.uuid) { _ in _refreshInstalled(); _syncUpdateDownload(); _scanDylibs() }
 		.onChange(of: update?.id) { _ in _syncUpdateDownload() }
 		.onReceive(DownloadManager.shared.$downloads.dropFirst()) { _ in _syncUpdateDownload() }
 		.onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
@@ -466,8 +538,9 @@ extension LibraryCellView {
 	/// Split Install button: one clear-glass pill, Install
 	/// as the main segment and a chevron segment beside it
 	/// (divider between, same glass). The chevron menu has
-	/// exactly four options — Install & Open, Open, Re-sign
-	/// and Delete; Install itself is never duplicated in the
+	/// Install & Open, Open, Re-sign, Extract Dylibs (only
+	/// when the app actually contains dylibs) and Delete;
+	/// Install itself is never duplicated in the
 	/// menu. Open is EXACTLY the context-menu Open code path
 	/// (AppOpener.open); Install & Open installs first,
 	/// then launches through that same path. Re-sign is
@@ -516,6 +589,16 @@ extension LibraryCellView {
 					Label(String.localized("Re-sign"),
 						  systemImage: "signature")
 				}
+				// Only when the app actually contains dylibs.
+				if _hasDylibs {
+					Button {
+						NBHaptic.tap()
+						_showExtractPrompt = true
+					} label: {
+						Label(String.localized("Extract Dylibs"),
+							  systemImage: "tray.and.arrow.down")
+					}
+				}
 				Divider()
 				Button(role: .destructive) {
 					NBHaptic.tap()
@@ -549,7 +632,8 @@ extension LibraryCellView {
 					DownloadProgressButton(
 						download: download,
 						minWidth: WasmActionPill.width,
-						minHeight: WasmActionPill.height)
+						minHeight: WasmActionPill.height,
+						ink: .white)
 						.frame(width: WasmActionPill.width,
 							   height: WasmActionPill.height)
 						.wasmGlassButton(corner: 16, tone: .updateGreen)
