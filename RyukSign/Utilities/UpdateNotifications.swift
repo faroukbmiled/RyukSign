@@ -408,7 +408,8 @@ enum UpdateNotifications {
 		content.body = body
 		content.sound = .default
 		NotificationRouter.configure(content, kind: kind, route: route)
-		content.badge = NSNumber(value: max(1, AppUpdateChecker.shared.updateCount))
+		// Icon badge always equals the Home bell count.
+		content.badge = NSNumber(value: GeneralUpdatesModel.shared.badgeCount)
 		Task {
 			let decorated = await NotificationAppIcon.decorate(
 				content, appName: title, bundleID: bundleID, iconURL: iconURL)
