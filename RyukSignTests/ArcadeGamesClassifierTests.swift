@@ -111,6 +111,73 @@ final class ArcadeGamesClassifierTests: XCTestCase {
 			category: "Arcade")))
 	}
 
+	func testEveryKnownEmulatorToolAndAppVetoed() {
+		for name in [
+			"Citra", "Lime3DS", "Azahar", "Sudachi", "Eden",
+			"Suyu", "Skyline", "Egg NS", "NetherSX2",
+			"DamonPS2", "ePSXe", "FPse", "DraStic",
+			"melonDS", "DeSmuME", "mGBA", "My Boy!",
+			"Pizza Boy", "Lemuroid", "Snes9x", "bsnes",
+			"SameBoy", "Gambatte", "VisualBoyAdvance",
+			"GBA4iOS", "NDS4iOS", "iNDS", "iGBA",
+			"Happy Chick", "Vita3K", "Xemu", "MAME",
+			"New Delta", "Best PPSSPP", "UTM Virtual Machines",
+			"Dopamine", "palera1n", "unc0ver", "checkra1n",
+			"iSH", "aShell", "Parallels", "QEMU",
+			"FlekStore", "AppCake", "vShare",
+			"YouTube Premium", "Spotify++", "Instagram Pro",
+			"TikTok Unlocked", "WhatsApp Plus", "CapCut Pro",
+		] {
+			XCTAssertFalse(
+				isGame(app(name, category: "Games")),
+				"\(name) must never enter Arcade Games")
+		}
+		// Developer identity and release notes reveal it too.
+		var byDeveloper = app("Play Everything", category: "Games")
+		byDeveloper.developer = "Dolphin Emulator Project"
+		XCTAssertFalse(isGame(byDeveloper))
+		XCTAssertFalse(isGame(app(
+			"Play Everything",
+			description: "Fast emulation with save states.",
+			category: "Games")))
+		XCTAssertFalse(isGame(app(
+			"Game Booster", category: "Games")))
+		XCTAssertFalse(isGame(app(
+			"Retro Frontend", category: "Arcade")))
+		XCTAssertFalse(isGame(app(
+			"Movie Game", subtitle: "Watch movies and TV",
+			category: "Games")))
+	}
+
+	func testCrossSourceVetoByBundleOrNameAlone() {
+		// Same bundle under a different clean name, and
+		// same exact name under a different bundle: both
+		// revealing copies veto the clean copy.
+		let byBundle = BuiltInSources.gamesCatalog(from: [
+			ASRepository(id: "a", name: "A", apps: [app(
+				"Star Racer", id: "com.example.same",
+				category: "Games")]),
+			ASRepository(id: "b", name: "B", apps: [app(
+				"Retro Player", id: "com.example.same",
+				description: "An emulator for classic consoles.",
+				category: "Entertainment")]),
+		])
+		XCTAssertTrue(byBundle.apps.isEmpty)
+		let byName = BuiltInSources.gamesCatalog(from: [
+			ASRepository(id: "a", name: "A", apps: [app(
+				"Retro Player", id: "com.example.clean",
+				category: "Games")]),
+			ASRepository(id: "b", name: "B", apps: [app(
+				"Retro Player", id: "com.example.other",
+				description: "An emulator for classic consoles.",
+				category: "Entertainment")]),
+		])
+		XCTAssertTrue(byName.apps.isEmpty)
+		// A real game merely starting with an emulator's
+		// name still survives.
+		XCTAssertTrue(isGame(app("Delta Force", category: "Games")))
+	}
+
 	func testToolWordsAndPhrasesVetoed() {
 		XCTAssertFalse(isGame(app(
 			"Retro Player", subtitle: "NES emulator",
