@@ -88,6 +88,18 @@ final class SourcesViewModel: ObservableObject {
 	}
 	@MainActor
 	private func _loadOnLaunch(_ sourcesArray: [AltSource], refresh: Bool) async {
+		// Already complete + just loaded: return WITHOUT
+		// flipping isFinished/completedLoads. Those publishes
+		// bump Home's catalog revision and rebuild all of
+		// Home, so every quick resume paid a full rebuild
+		// even when fetchSources itself skipped the fetch.
+		let window: TimeInterval = SourceCache.refresh == .always ? 15 : 90
+		if key(for: sourcesArray) == lastLoadedKey,
+		   _isComplete(sourcesArray),
+		   let finished = lastLoadFinishedAt,
+		   Date().timeIntervalSince(finished) < window {
+			return
+		}
 		// Loading from the first moment, not only when the
 		// network pass starts: during cache preload isFinished
 		// still read true, so Home treated a partial preload
