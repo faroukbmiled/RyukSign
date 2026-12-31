@@ -81,8 +81,8 @@ enum HomeHeroSnapshotStore {
 	/// JPEG from disk on the main thread while scrolling.
 	private static let _decodedCache: NSCache<NSString, UIImage> = {
 		let cache = NSCache<NSString, UIImage>()
-		cache.countLimit = 24
-		cache.totalCostLimit = 48 * 1024 * 1024
+		cache.countLimit = 12
+		cache.totalCostLimit = 16 * 1024 * 1024
 		return cache
 	}()
 
@@ -277,16 +277,16 @@ enum HomeHeroSnapshotStore {
 			// has no consumer since the colour-field hero and
 			// doubled every prefetch; dropped.)
 			var seen = Set<String>()
-			// Artwork prefetches at ORIGINAL resolution to
+			// Artwork prefetches at the hero's 1200px cap to
 			// match the hero view's request exactly (highest
 			// quality, cache hit on swipe); icons at tile size.
 			let requests: [ImageRequest] = prefetchURLs.enumerated().compactMap { index, url in
 				guard seen.insert(url.absoluteString).inserted else { return nil }
 				return iconStyle
 					? ImageRequest(url: url, processors: [.resize(width: 560)],
-								   priority: index < saved.count ? .normal : .low)
-					: ImageRequest(url: url,
-								   priority: index < saved.count ? .normal : .low)
+								   priority: .low)
+					: ImageRequest(url: url, processors: [.resize(width: 1200)],
+								   priority: .low)
 			}
 			for start in stride(from: 0, to: requests.count, by: 4) {
 				let chunk = Array(requests[start..<min(start + 4, requests.count)])

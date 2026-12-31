@@ -132,22 +132,23 @@ private struct _HeroPageTransition: ViewModifier {
 }
 
 
-/// Cards snap view-aligned with side margins so neighbour
-/// cards peek in (Kanaba carousel); Full Screen pages edge
-/// to edge. Separate modifier: the two behaviours are
-/// different concrete types.
+/// One snap behaviour in both hero styles: view-aligned,
+/// with the side margin carrying the difference — Cards
+/// peek (neighbour cards show at the edges, Kanaba
+/// carousel), Full Screen margin 0 (pages edge to edge,
+/// page width == viewport width, so view-aligned lands
+/// exactly like paging). Deliberately a single concrete
+/// type with no branch: the old if/else made Cards and
+/// Full Screen different view types, so switching hero
+/// style destroyed and rebuilt the ScrollView — scroll
+/// position, gesture and identity all reset mid-switch.
 @available(iOS 17.0, *)
 private struct _HeroSnap: ViewModifier {
-	let card: Bool
 	let peek: CGFloat
 	func body(content: Content) -> some View {
-		if card {
-			content
-				.scrollTargetBehavior(.viewAligned)
-				.contentMargins(.horizontal, peek, for: .scrollContent)
-		} else {
-			content.scrollTargetBehavior(.paging)
-		}
+		content
+			.scrollTargetBehavior(.viewAligned)
+			.contentMargins(.horizontal, peek, for: .scrollContent)
 	}
 }
 
@@ -211,7 +212,14 @@ struct HomeView: View {
 	// everything else reads the shared models directly.
 	private var _sourcesVM: SourcesViewModel { SourcesViewModel.shared }
 	@State private var _catalogRevision = 0
-	@ObservedObject private var _selfUpdate = SelfUpdateManager.shared
+	// NOT @ObservedObject: SelfUpdateManager publishes
+	// install/pre-download progress many times a second,
+	// and observing it re-rendered all of Home on every
+	// tick while an update downloaded. Only the banner
+	// availability + prompt state are mirrored below.
+	private var _selfUpdate: SelfUpdateManager { SelfUpdateManager.shared }
+	@State private var _availableUpdate: SelfUpdateRelease?
+	@State private var _selfUpdatePromptKey = ""
 	@ObservedObject private var _prefs = HomePreferences.shared
 	@State private var _renameSection: HomeSectionID?
 	@State private var _renameText = ""
@@ -339,6 +347,11 @@ struct HomeView: View {
 	/// @State/@Published: flipping it must not re-render Home
 	/// at the exact moment a scroll starts).
 	private final class _TouchFlag { var touching = false }
+	/// Memoized Today-card app resolution: the scan is
+	/// over the full catalog and ran per card per render.
+	private final class _TodayLinkCache {
+		var values: [String: (app: ASRepository.App?, entry: Entry?)] = [:]
+	}
 	@State private var _touch = _TouchFlag()
 	/// Pull-to-refresh state (reference box, deliberately not
 	/// observed here: only the pinned hero wrapper and the
@@ -378,7 +391,7 @@ struct HomeView: View {
 			guard !immediate else { return 0 }
 			lock.lock(); defer { lock.unlock() }
 			guard let lastStart else { return 0 }
-			return max(0, 0.25 - Date().timeIntervalSince(lastStart))
+			return max(0, 0.9 - Date().timeIntervalSince(lastStart))
 		}
 		func markStarted() {
 			lock.lock(); defer { lock.unlock() }
@@ -386,6 +399,7 @@ struct HomeView: View {
 		}
 	}
 	@State private var _rebuildGate = _RebuildGate()
+	@State private var _todayLinkCache = _TodayLinkCache()
 	/// Last hero window written to the snapshot store, so an
 	/// identical rebuild doesn't rewrite it (and re-prefetch
 	/// artwork) again.
@@ -828,6 +842,34 @@ struct HomeView: View {
 		var id: String { sourceKey }
 	}
 
+	/// Shelf identity that survives catalog re-decodes,
+	/// rebuilds and the snapshot-to-live swap. The old id
+	/// embedded `currentUniqueId`, which falls back to a
+	/// per-decode UUID for versions[] apps with no top-level
+	/// downloadURL — every rebuild handed those rows a new
+	/// SwiftUI identity, destroying and recreating their
+	/// icon views (the visible reload/flicker). Bundle id
+	/// (or name), version and the download path (query
+	/// stripped: tokens there are not identity) are stable
+	/// for the same listing; exact duplicates within one
+	/// catalog get a deterministic suffix from the caller.
+	private static func _stableEntryID(sourceKey: String, app: ASRepository.App) -> String {
+		let identity = (app.id?.trimmingCharacters(in: .whitespacesAndNewlines))
+			.flatMap { $0.isEmpty ? nil : $0.lowercased() }
+			?? app.currentName.lowercased()
+		var download = ""
+		if let url = app.currentDownloadUrl,
+		   var components = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+			components.scheme = components.scheme?.lowercased()
+			components.host = components.host?.lowercased()
+			components.query = nil
+			components.fragment = nil
+			download = components.string ?? ""
+		}
+		return sourceKey + "/" + identity
+			+ "/" + (app.currentVersion ?? "") + "/" + download
+	}
+
 	// Sections are computed ONCE per sources change, off the main thread,
 	// and cached. Body must never sort/filter every app: with big sources
 	// that was re-run on every render (and every download progress tick),
@@ -865,6 +907,44 @@ struct HomeView: View {
 	/// it; the live rebuild replaces it only once complete.
 	private static var _cachedSections = _restoredSections()
 	@State private var _sections = HomeView._cachedSections
+
+	/// Strict 5-minute gate for the hero + Top 10 lists.
+	/// Their sources refresh every 5 minutes, but catalogs
+	/// publish constantly (launch trickle, stale refresh,
+	/// other sources, chart enrichment) and every publish
+	/// used to rebuild/reorder hero + Top 10 on the spot —
+	/// they changed alone, all the time. Now the displayed
+	/// lists are a frozen capture: a rebuild may replace
+	/// them only on the first live capture, when the
+	/// 5-minute refresh comes due (and at least 5 minutes
+	/// have passed since the capture), or on an explicit
+	/// user action (hero/Top 10 source selection change,
+	/// source added/removed, pull-to-refresh). Every other
+	/// publish rebuilds the remaining shelves and keeps
+	/// the captured hero/Top 10 exactly as shown. Static,
+	/// like `_cachedSections`, so tab switches / view
+	/// recreation cannot reset the clock. Main-actor only:
+	/// rebuild, refresh loop and the scroll-idle waiter
+	/// all run there.
+	private final class _HeroTop10Gate {
+		/// When the displayed lists were captured.
+		var capturedAt: Date?
+		/// The 5-minute refresh fetched; next rebuild swaps.
+		var swapDue = false
+		/// Pull-to-refresh fetched; next rebuild swaps
+		/// regardless of the clock (explicit user action).
+		var userSwapDue = false
+		/// Selection / source set the capture was made under.
+		var selectionKey: String?
+		var sourceSetKey: Int?
+		/// Due swap held back while the user is scrolling;
+		/// applied by the waiter once scroll is idle.
+		var pending: (hero: [Entry], top10: [Entry])?
+		var waiterRunning = false
+	}
+	private static let _heroTop10Gate = _HeroTop10Gate()
+	/// Minimum seconds between periodic hero/Top 10 swaps.
+	private static let _heroTop10RefreshInterval: TimeInterval = 300
 
 	private var _entries: [Entry] { _sections.entries }
 	private var _categories: [(name: String, count: Int)] { _sections.categories }
@@ -924,7 +1004,10 @@ struct HomeView: View {
 	/// scoring, no featured/artwork boost, no seen-app
 	/// demotion, and no rotation into older batches —
 	/// when a chosen source publishes something newer,
-	/// it leads the hero on the next rebuild. Display-side
+	/// it leads the hero at the next gated swap (the
+	/// 5-minute refresh or an explicit user action —
+	/// never on a stray publish; see `_HeroTop10Gate`).
+	/// Display-side
 	/// as well as rebuild-side, so a restored snapshot
 	/// built under an older selection/order can never
 	/// show an unchosen or out-of-order app. A chosen
@@ -937,12 +1020,11 @@ struct HomeView: View {
 				|| picked.contains($0.sourceKey)
 				|| ($0.sourceID.map { picked.contains($0) } ?? false)
 		}
-		let sorted = candidates.sorted {
-			let lhs = Self._heroLatestDate($0)
-			let rhs = Self._heroLatestDate($1)
-			if lhs != rhs { return lhs > rhs }
-			return $0.id < $1.id
-		}
+		let dated = candidates.map { (entry: $0, date: Self._heroLatestDate($0)) }
+		let sorted = dated.sorted {
+			if $0.date != $1.date { return $0.date > $1.date }
+			return $0.entry.id < $1.entry.id
+		}.map(\.entry)
 		var seen = Set<String>()
 		var out: [Entry] = []
 		for entry in sorted
@@ -1011,23 +1093,35 @@ struct HomeView: View {
 			&+ _heroArtworkStyleRaw.hashValue
 	}
 
-	/// Identity for the 5-minute hero-source refresh task.
+	/// Identity for the 5-minute hero/Top 10 source
+	/// refresh task: either selection changing (or the
+	/// source set) restarts the clock.
 	private var _heroRefreshKey: String {
-		_heroSourcesRaw + "|" + String(_sourceSetKey)
+		_heroSourcesRaw + "|" + _top10SourcesRaw + "|" + String(_sourceSetKey)
 	}
 
-	/// The stored sources feeding the hero: the chosen
-	/// hero sources (max 3, matched by the same repo
-	/// id/name key the picker stores, or the stored
-	/// identifier), or every source when none is chosen
-	/// (the picker's own meaning). A chosen selection
-	/// that matches nothing yet (catalogs still loading)
+	/// Selection identity the hero/Top 10 capture was made
+	/// under; a change is an explicit user action and
+	/// swaps immediately, gate or no gate.
+	private var _heroTop10SelectionKey: String {
+		_heroSourcesRaw + "|" + _top10SourcesRaw
+	}
+
+	/// The stored sources feeding hero + Top 10: the union
+	/// of both chosen selections (max 3 each, matched by
+	/// the same repo id/name key the pickers store, or the
+	/// stored identifier). Either selection empty means
+	/// every source (the pickers' own meaning), so the
+	/// union is every source. A chosen selection that
+	/// matches nothing yet (catalogs still loading)
 	/// returns empty — never a fallback to unchosen
 	/// sources.
-	private func _heroRefreshSources() -> [AltSource] {
+	private func _heroTop10RefreshSources() -> [AltSource] {
 		let all = Array(_sources)
-		let picked = _heroPicked
-		guard !picked.isEmpty else { return all }
+		let heroPicked = _heroPicked
+		let top10Picked = _top10Picked
+		guard !heroPicked.isEmpty, !top10Picked.isEmpty else { return all }
+		let picked = heroPicked.union(top10Picked)
 		let reposByURL: [String: ASRepository] = Dictionary(
 			_sourcesVM.sources.compactMap { pair in
 				pair.key.sourceURL.map { ($0.absoluteString, pair.value) }
@@ -1049,31 +1143,67 @@ struct HomeView: View {
 	}
 
 	/// Every 5 minutes while the app is active, re-fetch
-	/// the hero sources' catalogs so a newer release from
-	/// a chosen source enters the hero on its own — no
-	/// pull-to-refresh, and unrelated to the hero page
-	/// auto-advance. Light by construction: at most the
-	/// 3 chosen sources are forced (none chosen = every
-	/// source, as the picker says), unchanged catalogs
-	/// answer 304 via ETag revalidation and publish
-	/// nothing, other sources stay stale-filtered inside
-	/// reload(), and a changed catalog lands through the
-	/// existing publish → coalesced detached rebuild, so
-	/// scrolling never waits on it. The first tick is a
-	/// full 5 minutes out: launch already loaded fresh.
-	/// Background ticks are skipped, not queued — iOS
-	/// suspends the sleep anyway, and foregrounding has
-	/// its own stale refresh.
+	/// the hero + Top 10 sources' catalogs so a newer
+	/// release from a chosen source enters on its own —
+	/// no pull-to-refresh, and unrelated to the hero page
+	/// auto-advance. This loop is the ONLY periodic path
+	/// allowed to change the displayed hero/Top 10 (see
+	/// `_HeroTop10Gate`): it fetches, marks the swap due,
+	/// and forces one rebuild to consume it. Publishes
+	/// landing during the fetch rebuild the other shelves
+	/// and keep the frozen capture. Light by construction:
+	/// at most the 6 chosen sources are forced (none
+	/// chosen = every source, as the pickers say),
+	/// unchanged catalogs answer 304 via ETag
+	/// revalidation and publish nothing, other sources
+	/// stay stale-filtered inside reload(). The first
+	/// tick is a full 5 minutes out, and a tick never
+	/// fires before 5 minutes have passed since the last
+	/// capture (the first capture can land minutes after
+	/// launch, inside the first sleep) — swaps are never
+	/// closer than 5 minutes. Background ticks are
+	/// skipped, not queued — iOS suspends the sleep
+	/// anyway, and foregrounding has its own stale
+	/// refresh (which, per the gate, does not reorder
+	/// hero/Top 10 by itself).
 	private func _refreshHeroSourcesLoop() async {
 		while !Task.isCancelled {
-			try? await Task.sleep(nanoseconds: 300_000_000_000)
+			try? await Task.sleep(
+				nanoseconds: UInt64(Self._heroTop10RefreshInterval * 1_000_000_000))
 			guard !Task.isCancelled else { return }
 			guard UIApplication.shared.applicationState == .active
 			else { continue }
-			let changed = _heroRefreshSources()
+			if let capturedAt = Self._heroTop10Gate.capturedAt {
+				let wait = Self._heroTop10RefreshInterval
+					- Date().timeIntervalSince(capturedAt)
+				if wait > 0 {
+					try? await Task.sleep(
+						nanoseconds: UInt64(wait * 1_000_000_000))
+					guard !Task.isCancelled,
+						  UIApplication.shared.applicationState == .active
+					else { continue }
+				}
+			}
+			let changed = _heroTop10RefreshSources()
 			guard !changed.isEmpty else { continue }
 			await _sourcesVM.reload(changed)
+			guard !Task.isCancelled else { return }
+			Self._heroTop10Gate.swapDue = true
+			// Force the consuming rebuild even if every
+			// catalog answered 304 and published nothing:
+			// the due swap (and its chart pass) still runs
+			// once, then the gate closes for 5 minutes.
+			_catalogRevision &+= 1
 		}
+	}
+
+	/// Explicit user refresh (pull / accessibility action)
+	/// finished fetching: allow the next rebuild to swap
+	/// hero/Top 10 now, clock or no clock, and force that
+	/// rebuild even if nothing published.
+	private func _requestHeroTop10UserSwap() {
+		Self._heroTop10Gate.userSwapDue = true
+		_catalogRevision &+= 1
 	}
 
 	private func _rebuildSections() async {
@@ -1082,7 +1212,14 @@ struct HomeView: View {
 			&+ _top10SourcesRaw.hashValue
 			&+ _heroSourcesRaw.hashValue
 			&+ _heroArtworkStyleRaw.hashValue
-		if revision == _lastBuiltRevision, !_sections.isSnapshot { return }
+		// A due hero/Top 10 swap forces its rebuild even
+		// when no catalog changed (all-304 refresh, pull
+		// with nothing new): the swap + chart pass run
+		// once, then the gate closes again.
+		let heroGate = Self._heroTop10Gate
+		if revision == _lastBuiltRevision, !_sections.isSnapshot,
+		   !heroGate.swapDue, !heroGate.userSwapDue,
+		   !(heroGate.capturedAt == nil && _sourcesVM.isFinished) { return }
 		// Coalesce refresh bursts: catalogs publish one by one,
 		// and rebuilding + redrawing all of Home for each one
 		// is exactly the scroll hitch during a refresh. First
@@ -1115,9 +1252,11 @@ struct HomeView: View {
 			}
 		let globallyHidden = SourceCollections.shared.hiddenApps
 		// Hero is the latest, newest apps from the chosen
-		// hero sources (see _heroPool): rebuilt from the live
-		// catalog on every source update and every hero-source
-		// change, so a newer release leads immediately. Clear
+		// hero sources (see _heroPool): candidates are
+		// rebuilt from the live catalog on every source
+		// update, but the displayed hero/Top 10 only swap
+		// through the 5-minute gate at apply time (see
+		// `_HeroTop10Gate`). Clear
 		// the old daily-cache and seen-rotation keys left by
 		// the short-lived stable/diverse-hero builds.
 		let defaults = UserDefaults.standard
@@ -1173,6 +1312,11 @@ struct HomeView: View {
 			var out = Sections()
 			var entries: [Entry] = []
 			entries.reserveCapacity(pairs.reduce(0) { $0 + $1.repo.apps.count })
+			// Exact-duplicate listings (same source, bundle,
+			// version, download path) share a stable id; the
+			// suffix keeps ForEach identities unique and is
+			// deterministic in catalog order.
+			var stableIDCounts: [String: Int] = [:]
 			for (repo, sourceID, gh, fallbackKey) in pairs {
 				// Superseded by a newer rebuild: bail instead of
 				// finishing work nobody will paint.
@@ -1205,9 +1349,12 @@ struct HomeView: View {
 					// Apps hidden everywhere stay off Home too.
 					if SourceCollections.isHidden(app, in: repo, hidden: globallyHidden) { continue }
 					let appName = app.currentName
+					let stableBase = HomeView._stableEntryID(sourceKey: sourceKey, app: app)
+					let stableCount = stableIDCounts[stableBase, default: 0]
+					stableIDCounts[stableBase] = stableCount + 1
 					entries.append(Entry(
 						source: repo, app: app, sourceID: sourceID, isGitHub: gh,
-						id: sourceKey + "/" + app.currentUniqueId,
+						id: stableCount == 0 ? stableBase : stableBase + "#\(stableCount + 1)",
 						sourceKey: sourceKey,
 						appKey: SourceCollections.appKey(app, in: repo),
 						date: app.currentDate?.date ?? .distantPast,
@@ -1553,15 +1700,130 @@ struct HomeView: View {
 		let needed = min(_sections.sourceCount, _sources.count)
 		guard nextBuilt.sourceCount >= needed || _sourcesVM.isFinished else { return }
 		_lastBuiltRevision = revision
+		// Hero/Top 10 gate (see `_HeroTop10Gate`): this
+		// rebuild replaces the displayed lists only on the
+		// first live capture, a due 5-minute refresh (never
+		// <5 minutes after the capture), or an explicit
+		// user action (selection/source-set change, pull).
+		// Any other publish — launch trickle, stale
+		// refresh, an unrelated source landing — keeps the
+		// frozen capture exactly as shown while the rest
+		// of Home rebuilds around it. Filling an empty
+		// list is always allowed (nothing on screen to
+		// reorder); blanking a shown list never is, unless
+		// the swap itself is allowed.
+		let selectionKey = _heroTop10SelectionKey
+		let periodicDue = heroGate.swapDue
+			&& (heroGate.capturedAt.map {
+				Date().timeIntervalSince($0) >= Self._heroTop10RefreshInterval
+			} ?? true)
+		let swapAllowed = heroGate.capturedAt == nil
+			|| periodicDue
+			|| heroGate.userSwapDue
+			|| (heroGate.selectionKey != nil
+				&& heroGate.selectionKey != selectionKey)
+			|| (heroGate.sourceSetKey != nil
+				&& heroGate.sourceSetKey != _sourceSetKey)
+		let displayedHero = _sections.hero
+		let displayedTop10 = _sections.top10
+		// A swap deferred for scrolling flushes on the
+		// first rebuild after scroll idle too (the waiter
+		// normally beats it; this covers Home being
+		// recreated while a swap was pending, where the
+		// waiter's captured state is no longer on screen).
+		let flushPending = !_touch.touching ? heroGate.pending : nil
+		let newHero = swapAllowed || displayedHero.isEmpty
+			? nextBuilt.hero : (flushPending?.hero ?? displayedHero)
+		let newTop10 = swapAllowed || displayedTop10.isEmpty
+			? nextBuilt.top10 : (flushPending?.top10 ?? displayedTop10)
+		let heroChanged = newHero.map(\.id) != displayedHero.map(\.id)
+		let top10Changed = newTop10.map(\.id) != displayedTop10.map(\.id)
+		// A due swap landing mid-scroll waits for scroll
+		// idle: reordering the hero/Top 10 under the
+		// finger is exactly the jump being fixed. Filling
+		// an empty list never waits.
+		let deferSwap = _touch.touching
+			&& ((heroChanged && !displayedHero.isEmpty)
+				|| (top10Changed && !displayedTop10.isEmpty))
+		let isCapture = swapAllowed
+			|| (displayedHero.isEmpty && heroChanged)
+			|| (displayedTop10.isEmpty && top10Changed)
+		// The clock starts only on a complete capture:
+		// first-install partial rebuilds paint
+		// progressively and may keep swapping until the
+		// load finishes / covers every source, instead of
+		// freezing a half-loaded hero for 5 minutes.
+		// Replacing the restored snapshot counts as
+		// complete (the coverage guard above already held
+		// it until the rebuild was whole enough).
+		let captureComplete = _sourcesVM.isFinished
+			|| nextBuilt.sourceCount >= _sources.count
+			|| _sections.isSnapshot
+		if isCapture {
+			// Capture bookkeeping lands now even when the
+			// visible swap is deferred, so later publishes
+			// stay frozen against the pending lists and
+			// the 5-minute clock runs from this capture.
+			if captureComplete {
+				heroGate.capturedAt = Date()
+				heroGate.selectionKey = selectionKey
+				heroGate.sourceSetKey = _sourceSetKey
+			}
+			if periodicDue { heroGate.swapDue = false }
+			heroGate.userSwapDue = false
+		}
+		if deferSwap {
+			heroGate.pending = (hero: newHero, top10: newTop10)
+			nextBuilt.hero = displayedHero
+			nextBuilt.top10 = displayedTop10
+		} else {
+			heroGate.pending = nil
+			nextBuilt.hero = newHero
+			nextBuilt.top10 = newTop10
+		}
 		// Keep the page across rebuilds (clamped to the
-		// newest-ten hero), so a rebuild landing mid-swipe
-		// never snaps the hero back to the first card.
-		_heroPage = min(_heroPage, max(0, min(10, built.hero.count) - 1))
+		// hero actually on screen), so a rebuild landing
+		// mid-swipe never snaps the hero back to the
+		// first card.
+		_heroPage = min(_heroPage, max(0, min(10, nextBuilt.hero.count) - 1))
 		_sections = nextBuilt
 		HomeView._cachedSections = nextBuilt
 		_persistSectionsSnapshot()
 		_persistHeroSnapshot()
-		await _applyTopChartsIfNeeded(generation: generation)
+		if deferSwap { _startHeroTop10WaiterIfNeeded() }
+		await _applyTopChartsIfNeeded(
+			generation: generation,
+			top10SwapAllowed: swapAllowed || displayedTop10.isEmpty)
+	}
+
+	/// Applies a scroll-deferred hero/Top 10 swap once
+	/// the finger is off Home and scrolling has settled.
+	/// Polls the touch flag (a reference box, deliberately
+	/// unobserved) a few times a second; only ever runs
+	/// while a swap is actually pending.
+	private func _startHeroTop10WaiterIfNeeded() {
+		let heroGate = Self._heroTop10Gate
+		guard !heroGate.waiterRunning else { return }
+		heroGate.waiterRunning = true
+		Task { @MainActor in
+			while heroGate.pending != nil {
+				if !_touch.touching {
+					guard let pending = heroGate.pending else { break }
+					heroGate.pending = nil
+					_sections.hero = pending.hero
+					_sections.top10 = pending.top10
+					HomeView._cachedSections.hero = pending.hero
+					HomeView._cachedSections.top10 = pending.top10
+					_heroPage = min(
+						_heroPage, max(0, min(10, pending.hero.count) - 1))
+					_persistSectionsSnapshot()
+					_persistHeroSnapshot()
+					break
+				}
+				try? await Task.sleep(nanoseconds: 250_000_000)
+			}
+			heroGate.waiterRunning = false
+		}
 	}
 
 	/// Sources rarely carry download counts, so real-world
@@ -1577,9 +1839,19 @@ struct HomeView: View {
 	///   by the importance-scored order from _rebuildSections.
 	/// Runs after every rebuild; the generation gate stops a
 	/// superseded rebuild's chart pass overwriting fresher
-	/// sections.
-	private func _applyTopChartsIfNeeded(generation: Int) async {
-		let counted = _sections.top10.filter {
+	/// sections. The Top 10 half obeys the 5-minute gate:
+	/// chart enrichment may reorder Top 10 only as part of
+	/// a capture/due swap (or into a scroll-deferred
+	/// pending swap) — on any other publish the chart
+	/// result is computed for Games to Try and the Top 10
+	/// reorder is discarded, so Top 10 never changes alone
+	/// between refreshes.
+	private func _applyTopChartsIfNeeded(
+		generation: Int, top10SwapAllowed: Bool
+	) async {
+		let effectiveTop10 = Self._heroTop10Gate.pending?.top10
+			?? _sections.top10
+		let counted = effectiveTop10.filter {
 			($0.downloads ?? 0) > 0 && _inTop10Sources($0)
 		}
 		guard !_sections.entries.isEmpty else { return }
@@ -1590,7 +1862,7 @@ struct HomeView: View {
 		guard !Task.isCancelled, _rebuildGate.isCurrent(generation),
 				!chart.isEmpty || !gamesChart.isEmpty else { return }
 		let entries = _sections.entries
-		let currentTop = _sections.top10.filter { _inTop10Sources($0) }
+		let currentTop = effectiveTop10.filter { _inTop10Sources($0) }
 		let top10Picked = _top10Picked
 		let currentGames = _sections.gamesToTry
 		let out = await Task.detached(priority: .utility) {
@@ -1701,15 +1973,27 @@ struct HomeView: View {
 			return (top, games)
 		}.value
 		guard !Task.isCancelled, _rebuildGate.isCurrent(generation) else { return }
+		var appliedTopToSections = false
 		if let top = out.top {
-			_sections.top10 = top
-			HomeView._cachedSections.top10 = top
+			if var pending = Self._heroTop10Gate.pending {
+				// Enrich the deferred swap; the waiter
+				// persists when it lands on screen.
+				pending.top10 = top
+				Self._heroTop10Gate.pending = pending
+			} else if top10SwapAllowed {
+				_sections.top10 = top
+				HomeView._cachedSections.top10 = top
+				appliedTopToSections = true
+			}
+			// Otherwise frozen: discard the reorder.
 		}
 		if let games = out.games {
 			_sections.gamesToTry = games
 			HomeView._cachedSections.gamesToTry = games
 		}
-		if out.top != nil || out.games != nil { _persistSectionsSnapshot() }
+		if appliedTopToSections || out.games != nil {
+			_persistSectionsSnapshot()
+		}
 	}
 
 	// MARK: - Body
@@ -1753,7 +2037,7 @@ struct HomeView: View {
 						}
 					}
 					Group {
-					if let update = _selfUpdate.available { _selfUpdateBanner(update) }
+					if let update = _availableUpdate { _selfUpdateBanner(update) }
 					if _filter == "For You" {
 						HomeDownloadingSection(onField: _showsHero)
 						ForEach(_prefs.visibleSections) { section in
@@ -1836,17 +2120,23 @@ struct HomeView: View {
 				let sources = Array(_sources)
 				_pullRefresh.release {
 					await _sourcesVM.fetchSources(sources, refresh: true)
+					// Explicit refresh: hero/Top 10 swap
+					// once the fetch lands (publishes
+					// during it stay frozen), gate or no
+					// gate. Deferred only while scrolling.
+					_requestHeroTop10UserSwap()
 				}
 			}
 			.accessibilityAction(named: Text(verbatim: .localized("Refresh"))) {
 				let sources = Array(_sources)
 				_pullRefresh.forceRefresh {
 					await _sourcesVM.fetchSources(sources, refresh: true)
+					_requestHeroTop10UserSwap()
 				}
 			}
 			.navigationBarHidden(true)
 			.overlay {
-				if _showSelfUpdate, let update = _selfUpdate.available {
+				if _showSelfUpdate, let update = _availableUpdate {
 					SelfUpdateSheet(release: update, onClose: { _showSelfUpdate = false })
 				}
 			}
@@ -1858,11 +2148,13 @@ struct HomeView: View {
 				await _sourcesVM.loadOnLaunch(Array(_sources))
 			}
 			.task(id: _sourcesKey) { await _rebuildSections() }
-			// Hero apps refresh from their sources every
-			// 5 minutes (the apps themselves, not the hero
-			// page rotation): re-keyed by the hero-source
-			// selection + source set, so changing either
-			// restarts the clock with a fresh capture.
+			// Hero + Top 10 apps refresh from their sources
+			// every 5 minutes (the apps themselves, not the
+			// hero page rotation), and only that refresh —
+			// or an explicit user action — may reorder them
+			// (see `_HeroTop10Gate`). Re-keyed by both
+			// selections + source set, so changing any of
+			// them restarts the clock with a fresh capture.
 			.task(id: _heroRefreshKey) { await _refreshHeroSourcesLoop() }
 			// Catalog publishes / completed loads bump the
 			// rebuild key without Home observing the model:
@@ -1873,6 +2165,13 @@ struct HomeView: View {
 			}
 			.onReceive(SourcesViewModel.shared.$completedLoads.dropFirst()) { _ in
 				_catalogRevision &+= 1
+			}
+			.onReceive(SelfUpdateManager.shared.$available) { _availableUpdate = $0 }
+			.onReceive(SelfUpdateManager.shared.$prompted) { _ in
+				_selfUpdatePromptKey = "\(SelfUpdateManager.shared.prompted?.id ?? 0)-\(SelfUpdateManager.shared.postUpdate?.id ?? "")"
+			}
+			.onReceive(SelfUpdateManager.shared.$postUpdate) { _ in
+				_selfUpdatePromptKey = "\(SelfUpdateManager.shared.prompted?.id ?? 0)-\(SelfUpdateManager.shared.postUpdate?.id ?? "")"
 			}
 			.onAppear { _loadCustomBg() }
 			.background { SourcesReselectSetup() }
@@ -2730,20 +3029,33 @@ struct HomeView: View {
 	/// follows the layout direction), glass bell/profile in the
 	/// top corners, headline + GET at the bottom. Midnight
 	/// Odysseus sections continue below.
-		private var _heroHeight: CGFloat {
-		// The greeting and the filter row now sit above
-		// the hero in both styles, so the hero height
-		// leaves room for them plus the tab bar below:
-		// greeting + row + hero + dots all fit the first
-		// screen in portrait, dots clear of the tab bar.
-		// Cards keeps its 500pt card. Full Screen takes
-		// what the viewport leaves after the greeting
-		// (~100pt + top inset), the row (66pt) and the
-		// tab-bar clearance (~126pt), capped so tall
-		// phones keep a calm composition. Landscape:
-		// the short viewport minus the compact greeting
-		// and row, so the tile/title/dots stay grouped
-		// inside the hero with no overlap.
+	/// Gap above the Cards hero (Full Screen: none). Carved
+	/// out of the one height budget below, never added on
+	/// top of it, so the carousel's total height is the
+	/// same in both styles and switching style moves
+	/// nothing below it.
+	private var _heroTopPad: CGFloat {
+		_heroStyle == .card ? (_isLandscape ? 6 : 12) : 0
+	}
+
+	/// The ONE hero height budget (top pad + hero), shared
+	/// by both styles. The greeting and the filter row sit
+	/// above the hero in both styles, so the budget leaves
+	/// room for them plus the tab bar below: greeting +
+	/// row + hero + dots all fit the first screen in
+	/// portrait, dots clear of the tab bar. Full Screen
+	/// takes what the viewport leaves after the greeting
+	/// (~100pt + top inset), the row (66pt) and the
+	/// tab-bar clearance (~126pt), capped so tall phones
+	/// keep a calm composition; Cards spends the same
+	/// budget minus its top pad. Landscape: the short
+	/// viewport minus the compact greeting and row, so
+	/// the tile/title/dots stay grouped inside the hero
+	/// with no overlap. (The old per-style heights only
+	/// matched at the cap: at the floor, Cards totalled
+	/// 12pt more than Full Screen and the page jumped on
+	/// every style switch.)
+	private var _heroHeightBudget: CGFloat {
 		if _isLandscape {
 			// Budgeted from the measured tab-safe scroll
 			// viewport, not a % of the window (the old
@@ -2752,32 +3064,32 @@ struct HomeView: View {
 			// dots under the tab bar). iPhone 12
 			// landscape 844x390: viewport ~320, greeting
 			// 38 (34 + 4 top), row 44 (40 + 4 top),
-			// Cards top pad 6, clearance 8 above the
-			// tab bar -> Cards hero 224, Full 230. Dots
-			// capsule sits 16pt inside the hero bottom,
-			// so it ends 24pt above the tab bar; GET
-			// ends 40pt inside, 48pt above it.
+			// clearance 8 above the tab bar -> budget
+			// 215. Dots capsule sits 16pt inside the
+			// hero bottom, so it ends clear of the tab
+			// bar; GET ends 40pt inside.
 			let viewport = _scrollViewportHeight > 0
 				? _scrollViewportHeight
 				: max(0, _viewportHeight - 70)
 			let chrome: CGFloat = 38 + 44 + 8
-				+ (_heroStyle == .card ? 6 : 0)
-			return min(215 - (_heroStyle == .card ? 6 : 0), max(190, viewport - chrome))
+			return min(215, max(190, viewport - chrome))
 		}
 		// Portrait: budgeted from the viewport so
 		// greeting + row + hero + dots fit the first
 		// screen above the tab bar in BOTH styles.
 		// Chrome above the hero: top inset + 10 pad +
-		// greeting ~92 + 2 + chips 46 = topInset + 150
-		// (Cards adds its 12pt top pad); below: 94pt
-		// tab-bar clearance. iPhone 12 (844, inset 47):
-		// fit 553 -> capped 500 both styles, hero ends
-		// ~697, dots ~685, tab bar ~750. The old fixed
-		// 700 Full Screen ran off-screen and stranded
-		// the dots far below GET near the tab bar.
+		// greeting ~92 + 2 + chips 46 = topInset + 150;
+		// below: 94pt tab-bar clearance. iPhone 12 (844,
+		// inset 47): fit 553 -> capped 500 both styles,
+		// hero ends ~697, dots ~685, tab bar ~750. The
+		// old fixed 700 Full Screen ran off-screen and
+		// stranded the dots far below GET near the bar.
 		let fit = UIScreen.main.bounds.height - _topSafeInset - 244
-			- (_heroStyle == .card ? 12 : 0)
-		return min(500 - (_heroStyle == .card ? 12 : 0), max(400, fit))
+		return min(500, max(400, fit))
+	}
+
+	private var _heroHeight: CGFloat {
+		_heroHeightBudget - _heroTopPad
 	}
 
 	/// The ONE finite width every hero page is built at. The old
@@ -2825,8 +3137,8 @@ struct HomeView: View {
 				leadingInset: _heroStyle == .card
 					? max(0, (_contentWidth - pageWidth - 12) / 2) : 0))
 			.frame(width: _heroStyle == .card ? _contentWidth : pageWidth, height: _heroHeight)
-			.modifier(_HeroSnap(card: _heroStyle == .card,
-								peek: max(0, (_contentWidth - pageWidth - 12) / 2)))
+			.modifier(_HeroSnap(peek: _heroStyle == .card
+				? max(0, (_contentWidth - pageWidth - 12) / 2) : 0))
 			.onAppear {
 				if _heroScrollID == nil, ids.indices.contains(_heroPage) {
 					_heroScrollID = ids[_heroPage]
@@ -2938,7 +3250,14 @@ struct HomeView: View {
 		}
 		.frame(width: _heroStyle == .card ? _contentWidth : pageWidth)
 		.frame(height: _heroHeight)
-		.padding(.top, _heroStyle == .card ? (_isLandscape ? 6 : 12) : 0)
+		.padding(.top, _heroTopPad)
+		// Style switch is a layout swap, not a motion:
+		// no implicit animation on the frame/margin/
+		// spacing changes (the sections Group below
+		// already opts out; the pinned hero did not, so
+		// it sprang between shapes while the page
+		// under it snapped).
+		.animation(nil, value: _heroStyleRaw)
 		// Pull the hero up behind the status bar: the ScrollView
 		// keeps its content inset, so offset by the measured
 		// inset and reclaim the space below, leaving the hero
@@ -3067,7 +3386,7 @@ struct HomeView: View {
 		// the same priority order, and can never block a
 		// palette again. Identical in all four shapes;
 		// artwork only matters in Full Artwork styles.
-		let offsets = [0, 1, -1, 2, -2, 3]
+		let offsets = [0, 1, -1]
 		let indices = offsets.map { _heroPage + $0 }
 			.filter { _hero.indices.contains($0) }
 		let entries = indices.map { _hero[$0] }
@@ -3131,7 +3450,7 @@ struct HomeView: View {
 	private var _heroAutoAdvanceKey: String {
 		"\(_heroPage)-\(_hero.count)-\(_heroAutoAdvanceRaw)-"
 			+ "\(_hero.first?.id ?? "")-\(_showProfileSettings)-\(_showSelfUpdate)"
-		+ "-\(_selfUpdate.prompted.map { String($0.id) } ?? "")-\(_selfUpdate.postUpdate?.id ?? "")"
+		+ "-\(_selfUpdatePromptKey)"
 	}
 
 	/// Advance one card; at the end of the newest ten,
@@ -3197,6 +3516,7 @@ struct HomeView: View {
 			dateTextCache[bucket] = text
 			return text
 		}
+		var stableIDCounts: [String: Int] = [:]
 		func entry(_ dto: HomeSnapshotEntry) -> Entry? {
 			guard repos.indices.contains(dto.repo) else { return nil }
 			let app = ASRepository.App(
@@ -3213,9 +3533,13 @@ struct HomeView: View {
 				downloadCount: dto.app.downloadCount)
 			var repo = repos[dto.repo]
 			repo.apps = [app]
+			let stableBase = _stableEntryID(sourceKey: dto.sourceKey, app: app)
+			let stableCount = stableIDCounts[stableBase, default: 0]
+			stableIDCounts[stableBase] = stableCount + 1
 			return Entry(
 				source: repo, app: app, sourceID: dto.sourceID,
-				isGitHub: dto.isGitHub, id: dto.id,
+				isGitHub: dto.isGitHub,
+				id: stableCount == 0 ? stableBase : stableBase + "#\(stableCount + 1)",
 				sourceKey: dto.sourceKey, appKey: dto.appKey,
 				date: dto.app.date.map { Date(timeIntervalSince1970: $0) } ?? .distantPast,
 				hasScreenshots: dto.hasScreenshots,
@@ -4207,23 +4531,30 @@ struct HomeView: View {
 		// appID, then case-insensitive ID, then the news
 		// title naming the app. Tapping always opens the
 		// app page inside WasmSign, never a browser/store.
-		let ownApp = item.appID.flatMap { id in
-			source.apps.first { $0.id == id }
-				?? source.apps.first { $0.id?.lowercased() == id?.lowercased() }
-		} ?? source.apps.first {
-			!$0.currentName.isEmpty
-				&& item.title.localizedCaseInsensitiveContains($0.currentName)
+		let linkKey = "\(item.title)|\(item.appID ?? "")|\(source.name ?? "")|\(_lastBuiltRevision)|\(_entries.count)"
+		let cachedLink = _todayLinkCache.values[linkKey]
+		let ownApp: ASRepository.App?
+		let linkedEntry: Entry?
+		if let cachedLink {
+			ownApp = cachedLink.app
+			linkedEntry = cachedLink.entry
+		} else {
+			ownApp = item.appID.flatMap { id in
+				source.apps.first { $0.id == id }
+					?? source.apps.first { $0.id?.lowercased() == id?.lowercased() }
+			} ?? source.apps.first {
+				!$0.currentName.isEmpty
+					&& item.title.localizedCaseInsensitiveContains($0.currentName)
+			}
+			linkedEntry = ownApp == nil ? _entries.first { entry in
+				if let id = item.appID, let appID = entry.app.id,
+				   appID.lowercased() == id?.lowercased() { return true }
+				return !entry.name.isEmpty
+					&& item.title.localizedCaseInsensitiveContains(entry.name)
+			} : nil
+			if _todayLinkCache.values.count > 64 { _todayLinkCache.values.removeAll() }
+			_todayLinkCache.values[linkKey] = (ownApp, linkedEntry)
 		}
-		// News often names an app filed under another
-		// source: fall back to any Home entry with the
-		// same id/name so the card still carries our
-		// real GET pill instead of none.
-		let linkedEntry = ownApp == nil ? _entries.first { entry in
-			if let id = item.appID, let appID = entry.app.id,
-			   appID.lowercased() == id?.lowercased() { return true }
-			return !entry.name.isEmpty
-				&& item.title.localizedCaseInsensitiveContains(entry.name)
-		} : nil
 		let linkedApp = ownApp ?? linkedEntry?.app
 		let linkedSource = linkedEntry?.source ?? source
 		let card = ZStack(alignment: .topLeading) {
@@ -4578,34 +4909,18 @@ struct HomeView: View {
 	/// One real matching app's icon on a category tile,
 	/// shadowed like AresSign's; an app with no (or a
 	/// failed) icon shows its letter on a white wash, so a
-	/// tile never carries a grey placeholder box.
+	/// tile never carries a grey placeholder box. Loads
+	/// through HomeAppIcon's canonical cached request, so
+	/// the tile shares the shelf icon's cache entry instead
+	/// of decoding its own size.
 	private func _categoryIcon(_ entry: Entry, size: CGFloat) -> some View {
-		ZStack {
-			Color.white.opacity(0.92)
-			if let url = entry.app.iconURL {
-				LazyImage(url: url) { state in
-					if let image = state.image {
-						image.resizable().scaledToFill()
-					} else {
-						Text(String(entry.name.prefix(1)).uppercased())
-							.font(.wasm(size: size * 0.44, weight: .heavy))
-							.foregroundStyle(.black.opacity(0.55))
-					}
-				}
-				.processors([.resize(width: size * 2)])
-			} else {
-				Text(String(entry.name.prefix(1)).uppercased())
-					.font(.wasm(size: size * 0.44, weight: .heavy))
-					.foregroundStyle(.black.opacity(0.55))
-			}
-		}
-		.frame(width: size, height: size)
-		.clipShape(RoundedRectangle(cornerRadius: size * 0.24,
-									style: .continuous))
-		.overlay(RoundedRectangle(cornerRadius: size * 0.24,
-								  style: .continuous)
-			.strokeBorder(.white.opacity(0.55), lineWidth: 0.8))
-		.shadow(color: .black.opacity(0.25), radius: 3, y: 2)
+		HomeAppIcon(
+			url: entry.app.iconURL, size: size,
+			fallbackLetter: String(entry.name.prefix(1)).uppercased())
+			.overlay(RoundedRectangle(cornerRadius: size * 0.24,
+										  style: .continuous)
+				.strokeBorder(.white.opacity(0.55), lineWidth: 0.8))
+			.shadow(color: .black.opacity(0.25), radius: 3, y: 2)
 	}
 
 	// MARK: - Categories + top apps
@@ -5276,7 +5591,10 @@ enum WasmProfileStore {
 	static func download(from link: String) async -> Bool {
 		guard let image = await fetchImage(from: link) else { return false }
 		let trimmed = link.trimmingCharacters(in: .whitespacesAndNewlines)
-		return await MainActor.run { save(image, sourceURL: trimmed) }
+		// Render/encode/write off main, like the background store.
+		return await Task.detached(priority: .userInitiated) {
+			save(image, sourceURL: trimmed)
+		}.value
 	}
 
 	private static func _squareJPEG(_ image: UIImage) -> Data? {
@@ -6702,6 +7020,16 @@ private struct _Top10Poster: View {
 					}
 				}
 			}
+		}
+		.frame(width: 140, height: 252)
+		.clipped()
+		// Badge pinned as an overlay on the poster's own
+		// frame: as a ZStack child its 140pt frame was
+		// centred inside whatever larger size the poster
+		// image proposed, so the outer clip cut the
+		// badge's trailing edge (the clipped
+		// "Entertainment" badge). Same place, same size.
+		.overlay(alignment: .topTrailing) {
 			if let category = entry.app.category?
 				.trimmingCharacters(in: .whitespaces),
 			   !category.isEmpty {
@@ -6710,18 +7038,16 @@ private struct _Top10Poster: View {
 					.minimumScaleFactor(0.5)
 					.foregroundStyle(.white)
 					.lineLimit(2)
+					.truncationMode(.tail)
 					.multilineTextAlignment(.center)
 					.fixedSize(horizontal: false, vertical: true)
 					.padding(.horizontal, 8).padding(.vertical, 4)
 					.background(.black.opacity(0.42), in: Capsule())
 					.frame(maxWidth: 120, alignment: .trailing)
 					.padding(.top, 10).padding(.trailing, 10)
-					.frame(width: 140, height: 252,
-						   alignment: .topTrailing)
+					.allowsHitTesting(false)
 			}
 		}
-		.frame(width: 140, height: 252)
-		.clipped()
 		.animation(.easeInOut(duration: 0.25), value: _posterURL)
 		.accessibilityHidden(true)
 		// No poster from the source (none carried, or every
