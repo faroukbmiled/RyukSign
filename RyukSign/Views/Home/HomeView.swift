@@ -19,6 +19,7 @@ import CoreData
 import AltSourceKit
 import Nuke
 import NukeUI
+import CoreText
 
 /// Fractional hero page (2.35 = 35% of the way from page 2 to
 /// page 3), written by the pager's scroll geometry and observed
@@ -212,6 +213,8 @@ struct HomeView: View {
 	@State private var _catalogRevision = 0
 	@ObservedObject private var _selfUpdate = SelfUpdateManager.shared
 	@ObservedObject private var _prefs = HomePreferences.shared
+	@State private var _renameSection: HomeSectionID?
+	@State private var _renameText = ""
 	@State private var _showSelfUpdate = false
 	/// App Store-style profile button next to the bell (Settings toggle).
 	@AppStorage("wasm.profileButtonEnabled") private var _profileButtonEnabled = true
@@ -1825,6 +1828,7 @@ struct HomeView: View {
 			// the hero and bell/profile down; this one pins
 			// them and shows a glass ring at the top centre.
 			.coordinateSpace(name: "wasmHomeScroll")
+			.modifier(_RenameSectionAlert(section: $_renameSection, text: $_renameText, prefs: _prefs))
 			.wasmHomePullTracking(model: _pullRefresh) {
 				let sources = Array(_sources)
 				_pullRefresh.release {
@@ -4300,7 +4304,7 @@ struct HomeView: View {
 										entries: _top10, ranked: true)) }
 		) {
 			ScrollView(.horizontal, showsIndicators: false) {
-				LazyHStack(alignment: .top, spacing: 16) {
+				LazyHStack(alignment: .top, spacing: 14) {
 					ForEach(Array(_top10.enumerated()), id: \.element.id) { index, entry in
 						_top10Card(entry, rank: index + 1)
 					}
@@ -4314,7 +4318,28 @@ struct HomeView: View {
 
 	private func _top10Card(_ entry: Entry, rank: Int) -> some View {
 		let colors = _Top10Poster.gradientColors(for: entry)
+		// Approved style: huge outlined rank behind the
+		// poster's bottom-leading edge, partly occluded by
+		// the poster; the 42pt leading reserve is the gap
+		// the number lives in, so posters never touch.
 		return ZStack(alignment: .bottomLeading) {
+			_OutlinedRank(rank: rank)
+				.frame(width: 104, height: 104, alignment: .bottomLeading)
+				.offset(x: rank >= 10 ? -34 : -6, y: 6)
+				.allowsHitTesting(false)
+				.accessibilityHidden(true)
+			_top10PosterCard(entry, colors: colors)
+				.offset(x: 42)
+		}
+		.frame(width: 182, height: 252, alignment: .bottomLeading)
+		.contextMenu { _rowMenu(entry) }
+		.accessibilityElement(children: .contain)
+		.accessibilityLabel("\(rank). \(entry.name)")
+	}
+
+	private func _top10PosterCard(_ entry: Entry,
+								  colors: [Color]) -> some View {
+		ZStack(alignment: .bottomLeading) {
 			// App-colour gradient is the card itself: artwork
 			// sits on it, the info block melts into it, and a
 			// missing/failed poster still leaves a rich card.
@@ -4336,16 +4361,6 @@ struct HomeView: View {
 			.frame(height: 150)
 			.frame(maxHeight: .infinity, alignment: .bottom)
 			.allowsHitTesting(false)
-			// Big rank, top-leading over the artwork.
-			Text("\(rank)")
-				.font(.wasm(size: 59, weight: .black))
-				.foregroundStyle(.white)
-				.shadow(color: .black.opacity(0.35), radius: 3, y: 1)
-				.padding(.leading, 14).padding(.top, 10)
-				.frame(maxWidth: .infinity, maxHeight: .infinity,
-					   alignment: .topLeading)
-				.allowsHitTesting(false)
-				.accessibilityHidden(true)
 			// Info block: icon + complete two-line title,
 			// meta, GET — all inside the poster card.
 			VStack(alignment: .leading, spacing: 7) {
@@ -4353,7 +4368,7 @@ struct HomeView: View {
 					SourceAppsDetailView(source: entry.source, app: entry.app)
 				} label: {
 				HStack(alignment: .top, spacing: 9) {
-					HomeAppIcon(url: entry.app.iconURL, size: 39)
+					HomeAppIcon(url: entry.app.iconURL, size: 32)
 						.overlay(RoundedRectangle(cornerRadius: 10,
 												  style: .continuous)
 							.strokeBorder(.white.opacity(0.35),
@@ -4361,15 +4376,15 @@ struct HomeView: View {
 					VStack(alignment: .leading, spacing: 2) {
 						Text(entry.name)
 							.font(.wasm(
-								size: entry.name.count <= 26 ? 17
-									: entry.name.count <= 44 ? 15 : 13,
+								size: entry.name.count <= 26 ? 15
+									: entry.name.count <= 44 ? 13 : 12,
 								weight: .bold))
 							.foregroundStyle(.white)
 							.lineLimit(3).lineSpacing(-1)
 							.minimumScaleFactor(0.55)
 							.fixedSize(horizontal: false, vertical: true)
 							.multilineTextAlignment(.leading)
-							.frame(minHeight: 40, alignment: .topLeading)
+							.frame(minHeight: 34, alignment: .topLeading)
 						Text(_rowMeta(entry))
 							.font(.wasm(.caption))
 							.foregroundStyle(.white.opacity(0.78))
@@ -4385,15 +4400,12 @@ struct HomeView: View {
 				_getButton(entry, style: .onImage)
 					.frame(maxWidth: .infinity, alignment: .leading)
 			}
-			.padding(14)
+			.padding(12)
 		}
-		.frame(width: 175, height: 320)
+		.frame(width: 140, height: 252)
 		.clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
 		.overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
 			.strokeBorder(.white.opacity(0.16), lineWidth: 0.7))
-		.contextMenu { _rowMenu(entry) }
-		.accessibilityElement(children: .contain)
-		.accessibilityLabel("\(rank). \(entry.name)")
 	}
 
 	// MARK: - Browse Categories (AresSign tiles)
@@ -4412,7 +4424,7 @@ struct HomeView: View {
 	private var _categoriesSection: some View {
 		VStack(alignment: .leading, spacing: 12) {
 			HStack(alignment: .firstTextBaseline, spacing: 12) {
-				Text(HomeSectionID.categories.title.uppercased())
+				Text(_prefs.title(for: .categories).uppercased())
 					.font(.wasm(size: 24, weight: .bold))
 					.foregroundStyle(_fieldInk)
 					.lineLimit(2).lineSpacing(-2)
@@ -4429,6 +4441,15 @@ struct HomeView: View {
 			}
 			.contentShape(Rectangle())
 			.contextMenu {
+				Button(String.localized("Rename Section"), systemImage: "pencil") {
+					_renameText = _prefs.title(for: .categories)
+					_renameSection = .categories
+				}
+				if _prefs.customTitles[.categories] != nil {
+					Button(String.localized("Reset Title"), systemImage: "arrow.counterclockwise") {
+						_prefs.setCustomTitle("", for: .categories)
+					}
+				}
 				Button(String.localized("Hide Section"), systemImage: "eye.slash") {
 					_prefs.setSection(.categories, hidden: true)
 				}
@@ -4661,11 +4682,12 @@ struct HomeView: View {
 		VStack(alignment: .leading, spacing: 10) {
 			HStack(alignment: .firstTextBaseline, spacing: 12) {
 				VStack(alignment: .leading, spacing: 1) {
+					let displayTitle = section.map { _prefs.title(for: $0) } ?? title
 					// Section titles are never truncated:
 					// long ones step down and wrap chicly
 					// onto two lines, See All keeps its place.
-					Text(title.uppercased())
-						.font(.wasm(size: title.count <= 22 ? 24 : 20, weight: .bold))
+					Text(displayTitle.uppercased())
+						.font(.wasm(size: displayTitle.count <= 22 ? 24 : 20, weight: .bold))
 						.foregroundStyle(_fieldInk)
 						.lineLimit(2).lineSpacing(-2)
 						.minimumScaleFactor(0.6)
@@ -4689,6 +4711,15 @@ struct HomeView: View {
 			.contentShape(Rectangle())
 			.contextMenu {
 				if let section {
+					Button(String.localized("Rename Section"), systemImage: "pencil") {
+						_renameText = _prefs.title(for: section)
+						_renameSection = section
+					}
+					if _prefs.customTitles[section] != nil {
+						Button(String.localized("Reset Title"), systemImage: "arrow.counterclockwise") {
+							_prefs.setCustomTitle("", for: section)
+						}
+					}
 					Button(String.localized("Hide Section"), systemImage: "eye.slash") {
 						_prefs.setSection(section, hidden: true)
 					}
@@ -6537,6 +6568,44 @@ private extension Color {
 /// icon is recorded and the chain advances instead of
 /// settling on an empty image. Decoded at display size so
 /// ten posters scroll smooth on iPhone 12.
+
+/// Huge outlined rank numeral (approved Top 10 style):
+/// the glyph outline stroked, centre left transparent so
+/// the Home field shows through — a flat path, no blur,
+/// no per-frame work.
+private struct _OutlinedRank: View {
+	let rank: Int
+	var body: some View {
+		Canvas { context, size in
+			let text = "\(rank)" as NSString
+			let font = CTFontCreateWithFontDescriptor(
+				UIFont.systemFont(ofSize: 104, weight: .black)
+					.fontDescriptor as CTFontDescriptor, 104, nil)
+			var x: CGFloat = 0
+			for i in 0..<text.length {
+				var glyph = CGGlyph()
+				var ch = text.character(at: i)
+				CTFontGetGlyphsForCharacters(font, &ch, &glyph, 1)
+				var advance = CGSize.zero
+				CTFontGetAdvancesForGlyphs(
+					font, .horizontal, &glyph, &advance, 1)
+				if let cg = CTFontCreatePathForGlyph(
+					font, glyph, nil) {
+					let path = Path(cg).applying(
+						CGAffineTransform(translationX: x,
+										  y: size.height - 8)
+							.scaledBy(x: 1, y: -1))
+					context.stroke(
+						path,
+						with: .color(.white.opacity(0.92)),
+						lineWidth: 2.2)
+				}
+				x += advance.width
+			}
+		}
+	}
+}
+
 private struct _Top10Poster: View {
 	let entry: HomeView.Entry
 	/// App Store listing screenshot, fetched only when the
@@ -6637,16 +6706,20 @@ private struct _Top10Poster: View {
 			   !category.isEmpty {
 				Text(category.capitalized)
 					.font(.wasm(.caption2).weight(.bold))
+					.minimumScaleFactor(0.5)
 					.foregroundStyle(.white)
-					.lineLimit(1)
+					.lineLimit(2)
+					.multilineTextAlignment(.center)
+					.fixedSize(horizontal: false, vertical: true)
 					.padding(.horizontal, 8).padding(.vertical, 4)
 					.background(.black.opacity(0.42), in: Capsule())
-					.padding(10)
-					.frame(maxWidth: .infinity, maxHeight: .infinity,
+					.frame(maxWidth: 120, alignment: .trailing)
+					.padding(.top, 10).padding(.trailing, 10)
+					.frame(width: 140, height: 252,
 						   alignment: .topTrailing)
 			}
 		}
-		.frame(width: 175, height: 320)
+		.frame(width: 140, height: 252)
 		.clipped()
 		.animation(.easeInOut(duration: 0.25), value: _posterURL)
 		.accessibilityHidden(true)
@@ -6682,7 +6755,7 @@ private struct _Top10Poster: View {
 					}
 				}
 				.processors([.resize(width: 256)])
-				.frame(width: 109, height: 109)
+				.frame(width: 92, height: 92)
 				.clipShape(RoundedRectangle(cornerRadius: 26,
 											style: .continuous))
 				.overlay(RoundedRectangle(cornerRadius: 26,
@@ -6711,7 +6784,7 @@ private struct _Top10Poster: View {
 		Text(String(entry.name.prefix(1)).uppercased())
 			.font(.wasm(size: 72, weight: .heavy))
 			.foregroundStyle(.white.opacity(0.92))
-			.frame(width: 109, height: 109)
+			.frame(width: 92, height: 92)
 			.background(.white.opacity(0.16),
 						in: RoundedRectangle(cornerRadius: 26,
 											 style: .continuous))
@@ -6759,6 +6832,29 @@ private extension View {
 					.onChanged { _ in setTouching(true) }
 					.onEnded { _ in setTouching(false) }
 			)
+		}
+	}
+}
+
+/// Long-press section rename alert, extracted so the huge
+/// Home body stays type-checkable.
+private struct _RenameSectionAlert: ViewModifier {
+	@Binding var section: HomeSectionID?
+	@Binding var text: String
+	let prefs: HomePreferences
+	func body(content: Content) -> some View {
+		content.alert(
+			String.localized("Rename Section"),
+			isPresented: Binding(
+				get: { section != nil },
+				set: { if !$0 { section = nil } })
+		) {
+			TextField(String.localized("Section title"), text: $text)
+			Button(String.localized("Save")) {
+				if let section { prefs.setCustomTitle(text, for: section) }
+				section = nil
+			}
+			Button(String.localized("Cancel"), role: .cancel) { section = nil }
 		}
 	}
 }
