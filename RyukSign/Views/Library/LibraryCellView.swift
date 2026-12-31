@@ -456,11 +456,13 @@ extension LibraryCellView {
 	/// Split Install button: one clear-glass pill, Install
 	/// as the main segment and a chevron segment beside it
 	/// (divider between, same glass). The chevron menu has
-	/// exactly three options — Install & Open, Open and
-	/// Delete; Install itself is never duplicated in the menu.
-	/// Open is EXACTLY the context-menu Open code path
+	/// exactly four options — Install & Open, Open, Re-sign
+	/// and Delete; Install itself is never duplicated in the
+	/// menu. Open is EXACTLY the context-menu Open code path
 	/// (AppOpener.open); Install & Open installs first,
-	/// then launches through that same path.
+	/// then launches through that same path. Re-sign is
+	/// EXACTLY the context-menu Re-sign code path: it opens
+	/// the signing sheet for this app.
 	private var _splitInstallPill: some View {
 		HStack(spacing: 0) {
 			Button {
@@ -496,6 +498,13 @@ extension LibraryCellView {
 				} label: {
 					Label(String.localized("Open"),
 						  systemImage: "arrow.up.forward.app")
+				}
+				Button {
+					NBHaptic.tap()
+					Presentation.afterDismiss { selectedSigningAppPresenting = AnyApp(base: app) }
+				} label: {
+					Label(String.localized("Re-sign"),
+						  systemImage: "signature")
 				}
 				Divider()
 				Button(role: .destructive) {
