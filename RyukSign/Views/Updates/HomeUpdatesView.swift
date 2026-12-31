@@ -12,6 +12,7 @@
 
 import SwiftUI
 import Combine
+import UserNotifications
 import CoreData
 import AltSourceKit
 import NimbleExtensions
@@ -62,6 +63,13 @@ final class GeneralUpdatesModel: ObservableObject {
 		defaults.set(unseen, forKey: "RyukSign.generalUpdates.cachedUnseen")
 		defaults.set(newVersions.map(\.key), forKey: "RyukSign.generalUpdates.cachedSummary")
 		defaults.set(Date.now.timeIntervalSince1970, forKey: "RyukSign.generalUpdates.cachedAt")
+		_syncIconBadge()
+	}
+
+	/// iOS app-icon badge mirrors the Home bell count exactly,
+	/// on every recompute and on clear (markAllSeen).
+	func _syncIconBadge() {
+		UNUserNotificationCenter.current().setBadgeCount(badgeCount)
 	}
 
 	private static let _seenKey = "RyukSign.generalUpdates.seen"
@@ -83,6 +91,7 @@ final class GeneralUpdatesModel: ObservableObject {
 		.debounce(for: .milliseconds(300), scheduler: RunLoop.main)
 		.sink { [weak self] in self?._recompute() }
 		.store(in: &_cancellables)
+		_syncIconBadge()
 		_recompute()
 	}
 
