@@ -23,6 +23,8 @@ struct SettingsView: View {
     @AppStorage(Storage.selectedCertificateKey) private var _storedSelectedCert: String = ""
     @State private var _showProfileEditor = false
     @State private var _showEditHome = false
+    @State private var _showEditSections = false
+    @AppStorage("RyukSign.settings.sectionOrder") private var _sectionOrderRaw = ""
     @ObservedObject private var _tunnel = BuiltInTunnel.shared
     @ObservedObject private var _selfUpdate = SelfUpdateManager.shared
     @Environment(\.horizontalSizeClass) private var _sizeClass
@@ -64,6 +66,9 @@ struct SettingsView: View {
             }
             .sheet(isPresented: $_showEditHome) {
                 EditHomeView()
+            }
+            .sheet(isPresented: $_showEditSections) {
+                EditSettingsSectionsView(orderRaw: $_sectionOrderRaw)
             }
             .onAppear { _openPendingRoute(); _openPendingSettingsRoute() }
             // Regular-width landscape swaps the stack for the
@@ -140,6 +145,18 @@ struct SettingsView: View {
         .environment(\.defaultMinListRowHeight, 44)
         .wasmAnimated(_search.isEmpty)
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    _showEditSections = true
+                } label: {
+                    HStack(spacing: 6) {
+                        NewTag(setting: "settings.editSections")
+                        Image(systemName: "pencil")
+                            .font(.wasm(size: 15, weight: .semibold))
+                    }
+                }
+                .accessibilityLabel(String.localized("Edit Settings Sections"))
+            }
             if let onClose {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -187,6 +204,38 @@ extension SettingsView {
             }
         }
 
+        ForEach(_orderedSectionIDs, id: \.self) { id in
+            _settingsSection(id)
+        }
+
+    }
+
+
+    static let defaultSectionIDs = ["general", "certificates", "signing", "sourcesUpdates", "files", "data", "about"]
+
+    static func sectionTitle(_ id: String) -> String {
+        switch id {
+        case "general": return String.localized("General")
+        case "certificates": return String.localized("Certificates")
+        case "signing": return String.localized("Signing")
+        case "sourcesUpdates": return String.localized("Sources & Updates")
+        case "files": return String.localized("Files")
+        case "data": return String.localized("Data")
+        default: return String.localized("About")
+        }
+    }
+
+    static func orderedSectionIDs(_ raw: String) -> [String] {
+        let saved = raw.split(separator: ",").map(String.init).filter { defaultSectionIDs.contains($0) }
+        return saved + defaultSectionIDs.filter { !saved.contains($0) }
+    }
+
+    private var _orderedSectionIDs: [String] { Self.orderedSectionIDs(_sectionOrderRaw) }
+
+    @ViewBuilder
+    private func _settingsSection(_ id: String) -> some View {
+        switch id {
+        case "general":
         NBSection(String.localized("General")) {
             _link(.appearance)
             _link(.language)
@@ -209,7 +258,7 @@ extension SettingsView {
             _link(.notifications)
             _link(.confirmations)
         }
-
+        case "certificates":
         NBSection(String.localized("Certificates")) {
             if let cert = selectedCertificate {
                 CertificatesCellView(cert: cert)
@@ -223,13 +272,13 @@ extension SettingsView {
         } footer: {
             Text(verbatim: .localized("Add and manage certificates used for signing applications."))
         }
-
+        case "signing":
         NBSection(String.localized("Signing")) {
             _link(.signingOptions)
             _link(.tweaks)
             _link(.installation)
         }
-
+        case "sourcesUpdates":
         NBSection(String.localized("Sources & Updates")) {
             NavigationLink { TelegramFilesView() } label: {
                 SettingsLabel(String.localized("IPAs from Telegram"), systemImage: "paperplane", color: .blue)
@@ -239,9 +288,9 @@ extension SettingsView {
             _link(.downloads)
             _link(.selfUpdates)
         }
-
+        case "files":
         _files()
-
+        case "data":
         NBSection(String.localized("Data")) {
             _link(.storage)
             _link(.history)
@@ -249,9 +298,11 @@ extension SettingsView {
             _link(.logs)
             _link(.reset)
         }
-
+        case "about":
         _feedback()
-
+        default:
+            EmptyView()
+        }
     }
 
     /// Normal settings row replacing the header when Settings is
@@ -403,4 +454,47 @@ extension SettingsView {
         }
     }
     
+}
+
+// MARK: - Edit Settings Sections
+/// Pencil in Settings: drag sections into any order, persisted
+/// immediately; Reset restores the default order.
+struct EditSettingsSectionsView: View {
+    @Binding var orderRaw: String
+    @Environment(\.dismiss) private var _dismiss
+    @State private var _ids: [String] = []
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(_ids, id: \.self) { id in
+                    HStack(spacing: 12) {
+                        Image(systemName: "line.3.horizontal")
+                            .foregroundStyle(.secondary)
+                        Text(SettingsView.sectionTitle(id))
+                    }
+                }
+                .onMove { from, to in
+                    _ids.move(fromOffsets: from, toOffset: to)
+                    orderRaw = _ids.joined(separator: ",")
+                }
+                Section {
+                    Button(String.localized("Reset Order"), role: .destructive) {
+                        _ids = SettingsView.defaultSectionIDs
+                        orderRaw = ""
+                    }
+                }
+            }
+            .environment(\.editMode, .constant(.active))
+            .navigationTitle(String.localized("Edit Settings Sections"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(String.localized("Done")) { _dismiss() }
+                }
+            }
+            .onAppear { _ids = SettingsView.orderedSectionIDs(orderRaw) }
+        }
+        .presentationDetents([.medium, .large])
+    }
 }
