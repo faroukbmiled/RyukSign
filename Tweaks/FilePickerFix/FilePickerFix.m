@@ -10,26 +10,18 @@
 
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
-#import <objc/message.h>
 
 static const void *kOriginalPickURLs = &kOriginalPickURLs;
 static const void *kOriginalPickURL = &kOriginalPickURL;
 
 static NSURL *RSFRelocate(NSURL *url) {
-	if (!url.isFileURL) return url;
-	// Compare symlink-resolved paths: the same container shows up as
-	// both /var/... and /private/var/..., and a plain prefix check
-	// would copy files that are already inside the sandbox.
-	NSString *path = url.path.stringByResolvingSymlinksInPath;
-	NSString *home = NSHomeDirectory().stringByResolvingSymlinksInPath;
-	if ([path hasPrefix:[home stringByAppendingString:@"/"]]) return url;
+	if (!url.isFileURL || [url.path hasPrefix:NSHomeDirectory()]) return url;
 
 	BOOL scoped = [url startAccessingSecurityScopedResource];
 
 	NSString *directory = [NSTemporaryDirectory() stringByAppendingPathComponent:
 		[@"FilePickerFix" stringByAppendingPathComponent:NSUUID.UUID.UUIDString]];
-	NSString *name = url.lastPathComponent.length ? url.lastPathComponent : @"PickedFile";
-	NSURL *destination = [NSURL fileURLWithPath:[directory stringByAppendingPathComponent:name]];
+	NSURL *destination = [NSURL fileURLWithPath:[directory stringByAppendingPathComponent:url.lastPathComponent]];
 
 	NSFileManager *manager = NSFileManager.defaultManager;
 	NSError *error = nil;
@@ -105,14 +97,6 @@ static id RSFInitForOpening(id self, SEL _cmd, NSArray *types, BOOL asCopy) {
 	return RSFOriginalInitForOpening(self, _cmd, types, YES);
 }
 
-static id RSFInitForOpeningTypes(id self, SEL _cmd, NSArray *types) {
-	// The one-argument initializer defaults to asCopy:NO. Route it
-	// through the asCopy initializer (itself swizzled to force YES)
-	// instead of trusting it to funnel there on every iOS version.
-	return ((id (*)(id, SEL, NSArray *, BOOL))objc_msgSend)(
-		self, @selector(initForOpeningContentTypes:asCopy:), types, YES);
-}
-
 static void RSFSwizzle(Class cls, SEL selector, IMP replacement, IMP *original) {
 	Method method = class_getInstanceMethod(cls, selector);
 	if (!method) return;
@@ -124,7 +108,5 @@ static void RSFInstall(void) {
 	Class picker = UIDocumentPickerViewController.class;
 	RSFSwizzle(picker, @selector(initWithDocumentTypes:inMode:), (IMP)RSFInitWithTypes, (IMP *)&RSFOriginalInitWithTypes);
 	RSFSwizzle(picker, @selector(initForOpeningContentTypes:asCopy:), (IMP)RSFInitForOpening, (IMP *)&RSFOriginalInitForOpening);
-	IMP unused = NULL;
-	RSFSwizzle(picker, @selector(initForOpeningContentTypes:), (IMP)RSFInitForOpeningTypes, &unused);
 	RSFSwizzle(picker, @selector(setDelegate:), (IMP)RSFSetDelegate, (IMP *)&RSFOriginalSetDelegate);
 }
