@@ -113,7 +113,9 @@ final class GeneralUpdatesModel: ObservableObject {
 	}
 
 	private func _recompute() {
-		let snapshots: [_Snapshot] = SourcesViewModel.shared.sources.map { alt, repo in
+		let snapshots: [_Snapshot] = SourcesViewModel.shared.sources
+			.filter { $0.key.identifier != BuiltInSources.gamesIdentifier }
+			.map { alt, repo in
 			_Snapshot(
 				sourceID: alt.identifier,
 				sourceName: alt.name ?? repo.name ?? "",
