@@ -52,15 +52,11 @@ $(SCHEMES):
 	@test -s "$(STAGE)/Payload/$@.app/ArcadeGames.png" \
 	    || { echo "error: ArcadeGames.png missing from bundle root" >&2; exit 1; }
 	@echo "Arcade Games icon verified in bundle"
-	# Alternate icons need loose @2x/@3x files at the bundle root:
-	# preview loads them and LaunchServices refuses name-only icons.
-	@for icon in WasmGlowDark WasmGlassLight WasmWaveLight; do \
-	    for suffix in "@2x.png" "@3x.png"; do \
-	        test -s "$(STAGE)/Payload/$@.app/$$icon$$suffix" \
-	            || { echo "error: $$icon$$suffix missing from bundle root" >&2; exit 1; }; \
-	    done; \
-	done
-	@echo "Alternate icon files verified in bundle"
+	# EVERY alternate icon verified, not just the newest: Info.plist
+	# declarations (both sections), loose @2x/@3x at the bundle root
+	# (preview loads them; LaunchServices refuses name-only icons
+	# after self-signing) and Assets.car renditions.
+	python3 scripts/verify-alternate-icons.py "$(STAGE)/Payload/$@.app"
 
 	chmod -R 0755 "$(STAGE)/Payload/$@.app"
 	codesign --force --sign - --timestamp=none "$(STAGE)/Payload/$@.app"
@@ -81,6 +77,10 @@ $(SCHEMES):
 	        || { echo "error: $$entry missing from packages/WasmSign.ipa" >&2; exit 1; }; \
 	done
 	@echo "Bundled dylibs verified inside packages/WasmSign.ipa"
+	# Same alternate-icon verification against the final IPA
+	# itself: staging checks cannot catch a zip step that
+	# dropped or mangled icon files/declarations.
+	python3 scripts/verify-alternate-icons.py "packages/WasmSign.ipa"
 
 maccatalyst:
 	xcodebuild \

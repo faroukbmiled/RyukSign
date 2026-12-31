@@ -296,9 +296,12 @@ struct HomeView: View {
 	/// Hero sources picker (max 3 sourceKeys, comma-joined;
 	/// empty = every source). Settings > Appearance > Home.
 	@AppStorage("wasm.hero.sources") private var _heroSourcesRaw = ""
-	/// Top 10 sources picker (max 3 sourceKeys, comma-joined;
-	/// empty = every source). Settings > Appearance > Home.
+	/// Top 10 Apps sources picker (max 3 sourceKeys,
+	/// comma-joined; empty = every source). The original
+	/// key is kept so existing choices carry over.
 	@AppStorage("wasm.top10.sources") private var _top10SourcesRaw = ""
+	/// Top 10 Games has its own independent picker.
+	@AppStorage("wasm.top10Games.sources") private var _top10GamesSourcesRaw = ""
 	/// Status-bar height, measured from the root geometry, so the
 	/// hero artwork can extend up behind the status bar (the
 	/// ScrollView's own safe-area inset would otherwise leave a
@@ -370,6 +373,13 @@ struct HomeView: View {
 		var heroVersions: [String?] = []
 		var heroDates: [Date] = []
 		var heroSubtitles: [String] = []
+		/// Banner/screenshot/source identity per hero entry.
+		/// Without it the pool served the snapshot copy of a
+		/// game (same id/icon/version/date/subtitle, banner
+		/// stripped by the snapshot DTO) forever after the
+		/// live Arcade catalog landed with real artwork —
+		/// the Arcade hero sat on its icon/letter tile.
+		var heroArtwork: [String] = []
 		var pickedRaw: String?
 		var hiddenApps: Set<String> = []
 		var hiddenSources: Set<String> = []
@@ -381,6 +391,14 @@ struct HomeView: View {
 	/// over the full catalog and ran per card per render.
 	private final class _TodayLinkCache {
 		var values: [String: (app: ASRepository.App?, entry: Entry?)] = [:]
+		/// Bundle/name index over the catalog, rebuilt once
+		/// per sections revision. Resolving each Today card
+		/// used to scan the WHOLE catalog on the main thread
+		/// with localizedCaseInsensitiveContains per entry —
+		/// seven cards after every rebuild was a Home hang.
+		var indexKey: String?
+		var byBundle: [String: Entry] = [:]
+		var byName: [String: Entry] = [:]
 	}
 	@State private var _touch = _TouchFlag()
 	/// Pull-to-refresh state (reference box, deliberately not
@@ -481,6 +499,11 @@ struct HomeView: View {
 		/// every access, and the rebuild/chart passes access
 		/// it for every catalog entry several times over.
 		let normalizedName: String
+		/// For Arcade Games aggregate entries: every original
+		/// source key/id carrying this game. Empty for ordinary
+		/// entries. Lets Top 10 Games obey its own source
+		/// picker even though the row paints from Arcade.
+		var originSourceKeys: [String] = []
 		static func normalizedName(forNameLower nameLower: String) -> String {
 			var s = nameLower
 			for sep in ["_v", "-v", " v", "_", "-"] {
@@ -1034,6 +1057,14 @@ struct HomeView: View {
 	private static func _heroBundleKey(_ entry: Entry) -> String {
 		(entry.app.id ?? entry.appKey).lowercased()
 	}
+	/// Everything the hero picture can come from, as one
+	/// comparable string (see _HeroPoolCache.heroArtwork).
+	private static func _heroArtworkSignature(_ entry: Entry) -> String {
+		(entry.sourceID ?? "") + "|" + (entry.app.bannerURL?.absoluteString ?? "")
+			+ "|" + entry.app.currentScreenshotURLs.prefix(6)
+				.map(\.absoluteString).joined(separator: ",")
+			+ "|" + (entry.source.headerURL?.absoluteString ?? "")
+	}
 	/// The hero is exactly the latest, newest apps from
 	/// the sources the user chose: newest release first,
 	/// one copy per app, ten at a time. No diversity
@@ -1068,7 +1099,8 @@ struct HomeView: View {
 		   }),
 		   zip(cache.heroVersions, hero).allSatisfy({ $0 == $1.version }),
 		   zip(cache.heroDates, hero).allSatisfy({ $0 == $1.date }),
-		   zip(cache.heroSubtitles, hero).allSatisfy({ $0 == $1.subtitle }) {
+		   zip(cache.heroSubtitles, hero).allSatisfy({ $0 == $1.subtitle }),
+		   cache.heroArtwork == hero.map(Self._heroArtworkSignature) {
 			return cache.result
 		}
 		let picked = _heroPicked
@@ -1094,6 +1126,7 @@ struct HomeView: View {
 		cache.heroVersions = hero.map(\.version)
 		cache.heroDates = hero.map(\.date)
 		cache.heroSubtitles = hero.map(\.subtitle)
+		cache.heroArtwork = hero.map(Self._heroArtworkSignature)
 		cache.pickedRaw = _heroSourcesRaw
 		cache.hiddenApps = _prefs.hiddenApps
 		cache.hiddenSources = _prefs.hiddenSources
@@ -1116,17 +1149,41 @@ struct HomeView: View {
 			return apps.isEmpty ? nil : SourceRow(source: row.source, sourceKey: row.sourceKey, apps: apps)
 		}
 	}
-	/// At most 3 Top 10 sources, even if an older build or
-	/// a restored backup stored more.
+	/// At most 3 sources per Top 10 row, even if an older
+	/// build or a restored backup stored more. Apps and
+	/// Games selections are independent and persisted
+	/// under separate keys.
+	private static func _pickedSources(_ raw: String) -> Set<String> {
+		Set(raw.split(separator: ",").prefix(3).map(String.init))
+	}
 	private var _top10Picked: Set<String> {
-		Set(_top10SourcesRaw.split(separator: ",")
-			.prefix(3).map(String.init))
+		Self._pickedSources(_top10SourcesRaw)
+	}
+	private var _top10GamesPicked: Set<String> {
+		Self._pickedSources(_top10GamesSourcesRaw)
 	}
 	private func _inTop10Sources(_ entry: Entry) -> Bool {
 		let picked = _top10Picked
 		guard !picked.isEmpty else { return true }
 		return picked.contains(entry.sourceKey)
 			|| (entry.sourceID.map { picked.contains($0) } ?? false)
+	}
+	private func _inTop10GamesSources(_ entry: Entry) -> Bool {
+		Self._inTop10GamesSources(entry, picked: _top10GamesPicked)
+	}
+	private static func _inTop10GamesSources(
+		_ entry: Entry, picked: Set<String>
+	) -> Bool {
+		guard !picked.isEmpty else { return true }
+		// Choosing Arcade Games itself means the whole
+		// strict-games aggregate, exactly as before.
+		if picked.contains(BuiltInSources.gamesIdentifier)
+			|| picked.contains(BuiltInSources.gamesName) {
+			return true
+		}
+		return picked.contains(entry.sourceKey)
+			|| (entry.sourceID.map { picked.contains($0) } ?? false)
+			|| !picked.isDisjoint(with: entry.originSourceKeys)
 	}
 	/// Display filter as a safety belt over the rebuild
 	/// filter: a restored snapshot built under a previous
@@ -1137,10 +1194,21 @@ struct HomeView: View {
 	}
 	/// Top 10 Games: the strict Arcade Games aggregate
 	/// only (hard-veto classifier in BuiltInSources, so
-	/// games only — no emulators, no apps), latest first.
-	/// Built and gated with hero/Top 10 (5-minute freeze).
+	/// games only — no emulators, no apps), best-rated
+	/// recent first (see _rankTop10Games),
+	/// filtered by its own max-3 source picker. Built and
+	/// gated with hero/Top 10 (5-minute freeze). The
+	/// display filter is the safety belt for snapshots
+	/// built under a previous Games selection.
 	private var _top10Games: [Entry] {
-		_visible(_sections.top10Games, limit: 10)
+		_visible(_sections.top10Games.filter {
+			_inTop10GamesSources($0)
+		}, limit: 10)
+	}
+	private var _top10GamesAll: [Entry] {
+		_visible(_sections.top10Games.filter {
+			_inTop10GamesSources($0)
+		}, limit: 30)
 	}
 	private var _topApps: [Entry] {
 		_visible(_category.flatMap { _sections.topByCategory[$0] } ?? _sections.topAll, limit: 10)
@@ -1163,6 +1231,7 @@ struct HomeView: View {
 		// sources right away, with no catalog change needed.
 		_catalogRevision &* 31 &+ SourceCollections.shared.hiddenApps.count
 			&+ _top10SourcesRaw.hashValue
+			&+ _top10GamesSourcesRaw.hashValue
 			&+ _heroSourcesRaw.hashValue
 			&+ _heroArtworkStyleRaw.hashValue
 	}
@@ -1171,7 +1240,7 @@ struct HomeView: View {
 	/// refresh task: either selection changing (or the
 	/// source set) restarts the clock.
 	private var _heroRefreshKey: String {
-		_heroSourcesRaw + "|" + _top10SourcesRaw + "|" + String(_sourceSetKey)
+		_heroSourcesRaw + "|" + _top10SourcesRaw + "|" + _top10GamesSourcesRaw + "|" + String(_sourceSetKey)
 	}
 
 	/// Selection identity the hero/Top 10 capture was made
@@ -1179,6 +1248,7 @@ struct HomeView: View {
 	/// swaps immediately, gate or no gate.
 	private var _heroTop10SelectionKey: String {
 		_heroSourcesRaw + "|" + _top10SourcesRaw
+			+ "|" + _top10GamesSourcesRaw
 	}
 
 	/// Sources the 5-minute refresh re-fetches. Arcade
@@ -1295,6 +1365,7 @@ struct HomeView: View {
 		let revision = _sourcesVM.revision &* 31
 			&+ SourceCollections.shared.hiddenApps.count
 			&+ _top10SourcesRaw.hashValue
+			&+ _top10GamesSourcesRaw.hashValue
 			&+ _heroSourcesRaw.hashValue
 			&+ _heroArtworkStyleRaw.hashValue
 		// A due hero/Top 10 swap forces its rebuild even
@@ -1361,9 +1432,11 @@ struct HomeView: View {
 		defaults.removeObject(forKey: "wasm.hero.cachedSources")
 		defaults.removeObject(forKey: "wasm.hero.seenKeys")
 		defaults.removeObject(forKey: "wasm.hero.rotation")
-		// Top 10 sources (max 3; empty = every source),
-		// captured before the detached rebuild.
+		// Top 10 Apps/Games sources (max 3 each; empty =
+		// every source), captured before the detached
+		// rebuild. Independent selections.
 		let top10Picked = _top10Picked
+		let top10GamesPicked = _top10GamesPicked
 		// Hero sources (max 3 SOURCES; empty = every source),
 		// captured the same way. The hero below is built from
 		// these sources only.
@@ -1490,6 +1563,13 @@ struct HomeView: View {
 							forNameLower: appName.lowercased())))
 				}
 			}
+			// Superseded rebuilds bail between phases, not
+			// only per source: the phases below (Arcade
+			// origins, games grouping, browse rows) are the
+			// expensive half, and detached tasks ignore
+			// cancellation — stale copies used to run to
+			// completion against the live rebuild + scroll.
+			if !gate.isCurrent(generation) { return Sections() }
 			out.entries = entries
 			// Deterministic: date ties break by id, so the same catalog
 			// always yields the same order regardless of load order.
@@ -1550,10 +1630,55 @@ struct HomeView: View {
 					}
 					return latest
 				}
-				let arcadeApps = arcadeRepo.apps
+				func arcadeIdentity(_ app: ASRepository.App) -> String {
+					(app.id?.lowercased() ?? "name:") + "|"
+						+ Entry.normalizedName(
+							forNameLower: app.currentName.lowercased())
+				}
+				// Which original sources carry each Arcade game.
+				// Only identities present in the aggregate are
+				// collected, so this stays light over a huge
+				// catalog. Both the picker key and the stored
+				// source id are kept, matching Apps filtering.
+				let arcadeIdentities = Set(arcadeRepo.apps.map(arcadeIdentity))
+				var arcadeOrigins: [String: Set<String>] = [:]
+				for entry in entries {
+					let identity = arcadeIdentity(entry.app)
+					guard arcadeIdentities.contains(identity) else { continue }
+					arcadeOrigins[identity, default: []].insert(entry.sourceKey)
+					if let sourceID = entry.sourceID {
+						arcadeOrigins[identity, default: []].insert(sourceID)
+					}
+				}
+				let arcadeSorted = arcadeRepo.apps
 					.map { (app: $0, date: arcadeLatest($0)) }
 					.sorted { $0.date > $1.date }
-					.prefix(300)
+				// Newest 300 overall (hero), plus — when Games
+				// sources are chosen — the newest 300 from those
+				// sources, so a chosen source whose games are
+				// older than the global newest 300 still fills
+				// its row. Union, deduped by listing identity.
+				var arcadeApps = Array(arcadeSorted.prefix(300))
+				if !top10GamesPicked.isEmpty,
+				   !top10GamesPicked.contains(BuiltInSources.gamesIdentifier),
+				   !top10GamesPicked.contains(BuiltInSources.gamesName) {
+					var seenListings = Set(arcadeApps.map {
+						arcadeIdentity($0.app) + "|"
+							+ ($0.app.currentDownloadUrl?.absoluteString ?? "")
+							+ "|" + ($0.app.currentVersion ?? "")
+					})
+					for dated in arcadeSorted where arcadeApps.count < 600 {
+						let origins = arcadeOrigins[arcadeIdentity(dated.app)] ?? []
+						guard !top10GamesPicked.isDisjoint(with: origins)
+						else { continue }
+						let listing = arcadeIdentity(dated.app) + "|"
+							+ (dated.app.currentDownloadUrl?.absoluteString ?? "")
+							+ "|" + (dated.app.currentVersion ?? "")
+						guard seenListings.insert(listing).inserted else { continue }
+						arcadeApps.append(dated)
+						if arcadeApps.count >= 600 { break }
+					}
+				}
 				for dated in arcadeApps {
 					let app = dated.app
 					if SourceCollections.isHidden(app, in: arcadeRepo, hidden: globallyHidden) { continue }
@@ -1581,7 +1706,9 @@ struct HomeView: View {
 						fromGamesSource: true,
 						downloads: app.currentDownloadCount,
 						normalizedName: Entry.normalizedName(
-							forNameLower: appName.lowercased())))
+							forNameLower: appName.lowercased()),
+						originSourceKeys: Array(
+							arcadeOrigins[arcadeIdentity(app)] ?? []).sorted()))
 				}
 			}
 			// Date each candidate ONCE before sorting: the
@@ -1612,11 +1739,20 @@ struct HomeView: View {
 				if hero.count >= 10 { break }
 			}
 			out.hero = hero
-			// Top 10 Games: latest strict Arcade games,
-			// one copy per game (bundle + normalized name),
-			// dated once before sorting like the hero.
-			// Keep 30 so hiding a game still leaves ten.
+			// Top 10 Games candidates: latest strict Arcade
+			// games from its own chosen sources (max 3;
+			// none = every source; Arcade itself = whole
+			// aggregate), one copy per game (bundle +
+			// normalized name), dated once before sorting
+			// like the hero. Keep 60 recent candidates:
+			// _applyTopChartsIfNeeded re-ranks them by real
+			// App Store rating + recency, and the headroom
+			// means hiding a game still leaves ten.
 			let gamesDated = arcadeEntries
+				.filter {
+					HomeView._inTop10GamesSources(
+						$0, picked: top10GamesPicked)
+				}
 				.map { (entry: $0, date: HomeView._heroLatestDate($0)) }
 				.sorted {
 					if $0.date != $1.date { return $0.date > $1.date }
@@ -1629,8 +1765,9 @@ struct HomeView: View {
 					  gamesSeen.insert("n:" + entry.normalizedName).inserted
 				else { continue }
 				out.top10Games.append(entry)
-				if out.top10Games.count >= 30 { break }
+				if out.top10Games.count >= 60 { break }
 			}
+			if !gate.isCurrent(generation) { return Sections() }
 			var seen = Set<String>()
 			for e in out.hero + byDate where e.hasScreenshots {
 				// Bundle key, not entry id: an Arcade hero game
@@ -1745,6 +1882,7 @@ struct HomeView: View {
 				gameSourcePicks[picked.entry.sourceKey, default: 0] += 1
 				gameCategoryPicks[picked.category, default: 0] += 1
 			}
+			if !gate.isCurrent(generation) { return Sections() }
 			out.gitHub = Array(byDate.filter(\.isGitHub).prefix(30))
 			out.recent = Array(byDate.filter { $0.date != .distantPast }.prefix(36))
 			out.topAll = Array(byDate.prefix(30))
@@ -1840,6 +1978,7 @@ struct HomeView: View {
 				}
 			}
 			out.categories = counts.sorted { $0.value > $1.value }.prefix(12).map { ($0.key, $0.value) }
+			if !gate.isCurrent(generation) { return Sections() }
 			out.browseCategories = HomeView._makeBrowseCategories(
 				byDate: byDate, categories: out.categories,
 				topByCategory: out.topByCategory)
@@ -1850,6 +1989,7 @@ struct HomeView: View {
 				}
 				.prefix(5)
 				.map { SourceRow(source: $0[0].source, sourceKey: $0[0].sourceKey, apps: Array($0.prefix(30))) }
+			if !gate.isCurrent(generation) { return Sections() }
 			// Today, kept fresh and rich: up to 7 real
 			// source-news cards (was 3), at most 2 per
 			// source so one repo can't fill the section,
@@ -2104,7 +2244,8 @@ struct HomeView: View {
 	/// pending swap) — on any other publish the chart
 	/// result is computed for Games to Try and the Top 10
 	/// reorder is discarded, so Top 10 never changes alone
-	/// between refreshes.
+	/// between refreshes. Top 10 Games is ranked in the
+	/// same pass under the same gate (see _rankTop10Games).
 	private func _applyTopChartsIfNeeded(
 		generation: Int, top10SwapAllowed: Bool
 	) async {
@@ -2118,8 +2259,22 @@ struct HomeView: View {
 			? AppStoreTopCharts.ranked() : []
 		async let gamesTask = AppStoreTopCharts.rankedGames()
 		let (chart, gamesChart) = await (chartTask, gamesTask)
+		guard !Task.isCancelled, _rebuildGate.isCurrent(generation)
+		else { return }
+		// Top 10 Games ranking obeys the same gate: only a
+		// capture/due swap (or enriching the pending swap)
+		// may reorder it, so it never changes alone between
+		// refreshes either.
+		let gamesSwapTarget = Self._heroTop10Gate.pending != nil
+			|| top10SwapAllowed
+		let rankedTop10Games = gamesSwapTarget
+			? await _rankTop10Games(
+				Self._heroTop10Gate.pending?.top10Games
+					?? _sections.top10Games)
+			: nil
 		guard !Task.isCancelled, _rebuildGate.isCurrent(generation),
-				!chart.isEmpty || !gamesChart.isEmpty else { return }
+				!chart.isEmpty || !gamesChart.isEmpty
+					|| rankedTop10Games != nil else { return }
 		let entries = _sections.entries
 		let currentTop = effectiveTop10.filter { _inTop10Sources($0) }
 		let top10Picked = _top10Picked
@@ -2250,9 +2405,78 @@ struct HomeView: View {
 			_sections.gamesToTry = games
 			HomeView._cachedSections.gamesToTry = games
 		}
+		if let rankedTop10Games {
+			if var pending = Self._heroTop10Gate.pending {
+				pending.top10Games = rankedTop10Games
+				Self._heroTop10Gate.pending = pending
+			} else if top10SwapAllowed {
+				_sections.top10Games = rankedTop10Games
+				HomeView._cachedSections.top10Games = rankedTop10Games
+				appliedTopToSections = true
+			}
+		}
 		if appliedTopToSections || out.games != nil {
 			_persistSectionsSnapshot()
 		}
+	}
+
+	/// Top 10 Games order: the best recent games first,
+	/// scored from REAL App Store facts only (batch lookup,
+	/// cached 7 days) — never invented ratings.
+	/// - Bayesian average rating: a 5.0 from 3 ratings must
+	///   not beat a 4.8 from 200k, so the average is pulled
+	///   toward 4.2 until ~500 ratings prove it.
+	/// - Popularity: log of the real rating count, capped,
+	///   so a heavily-rated game edges an equally-rated
+	///   obscure one without swamping quality.
+	/// - Recency: the newer of the source release date and
+	///   the App Store current-version date, decaying over
+	///   ~6 months — recent AND great beats old and great,
+	///   and a fresh upload with no ratings yet still
+	///   ranks below proven games but above stale ones.
+	/// Games with no App Store listing/rating keep a
+	/// recency-only score below every rated game, so the
+	/// row still fills from his sources alone offline.
+	private func _rankTop10Games(_ candidates: [Entry]) async -> [Entry]? {
+		let pool = candidates.filter { _inTop10GamesSources($0) }
+		guard pool.count > 1 else { return nil }
+		let bundleIDs = pool.compactMap { entry -> String? in
+			guard let id = entry.app.id, !id.isEmpty else { return nil }
+			return id
+		}
+		let metadata = bundleIDs.isEmpty
+			? [:] : await AppMetadataLookup.metadata(forBundleIDs: bundleIDs)
+		let now = Date()
+		func score(_ entry: Entry) -> Double {
+			let meta = entry.app.id.flatMap { metadata[$0] }
+			let date = max(entry.date, meta?.releaseDate ?? .distantPast)
+			let ageDays = date == .distantPast
+				? 365.0 : max(0, now.timeIntervalSince(date) / 86_400)
+			let recency = exp(-ageDays / 180)
+			guard let rating = meta?.rating, rating > 0 else {
+				return 3.0 + 0.5 * recency
+			}
+			let count = Double(max(0, meta?.ratingCount ?? 0))
+			let bayesian = (rating * count + 4.2 * 500) / (count + 500)
+			let popularity = min(0.3, log10(count + 1) / 20)
+			return bayesian + popularity + 0.5 * recency
+		}
+		let ranked = pool
+			.map { (entry: $0, score: score($0)) }
+			.sorted {
+				if $0.score != $1.score { return $0.score > $1.score }
+				if $0.entry.date != $1.entry.date {
+					return $0.entry.date > $1.entry.date
+				}
+				return $0.entry.id < $1.entry.id
+			}
+			.map(\.entry)
+		// Candidates outside the chosen Games sources keep
+		// their place after the ranked pool (display filter
+		// hides them anyway; nothing is dropped).
+		let rest = candidates.filter { !_inTop10GamesSources($0) }
+		let result = ranked + rest
+		return result.map(\.id) == candidates.map(\.id) ? nil : result
 	}
 
 	// MARK: - Body
@@ -3801,6 +4025,7 @@ struct HomeView: View {
 				downloadURL: dto.app.downloadURL.flatMap(URL.init(string:)),
 				localizedDescription: dto.app.localizedDescription,
 				iconURL: dto.app.iconURL.flatMap(URL.init(string:)),
+				bannerURL: dto.app.bannerURL.flatMap(URL.init(string:)),
 				size: dto.app.size, category: dto.app.category,
 				beta: dto.app.beta,
 				screenshotURLs: dto.app.screenshots.compactMap(URL.init(string:)),
@@ -3827,7 +4052,8 @@ struct HomeView: View {
 					name: repo.name, id: repo.id, subtitle: repo.subtitle),
 				downloads: dto.downloads,
 				normalizedName: Entry.normalizedName(
-					forNameLower: dto.name.lowercased()))
+					forNameLower: dto.name.lowercased()),
+			originSourceKeys: dto.originSourceKeys ?? [])
 		}
 		let table = snap.entries.map(entry)
 		func list(_ indices: [Int]) -> [Entry] {
@@ -3934,6 +4160,11 @@ struct HomeView: View {
 						downloadURL: app.currentDownloadUrl?.absoluteString,
 						localizedDescription: app.localizedDescription.map { String($0.prefix(900)) },
 						iconURL: app.iconURL?.absoluteString,
+						// Banner rides along: dropping it left
+						// restored Arcade hero/Today cards
+						// with no artwork until (unless) the
+						// live rebuild replaced the snapshot.
+						bannerURL: app.bannerURL?.absoluteString,
 						size: app.currentAppVersion?.size.map(Int64.init) ?? app.size,
 						category: app.category, beta: app.beta,
 						screenshots: Array(app.currentScreenshotURLs.prefix(3))
@@ -3945,7 +4176,9 @@ struct HomeView: View {
 					hasScreenshots: entry.hasScreenshots,
 					isFeatured: entry.isFeatured, name: entry.name,
 					subtitle: entry.subtitle, version: entry.version,
-					downloads: entry.downloads))
+					downloads: entry.downloads,
+					originSourceKeys: entry.originSourceKeys.isEmpty
+						? nil : entry.originSourceKeys))
 				entryIndex[entry.id] = entries.count - 1
 				return entries.count - 1
 			}
@@ -4038,7 +4271,12 @@ struct HomeView: View {
 		// Every rebuild called this, rewriting the snapshot
 		// and re-prefetching artwork even when the visible
 		// window hadn't changed at all.
-		let snapshotKey = window.map(\.id).joined(separator: "|")
+		// Artwork in the key: same ids with newly merged
+		// Arcade banner/screenshots must rewrite the
+		// snapshot, not keep serving the icon-only copy.
+		let snapshotKey = window.map {
+				$0.id + "@" + (_heroArtworkURL($0)?.absoluteString ?? "")
+			}.joined(separator: "|")
 			+ "#\(_heroPage)#\(_heroArtworkStyleRaw)"
 		guard snapshotKey != _lastSnapshotKey else { return }
 		_lastSnapshotKey = snapshotKey
@@ -4793,23 +5031,56 @@ struct HomeView: View {
 
 	// MARK: - Today (source news)
 
-	/// Real fresh drops that fill Today when source news
-	/// is sparse: newest catalog entries from the last
-	/// 7 days (already built + snapshot-persisted in
-	/// `recent`, so this is a cheap filter, no rescan),
-	/// one copy per app, hidden apps/sources excluded.
+	/// Drops that fill Today to exactly 7 cards beside
+	/// whatever source news exists. Freshest first: last
+	/// 7 days from `recent`, then the rest of `recent`,
+	/// then the other shelves (Suggested / Games / Top /
+	/// hero) — all shelf-sized and snapshot-persisted, so
+	/// this stays a cheap filter, never a catalog rescan.
+	/// The old pool was ONLY last-7-days `recent`: sparse
+	/// news + a stale/duplicated/hidden recent list left
+	/// Today at 2-4 cards (or gone) on a full catalog.
+	/// One copy per app, hidden excluded, and an app a
+	/// news card already names is not repeated as a drop.
 	private var _todayDrops: [Entry] {
-		let cutoff = Date.now.addingTimeInterval(-7 * 24 * 3600)
-		var seen = Set<String>()
-		return _visible(_sections.recent).filter { entry in
-			entry.date > cutoff && entry.date <= Date.now.addingTimeInterval(24 * 3600)
-				&& seen.insert(entry.normalizedName).inserted
+		let news = Array(_news.prefix(7))
+		let needed = max(0, 7 - news.count)
+		guard needed > 0 else { return [] }
+		let newsTitles = news.map {
+			$0.item.title.lowercased().filter { $0.isLetter || $0.isNumber }
 		}
+		let cutoff = Date.now.addingTimeInterval(-7 * 24 * 3600)
+		let futureLimit = Date.now.addingTimeInterval(24 * 3600)
+		var seen = Set<String>()
+		var out: [Entry] = []
+		func take(_ entries: [Entry], freshOnly: Bool) {
+			for entry in _visible(entries) where out.count < needed {
+				guard entry.date <= futureLimit,
+					  !freshOnly || entry.date > cutoff,
+					  !entry.normalizedName.isEmpty,
+					  entry.normalizedName.count < 3
+						  || !newsTitles.contains(where: {
+							  $0.contains(entry.normalizedName)
+						  }),
+					  seen.insert(entry.normalizedName).inserted
+				else { continue }
+				out.append(entry)
+			}
+		}
+		take(_sections.recent, freshOnly: true)
+		take(_sections.recent, freshOnly: false)
+		take(_sections.suggested, freshOnly: false)
+		take(_sections.gamesToTry, freshOnly: false)
+		take(_sections.topAll, freshOnly: false)
+		take(_sections.hero, freshOnly: false)
+		take(_sections.top10, freshOnly: false)
+		take(_sections.top10Games, freshOnly: false)
+		return out
 	}
 
 	private var _todaySection: some View {
-		let news = _news
-		let drops = Array(_todayDrops.prefix(max(0, 7 - news.count)))
+		let news = Array(_news.prefix(7))
+		let drops = _todayDrops
 		let total = news.count + drops.count
 		let newest = news.compactMap { $0.item.date?.date }.max()
 		let subtitle: String = {
@@ -4859,22 +5130,65 @@ struct HomeView: View {
 		if let cached = _todayLinkCache.values[linkKey] {
 			return (cached.app, cached.entry?.source ?? source, cached.entry)
 		}
-		let ownApp = item.appID.flatMap { id in
-			source.apps.first { $0.id == id }
-				?? source.apps.first { $0.id?.lowercased() == id?.lowercased() }
-		} ?? source.apps.first {
-			!$0.currentName.isEmpty
-				&& item.title.localizedCaseInsensitiveContains($0.currentName)
+		// Index once per sections revision (dictionary
+		// inserts over the catalog, first copy wins — the
+		// same winner the old linear scan picked), then
+		// every card resolves in O(1). The old per-card
+		// scan ran localizedCaseInsensitiveContains over
+		// every catalog entry on the main thread, seven
+		// times after every rebuild: a visible Home hang
+		// whenever Today scrolled into view.
+		let indexKey = "\(_lastBuiltRevision)|\(_entries.count)"
+		if _todayLinkCache.indexKey != indexKey {
+			var byBundle: [String: Entry] = [:]
+			var byName: [String: Entry] = [:]
+			byBundle.reserveCapacity(_entries.count)
+			byName.reserveCapacity(_entries.count)
+			for entry in _entries {
+				if let id = entry.app.id?.lowercased(), !id.isEmpty,
+				   byBundle[id] == nil {
+					byBundle[id] = entry
+				}
+				if !entry.normalizedName.isEmpty,
+				   byName[entry.normalizedName] == nil {
+					byName[entry.normalizedName] = entry
+				}
+			}
+			_todayLinkCache.indexKey = indexKey
+			_todayLinkCache.byBundle = byBundle
+			_todayLinkCache.byName = byName
+			_todayLinkCache.values.removeAll()
 		}
-		let linkedEntry = ownApp == nil ? _entries.first { entry in
-			if let id = item.appID, let appID = entry.app.id,
-			   appID.lowercased() == id?.lowercased() { return true }
-			return !entry.name.isEmpty
-				&& item.title.localizedCaseInsensitiveContains(entry.name)
-		} : nil
+		var linkedEntry: Entry?
+		if let id = item.appID??.lowercased(), !id.isEmpty {
+			linkedEntry = _todayLinkCache.byBundle[id]
+		}
+		if linkedEntry == nil {
+			// Title names the app: longest normalized name
+			// contained in the normalized title wins, so
+			// "Delta" never steals a "Delta Force" story.
+			// Distinct names only, plain substring on
+			// precomputed strings — no localized compares.
+			let title = item.title.lowercased()
+				.filter { $0.isLetter || $0.isNumber }
+			var bestLength = 2
+			for (name, entry) in _todayLinkCache.byName
+			where name.count > bestLength && title.contains(name) {
+				bestLength = name.count
+				linkedEntry = entry
+			}
+		}
+		// Prefer the news source's own copy when the index
+		// landed on the same app from another source.
+		let ownApp = linkedEntry.flatMap { entry -> ASRepository.App? in
+			guard let target = entry.app.id?.lowercased(), !target.isEmpty,
+				  source.apps.count <= 3000 else { return nil }
+			return source.apps.first { $0.id?.lowercased() == target }
+		}
 		if _todayLinkCache.values.count > 64 { _todayLinkCache.values.removeAll() }
-		_todayLinkCache.values[linkKey] = (ownApp, linkedEntry)
-		return (ownApp ?? linkedEntry?.app, linkedEntry?.source ?? source, linkedEntry)
+		_todayLinkCache.values[linkKey] = (ownApp ?? linkedEntry?.app, linkedEntry)
+		return (ownApp ?? linkedEntry?.app,
+				linkedEntry?.source ?? source, linkedEntry)
 	}
 
 	private func _todayBadge(_ item: ASRepository.News) -> String {
@@ -5122,15 +5436,17 @@ struct HomeView: View {
 	}
 
 	/// Top 10 Games, directly under Top 10 Apps: same
-	/// poster/rank/GET cards, latest strict Arcade games.
+	/// poster/rank/GET cards, the best-rated recent
+	/// strict Arcade games (real App Store rating +
+	/// recency, ranked in _applyTopChartsIfNeeded).
 	private var _top10GamesSection: some View {
 		_shelf(
 			HomeSectionID.top10Games.title,
-			subtitle: .localized("Latest games from Arcade Games"),
+			subtitle: .localized("Best rated recent games"),
 			section: .top10Games,
 			seeAll: { AnyView(_seeAllPage(
 				title: HomeSectionID.top10Games.title,
-				entries: _visible(_sections.top10Games, limit: 30),
+				entries: _top10GamesAll,
 				ranked: true)) }
 		) {
 			ScrollView(.horizontal, showsIndicators: false) {
@@ -6731,6 +7047,32 @@ private struct _HeroArtworkImage: View {
 		.task(id: _key) { await _load() }
 	}
 
+	/// One image with a hard deadline. The pipeline's
+	/// request timeout is 30s and candidates were tried
+	/// serially, so one dead/slow banner URL held the
+	/// hero on its letter/icon tile for half a minute
+	/// (x several candidates) while real artwork sat
+	/// later in the queue — Arcade games, whose sources
+	/// ship the flakiest artwork URLs, hit this hardest.
+	/// 5s is ample for a cached/CDN image; past it the
+	/// next candidate (then App Store screenshots) wins.
+	private func _loadImage(_ url: URL, width: CGFloat) async -> UIImage? {
+		await withTaskGroup(of: UIImage?.self) { group in
+			group.addTask {
+				try? await ImagePipeline.shared.image(
+					for: ImageRequest(url: url,
+									  processors: [.resize(width: width)]))
+			}
+			group.addTask {
+				try? await Task.sleep(nanoseconds: 5_000_000_000)
+				return nil
+			}
+			let first = await group.next() ?? nil
+			group.cancelAll()
+			return first
+		}
+	}
+
 	private func _load() async {
 		// Artwork candidates at hero decode size; the icon
 		// last, at tile size, as the icon-on-tint fallback.
@@ -6746,10 +7088,8 @@ private struct _HeroArtworkImage: View {
 			queue.append((iconURL, 560))
 		}
 		for item in queue {
-			let request = item.width.map {
-				ImageRequest(url: item.url, processors: [.resize(width: $0)])
-			} ?? ImageRequest(url: item.url)
-			guard let image = try? await ImagePipeline.shared.image(for: request)
+			guard let image = await _loadImage(item.url,
+											   width: item.width ?? 1200)
 			else { continue }
 			guard !Task.isCancelled else { return }
 			if Self.isIconLike(image) {
@@ -6776,8 +7116,7 @@ private struct _HeroArtworkImage: View {
 		   AppStoreHelper.cachedBannerURL(for: bundleID) == nil,
 		   let banner = await AppStoreHelper.bannerURL(for: bundleID),
 		   !queue.contains(where: { $0.url == banner }),
-		   let image = try? await ImagePipeline.shared.image(
-				for: ImageRequest(url: banner, processors: [.resize(width: 1200)])),
+		   let image = await _loadImage(banner, width: 1200),
 		   !Task.isCancelled, !Self.isIconLike(image) {
 			_image = image
 			_isIconLike = false
@@ -6790,12 +7129,19 @@ private struct _HeroArtworkImage: View {
 		// sources for games routinely ship none.
 		if (_image == nil || _imageKey != _key || _isIconLike),
 		   let bundleID, !bundleID.isEmpty {
-			for shot in await AppStoreHelper.screenshots(for: bundleID).prefix(3)
+			// Metadata screenshots first: Top 10 Games
+			// ranking already batch-caches them for Arcade
+			// games, so this is usually a cache hit, not a
+			// second lookup round-trip.
+			var shots = await AppMetadataLookup.metadata(for: bundleID)
+				.screenshotURLs ?? []
+			if shots.isEmpty {
+				shots = await AppStoreHelper.screenshots(for: bundleID)
+			}
+			for shot in shots.prefix(3)
 			where !queue.contains(where: { $0.url == shot }) {
 				guard !Task.isCancelled else { return }
-				if let image = try? await ImagePipeline.shared.image(
-					for: ImageRequest(url: shot,
-						processors: [.resize(width: 1200)])),
+				if let image = await _loadImage(shot, width: 1200),
 				   !Self.isIconLike(image) {
 					_image = image
 					_isIconLike = false
@@ -7418,16 +7764,17 @@ private extension Color {
 	}
 }
 
-/// Top 10 poster artwork: the app's own poster itself,
-/// full-bleed — its source screenshots first, then its App
-/// Store listing screenshot when the source has none (or
-/// they fail to load). Underneath, ALWAYS, is the rich
+/// Top 10 poster artwork: the game's ORIGINAL poster —
+/// its banner, then source screenshots, then its App
+/// Store listing screenshots — shown whole (aspect-fit,
+/// no crop) and never upscaled past native pixels, so
+/// no pixelation. Underneath, ALWAYS, is the rich
 /// fallback: the app's own colour gradient (sanitised so a
 /// black/grey tint can never leave a black/blank card)
-/// with its big icon centred on it. A failed poster or
-/// icon is recorded and the chain advances instead of
-/// settling on an empty image. Decoded at display size so
-/// ten posters scroll smooth on iPhone 12.
+/// with its big icon centred on it. A failed or
+/// icon-like poster advances the chain instead of
+/// settling on an empty image. Decode capped at 480px
+/// so ten posters scroll smooth on iPhone 12.
 
 /// Huge outlined rank numeral (approved Top 10 style):
 /// the glyph outline stroked, centre left transparent so
@@ -7468,28 +7815,33 @@ private struct _OutlinedRank: View {
 
 private struct _Top10Poster: View {
 	let entry: HomeView.Entry
-	/// App Store listing screenshot, fetched only when the
-	/// source carries no poster of its own (or it failed).
-	@State private var _storePoster: URL?
-	@State private var _storeLookupDone = false
-	/// Poster URLs that failed to load; the chain advances
-	/// past them instead of giving up on the first failure.
-	@State private var _failed: Set<String> = []
+	/// Decoded original poster (banner/screenshot), shown
+	/// WHOLE: aspect-fit, no crop, never upscaled past its
+	/// native pixels — a small image sits at native size
+	/// on the colour field instead of stretched blur.
+	@State private var _image: UIImage?
+	/// Owner of the stored image: identity reuse must never
+	/// show the previous app's poster.
+	@State private var _imageKey: String?
 	@State private var _iconFailed = false
 	/// App Store icon, only when the source ships no icon for
 	/// the colour + icon fallback.
 	@State private var _artwork: URL?
 
-	/// Decent poster images, best first: the app's own source
-	/// screenshots, then its App Store screenshot.
-	private var _posterURL: URL? {
-		(entry.app.currentScreenshotURLs.prefix(3) + [_storePoster].compactMap { $0 })
-			.first { !_failed.contains($0.absoluteString) }
+	/// Original poster candidates, best first: the game's
+	/// own banner, then its source screenshots. The App
+	/// Store listing screenshot joins in _load when these
+	/// are absent/fail/icon-like. The icon URL itself is
+	/// never a poster.
+	private var _candidates: [URL] {
+		var seen = Set<String>()
+		return ([entry.app.bannerURL].compactMap { $0 }
+			+ Array(entry.app.currentScreenshotURLs.prefix(3)))
+			.filter { $0 != entry.app.iconURL
+				&& seen.insert($0.absoluteString).inserted }
 	}
-	private var _needsStorePoster: Bool {
-		entry.app.currentScreenshotURLs.prefix(3).allSatisfy {
-			_failed.contains($0.absoluteString)
-		}
+	private var _key: String {
+		entry.id + "#" + _candidates.map(\.absoluteString).joined(separator: "|")
 	}
 
 	/// The app's own colour as a rich two-stop gradient.
@@ -7542,24 +7894,9 @@ private struct _Top10Poster: View {
 				.offset(x: -70, y: -33)
 			_fallback
 				.offset(y: -48)
-			if let url = _posterURL {
-				LazyImage(url: url) { state in
-					if let image = state.image {
-						image.resizable().scaledToFill()
-					} else {
-						Color.clear
-					}
-				}
-				.processors([.resize(width: 380)])
-				.transition(.opacity)
-				.background {
-					// Record a failed poster so the chain
-					// advances to the next screenshot / the
-					// App Store poster / the icon fallback.
-					_PosterFailureProbe(url: url) { failedURL in
-						_failed.insert(failedURL.absoluteString)
-					}
-				}
+			if let _image, _imageKey == _key {
+				_wholePoster(_image)
+					.transition(.opacity)
 			}
 		}
 		.frame(width: 140, height: 252)
@@ -7595,23 +7932,69 @@ private struct _Top10Poster: View {
 					.allowsHitTesting(false)
 			}
 		}
-		.animation(.easeInOut(duration: 0.25), value: _posterURL)
+		.animation(.easeInOut(duration: 0.25),
+				   value: _image != nil && _imageKey == _key)
 		.accessibilityHidden(true)
-		// No poster from the source (none carried, or every
-		// one failed): ask the App Store listing for its own
-		// screenshot before settling for colour + icon.
-		// Cached on disk by AppStoreHelper, so this is a
-		// lookup only the first time each app is seen.
-		.task(id: _needsStorePoster) {
-			guard _needsStorePoster, !_storeLookupDone,
-				  let bundleID = entry.app.id, !bundleID.isEmpty else { return }
-			_storePoster = await AppStoreHelper.screenshots(for: bundleID).first
-			// Colour + icon fallback may still show (no store
-			// poster, or it fails to load): make sure the icon
-			// itself has a backup if the source icon is
-			// missing or fails. Cached, like the screenshots.
-			_artwork = await AppMetadataLookup.metadata(for: bundleID).artworkURL
-			_storeLookupDone = true
+		.task(id: _key) { await _load() }
+	}
+
+	/// The original poster, whole and sharp: aspect-fit in
+	/// the 140×252 card, top-anchored, display size capped
+	/// at native pixels / screen scale so it is never
+	/// upscaled into pixelation and never cropped.
+	private func _wholePoster(_ image: UIImage) -> some View {
+		let nativeW = CGFloat(image.cgImage?.width ?? Int(image.size.width))
+		let nativeH = CGFloat(image.cgImage?.height ?? Int(image.size.height))
+		let scale = max(UIScreen.main.scale, 1)
+		let aspect = nativeH > 0 ? nativeW / nativeH : 1
+		let width = max(1, min(140, 252 * aspect, nativeW / scale))
+		let height = max(1, min(252, width / max(aspect, 0.01),
+								nativeH / scale))
+		return Image(uiImage: image).resizable()
+			.interpolation(.high)
+			.scaledToFit()
+			.frame(width: width, height: height)
+			.frame(width: 140, height: 252, alignment: .top)
+	}
+
+	private func _load() async {
+		// Decode cap 480px wide: above the @3x card width
+		// (420) so on screen it stays full quality, while a
+		// giant original never uploads a huge texture.
+		// Resize only downsamples — native size is preserved
+		// for the no-upscale cap in _wholePoster.
+		var queue = _candidates
+		for url in queue {
+			guard let image = try? await ImagePipeline.shared.image(
+				for: ImageRequest(url: url,
+								  processors: [.resize(width: 480)]))
+			else { continue }
+			guard !Task.isCancelled else { return }
+			// Square decode = the icon listed as a
+			// "screenshot": not a poster, keep walking.
+			if _HeroArtworkImage.isIconLike(image) { continue }
+			_image = image
+			_imageKey = _key
+			return
+		}
+		// No usable source poster: the game's original App
+		// Store screenshots (cached 7 days) are the poster.
+		guard let bundleID = entry.app.id, !bundleID.isEmpty else { return }
+		let meta = await AppMetadataLookup.metadata(for: bundleID)
+		_artwork = meta.artworkURL
+		queue = (meta.screenshotURLs ?? [])
+			+ (await AppStoreHelper.screenshots(for: bundleID))
+		var seen = Set<String>()
+		for url in queue where seen.insert(url.absoluteString).inserted {
+			guard let image = try? await ImagePipeline.shared.image(
+				for: ImageRequest(url: url,
+								  processors: [.resize(width: 480)])),
+				  !Task.isCancelled,
+				  !_HeroArtworkImage.isIconLike(image)
+			else { continue }
+			_image = image
+			_imageKey = _key
+			return
 		}
 	}
 

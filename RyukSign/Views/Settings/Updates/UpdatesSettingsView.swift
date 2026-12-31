@@ -106,7 +106,7 @@ struct UpdatesSettingsView: View {
 				.settingsAnchor(String.localized("Download Updates in Background"))
 				.onChange(of: _preDownload) { enabled in
 					// Route through the manager so turning it on
-					// starts the download and off cancels/deletes it.
+					// starts the download and off cancels it; an already-downloaded update stays cached for retries.
 					_manager.isPreDownloadEnabled = enabled
 				}
 				HStack(spacing: 6) {
@@ -133,7 +133,7 @@ struct UpdatesSettingsView: View {
 						 ? String.localized("Server: the update is signed on-device, served by WasmSign's built-in local server, and iOS installs it after its prompt. No pairing file needed, and your certificate never leaves the device. Server type (Fully Local / Semi Local) is in Installation settings.")
 						 : String.localized("IDevice: the update is signed on-device and installed over a pairing file."))
 					Text(verbatim: .localized("Sign with the certificate you first installed WasmSign with, or iOS won't update it in place."))
-					Text(verbatim: .localized("Background download fetches the update as soon as it is found, so tapping Update only signs and installs. It uses data even if you update later; the file is deleted after use and never stays in the Library."))
+					Text(verbatim: .localized("Background download fetches the update as soon as it is found, so tapping Update only signs and installs. It uses data even if you update later; the downloaded file stays cached so a failed install retries without downloading again, is deleted after a successful install, and never stays in the Library."))
 				}
 			}
 
@@ -143,7 +143,7 @@ struct UpdatesSettingsView: View {
 						LocalDevVPNRows()
 					}
 					if !_manager.hasPairing {
-						Label(String.localized("IDevice updates need a pairing file. Set it up in Installation settings; update files are deleted after use and never stay in the Library."), systemImage: "exclamationmark.triangle.fill")
+						Label(String.localized("IDevice updates need a pairing file. Set it up in Installation settings; signed copies are deleted after use, the downloaded update stays cached for retries, and nothing stays in the Library."), systemImage: "exclamationmark.triangle.fill")
 							.font(.wasm(.footnote))
 							.foregroundStyle(.secondary)
 					}

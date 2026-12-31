@@ -172,7 +172,20 @@ private struct _Page: Identifiable {
 /// first five features headline What's New and the rest go to
 /// More Features — Watusi's exact split. Parsed once.
 private enum _NotesParser {
+	/// One-entry memo: the pager struct is rebuilt on every
+	/// card-drag frame (Equatable skips its body, not its
+	/// init), so without this the notes re-parsed per frame
+	/// while swiping the card down. Same notes, same pages.
+	private static var _memo: (notes: String, pages: [_Page])?
+
 	static func pages(from notes: String) -> [_Page] {
+		if let memo = _memo, memo.notes == notes { return memo.pages }
+		let pages = _parse(notes)
+		_memo = (notes, pages)
+		return pages
+	}
+
+	private static func _parse(_ notes: String) -> [_Page] {
 		var seen = Set<String>()
 		let features = _features(from: notes).filter {
 			seen.insert($0.title.lowercased()).inserted
@@ -286,7 +299,7 @@ private enum _NotesParser {
 // MARK: - Floating glass presentation
 
 /// The card floats over the app: transparent all around, tap
-/// outside or drag the grabber down to dismiss. Presentation
+/// outside or swipe the card down to dismiss. Presentation
 /// and dismissal are a single spring on transform + opacity;
 /// Reduce Motion crossfades. Nothing here animates layout.
 private struct _FloatingGlassCard<Content: View>: View {
@@ -297,6 +310,17 @@ private struct _FloatingGlassCard<Content: View>: View {
 	@State private var _appeared = false
 	@State private var _leaving = false
 	@State private var _dragY: CGFloat = 0
+	/// Direction lock for the card-wide swipe-down, decided
+	/// once per touch from its first movement: vertical
+	/// drags move the card (anchored where the lock engaged,
+	/// so there is no jump), horizontal ones are ignored
+	/// for the rest of that touch.
+	private enum _DragLock {
+		case undecided
+		case vertical(origin: CGFloat, start: CGPoint)
+		case rejected(start: CGPoint)
+	}
+	@State private var _dragLock: _DragLock = .undecided
 	@State private var _containerHeight: CGFloat = 800
 	@Environment(\.accessibilityReduceMotion) private var _reduceMotion
 	@Environment(\.colorScheme) private var _scheme
@@ -352,6 +376,20 @@ private struct _FloatingGlassCard<Content: View>: View {
 					RoundedRectangle(cornerRadius: 36, style: .continuous)
 						.strokeBorder(_surface, lineWidth: 1)
 				)
+				// Swipe down anywhere on the card, not just
+				// the 28pt grabber strip — a swipe starting
+				// on the header or footer used to do nothing
+				// while the list rubber-banded, which read
+				// as the card sticking. Plain .gesture, never
+				// simultaneous/high-priority: touches that
+				// start in the feature list or the pager are
+				// won by their own scroll/pan gestures, so
+				// scrolling and paging keep their exact
+				// arbitration; buttons still tap, and a drag
+				// that moves cancels the press instead of
+				// firing it on release.
+				.contentShape(RoundedRectangle(cornerRadius: 36, style: .continuous))
+				.gesture(_swipeDown)
 				.compositingGroup()
 				.shadow(color: .black.opacity(0.18), radius: 12, y: 6)
 				.scaleEffect(_scale)
@@ -393,9 +431,12 @@ private struct _FloatingGlassCard<Content: View>: View {
 	}
 
 	private var _scale: CGFloat {
+		// Entrance only. Scaling with the drag re-rastered
+		// the compositing group (and its shadow) on every
+		// frame; the swipe itself is offset + opacity only,
+		// which the compositor moves for free.
 		if _reduceMotion { return 1 }
-		if !_appeared { return 0.94 }
-		return 1 - _dragProgress * 0.025
+		return _appeared ? 1 : 0.94
 	}
 
 	private var _offsetY: CGFloat {
@@ -407,51 +448,101 @@ private struct _FloatingGlassCard<Content: View>: View {
 	}
 
 	private var _grabber: some View {
+		// Visual only now: the swipe-down gesture covers
+		// the whole card (see _swipeDown).
 		Capsule()
 			.fill(Color.secondary.opacity(0.45))
 			.frame(width: 40, height: 5)
 			.frame(maxWidth: .infinity)
-			// Taller hit area, still only the grabber strip:
-			// the feature list below keeps its own scroll
-			// gesture with no competition.
 			.frame(height: 28)
-			.contentShape(Rectangle())
-			.gesture(
-				// Global coordinates: the card moves with the
-				// finger, so local translation would feed
-				// back into itself and judder.
-				DragGesture(minimumDistance: 1, coordinateSpace: .global)
-					.onChanged { value in
-						let y = value.translation.height
-						// 1:1 downwards with gentle resistance
-						// deep into the drag; rubber-band up.
-						if y >= 0 {
-							_dragY = y <= 240 ? y : 240 + (y - 240) * 0.55
-						} else {
-							_dragY = y * 0.22
-						}
-					}
-					.onEnded { value in
-						// Projected travel past release is the
-						// flick velocity signal: a short fast
-						// swipe closes, a slow short drag
-						// springs back with its own momentum.
-						let projected = value.predictedEndTranslation.height
-							- value.translation.height
-						let velocity = projected * 4
-						if _dragY > 90 || (_dragY > 24 && projected > 70) {
-							_dismiss(velocity: velocity)
-						} else {
-							withAnimation(.interpolatingSpring(
-								stiffness: 300, damping: 30,
-								initialVelocity: _dragY == 0 ? 0
-									: Double(velocity / -_dragY))) {
-								_dragY = 0
-							}
-						}
-					}
-			)
 			.accessibilityHidden(true)
+	}
+
+	/// Inverse of the swipe resistance curve below, so a
+	/// drag can resume from any current card offset.
+	private static func _dragCurveInverse(_ dragY: CGFloat) -> CGFloat {
+		if dragY < 0 { return dragY / 0.22 }
+		if dragY <= 240 { return dragY }
+		return 240 + (dragY - 240) / 0.55
+	}
+
+	private var _swipeDown: some Gesture {
+		// Global coordinates: the card moves with the
+		// finger, so local translation would feed back
+		// into itself and judder. minimumDistance keeps
+		// stationary taps on the card's buttons exact.
+		DragGesture(minimumDistance: 6, coordinateSpace: .global)
+			.onChanged { value in
+				guard !_leaving else { return }
+				let origin: CGFloat
+				switch _dragLock {
+				case .rejected(let start) where start == value.startLocation:
+					return
+				case .vertical(let locked, let start)
+					where start == value.startLocation:
+					origin = locked
+				default:
+					// First movement decides the touch:
+					// vertical-dominant drags take the
+					// card, horizontal ones never do. A
+					// lock left by a cancelled touch (new
+					// start location) decides afresh.
+					guard abs(value.translation.height)
+						>= abs(value.translation.width) else {
+						_dragLock = .rejected(start: value.startLocation)
+						return
+					}
+					// Origin through the resistance curve's
+					// inverse: the card starts from rest
+					// under the finger (no jump by the
+					// threshold), and re-grabbing
+					// mid-spring-back continues from
+					// wherever the card currently sits.
+					origin = value.translation.height
+						- Self._dragCurveInverse(_dragY)
+					_dragLock = .vertical(origin: origin,
+					                      start: value.startLocation)
+				}
+				let y = value.translation.height - origin
+				// 1:1 downwards with gentle resistance
+				// deep into the drag; rubber-band up.
+				let target = y >= 0
+					? (y <= 240 ? y : 240 + (y - 240) * 0.55)
+					: y * 0.22
+				guard abs(target - _dragY) > 0.01 else { return }
+				// No implicit animation may trail the
+				// finger: grabbing mid-entrance snaps the
+				// entrance done, then _dragY tracks 1:1.
+				var transaction = Transaction()
+				transaction.animation = nil
+				withTransaction(transaction) {
+					_appeared = true
+					_dragY = target
+				}
+			}
+			.onEnded { value in
+				let wasVertical: Bool
+				if case .vertical = _dragLock { wasVertical = true }
+				else { wasVertical = false }
+				_dragLock = .undecided
+				guard wasVertical, !_leaving else { return }
+				// Projected travel past release is the
+				// flick velocity signal: a short fast
+				// swipe closes, a slow short drag
+				// springs back with its own momentum.
+				let projected = value.predictedEndTranslation.height
+					- value.translation.height
+				let velocity = projected * 4
+				if _dragY > 90 || (_dragY > 24 && projected > 70) {
+					_dismiss(velocity: velocity)
+				} else if _dragY != 0 {
+					withAnimation(.interpolatingSpring(
+						stiffness: 300, damping: 30,
+						initialVelocity: Double(velocity / -_dragY))) {
+						_dragY = 0
+					}
+				}
+			}
 	}
 
 	/// Animate out first; the caller's close/navigation runs
@@ -740,6 +831,49 @@ struct SelfUpdateSheet: View {
 	@Environment(\.verticalSizeClass) private var _verticalSizeClass
 	private var _isLandscape: Bool { _verticalSizeClass == .compact }
 
+	/// Footer/header inputs that cost real work — a disk
+	/// stat for the cached IPA, a certificate lookup, a
+	/// DateFormatter — cached instead of recomputed on
+	/// every swipe-down frame (the card shell re-renders
+	/// per frame while dragging; these used to run inside
+	/// it). Refreshed when the phase or release changes,
+	/// which is exactly when any of them can change.
+	@State private var _subtitle: String
+	@State private var _hasDownloadedIPA: Bool
+	@State private var _certLabel: String?
+	@State private var _showVPNButton: Bool
+
+	init(release: SelfUpdateRelease, offersReminders: Bool = true,
+	     onClose: (() -> Void)? = nil) {
+		self.release = release
+		self.offersReminders = offersReminders
+		self.onClose = onClose
+		__subtitle = State(initialValue: Self._makeSubtitle(release))
+		__hasDownloadedIPA = State(initialValue:
+			SelfUpdateManager.shared.hasDownloadedIPA(for: release))
+		__certLabel = State(initialValue: Self._makeCertLabel())
+		__showVPNButton = State(initialValue: Self._makeShowVPNButton())
+	}
+
+	private static func _makeCertLabel() -> String? {
+		SelfUpdateManager.shared.resolvedCertificate().map {
+			String(format: "Signing certificate: %@",
+			       $0.nickname ?? "Selected certificate")
+		}
+	}
+
+	private static func _makeShowVPNButton() -> Bool {
+		SelfUpdateManager.shared.method == .idevice
+			&& InstallConnection.current == .localDevVPN
+	}
+
+	private func _refreshCachedInputs() {
+		_subtitle = Self._makeSubtitle(release)
+		_hasDownloadedIPA = _manager.hasDownloadedIPA(for: release)
+		_certLabel = Self._makeCertLabel()
+		_showVPNButton = Self._makeShowVPNButton()
+	}
+
 	private var _isWorking: Bool {
 		switch _manager.phase {
 		case .downloading, .importing, .signing, .installing, .done, .signedReady: true
@@ -759,14 +893,6 @@ struct SelfUpdateSheet: View {
 		case .update: _isWorking ? "Updating" : "Update Available"
 		case .reinstall: _isWorking ? "Reinstalling" : "Reinstall"
 		case .downgrade: _isWorking ? "Downgrading" : "Downgrade"
-		}
-	}
-
-	private var _actionTitle: String {
-		switch release.change {
-		case .update: String(format: "Update to %@", release.version)
-		case .reinstall: String(format: "Reinstall %@", release.version)
-		case .downgrade: String(format: "Downgrade to %@", release.version)
 		}
 	}
 
@@ -792,7 +918,7 @@ struct SelfUpdateSheet: View {
 		return "\(text) \(units[unit])"
 	}
 
-	private var _subtitle: String {
+	private static func _makeSubtitle(_ release: SelfUpdateRelease) -> String {
 		var parts = [String(format: "Version %@", release.version)]
 		if let date = release.publishedAt {
 			let formatter = DateFormatter()
@@ -836,6 +962,14 @@ struct SelfUpdateSheet: View {
 		.environment(\.locale, Locale(identifier: "en_US"))
 		.onAppear { _manager.setShown(true) }
 		.onDisappear { _manager.setShown(false) }
+		.onChange(of: _manager.phase) { phase in
+			// Download progress ticks the phase many times
+			// a second; the cached inputs cannot change
+			// mid-download and the footer is not shown.
+			if case .downloading = phase { return }
+			_refreshCachedInputs()
+		}
+		.onChange(of: release.id) { _ in _refreshCachedInputs() }
 	}
 
 	private func _offerContent(
@@ -883,6 +1017,7 @@ struct SelfUpdateSheet: View {
 			.padding(.top, 4)
 			ScrollView(showsIndicators: false) {
 				SelfUpdateProgressView(release: release)
+					.equatable()
 			}
 			.frame(maxHeight: .infinity)
 			VStack(spacing: 8) {
@@ -908,10 +1043,67 @@ struct SelfUpdateSheet: View {
 	private func _footer(
 		dismissCard: @escaping (@escaping () -> Void) -> Void
 	) -> some View {
-		VStack(spacing: _isLandscape ? 6 : 10) {
-			if _manager.phase == .signedReady {
+		// Equatable on plain cached inputs: while the card
+		// is swiped down the shell re-renders per frame,
+		// and the footer (two ViewThatFits measuring every
+		// candidate, glass buttons) is skipped entirely
+		// instead of rebuilt under the finger.
+		_OfferFooter(
+			release: release,
+			landscape: _isLandscape,
+			offersReminders: offersReminders,
+			failure: _failure,
+			signedReady: _manager.phase == .signedReady,
+			hasDownloadedIPA: _hasDownloadedIPA,
+			showVPNButton: _showVPNButton,
+			certLabel: _certLabel,
+			dismissCard: dismissCard
+		)
+		.equatable()
+	}
+}
+
+/// The update card's footer. Plain-value inputs only (the
+/// expensive ones cached by SelfUpdateSheet), so Equatable
+/// can skip it while the card moves; actions go through
+/// the shared manager directly.
+private struct _OfferFooter: View, Equatable {
+	static func == (lhs: _OfferFooter, rhs: _OfferFooter) -> Bool {
+		lhs.release == rhs.release
+			&& lhs.landscape == rhs.landscape
+			&& lhs.offersReminders == rhs.offersReminders
+			&& lhs.failure == rhs.failure
+			&& lhs.signedReady == rhs.signedReady
+			&& lhs.hasDownloadedIPA == rhs.hasDownloadedIPA
+			&& lhs.showVPNButton == rhs.showVPNButton
+			&& lhs.certLabel == rhs.certLabel
+	}
+
+	let release: SelfUpdateRelease
+	let landscape: Bool
+	let offersReminders: Bool
+	let failure: String?
+	let signedReady: Bool
+	let hasDownloadedIPA: Bool
+	let showVPNButton: Bool
+	let certLabel: String?
+	let dismissCard: (@escaping () -> Void) -> Void
+
+	private var _manager: SelfUpdateManager { .shared }
+
+	private var _actionTitle: String {
+		switch release.change {
+		case .update: String(format: "Update to %@", release.version)
+		case .reinstall: String(format: "Reinstall %@", release.version)
+		case .downgrade: String(format: "Downgrade to %@", release.version)
+		}
+	}
+
+	var body: some View {
+		VStack(spacing: landscape ? 6 : 10) {
+			if signedReady {
 				Label {
-					Text(verbatim: "Downloaded and signed with your remembered certificate. Set up pairing in Installation settings, then try again. Update files are deleted after use and never stay in the Library.")
+					Text(verbatim: "Downloaded and signed with your remembered certificate. Set up pairing in Installation settings, then try again. Signed copies are deleted after use, the downloaded update stays cached for retries, and nothing stays in the Library.")
 				} icon: {
 					Image(systemName: "checkmark.circle.fill")
 				}
@@ -920,19 +1112,26 @@ struct SelfUpdateSheet: View {
 				.lineLimit(3)
 				.frame(maxWidth: .infinity, alignment: .leading)
 			}
-			if let failure = _failure {
+			if let failure {
 				Label { Text(verbatim: failure) } icon: { Image(systemName: "exclamationmark.triangle.fill") }
 					.font(.wasm(.footnote))
 					.foregroundStyle(.red)
 					.lineLimit(3)
 					.frame(maxWidth: .infinity, alignment: .leading)
-				if _manager.method == .idevice, InstallConnection.current == .localDevVPN {
+				if hasDownloadedIPA {
+					Label { Text(verbatim: "The update is already downloaded. Try Again installs it again without downloading it again.") } icon: { Image(systemName: "checkmark.circle.fill") }
+						.font(.wasm(.footnote))
+						.foregroundStyle(.green)
+						.lineLimit(3)
+						.frame(maxWidth: .infinity, alignment: .leading)
+				}
+				if showVPNButton {
 					Button(action: LoopbackVPN.connect) { Text(verbatim: "Connect to LocalDevVPN") }
 						.font(.wasm(.subheadline).weight(.semibold))
 						.foregroundStyle(_watusiGreen)
 				}
-			} else if let cert = _manager.resolvedCertificate() {
-				Text(verbatim: String(format: "Signing certificate: %@", cert.nickname ?? "Selected certificate"))
+			} else if let certLabel {
+				Text(verbatim: certLabel)
 					.font(.wasm(.footnote))
 					.foregroundStyle(.secondary)
 					.multilineTextAlignment(.center)
@@ -944,15 +1143,17 @@ struct SelfUpdateSheet: View {
 			// row so the pager keeps the height. AnyLayout
 			// swaps the container without rebuilding the
 			// buttons, so rotation loses no state.
-			let actions = _isLandscape
+			let actions = landscape
 				? AnyLayout(HStackLayout(spacing: 10))
 				: AnyLayout(VStackLayout(spacing: 10))
 			actions {
 				_PrimaryButton(
-					title: _failure == nil ? _actionTitle : "Try Again",
-					trailing: release.assetSize > 0
-						? Self.englishSize(release.assetSize)
-						: nil,
+					title: failure == nil ? _actionTitle : "Try Again",
+					trailing: failure != nil && hasDownloadedIPA
+						? "Downloaded"
+						: release.assetSize > 0
+							? SelfUpdateSheet.englishSize(release.assetSize)
+							: nil,
 					green: true
 				) {
 					_manager.beginUpdate(to: release)
@@ -982,7 +1183,7 @@ struct SelfUpdateSheet: View {
 							.padding(.vertical, 8)
 							.wasmGlassButton(corner: 16, flat: true)
 					}
-					if offersReminders, _failure == nil {
+					if offersReminders, failure == nil {
 						Button { dismissCard {} } label: { Text(verbatim: "Remind Me Later") }
 						Button(role: .destructive) {
 							dismissCard { _manager.ignore(release.tag) }
@@ -1002,7 +1203,7 @@ struct SelfUpdateSheet: View {
 							.padding(.vertical, 8)
 							.wasmGlassButton(corner: 16, flat: true)
 					}
-					if offersReminders, _failure == nil {
+					if offersReminders, failure == nil {
 						Button { dismissCard {} } label: { Text(verbatim: "Remind Me Later") }
 						Button(role: .destructive) {
 							dismissCard { _manager.ignore(release.tag) }

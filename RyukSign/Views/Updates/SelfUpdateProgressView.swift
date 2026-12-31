@@ -8,7 +8,15 @@
 import SwiftUI
 import NimbleViews
 
-struct SelfUpdateProgressView: View {
+struct SelfUpdateProgressView: View, Equatable {
+	/// Skipped while the update card is swiped down (the
+	/// shell re-renders per drag frame); live progress
+	/// still arrives through the observed manager.
+	static func == (lhs: SelfUpdateProgressView,
+	                rhs: SelfUpdateProgressView) -> Bool {
+		lhs.release == rhs.release
+	}
+
 	let release: SelfUpdateRelease
 	@ObservedObject private var _manager = SelfUpdateManager.shared
 
@@ -103,7 +111,7 @@ struct SelfUpdateProgressView: View {
 
 	private var _hint: String? {
 		guard _manager.phase == .installing || _manager.phase == .signedReady else { return nil }
-		return _manager.phase == .signedReady ? "Signed. Update files are deleted after use."
+		return _manager.phase == .signedReady ? "Signed. The downloaded update stays cached for retries."
 			: _manager.method == .server && _manager.installProgress == 0
 			? "Tap Install when iOS asks."
 			: "WasmSign closes when it's done."

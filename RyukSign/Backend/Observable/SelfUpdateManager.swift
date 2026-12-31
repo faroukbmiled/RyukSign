@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import CryptoKit
 import Combine
 import CoreData
 import UIKit
@@ -30,6 +31,7 @@ struct SelfUpdateRelease: Identifiable, Equatable {
 	let releaseURL: URL?
 	let isPrerelease: Bool
 	let assetSize: Int64
+	let assetDigest: String?
 	let isSemver: Bool
 
 	enum Change {
@@ -136,6 +138,10 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 	private var _connectionTask: Task<Void, Error>?
 	private var _preDownloadTask: Task<URL?, Never>?
 	private var _preDownloadTag: String?
+	/// Bumped on every start/cancel so a finishing task only
+	/// clears the slot it still owns, never a same-tag restart.
+	private var _preDownloadGeneration = 0
+	private var _activeReleaseTag: String?
 	/// Tag the user dismissed (Remind Later / tap outside) this
 	/// session: foreground polling must not reopen it every cycle.
 	/// A newer release still auto-opens.
@@ -222,7 +228,7 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 
 	func ignore(_ version: String) {
 		if hiddenRelease?.version == version || hiddenRelease?.tag == version { hiddenRelease = nil }
-		if available?.version == version || available?.tag == version { Task { @MainActor in self.cancelPreDownload() } }
+		if available?.version == version || available?.tag == version { Task { @MainActor in self.cancelPreDownload(deleteCachedIPA: true) } }
 		var set = ignoredVersions
 		set.insert(version)
 		UserDefaults.standard.set(Array(set), forKey: Keys.ignored)
@@ -345,11 +351,15 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		_autoPromptIfNeeded()
 	}
 
-	/// Delete this run's update files (downloaded import + signed
-	/// copy + install package) from the Library and disk, right
-	/// away. Records go first via Storage; files are removed
-	/// synchronously here because the app may close for the
-	/// update immediately after, before an async sweep could run.
+	/// Delete this run's imported/signed copies + install package
+	/// from the Library and disk, right away. The downloaded IPA
+	/// itself is deliberately kept in the update cache: if signing
+	/// or installing failed, Try Again reuses it instead of
+	/// downloading the whole update again. It is only removed
+	/// after a successful install, on ignore/supersede, or when
+	/// validation proves it corrupt. Records go first via Storage;
+	/// files are removed synchronously here because the app may
+	/// close for the update immediately after.
 	@MainActor
 	func deleteUpdateFiles() {
 		let apps: [AppInfoPresentable] = [_importedUpdate, _lastSignedUpdate].compactMap { $0 }
@@ -515,42 +525,163 @@ content.body = "Update \(available.version) available"
 		_preDownloadDirectory.appendingPathComponent("\(release.tag).ipa")
 	}
 
-	private func _isValidPreDownload(_ file: URL, for release: SelfUpdateRelease) -> Bool {
+	private func _hasDownloadedIPAFile(for release: SelfUpdateRelease) -> Bool {
+		let file = _preDownloadFile(for: release)
 		guard let size = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.size] as? NSNumber,
 		      size.int64Value > 0 else { return false }
 		return release.assetSize <= 0 || size.int64Value == release.assetSize
 	}
 
+	/// Whether a downloaded IPA is already on disk for this
+	/// release (size-checked only; full validation runs before
+	/// it is reused). Drives the card's "Downloaded" label so a
+	/// retry never looks like another full download.
+	func hasDownloadedIPA(for release: SelfUpdateRelease) -> Bool {
+		_hasDownloadedIPAFile(for: release)
+	}
+
+	/// Full cache validation, off the main actor: exact asset
+	/// size, a structurally sound IPA (central directory parses
+	/// to the end, Payload app Info.plist present), and the
+	/// GitHub asset SHA-256 when the release provides one.
+	private static func _isValidDownloadedIPA(_ file: URL, size: Int64, digest: String?) -> Bool {
+		guard let values = try? file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+		      values.isRegularFile == true,
+		      let fileSize = values.fileSize, fileSize > 0,
+		      size <= 0 || Int64(fileSize) == size,
+		      ZipListing.isValidIPA(file)
+		else { return false }
+
+		guard let digest else { return true }
+		let expected = digest.lowercased()
+			.replacingOccurrences(of: "sha256:", with: "")
+		guard expected.count == 64,
+		      expected.allSatisfy({ $0.isHexDigit }),
+		      let handle = try? FileHandle(forReadingFrom: file)
+		else { return false }
+		defer { try? handle.close() }
+		var hasher = SHA256()
+		while true {
+			guard let chunk = try? handle.read(upToCount: 1_048_576) else { return false }
+			if chunk.isEmpty { break }
+			hasher.update(data: chunk)
+		}
+		let actual = hasher.finalize().map { String(format: "%02x", $0) }.joined()
+		return actual == expected
+	}
+
+	private func _validateDownloadedIPA(_ file: URL, for release: SelfUpdateRelease) async -> Bool {
+		let size = release.assetSize
+		let digest = release.assetDigest
+		return await Task.detached(priority: .utility) {
+			SelfUpdateManager._isValidDownloadedIPA(file, size: size, digest: digest)
+		}.value
+	}
+
+	/// The cached IPA for a retry, validated. A missing file is
+	/// just a cache miss; a present-but-corrupt file is the only
+	/// thing deleted here, so the next attempt downloads fresh
+	/// instead of failing on the same bad bytes forever. A valid
+	/// file is never cleared by an install failure.
+	private func _validatedCachedIPA(for release: SelfUpdateRelease) async -> URL? {
+		let file = _preDownloadFile(for: release)
+		guard FileManager.default.fileExists(atPath: file.path) else { return nil }
+		guard await _validateDownloadedIPA(file, for: release) else {
+			try? FileManager.default.removeItem(at: file)
+			FileLogger.log("Cached update \(release.version) was corrupt and was cleared; it will download again", category: "update")
+			return nil
+		}
+		return file
+	}
+
+	/// Move a finished download into the update cache after
+	/// validating it, replacing any older cached copy. The
+	/// cache holds one update at a time so retries never pile
+	/// up 100 MB files. A corrupt download is deleted and
+	/// reported instead of being imported.
+	private func _storeDownloadedIPA(_ downloaded: URL, for release: SelfUpdateRelease) async throws -> URL {
+		guard await _validateDownloadedIPA(downloaded, for: release) else {
+			try? FileManager.default.removeItem(at: downloaded)
+			throw NSError(domain: "SelfUpdate", code: -12, userInfo: [NSLocalizedDescriptionKey: "The downloaded update was corrupt and was cleared. Try again to download it fresh."])
+		}
+		let file = _preDownloadFile(for: release)
+		do {
+			try FileManager.default.createDirectory(at: _preDownloadDirectory, withIntermediateDirectories: true)
+			if downloaded.standardizedFileURL != file.standardizedFileURL {
+				try? FileManager.default.removeItem(at: file)
+				do {
+					try FileManager.default.moveItem(at: downloaded, to: file)
+				} catch {
+					try FileManager.default.copyItem(at: downloaded, to: file)
+					try? FileManager.default.removeItem(at: downloaded)
+				}
+			}
+			// One cached update at a time: drop other tags' IPAs
+			// and stale resume data, keep this release's file.
+			let cached = (try? FileManager.default.contentsOfDirectory(at: _preDownloadDirectory, includingPropertiesForKeys: nil)) ?? []
+			for other in cached where other.standardizedFileURL != file.standardizedFileURL
+				&& (other.pathExtension == "ipa" || other.pathExtension == "resume") {
+				try? FileManager.default.removeItem(at: other)
+			}
+			return file
+		} catch {
+			try? FileManager.default.removeItem(at: downloaded)
+			throw error
+		}
+	}
+
 	/// Start (or keep) the background download for the available
 	/// update. The file lives in Caches, never in the Library,
-	/// and is deleted after use, on ignore, or when superseded.
+	/// and stays there for retries until the update installs,
+	/// is ignored, or is superseded by a newer release.
 	@MainActor
 	func maybePreDownload() {
 		guard isPreDownloadEnabled, phase == .idle, let release = available, let url = release.downloadURL else {
-			if available == nil { cancelPreDownload() }
+			if available == nil { cancelPreDownload(deleteCachedIPA: true) }
 			return
 		}
 		if _preDownloadTag == release.tag, _preDownloadTask != nil { return }
-		let file = _preDownloadFile(for: release)
-		if _isValidPreDownload(file, for: release) {
-			_preDownloadTag = release.tag
-			_preDownloadTask = Task { file }
-			return
+		// Already downloaded (task/tag are cleared on completion):
+		// don't restart just to re-validate the same cached IPA
+		// on every check. Full validation still runs before reuse.
+		let alreadyDownloaded = _hasDownloadedIPAFile(for: release)
+		// Only a different release supersedes the cache. After a
+		// relaunch _preDownloadTag is nil while the downloaded
+		// IPA is still on disk — deleting here would force the
+		// exact re-download the retry cache exists to avoid. A
+		// different release still in flight is always stopped,
+		// cached file or not: its store step deletes other
+		// tags' IPAs, including this release's.
+		if let tag = _preDownloadTag, tag != release.tag {
+			cancelPreDownload(deleteCachedIPA: !alreadyDownloaded)
+		} else {
+			_cancelPreDownloadTask()
 		}
-		cancelPreDownload()
+		if alreadyDownloaded { return }
 		_preDownloadTag = release.tag
+		_preDownloadGeneration += 1
+		let generation = _preDownloadGeneration
 		_preDownloadTask = Task { [weak self] in
 			guard let self else { return nil }
+			// Clear task/tag on completion — success, failure or
+			// cancellation — so a failed pre-download can retry on
+			// the next check instead of looking in-flight forever.
+			// Only if this task still owns the slot: a newer
+			// pre-download must not be cleared by this one ending.
+			defer {
+				if self._preDownloadGeneration == generation,
+				   self._preDownloadTag == release.tag {
+					self._preDownloadTask = nil
+					self._preDownloadTag = nil
+				}
+			}
+			if let cached = await self._validatedCachedIPA(for: release) {
+				return cached
+			}
 			do {
 				let downloaded = try await self.download(from: url, tag: release.tag, size: release.assetSize)
 				try Task.checkCancellation()
-				try? FileManager.default.createDirectory(at: self._preDownloadDirectory, withIntermediateDirectories: true)
-				try? FileManager.default.removeItem(at: file)
-				try FileManager.default.moveItem(at: downloaded, to: file)
-				guard self._isValidPreDownload(file, for: release) else {
-					try? FileManager.default.removeItem(at: file)
-					return nil
-				}
+				let file = try await self._storeDownloadedIPA(downloaded, for: release)
 				FileLogger.log("Update \(release.version) pre-downloaded in background", category: "update")
 				return file
 			} catch {
@@ -561,29 +692,50 @@ content.body = "Update \(available.version) available"
 	}
 
 	@MainActor
-	func cancelPreDownload() {
+	private func _cancelPreDownloadTask() {
+		_preDownloadGeneration += 1
 		_preDownloadTask?.cancel()
 		_preDownloadTask = nil
 		_preDownloadTag = nil
-		try? FileManager.default.removeItem(at: _preDownloadDirectory)
 	}
 
-	/// Hand the pre-downloaded IPA to the update flow, waiting
-	/// for an in-flight background download instead of starting
-	/// a second one. Nil means download normally.
+	/// Cancelling the background download never deletes an
+	/// already-downloaded IPA by itself — that file is the
+	/// retry cache. It is only cleared when the update is
+	/// ignored, superseded, or no longer available, and only
+	/// while idle: a check/ignore landing mid-download, signing
+	/// or install must not delete the cache that flow is using.
 	@MainActor
-	private func takePreDownloadedIPA(for release: SelfUpdateRelease) async -> URL? {
-		guard isPreDownloadEnabled, _preDownloadTag == release.tag, let task = _preDownloadTask else { return nil }
-		phase = .downloading(preDownloadProgress)
-		guard let file = await task.value, _isValidPreDownload(file, for: release) else {
-			_preDownloadTask = nil
-			_preDownloadTag = nil
-			return nil
+	func cancelPreDownload(deleteCachedIPA: Bool = false) {
+		_cancelPreDownloadTask()
+		if deleteCachedIPA, phase == .idle {
+			try? FileManager.default.removeItem(at: _preDownloadDirectory)
 		}
-		// Consumed: the flow deletes it after import/failure.
-		_preDownloadTask = nil
-		_preDownloadTag = nil
+	}
+
+	/// The already-downloaded IPA for this release, if any:
+	/// waits for an in-flight background download instead of
+	/// starting a second one, and reuses the validated cache
+	/// file on a retry after a signing/install failure — with
+	/// background pre-download on or off, since the file was
+	/// already paid for. Nil means download normally.
+	@MainActor
+	private func _downloadedIPA(for release: SelfUpdateRelease) async -> URL? {
+		if let tag = _preDownloadTag, tag != release.tag {
+			// A different release is pre-downloading; stop it so
+			// it cannot compete with (or clear) this update.
+			_cancelPreDownloadTask()
+		} else if _preDownloadTag == release.tag, let task = _preDownloadTask {
+			phase = .downloading(preDownloadProgress)
+			_ = await task.value
+			if _preDownloadTag == release.tag {
+				_preDownloadTask = nil
+				_preDownloadTag = nil
+			}
+		}
+		guard let file = await _validatedCachedIPA(for: release) else { return nil }
 		phase = .downloading(1)
+		FileLogger.log("Update \(release.version): reusing downloaded IPA, no re-download", category: "update")
 		return file
 	}
 
@@ -692,6 +844,7 @@ content.body = "Update \(available.version) available"
 			?? assets.first { ($0["name"] as? String)?.lowercased().hasSuffix(".ipa") == true }
 		let downloadURL = (ipa?["browser_download_url"] as? String).flatMap(URL.init)
 		let assetSize = (ipa?["size"] as? NSNumber)?.int64Value ?? 0
+		let assetDigest = ipa?["digest"] as? String
 
 		var published: Date?
 		if let str = json["published_at"] as? String {
@@ -709,6 +862,7 @@ content.body = "Update \(available.version) available"
 			releaseURL: (json["html_url"] as? String).flatMap(URL.init),
 			isPrerelease: (json["prerelease"] as? Bool) ?? false,
 			assetSize: assetSize,
+			assetDigest: assetDigest,
 			isSemver: Self.isSemver(version)
 		)
 	}
@@ -738,6 +892,7 @@ content.body = "Update \(available.version) available"
 	@MainActor
 	func beginUpdate(to release: SelfUpdateRelease) {
 		hiddenRelease = nil
+		_activeReleaseTag = release.tag
 		purgeLibraryUpdateCopies()
 		UserDefaults.standard.set(release.version, forKey: Keys.pendingVersion)
 		UserDefaults.standard.set(release.notes, forKey: Keys.pendingNotes)
@@ -810,8 +965,9 @@ content.body = "Update \(available.version) available"
 				} catch {
 					// No silent method switch: the update uses the
 					// method chosen in Settings or it stops. The
-					// update files are deleted either way; a retry
-					// downloads them again.
+					// signed copies are deleted, but the downloaded
+					// IPA stays cached so a retry installs it again
+					// without downloading it again.
 					FileLogger.error("Server update failed: \(Self.describe(error))", category: "update")
 					throw error
 				}
@@ -820,13 +976,15 @@ content.body = "Update \(available.version) available"
 				// sign with remembered certificate/settings -> install.
 				// The import/signed copies are deleted as soon as
 				// the install is handed off (or the flow stops);
-				// they never stay in the Library.
+				// they never stay in the Library. The downloaded
+				// IPA stays cached for a retry after a failure.
 				let installed = try await installLocally(release: release, fallbackCertificate: certificate)
 				guard installed else { deleteUpdateFiles(); return }
 				_finish(.done)
 			}
 		} catch {
-			// Failed or cancelled: update files go immediately.
+			// Failed or cancelled: signed copies go immediately;
+			// the downloaded IPA stays cached for the retry.
 			deleteUpdateFiles()
 			// Whoever cancelled already reset the phase, maybe for the next run
 			guard !Task.isCancelled else { return }
@@ -938,9 +1096,15 @@ try? await Task.sleep(nanoseconds: 100_000_000)
 	@MainActor
 	private func _closeForUpdate() {
 		// Payload is already with iOS (delivered + grace, or the
-		// iDevice install returned), so the Library copies and
-		// package can go now, before the process closes.
+		// iDevice install returned), so the Library copies,
+		// package, and now-unneeded cached IPA can go before
+		// the process closes.
 		deleteUpdateFiles()
+		if let tag = _activeReleaseTag {
+			try? FileManager.default.removeItem(
+				at: _preDownloadDirectory.appendingPathComponent("\(tag).ipa"))
+			_activeReleaseTag = nil
+		}
 		UserDefaults.standard.synchronize()
 		UIApplication.shared.suspend()
 	}
@@ -968,14 +1132,17 @@ try? await Task.sleep(nanoseconds: 100_000_000)
 
 	@MainActor
 	private func prepareSignedUpdate(release: SelfUpdateRelease, fallbackCertificate: CertificatePair) async throws -> Signed {
+		// Retry after a signing/install failure lands here with
+		// the IPA already downloaded: reuse the validated cache
+		// file and go straight to signing/installing again.
+		if let downloaded = await _downloadedIPA(for: release) {
+			try Task.checkCancellation()
+			return try await importAndSign(ipa: downloaded, release: release, fallbackCertificate: fallbackCertificate)
+		}
+
 		guard let url = release.downloadURL else {
 			throw NSError(domain: "SelfUpdate", code: -1,
 						  userInfo: [NSLocalizedDescriptionKey: String.localized("This release has no downloadable IPA.")])
-		}
-
-		if let preDownloaded = await takePreDownloadedIPA(for: release) {
-			try Task.checkCancellation()
-			return try await importAndSign(ipa: preDownloaded, release: release, fallbackCertificate: fallbackCertificate)
 		}
 
 		phase = .downloading(0)
@@ -990,7 +1157,11 @@ try? await Task.sleep(nanoseconds: 100_000_000)
 		_downloadEntry = entry
 		let ipa: URL
 		do {
-			ipa = try await download(from: url, tag: release.tag, size: release.assetSize)
+			let downloaded = try await download(from: url, tag: release.tag, size: release.assetSize)
+			// Validate and cache before importing, so even a
+			// first-attempt install failure retries from this
+			// file instead of downloading it again.
+			ipa = try await _storeDownloadedIPA(downloaded, for: release)
 		} catch {
 			DownloadManager.shared.finishExternalDownload(entry, error: error)
 			_downloadEntry = nil
@@ -1016,11 +1187,23 @@ try? await Task.sleep(nanoseconds: 100_000_000)
 				FR.handlePackageFile(ipa) { c.resume(with: $0) }
 			}
 		} catch {
-			try? FileManager.default.removeItem(at: ipa)
+			// Keep the cached IPA for the retry. The one exception:
+			// extraction/Payload failure with no release digest to
+			// prove the bytes good means the cache itself is the
+			// problem, so clear only that corrupt file and let the
+			// next attempt download fresh.
+			if release.assetDigest == nil,
+			   let importError = error as? ImportError,
+			   importError.step == .extract || importError.step == .payload {
+				try? FileManager.default.removeItem(at: ipa)
+				FileLogger.log("Cached update \(release.version) failed extraction and was cleared as corrupt", category: "update")
+			}
 			throw error
 		}
 		_importedUpdate = imported
-		try? FileManager.default.removeItem(at: ipa)
+		// The source IPA stays in the update cache (the import
+		// copied it); deleting it here is what forced every
+		// install-failure retry to download the update again.
 		try Task.checkCancellation()
 
 		// Remembered certificate/settings for RyukSign itself win over

@@ -19,15 +19,23 @@ struct WhatsNewItem {
 extension WhatsNewItem {
 	// Tags expire on their own once the app moves two releases past `release`, so this list never needs pruning. Every NewTag(setting:) in the UI needs an entry here, or it can never show.
 	static let all: [WhatsNewItem] = [
-		// Next: Today is richer and fresher — up to 7 cards (lead story plus a compact grid), at most 2 per source, recent pinned first, stale news dropped, and real fresh drops fill the grid when sources post no news.
+		// v6.25: Tools section in Settings, smoother update-card swipe, Arcade hero artwork and Today/Home fixes, Tweaks long-press fixed, splash plays in full, alternate icons preserved through self-signing, Arcade Games purged of emulators/tools. New WasmSign Violet Light and Mint Light alternate icons. A failed update install now retries from the already-downloaded IPA instead of downloading it again; the cached file is validated (size, IPA structure, release digest) and only cleared when corrupt. Top 10 Apps and Top 10 Games now have separate source choices (up to 3 each). Today is richer and fresher — up to 7 cards (lead story plus a compact grid), at most 2 per source, recent pinned first, stale news dropped, and real fresh drops fill the grid when sources post no news. Top 10 Games now ranks the best-rated recent games by real App Store rating and recency, with original posters shown whole — no crop, no pixelation.
 		// v6.24: update card feature list always scrolls with no clipped text, smoother swipe-down to close, internal build notes never shown, new Glow Dark / Glass Light / Wave Light icons fixed, Arcade hero shows the game screenshot or banner, Top 10 posters in the new sash style, and a Top 10 Games row under Top 10 Apps.
+		WhatsNewItem(page: .selfUpdates, release: "6.25"),
+		WhatsNewItem(page: .appIcon, setting: "appIcon.violetIcon", release: "6.25"),
+		WhatsNewItem(page: .appIcon, setting: "appIcon.mintLightIcon", release: "6.25"),
+		WhatsNewItem(page: .sources, setting: "top10AppsSources", release: "6.25"),
+		WhatsNewItem(page: .sources, setting: "top10GamesSources", release: "6.25"),
 		WhatsNewItem(page: .selfUpdates, release: "6.24"),
 		WhatsNewItem(page: .appIcon, setting: "appIcon.glowIcons", release: "6.24"),
 		WhatsNewItem(page: .appearance, setting: "heroStyle", release: "6.24"),
 		WhatsNewItem(page: .sources, setting: "top10Sources", release: "6.24"),
 		// v6.23: real Deb to Dylib and Dylib to Deb converter in Settings and on Saved tweak rows, Extract Dylibs in the Library Install menu with Save to Tweaks or Save to Files, Arcade Games feeds the hero when chosen, long-press Sources tab opens Sources settings, tab bar stays clear glass across the slider, white download progress in glass GET buttons, splash matches the approved glass logo, plus fixes for the update card buttons, Home smoothness, download card readability, and Missing FilePickerFix.
 		WhatsNewItem(page: .converter, setting: "converter.debDylib", release: "6.23"),
-		WhatsNewItem(page: .repoMaker, setting: "tools.section", release: "6.25"),
+		// Tools section in Settings (Converter + Repo Maker):
+		// page tags on both rows, cleared by visiting the page.
+		WhatsNewItem(page: .converter, release: "6.25"),
+		WhatsNewItem(page: .repoMaker, release: "6.25"),
 		WhatsNewItem(page: .appIcon, setting: "appIcon.glowIcons", release: "6.23"),
 		WhatsNewItem(page: .selfUpdates, release: "6.23"),
 		// v6.22: update card buttons fully inside the card in every state, Home hang root fixes, Home GET buttons show live download progress, install never hangs on Sending Payload with Retry, full-app audit fixes, glass slider visibly changes the tab bar live, Home icons stay cached, hero and Top 10 refresh only every 5 minutes, Arcade Games strictly games only, Tweak of the Day never auto-rotates.

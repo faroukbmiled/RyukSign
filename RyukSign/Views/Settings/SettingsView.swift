@@ -47,7 +47,14 @@ struct SettingsView: View {
     @ObservedObject private var _navigation = AppNavigationManager.shared
 
     private var _pageMatches: [SettingsPage] {
-        SettingsPage.allCases.filter { $0.title.localizedCaseInsensitiveContains(_search) }
+        // Section titles are searchable too: "Tools" must
+        // surface Converter and Repo Maker, not No Results.
+        let byTitle = SettingsPage.allCases.filter { $0.title.localizedCaseInsensitiveContains(_search) }
+        let bySection = Self.defaultSectionIDs
+            .filter { Self.sectionTitle($0).localizedCaseInsensitiveContains(_search) }
+            .flatMap { Self.sectionPages($0) }
+        var seen = Set<SettingsPage>()
+        return (byTitle + bySection).filter { seen.insert($0).inserted }
     }
 
     private var _settingMatches: [(page: SettingsPage, title: String)] {
@@ -227,14 +234,44 @@ extension SettingsView {
         }
     }
 
+    /// Pages each section holds, mirroring _settingsSection
+    /// (search by section title lands on these rows).
+    static func sectionPages(_ id: String) -> [SettingsPage] {
+        switch id {
+        case "general": return [.appearance, .language, .appIcon, .tabBar, .library, .notifications, .confirmations]
+        case "certificates": return [.certificates, .reSignApps]
+        case "signing": return [.signingOptions, .tweaks, .installation]
+        case "tools": return [.converter, .repoMaker]
+        case "sourcesUpdates": return [.sources, .appUpdates, .downloads, .selfUpdates]
+        case "files": return [.filesCompression, .webManager]
+        case "data": return [.storage, .history, .backup, .logs, .reset]
+        default: return [.about]
+        }
+    }
+
     static func orderedSectionIDs(_ raw: String) -> [String] {
         // Dedupe keeping first occurrence: a saved order
         // with a repeated id rendered that section twice
         // (duplicate ForEach identity) and broke dragging.
         var seen = Set<String>()
-        let saved = raw.split(separator: ",").map(String.init)
+        var result = raw.split(separator: ",").map(String.init)
             .filter { defaultSectionIDs.contains($0) && seen.insert($0).inserted }
-        return saved + defaultSectionIDs.filter { !saved.contains($0) }
+        // A section added after the order was saved (Tools)
+        // slots into its default place among its neighbours,
+        // never appended after About at the very bottom
+        // where it read as missing.
+        for (index, id) in defaultSectionIDs.enumerated() where !result.contains(id) {
+            let before = defaultSectionIDs[..<index].last { result.contains($0) }
+            if let before, let at = result.firstIndex(of: before) {
+                result.insert(id, at: at + 1)
+            } else if let after = defaultSectionIDs[index...].first(where: { result.contains($0) }),
+                      let at = result.firstIndex(of: after) {
+                result.insert(id, at: at)
+            } else {
+                result.append(id)
+            }
+        }
+        return result
     }
 
     private var _orderedSectionIDs: [String] { Self.orderedSectionIDs(_sectionOrderRaw) }
