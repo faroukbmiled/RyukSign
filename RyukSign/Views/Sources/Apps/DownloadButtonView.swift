@@ -223,30 +223,66 @@ struct DownloadProgressButton: View {
 		.eraseToAnyPublisher()
 	}
 
-	private var _symbol: String {
+	private var _percent: Int { Int((min(max(_progress, 0), 1) * 100).rounded()) }
+
+	private var _label: String {
 		switch _phase {
-		case .importing: "archivebox"
-		case .signing: "signature"
-		default: "square.fill"
+		case .queued: return String.localized("Queued")
+		case .downloading, .paused, .importing: return "\(_percent)%"
+		case .signing: return String.localized("Signing")
+		case .installing: return String.localized("Installing")
+		case .completed: return String.localized("Done")
 		}
 	}
 
+	private var _symbol: String {
+		switch _phase {
+		case .paused: "play.fill"
+		case .importing: "archivebox"
+		case .signing: "signature"
+		case .completed: "checkmark"
+		default: "pause.fill"
+		}
+	}
+
+	private var _canToggle: Bool { download.canPause || _phase == .paused }
+
 	var body: some View {
-		ZStack {
-			DownloadPhaseRing(phase: _phase, progress: _progress, size: 31, lineWidth: 2.3)
-			Image(systemName: _symbol)
-				.foregroundStyle(_phase.tint)
-				.font(.wasm(.footnote).bold())
-		}
-		.contentShape(Circle())
-		.onTapGesture {
-			if download.canCancel {
-				DownloadManager.shared.cancelDownload(download)
+		Button {
+			guard _canToggle else { return }
+			NBHaptic.tap()
+			if _phase == .paused { download.resume() } else { download.pause() }
+		} label: {
+			HStack(spacing: 6) {
+				ZStack {
+					DownloadPhaseRing(phase: _phase, progress: _progress, size: 24, lineWidth: 2.4)
+					Image(systemName: _symbol)
+						.foregroundStyle(_phase.tint)
+						.font(.wasm(size: 8, weight: .bold))
+				}
+				Text(_label)
+					.font(.wasm(size: 13, weight: .bold))
+					.monospacedDigit()
+					.lineLimit(1)
 			}
+			.padding(.horizontal, 12)
+			.frame(minWidth: 84, minHeight: 34)
+			.contentShape(Capsule())
 		}
-		.onReceive(_changes) {
-			_phase = download.phase
-			_progress = download.phaseProgress
-		}
+		.buttonStyle(PressableStyle(scale: 0.94))
+		.accessibilityLabel("\(_phase.title) \(_percent)%")
+		.onAppear { _sync(force: true) }
+		.onReceive(_changes) { _sync() }
+	}
+
+	/// Light: re-render only when the visible percent or
+	/// phase actually changes, not on every progress tick.
+	private func _sync(force: Bool = false) {
+		let phase = download.phase
+		let progress = download.phaseProgress
+		guard force || phase != _phase
+			|| Int((progress * 100).rounded()) != _percent else { return }
+		_phase = phase
+		_progress = progress
 	}
 }
