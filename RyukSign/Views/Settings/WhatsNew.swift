@@ -19,9 +19,10 @@ struct WhatsNewItem {
 extension WhatsNewItem {
 	// Tags expire on their own once the app moves two releases past `release`, so this list never needs pruning. Every NewTag(setting:) in the UI needs an entry here, or it can never show.
 	static let all: [WhatsNewItem] = [
-		// v6.21: download card readability with far less transparency, Home GET clear glass buttons showing live download progress, hero Cards/Full Screen swap in place without reloading Home, Home tab retap scrolls to top instantly, Tweak of the Day rotating multi-card shelf from all sources with no lag, pencil in Settings to reorder sections freely.
+		// v6.21: download card readability with far less transparency, Home GET clear glass buttons showing live download progress, hero Cards/Full Screen swap in place without reloading Home, Home tab retap scrolls to top instantly, Tweak of the Day rotating multi-card shelf from all sources with no lag, pencil in Settings to reorder sections freely, built-in Arcade Games source gathering every game from all your sources, games only.
 		WhatsNewItem(page: .appearance, setting: "heroStyle", release: "6.21"),
 		WhatsNewItem(page: .appearance, setting: "settings.editSections", release: "6.21"),
+		WhatsNewItem(page: .sources, setting: "sources.arcadeGames", release: "6.21"),
 		WhatsNewItem(page: .selfUpdates, release: "6.21"),
 		// v6.20: Top 10 outlined-rank poster style with spaced cards and fixed category badge, long-press Home section titles to rename/reset/hide, concise notifications with app name as title and installed-app icon thumbnail, update card English only with unclipped buttons, stability and lightness with glass preserved.
 		WhatsNewItem(page: .appearance, setting: "heroStyle", release: "6.20"),
