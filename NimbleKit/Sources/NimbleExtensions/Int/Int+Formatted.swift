@@ -9,9 +9,9 @@ import Foundation
 
 extension Int64 {
 	public var formattedByteCount: String {
-		let formatter = ByteCountFormatter()
-		formatter.allowedUnits = [.useAll]
-		formatter.countStyle = .file
-		return formatter.string(fromByteCount: self)
+		// Same output (.useAll is the default allowedUnits,
+		// .file count style) without allocating a formatter
+		// for every row that shows a size.
+		ByteCountFormatter.string(fromByteCount: self, countStyle: .file)
 	}
 }
