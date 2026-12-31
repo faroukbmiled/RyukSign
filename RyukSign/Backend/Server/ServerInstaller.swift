@@ -124,7 +124,19 @@ class ServerInstaller: Identifiable, ObservableObject {
 				let chunks = try await req.fileio.readFile(at: file.path, chunkSize: 1 << 20, offset: start, byteCount: Int(end - start))
 				handle = chunks
 				for try await chunk in chunks {
-					try await writer.writeBuffer(chunk)
+					// A dead installd connection must not park this
+					// stream (and the install card) forever.
+					try await withThrowingTaskGroup(of: Void.self) { group in
+						group.addTask { try await writer.writeBuffer(chunk) }
+						group.addTask {
+							try await Task.sleep(nanoseconds: 30_000_000_000)
+							throw NSError(domain: "Install", code: -2, userInfo: [
+								NSLocalizedDescriptionKey: "Payload write timed out"
+							])
+						}
+						try await group.next()
+						group.cancelAll()
+					}
 					sent += Int64(chunk.readableBytes)
 					if Int(sent * 100 / size) != percent {
 						percent = Int(sent * 100 / size)
@@ -134,10 +146,14 @@ class ServerInstaller: Identifiable, ObservableObject {
 			} catch {
 				try? await handle?.closeHandle()
 				FileLogger.error("payload stream ended early at \(sent)/\(size): \(error)", category: "install")
-				self?._updateStatus(.installing)
 				throw error
 			}
-			self?._updateStatus(.installing)
+			try? await handle?.closeHandle()
+			// Only a range that reaches the end of the file means
+			// the payload was fully delivered.
+			if end >= size {
+				self?._updateStatus(.installing)
+			}
 		}, count: Int(end - start), byteBufferAllocator: req.byteBufferAllocator)
 		return response
 	}
