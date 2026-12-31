@@ -162,7 +162,7 @@ struct RyukSignApp: App {
             // Live language + font switch on every surface: locale,
             // RTL/LTR direction and font design, rebuilding the tree
             // so String.localized values computed in bodies refresh.
-            .background(Color(uiColor: UIColor(named: "WasmSplashBackground") ?? .systemBackground).ignoresSafeArea())
+            .background(Color(.systemBackground).ignoresSafeArea())
             .wasmRootEnvironment()
             .overlay {
                 if _downloadDisplay == .floating {
@@ -313,6 +313,10 @@ struct RyukSignApp: App {
             .sheet(item: $tabSelection.presentedTab) { $0.sheetPage.wasmRootEnvironment() }
             .sheet(isPresented: $tabSelection.showLibrarySettings) {
                 NavigationStack { LibrarySettingsView() }
+                    .wasmRootEnvironment()
+            }
+            .sheet(isPresented: $tabSelection.showSourcesSettings) {
+                NavigationStack { SourcesSettingsView() }
                     .wasmRootEnvironment()
             }
             // Animated splash over Home: same logo/background
@@ -962,60 +966,71 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
 }
 
 
-/// Approved splash: the glass logo mark only — no arcs, no
-/// icon tile, no text. Chromatic ghosts converge into the
-/// mark as it springs in, a shine sweeps across the glass,
-/// then it fades into Home. Transform and opacity only (no
-/// blur, no per-frame work), ~1.1s total, so it stays smooth
-/// and light on iPhone 12. Reduce Motion: static mark.
+/// Approved splash, matching the reference GIF: the glass
+/// logo mark only — no arcs, no icon tile, no text — on a
+/// deep aurora-dark background in BOTH appearances (the
+/// white light-mode background was why it looked wrong).
+/// The first frame is pixel-identical to the launch screen
+/// (same background colour, same 232x186 mark, full
+/// opacity), so launch -> splash never jumps backwards;
+/// then the caustic glow blooms, motes fade in, a shine
+/// sweeps the glass and the mark settles with a slight
+/// scale. Transform and opacity only, ~1.1s, smooth and
+/// light. Reduce Motion: static mark.
 struct WasmSplashView: View {
     @Environment(\.accessibilityReduceMotion) private var _reduceMotion
     @State private var _in = false
     @State private var _shine = false
 
     private static let _teal = Color(red: 0.05, green: 0.75, blue: 0.70)
-    private static let _violet = Color(red: 0.55, green: 0.45, blue: 0.95)
+    private static let _violet = Color(red: 0.45, green: 0.35, blue: 0.95)
+    // Deterministic mote positions around the mark (GIF).
+    private static let _motes: [(CGFloat, CGFloat, CGFloat)] = [
+        (-118, -64, 3), (-96, 28, 2), (-70, -96, 2), (104, -88, 3),
+        (122, -30, 2), (88, 66, 2), (-128, 74, 2), (40, -112, 2),
+    ]
 
     private var _mark: some View {
         Image("WasmSplash")
             .resizable()
             .scaledToFit()
-            .frame(width: 260, height: 208)
+            .frame(width: 232, height: 186)
     }
 
     var body: some View {
         ZStack {
-            Color(uiColor: UIColor(named: "WasmSplashBackground") ?? .systemBackground)
-            // Caustic teal glow blooming behind the mark.
-            RadialGradient(colors: [Self._teal.opacity(_in ? 0.30 : 0.05),
-                                    .clear],
-                           center: .center, startRadius: 10, endRadius: 320)
-                .scaleEffect(_in ? 1.2 : 0.75)
-            // Chromatic refraction ghosts converging into the mark.
-            _mark
-                .colorMultiply(Self._teal)
-                .opacity(_reduceMotion ? 0 : (_in ? 0 : 0.35))
-                .offset(x: _in ? 0 : -14, y: _in ? 0 : 6)
-            _mark
-                .colorMultiply(Self._violet)
-                .opacity(_reduceMotion ? 0 : (_in ? 0 : 0.30))
-                .offset(x: _in ? 0 : 14, y: _in ? 0 : -6)
-            // The glass mark itself, springing in.
+            // Deep aurora-dark base, both appearances.
+            Color(red: 0.008, green: 0.039, blue: 0.070)
+            RadialGradient(colors: [Self._teal.opacity(_in ? 0.34 : 0), .clear],
+                           center: .center, startRadius: 10, endRadius: 300)
+                .scaleEffect(_in ? 1.15 : 0.85)
+            RadialGradient(colors: [Self._violet.opacity(_in ? 0.16 : 0), .clear],
+                           center: UnitPoint(x: 0.72, y: 0.30),
+                           startRadius: 10, endRadius: 260)
+            // Rising motes, fading in around the mark.
+            ForEach(Array(Self._motes.enumerated()), id: \.offset) { _, mote in
+                Circle()
+                    .fill(.white.opacity(0.75))
+                    .frame(width: mote.2, height: mote.2)
+                    .offset(x: mote.0, y: mote.1 + (_in ? -8 : 6))
+                    .opacity(_reduceMotion ? 0.6 : (_in ? 0.8 : 0))
+            }
+            // The glass mark: starts exactly as the launch
+            // screen shows it, then settles slightly larger
+            // while a shine sweeps across the glass.
             _mark
                 .overlay {
-                    // Shine sweep clipped to the glass shape.
                     LinearGradient(colors: [.clear,
-                                            .white.opacity(0.55),
+                                            .white.opacity(0.50),
                                             .clear],
                                    startPoint: .topLeading,
                                    endPoint: .bottomTrailing)
-                        .offset(x: _shine ? 300 : -300)
+                        .offset(x: _shine ? 280 : -280)
                         .mask(_mark)
                 }
-                .scaleEffect(_reduceMotion ? 1 : (_in ? 1.04 : 0.90))
-                .rotationEffect(.degrees(_reduceMotion ? 0 : (_in ? 0 : -2.5)))
-                .offset(y: _reduceMotion ? 0 : (_in ? 0 : 14))
-                .opacity(_reduceMotion ? 1 : (_in ? 1 : 0.55))
+                .scaleEffect(_reduceMotion ? 1 : (_in ? 1.025 : 1))
+                .shadow(color: Self._teal.opacity(_in ? 0.45 : 0),
+                        radius: _in ? 26 : 0)
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
@@ -1025,8 +1040,8 @@ struct WasmSplashView: View {
                 _in = true
                 _shine = true
             } else {
-                withAnimation(.spring(response: 0.62, dampingFraction: 0.78)) { _in = true }
-                withAnimation(.easeInOut(duration: 0.55).delay(0.38)) { _shine = true }
+                withAnimation(.easeOut(duration: 0.75)) { _in = true }
+                withAnimation(.easeInOut(duration: 0.55).delay(0.32)) { _shine = true }
             }
         }
     }
