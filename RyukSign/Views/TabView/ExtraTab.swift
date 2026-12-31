@@ -296,10 +296,13 @@ private struct TabPageSetup: UIViewRepresentable {
 			// share the bar's width equally instead of
 			// clustering around their intrinsic widths
 			// (the crowded/overlapping look with five tabs
-			// plus the separate circle).
-			bar.itemPositioning = .fill
-			bar.itemWidth = 0
-			bar.itemSpacing = 0
+			// plus the separate circle). Assigned only on a
+			// real difference: _updateBar also runs on every
+			// trait change, and re-assigning the same values
+			// still invalidated the bar's layout each time.
+			if bar.itemPositioning != .fill { bar.itemPositioning = .fill }
+			if bar.itemWidth != 0 { bar.itemWidth = 0 }
+			if bar.itemSpacing != 0 { bar.itemSpacing = 0 }
 
 			_applyGlass(to: bar, clarity: clarity)
 		}
@@ -344,7 +347,7 @@ private struct TabPageSetup: UIViewRepresentable {
 			if #available(iOS 26.0, *) {
 				bar.backgroundColor = .clear
 				bar.barTintColor = nil
-				TabBarFrostView.install(in: bar, frost: GlassTransparency.frostOpacity(clarity))
+				TabBarFrostView.install(in: bar, frost: GlassTransparency.tabBarFrost(clarity))
 				return
 			}
 			TabBarFrostView.remove(from: bar)
@@ -354,7 +357,7 @@ private struct TabPageSetup: UIViewRepresentable {
 				appearance.configureWithDefaultBackground()
 				appearance.backgroundEffect = UIBlurEffect(style: blur)
 				appearance.backgroundColor = UIColor.systemBackground
-					.withAlphaComponent(CGFloat(GlassTransparency.surfaceFrost(clarity)))
+					.withAlphaComponent(CGFloat(GlassTransparency.tabBarFrost(clarity)))
 				appearance.shadowColor = UIColor.separator.withAlphaComponent(0.5)
 			} else {
 				// Fully clear end of the slider.
@@ -400,6 +403,7 @@ private final class TabBarFrostView: UIView {
 	private var _observations: [NSKeyValueObservation] = []
 	private var _observedIDs: Set<ObjectIdentifier> = []
 	private var _refreshing = false
+	private var _layoutScheduled = false
 
 	static func install(in bar: UITabBar, frost: Double) {
 		let view = _installed(in: bar) ?? TabBarFrostView(bar: bar)
@@ -544,8 +548,24 @@ private final class TabBarFrostView: UIView {
 		_observedIDs = ids
 		_observations = watched.map { view in
 			view.observe(\.frame, options: [.new]) { [weak self] _, _ in
-				self?._layoutShapes()
+				self?._scheduleLayoutShapes()
 			}
+		}
+	}
+
+	/// KVO fires once per watched view per animation frame
+	/// while the bar minimizes/expands on scroll, and each
+	/// callback walked the bar's whole subtree. Coalesce to
+	/// one walk per runloop turn: the async block runs in
+	/// the same turn, before the next frame renders, so the
+	/// frost still tracks the bar frame-for-frame.
+	private func _scheduleLayoutShapes() {
+		guard !_layoutScheduled else { return }
+		_layoutScheduled = true
+		DispatchQueue.main.async { [weak self] in
+			guard let self else { return }
+			_layoutScheduled = false
+			_layoutShapes()
 		}
 	}
 
@@ -605,7 +625,7 @@ private final class TabBarFrostView: UIView {
 			_shapes.removeLast().removeFromSuperlayer()
 		}
 
-		let fill = UIColor.systemBackground
+		let fill = UIColor.secondarySystemBackground
 			.resolvedColor(with: traitCollection)
 			.withAlphaComponent(CGFloat(min(max(_frost, 0), 1)))
 		for (shape, cluster) in zip(_shapes, clusters) {

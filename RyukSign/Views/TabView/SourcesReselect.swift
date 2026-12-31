@@ -86,14 +86,17 @@ struct SourcesReselectSetup: UIViewRepresentable {
 	func updateUIView(_ view: TabBarFinder.FinderView, context: Context) {}
 }
 
-// MARK: - Long-press Home tab opens Settings
+// MARK: - Long-press tabs open their settings
 
 /// Holding the Home tab jumps straight to Settings (the route back
-/// when the Settings tab itself is hidden). SwiftUI's TabView has no
-/// long-press API, so — like SourcesReselect above — a UIKit gesture
-/// watches the real tab bar and only ever claims touches that land
-/// on the Home button. Respects `wasm.longPressHomeSettings`
-/// (default on, toggled in Tab Bar settings).
+/// when the Settings tab itself is hidden); holding Library or
+/// Sources opens that tab's own settings page. SwiftUI's TabView
+/// has no long-press API, so — like SourcesReselect above — a UIKit
+/// gesture watches the real tab bar and only ever claims touches
+/// that land on those buttons. Home respects
+/// `wasm.longPressHomeSettings` (default on, toggled in Tab Bar
+/// settings). Normal taps, retap scrolling and the shrink-while-
+/// scrolling behaviour are untouched.
 private final class HomeTabLongPress: NSObject, UIGestureRecognizerDelegate {
 	static let shared = HomeTabLongPress()
 
@@ -120,7 +123,7 @@ private final class HomeTabLongPress: NSObject, UIGestureRecognizerDelegate {
 	}
 
 	func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-		(Self.isEnabled && _isOnTab(touch, .home)) || _isOnTab(touch, .library)
+		(Self.isEnabled && _isOnTab(touch, .home)) || _isOnTab(touch, .library) || _isOnTab(touch, .sources)
 	}
 
 	func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
@@ -128,9 +131,12 @@ private final class HomeTabLongPress: NSObject, UIGestureRecognizerDelegate {
 	@objc private func _openSettings(_ gesture: UILongPressGestureRecognizer) {
 		guard gesture.state == .began else { return }
 		UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-		if _pressedTab == .library {
+		switch _pressedTab {
+		case .library:
 			TabSelectionObserver.shared.showLibrarySettings = true
-		} else {
+		case .sources:
+			TabSelectionObserver.shared.showSourcesSettings = true
+		default:
 			TabSelectionObserver.shared.open(.settings)
 		}
 	}
