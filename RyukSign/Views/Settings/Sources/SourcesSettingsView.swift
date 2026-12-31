@@ -18,6 +18,7 @@ struct SourcesSettingsView: View {
 	@AppStorage("RyukSign.sourcesCombinedNews") private var _combinedNews = true
 	@AppStorage("wasm.hero.sources") private var _heroSourcesRaw = ""
 	@AppStorage("wasm.top10.sources") private var _top10SourcesRaw = ""
+	@AppStorage("wasm.top10Games.sources") private var _top10GamesSourcesRaw = ""
 
 	@State private var _cacheSize: Int64 = 0
 	@State private var _pullRefresh = HomePullRefreshModel()
@@ -109,21 +110,37 @@ struct SourcesSettingsView: View {
 
 				NavigationLink {
 					MaxThreeSourcesPicker(
-						title: .localized("Top 10 Sources"),
-						footerFormat: .localized("%d/3 selected. Choose up to 3 sources for Top 10. None chosen means every source."),
+						title: .localized("Top 10 Apps Sources"),
+						footerFormat: .localized("%d/3 selected. Choose up to 3 sources for Top 10 Apps. None chosen means every source."),
 						raw: $_top10SourcesRaw)
 				} label: {
 					HStack(spacing: 8) {
-						Text(verbatim: .localized("Top 10 Sources"))
-						NewTag(setting: "top10Sources")
+						Text(verbatim: .localized("Top 10 Apps Sources"))
+						NewTag(setting: "top10AppsSources")
 						Spacer()
 						Text(_top10SourcesRaw.isEmpty ? .localized("All") : "\(min(_top10SourcesRaw.split(separator: ",").count, 3))/3")
 							.foregroundStyle(.secondary)
 					}
 				}
-				.settingsAnchor(String.localized("Top 10 Sources"))
+				.settingsAnchor(String.localized("Top 10 Apps Sources"))
+
+				NavigationLink {
+					MaxThreeSourcesPicker(
+						title: .localized("Top 10 Games Sources"),
+						footerFormat: .localized("%d/3 selected. Choose up to 3 sources for Top 10 Games. None chosen means every source."),
+						raw: $_top10GamesSourcesRaw)
+				} label: {
+					HStack(spacing: 8) {
+						Text(verbatim: .localized("Top 10 Games Sources"))
+						NewTag(setting: "top10GamesSources")
+						Spacer()
+						Text(_top10GamesSourcesRaw.isEmpty ? .localized("All") : "\(min(_top10GamesSourcesRaw.split(separator: ",").count, 3))/3")
+							.foregroundStyle(.secondary)
+					}
+				}
+				.settingsAnchor(String.localized("Top 10 Games Sources"))
 			} footer: {
-				Text(verbatim: .localized("Which sources feed the Home hero and Top 10. Choose up to 3 each; none chosen means every source."))
+				Text(verbatim: .localized("Which sources feed the Home hero, Top 10 Apps, and Top 10 Games. Choose up to 3 each; none chosen means every source."))
 			}
 
 			NBSection(String.localized("Network")) {
@@ -197,7 +214,8 @@ struct SourcesSettingsView: View {
 }
 
 /// Pick up to 3 sources (empty = all), shared by Hero
-/// Sources and Top 10 Sources. At 3 chosen, every
+/// Sources, Top 10 Apps Sources, and Top 10 Games
+/// Sources. At 3 chosen, every
 /// unchosen source is locked (disabled, lock shown,
 /// faded) until one is deselected — never silently
 /// swapped out.
