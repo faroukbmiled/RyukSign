@@ -27,6 +27,7 @@ struct RyukSignApp: App {
     @AppStorage(AppLanguage.storageKey) private var _appLanguage = AppLanguage.english.rawValue
     @State private var _splashVisible = true
     @State private var _resumeTask: Task<Void, Never>?
+    @State private var _backgroundedAt: Date?
     let storage = Storage.shared
 
     private var _language: AppLanguage { AppLanguage(rawValue: _appLanguage) ?? .english }
@@ -215,6 +216,7 @@ struct RyukSignApp: App {
             }
             .onChange(of: scenePhase) { newPhase in
                 if newPhase == .background {
+                    _backgroundedAt = Date()
                     _resumeTask?.cancel()
                     _resumeTask = nil
                     Task { await WidgetManager.shared.refresh() }
@@ -248,6 +250,21 @@ struct RyukSignApp: App {
                     // previous one, seconds apart. A quick
                     // out-and-back cancels the pending sequence
                     // instead of stacking another one.
+                    // Away-time gate (resume heaviness root):
+                    // this sequence ran on EVERY return — and
+                    // once at launch, duplicating init/onAppear
+                    // loads — so even a few seconds away paid a
+                    // self-update check, a full source load
+                    // (isFinished/completedLoads publishes ->
+                    // Home full rebuild) and a notification
+                    // diff over every catalog. Quick returns
+                    // now only heal keep-alive + drain shared
+                    // imports; the heavy pass runs only after
+                    // 5+ minutes away. Self-update is covered
+                    // by its 60s watch loop + checkOnOpen, the
+                    // widget by its background schedule.
+                    let away = _backgroundedAt.map { Date().timeIntervalSince($0) }
+                    _backgroundedAt = nil
                     _resumeTask?.cancel()
                     _resumeTask = Task { @MainActor in
                         func pause(_ ms: UInt64) async -> Bool {
@@ -258,13 +275,7 @@ struct RyukSignApp: App {
                         guard await pause(600) else { return }
                         BackgroundKeepAlive.shared.startIfEnabled()
                         SharedImportInbox.drain()
-                        guard await pause(450) else { return }
-                        // One small conditional request; the card
-                        // can open without waiting out the full
-                        // check's throttle, just not in frame one.
-                        if selfUpdate.isAutoCheckEnabled {
-                            await selfUpdate.check(autoPrompt: true)
-                        }
+                        guard let away, away >= 300 else { return }
                         guard await pause(600) else { return }
                         await SourcesViewModel.shared.loadOnLaunch(
                             Storage.shared.getSources(),
@@ -272,8 +283,6 @@ struct RyukSignApp: App {
                         )
                         guard await pause(600) else { return }
                         await UpdateNotifications.checkOnOpen()
-                        guard await pause(400) else { return }
-                        await WidgetManager.shared.refresh()
                     }
                 }
             }

@@ -116,10 +116,15 @@ enum UpdateNotifications {
 		await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
 	}
 
-	/// On-open check, throttled so switching apps doesn't refetch everything.
+	/// On-open check, throttled so switching apps doesn't
+	/// refetch everything: 5 minutes, matching the resume
+	/// gate — at 60s every return after a minute away paid
+	/// a stale refresh + full-catalog diff on the main
+	/// actor seconds after resume (the heaviness). A long
+	/// absence still checks immediately on return.
 	static func checkOnOpen() async {
 		let last = UserDefaults.standard.double(forKey: _lastCheckKey)
-		guard Date().timeIntervalSince1970 - last > 60 else { return }
+		guard Date().timeIntervalSince1970 - last > 300 else { return }
 		await check()
 	}
 
