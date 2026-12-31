@@ -201,7 +201,7 @@ final class AppUpdateChecker: ObservableObject {
 	}
 
 	private func _recompute() {
-		let sources = SourcesViewModel.shared.sources.compactMap { source, repo in
+		let sources = SourcesViewModel.shared.sources.compactMap { source, repo -> SourceSnapshot? in
 			// Arcade Games duplicates every game; scanning
 			// it again doubled update work and overwrote
 			// origin source ids with the aggregate's.
