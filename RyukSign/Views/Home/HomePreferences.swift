@@ -26,6 +26,7 @@ enum HomeSectionID: String, CaseIterable, Identifiable {
 	case telegram
 	case topApps
 	case top10
+	case top10Games
 
 	var id: String { rawValue }
 
@@ -44,6 +45,7 @@ enum HomeSectionID: String, CaseIterable, Identifiable {
 		case .telegram: return .localized("Telegram")
 		case .topApps: return .localized("Top Apps")
 		case .top10: return .localized("Top 10")
+		case .top10Games: return .localized("Top 10 Games")
 		}
 	}
 
@@ -62,6 +64,7 @@ enum HomeSectionID: String, CaseIterable, Identifiable {
 		case .telegram: return "paperplane"
 		case .topApps: return "chart.bar"
 		case .top10: return "trophy"
+		case .top10Games: return "gamecontroller.fill"
 		}
 	}
 
@@ -69,7 +72,7 @@ enum HomeSectionID: String, CaseIterable, Identifiable {
 	/// story first, then what's actionable, then browsing shelves.
 	static let defaultOrder: [HomeSectionID] = [
 		.featured, .certificates, .updates, .categories, .gamesToTry, .suggested, .recentlyAdded,
-		.todayNews, .topSources, .gitHub, .telegram, .top10, .topApps,
+		.todayNews, .topSources, .gitHub, .telegram, .top10, .top10Games, .topApps,
 	]
 }
 
@@ -106,7 +109,16 @@ final class HomePreferences: ObservableObject {
 		var merged = savedOrder
 		for (index, section) in HomeSectionID.defaultOrder.enumerated()
 		where !merged.contains(section) {
-			merged.insert(section, at: min(index, merged.endIndex))
+			// Top 10 Games was added under Top 10 Apps:
+			// slot it directly beneath that row in an
+			// existing custom order, not at its default
+			// index (which could land it elsewhere).
+			if section == .top10Games,
+			   let apps = merged.firstIndex(of: .top10) {
+				merged.insert(section, at: apps + 1)
+			} else {
+				merged.insert(section, at: min(index, merged.endIndex))
+			}
 		}
 		order = merged
 		hiddenSections = Set((_defaults.stringArray(forKey: Key.hiddenSections) ?? [])

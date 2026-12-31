@@ -117,6 +117,8 @@ struct HomeSectionsSnapshot: Codable, Sendable {
 	var topByCategory: [String: [Int]]
 	var topAll: [Int]
 	var top10: [Int]
+	/// Added later; nil in older payloads.
+	var top10Games: [Int]? = nil
 	/// v2; nil in v1 payloads (derived on restore then).
 	var browseCategories: [HomeSnapshotBrowseCategory]? = nil
 }
@@ -241,6 +243,7 @@ enum HomeSectionsSnapshotStore {
 		mixInts(snapshot.gamesToTry)
 		mixInts(snapshot.topAll)
 		mixInts(snapshot.top10)
+		mixInts(snapshot.top10Games ?? [])
 		for row in snapshot.topRows { mixInts(row.apps) }
 		for category in snapshot.browseCategories ?? [] {
 			mix(category.name)
