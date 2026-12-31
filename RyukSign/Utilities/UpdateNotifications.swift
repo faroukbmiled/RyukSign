@@ -269,7 +269,8 @@ enum UpdateNotifications {
 		var details: [String: _Release] = [:]
 
 		for (source, repo) in SourcesViewModel.shared.sources {
-			guard let sourceID = source.identifier else { continue }
+			guard let sourceID = source.identifier,
+				  sourceID != BuiltInSources.gamesIdentifier else { continue }
 			// Disabled sources still feed the baseline (seen = seen);
 			// they just never post. Re-enabling one stays quiet about
 			// everything that landed while it was off.

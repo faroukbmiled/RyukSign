@@ -44,6 +44,307 @@ enum BuiltInSources {
 		url.absoluteString == tryBoxSourceURL.absoluteString
 	}
 
+	// MARK: - Arcade Games (aggregate)
+
+	/// Built-in games-only source: every real game from all
+	/// the user's own sources, gathered into one catalog.
+	/// Strictly games — no apps, emulators or tools (the
+	/// same strict classifier rules as Home's Games to Try,
+	/// with its hard veto). Synthesized locally from the
+	/// already-loaded catalogs, deduped to the newest copy
+	/// per game, and cached in SourceCache so it paints
+	/// instantly like any other source.
+	static let gamesIdentifier = "wasm.builtin.arcade-games"
+	static let gamesName = "Arcade Games"
+	static let gamesSourceURL = URL(string: "wasm-builtin://arcade-games")!
+	static let gamesIconURL = URL(string: "https://raw.githubusercontent.com/MustafaMohammed12/WasmSign/main/.github/images/arcade-games.png")!
+	private static let _gamesSeededKey = "wasm.builtin.arcade-games.seeded.v1"
+
+	static func isGames(_ url: URL) -> Bool {
+		url.absoluteString == gamesSourceURL.absoluteString
+	}
+
+	@MainActor
+	private static func _seedGamesIfNeeded() {
+		let defaults = UserDefaults.standard
+		guard !defaults.bool(forKey: _gamesSeededKey) else { return }
+		if Storage.shared.sourceExists(gamesIdentifier) {
+			defaults.set(true, forKey: _gamesSeededKey)
+			return
+		}
+		Storage.shared.addSource(
+			gamesSourceURL,
+			name: gamesName,
+			identifier: gamesIdentifier,
+			iconURL: gamesIconURL
+		) { error in
+			if error == nil, Storage.shared.sourceExists(gamesIdentifier) {
+				defaults.set(true, forKey: _gamesSeededKey)
+			}
+		}
+	}
+
+	/// Builds the Arcade Games catalog from the user's loaded
+	/// source catalogs (the aggregate itself excluded).
+	/// Pure in-memory work over already-decoded catalogs —
+	/// no network, no re-decode — and the result is written
+	/// to SourceCache behind the publish for instant paint
+	/// next launch. Returns an empty-apps catalog (never
+	/// nil) when no games qualify yet, so the source still
+	/// opens and fills in as sources load.
+	static func gamesCatalog(from repositories: [ASRepository]) -> ASRepository {
+		var best: [String: ASRepository.App] = [:]
+		for repo in repositories where repo.id != gamesIdentifier {
+			let fromGamesSource = _isGamesSource(repo)
+			for app in repo.apps {
+				guard app.iconURL != nil,
+					  app.currentDownloadUrl != nil,
+					  _isRealGame(app, fromGamesSource: fromGamesSource)
+				else { continue }
+				let key = app.id?.lowercased()
+					?? "name:" + _normalizedName(app.currentName)
+				if let existing = best[key] {
+					if _isNewerCopy(app, than: existing) { best[key] = app }
+				} else {
+					best[key] = app
+				}
+			}
+		}
+		var games = Array(best.values)
+		// Newest first, name tiebreak: deterministic order
+		// regardless of source load order. Cap keeps the
+		// catalog light even with huge game sources.
+		games.sort {
+			let a = $0.currentDate?.date ?? .distantPast
+			let b = $1.currentDate?.date ?? .distantPast
+			if a != b { return a > b }
+			return $0.currentName.lowercased() < $1.currentName.lowercased()
+		}
+		if games.count > 2000 { games = Array(games.prefix(2000)) }
+		// File every entry under Games in this source,
+		// whatever genre its home source used.
+		games = games.map { var copy = $0; copy.category = "games"; return copy }
+		let catalog = ASRepository(
+			id: gamesIdentifier,
+			name: gamesName,
+			subtitle: "Every game from your sources",
+			description: "All the games from your sources in one place — games only, no apps, emulators or tools. Built into WasmSign and kept up to date automatically.",
+			iconURL: gamesIconURL,
+			apps: games,
+			featuredApps: [],
+			news: []
+		)
+		if !games.isEmpty, let data = _gamesCatalogData(games) {
+			Task.detached(priority: .utility) {
+				SourceCache.store(data, for: gamesSourceURL)
+			}
+		}
+		return catalog
+	}
+
+	/// JSON form of the aggregate for SourceCache (the
+	/// in-memory catalog above is authoritative; this only
+	/// lets the next launch paint before sources refresh).
+	private static func _gamesCatalogData(_ games: [ASRepository.App]) -> Data? {
+		let iso = ISO8601DateFormatter()
+		let apps: [[String: Any]] = games.compactMap { app in
+			guard let icon = app.iconURL, let download = app.currentDownloadUrl
+			else { return nil }
+			var dict: [String: Any] = [
+				"name": app.currentName,
+				"iconURL": icon.absoluteString,
+				"category": "games",
+				"downloadURL": download.absoluteString,
+			]
+			if let id = app.id { dict["bundleIdentifier"] = id }
+			if let developer = app.developer { dict["developerName"] = developer }
+			if let subtitle = app.subtitle { dict["subtitle"] = subtitle }
+			if let description = app.localizedDescription ?? app.description {
+				dict["localizedDescription"] = description
+			}
+			if let version = app.currentVersion { dict["version"] = version }
+			if let date = app.currentDate?.date {
+				dict["versionDate"] = iso.string(from: date)
+			}
+			if let size = app.size ?? app.currentAppVersion?.size.map(Int64.init) {
+				dict["size"] = size
+			}
+			if let banner = app.bannerURL { dict["bannerURL"] = banner.absoluteString }
+			let shots = app.currentScreenshotURLs
+			if !shots.isEmpty {
+				dict["screenshotURLs"] = shots.map(\.absoluteString)
+			}
+			if let versions = app.versions, !versions.isEmpty {
+				dict["versions"] = versions.compactMap { version -> [String: Any]? in
+					guard let url = version.downloadURL else { return nil }
+					var entry: [String: Any] = [
+						"version": version.version,
+						"downloadURL": url.absoluteString,
+					]
+					if let build = version.build { entry["buildVersion"] = build }
+					if let date = version.date?.date {
+						entry["date"] = iso.string(from: date)
+					}
+					if let size = version.size { entry["size"] = size }
+					if let notes = version.localizedDescription {
+						entry["localizedDescription"] = notes
+					}
+					return entry
+				}
+			}
+			return dict
+		}
+		guard !apps.isEmpty else { return nil }
+		let catalog: [String: Any] = [
+			"name": gamesName,
+			"identifier": gamesIdentifier,
+			"subtitle": "Every game from your sources",
+			"description": "All the games from your sources in one place — games only, no apps, emulators or tools. Built into WasmSign and kept up to date automatically.",
+			"iconURL": gamesIconURL.absoluteString,
+			"apps": apps,
+			"featuredApps": [String](),
+			"news": [Any](),
+		]
+		return try? JSONSerialization.data(withJSONObject: catalog)
+	}
+
+	private static func _isGamesSource(_ repo: ASRepository) -> Bool {
+		let text = [repo.name, repo.id, repo.subtitle].compactMap { $0 }
+			.joined(separator: " ").lowercased()
+		let words = Set(text.split { !$0.isLetter && !$0.isNumber }
+			.map(String.init))
+		if !words.isDisjoint(with: ["game", "games", "gaming", "gamez",
+									 "gamehub", "gameshub"]) {
+			return true
+		}
+		// Or most of its catalog filed under game categories.
+		guard repo.apps.count >= 4 else { return false }
+		let genres: Set<String> = [
+			"action", "adventure", "arcade", "board", "card",
+			"casino", "dice", "family", "music", "puzzle",
+			"racing", "role playing", "role-playing", "rpg",
+			"simulation", "sports", "strategy", "trivia", "word",
+		]
+		let filed = repo.apps.reduce(0) { count, app in
+			let cat = (app.category ?? "")
+				.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+			return count + ((cat.contains("game") || genres.contains(cat)) ? 1 : 0)
+		}
+		return filed * 2 >= repo.apps.count
+	}
+
+	/// Strict real-game test, mirroring Home's Games to Try
+	/// classifier: explicit Games filing or an unambiguous
+	/// game genre, ambiguous genres only with a game signal,
+	/// uncategorized entries only from a games source, and a
+	/// hard veto for emulators/tools/signers/stores whatever
+	/// the source claims.
+	private static func _isRealGame(
+		_ app: ASRepository.App, fromGamesSource: Bool
+	) -> Bool {
+		let category = (app.category ?? "")
+			.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+		let name = app.currentName.lowercased()
+		let text = name + " " + (app.subtitle ?? "").lowercased()
+			+ " " + (app.localizedDescription ?? app.description ?? "").lowercased()
+		func hasToken(_ haystack: String, _ tokens: [String]) -> Bool {
+			let words = Set(haystack.split { !$0.isLetter && !$0.isNumber }
+				.map(String.init))
+			return tokens.contains { words.contains($0) }
+		}
+		let vetoNames: Set<String> = [
+			"feather", "esign", "gbox", "scarlet", "altstore",
+			"sidestore", "trollstore", "livecontainer", "utm",
+			"dolphin", "ppsspp", "delta", "provenance",
+			"retroarch", "folium", "manicemu", "ignited",
+			"aethersx2", "playcover", "whisky", "ryujinx",
+			"yuzu", "cemu", "xenia", "rpcs3", "pcsx2",
+			"signulous", "appdb", "ipasigner", "zsign",
+			"filza", "icleaner", "cercube", "uyouplus",
+			"trybox", "wasmsign", "ryuksign",
+		]
+		if vetoNames.contains(_normalizedName(app.currentName)) { return false }
+		if hasToken(name, ["emulator", "signer", "signing",
+						   "sideload", "sideloading", "jailbreak",
+						   "tweak", "tweaks", "injector",
+						   "downloader", "installer", "certificate",
+						   "certificates", "vpn", "cleaner",
+						   "wallpaper", "wallpapers", "ringtone",
+						   "ringtones", "keyboard", "launcher",
+						   "gamepad", "controller"]) {
+			return false
+		}
+		if text.contains("emulator for") || text.contains("sign apps")
+			|| text.contains("sign ipa") || text.contains("sideload")
+			|| text.contains("inject tweak")
+			|| text.contains("install ipa") {
+			return false
+		}
+		let nonGameCategories: Set<String> = [
+			"utilities", "utility", "productivity", "social",
+			"social networking", "finance", "business",
+			"developer tools", "education", "reference",
+			"photo & video", "photography", "health & fitness",
+			"lifestyle", "news", "weather", "travel",
+			"navigation", "books", "medical", "food & drink",
+			"shopping", "entertainment", "tweaks", "emulators",
+			"apps", "app", "tools", "other", "miscellaneous",
+		]
+		if nonGameCategories.contains(category) { return false }
+		if category == "games" || category == "game"
+			|| category.hasPrefix("games ") || category.hasPrefix("games&")
+			|| category.hasPrefix("games/") {
+			return true
+		}
+		let gameGenres: Set<String> = [
+			"arcade", "puzzle", "racing", "role playing",
+			"role-playing", "rpg", "strategy", "trivia",
+			"casino", "dice", "simulation",
+		]
+		if gameGenres.contains(category) { return true }
+		let ambiguousGenres: Set<String> = [
+			"action", "adventure", "board", "card", "family",
+			"music", "sports", "word",
+		]
+		if ambiguousGenres.contains(category) {
+			return hasToken(text, ["game", "games",
+								   "level", "levels", "quest",
+								   "battle", "racing", "puzzle",
+								   "multiplayer", "gameplay"])
+		}
+		// Uncategorized (or an unknown filing) only counts
+		// when it lives in one of the user's games sources.
+		return category.isEmpty && fromGamesSource
+	}
+
+	private static func _normalizedName(_ name: String) -> String {
+		var s = name.lowercased()
+		for sep in ["_v", "-v", " v", "_", "-"] {
+			if let r = s.range(of: sep) {
+				let tail = s[r.upperBound...]
+				if tail.first?.isNumber == true {
+					s = String(s[..<r.lowerBound]); break
+				}
+			}
+		}
+		return s.filter { $0.isLetter || $0.isNumber }
+	}
+
+	/// Newest copy wins: higher version, then newer date,
+	/// then the copy carrying screenshots.
+	private static func _isNewerCopy(
+		_ app: ASRepository.App, than existing: ASRepository.App
+	) -> Bool {
+		let a = app.currentVersion ?? ""
+		let b = existing.currentVersion ?? ""
+		if a != b { return _isNewer(a, than: b) }
+		let dateA = app.currentDate?.date ?? .distantPast
+		let dateB = existing.currentDate?.date ?? .distantPast
+		if dateA != dateB { return dateA > dateB }
+		return app.firstScreenshotURL != nil
+			&& existing.firstScreenshotURL == nil
+	}
+
 	static func downloadURL(version: String) -> URL {
 		URL(string: "https://assets.trybox.app/releases/trybox-ios-\(version).ipa")!
 	}
@@ -53,6 +354,7 @@ enum BuiltInSources {
 	/// the source, so deletion sticks.
 	@MainActor
 	static func seedIfNeeded() {
+		_seedGamesIfNeeded()
 		let defaults = UserDefaults.standard
 		guard !defaults.bool(forKey: _seededKey) else { return }
 		if Storage.shared.sourceExists(tryBoxIdentifier) {
