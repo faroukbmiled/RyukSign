@@ -32,7 +32,7 @@ name: Simulator screenshots
           - macrunners
           - getmac
       device:
-        description: 'Simulator device name (substring match)'
+        description: 'Simulator device name (exact match, e.g. iPhone 17 Pro)'
         type: string
         default: 'iPhone 16 Pro'
       appearance:
@@ -124,26 +124,46 @@ jobs:
           BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")
           echo "App: $APP  Bundle: $BUNDLE_ID"
 
-          # Pick the first available iPhone matching the requested name,
-          # falling back to any available iPhone on this image.
+          # Pick the EXACT requested device name (case-insensitive) on
+          # the newest iOS runtime. Substring matching could pick an
+          # iPhone 17 Pro Max for "iPhone 17 Pro", and an any-iPhone
+          # fallback could land on the iPhone Duo -- the foldable with
+          # TWO displays, where a bare screenshot fails with "Cannot
+          # choose between 2 displays" (exit 22). So the fallback
+          # excludes the Duo; it is used only when explicitly
+          # requested by exact name, or as a last resort when it is
+          # the only iPhone on the image (the --display=primary
+          # screenshot below still works on it).
           UDID=$(python3 - "$DEVICE_NAME" <<'PY'
-          import json, subprocess, sys
-          want = sys.argv[1].lower()
+          import json, re, subprocess, sys
+          want = " ".join(sys.argv[1].split()).lower()
           data = json.loads(subprocess.check_output(
               ["xcrun", "simctl", "list", "devices", "available", "-j"]))
           candidates = []
           for runtime, devices in data["devices"].items():
               if "iOS" not in runtime:
                   continue
+              m = re.search(r"iOS[- ](\d+)[-.](\d+)", runtime)
+              ver = (int(m.group(1)), int(m.group(2))) if m else (0, 0)
               for d in devices:
                   if d.get("isAvailable") and "iPhone" in d["name"]:
-                      candidates.append((runtime, d))
-          candidates.sort(key=lambda rd: rd[0], reverse=True)  # newest iOS first
-          for _, d in candidates:
-              if want in d["name"].lower():
-                  print(d["udid"]); break
-          else:
-              print(candidates[0][1]["udid"] if candidates else "")
+                      candidates.append((ver, d))
+          candidates.sort(key=lambda c: c[0], reverse=True)  # newest iOS first
+          def pick(pred):
+              for _, d in candidates:
+                  if pred(" ".join(d["name"].split()).lower()):
+                      return d
+          chosen = (pick(lambda n: n == want)
+                    or pick(lambda n: "duo" not in n)
+                    or pick(lambda n: True))
+          if chosen:
+              if " ".join(chosen["name"].split()).lower() != want:
+                  print("Requested device %r not available; falling "
+                        "back to %s" % (sys.argv[1], chosen["name"]),
+                        file=sys.stderr)
+              print("Selected simulator: %s (%s)"
+                    % (chosen["name"], chosen["udid"]), file=sys.stderr)
+              print(chosen["udid"])
           PY
           )
           test -n "$UDID" || { echo "no available iPhone simulator"; xcrun simctl list devices; exit 1; }
@@ -300,7 +320,15 @@ jobs:
             seed_sections "$sections"
             xcrun simctl launch "$UDID" "$BUNDLE_ID"
             sleep "$wait"
-            xcrun simctl io "$UDID" screenshot "screenshots/$name-$mode.png"
+            # --display=primary names the display explicitly: the
+            # iPhone Duo has two (primary = outer, primary-1 = inner)
+            # and simctl refuses to guess between them. On an older
+            # Xcode whose single-display simctl does not know the
+            # "primary" name, retry without it.
+            xcrun simctl io "$UDID" screenshot --display=primary \
+              "screenshots/$name-$mode.png" || \
+              xcrun simctl io "$UDID" screenshot \
+                "screenshots/$name-$mode.png"
             echo "captured screenshots/$name-$mode.png"
           }
           # First launch pays the catalog/artwork load (SETTLE);
