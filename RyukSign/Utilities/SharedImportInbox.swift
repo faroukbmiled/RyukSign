@@ -12,10 +12,39 @@ enum SharedImportInbox {
     static let appGroup = "group.ryuk2.anoxclan.com"
     static let inboxFolder = "SharedImports"
 
+    /// The group the *signed* copy was actually granted. A paid
+    /// certificate's profile usually grants its own group id, not
+    /// the hardcoded one, and containerURL returns nil for a group
+    /// the signature does not carry — that was the share sheet's
+    /// "Could not access the shared container" error. Read the
+    /// signed entitlements (like WidgetSnapshot) and prefer the
+    /// hardcoded group when present so existing data stays put.
+    static func containerURL() -> URL? {
+        let granted = Bundle.main.executableURL
+            .flatMap(MachOEntitlements.read(forExecutableAt:))?["com.apple.security.application-groups"] as? [String] ?? []
+        let candidates = granted.contains(appGroup) ? [appGroup] : granted.sorted()
+        for group in candidates {
+            if let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) {
+                return url
+            }
+        }
+        return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)
+    }
+
+    /// Create the inbox from the host app too, so the container
+    /// exists before the share extension ever runs.
+    static func ensureInbox() {
+        guard let container = containerURL() else { return }
+        try? FileManager.default.createDirectory(
+            at: container.appendingPathComponent(inboxFolder, isDirectory: true),
+            withIntermediateDirectories: true)
+    }
+
     private static var isDraining = false
 
     @MainActor
     static func drain() {
+        ensureInbox()
         guard !isDraining else { return }
         isDraining = true
         // Scan + stage copies OFF main: listing the app-group
@@ -35,9 +64,7 @@ enum SharedImportInbox {
     /// inspection only — no UI, no managers.
     private static func _stagePending()
         -> [(file: URL, staged: URL, staging: URL, wrapsApps: Bool)] {
-        guard let container = FileManager.default
-            .containerURL(forSecurityApplicationGroupIdentifier: appGroup)
-        else { return [] }
+        guard let container = containerURL() else { return [] }
         let inbox = container.appendingPathComponent(inboxFolder, isDirectory: true)
         let files = (try? FileManager.default.contentsOfDirectory(
             at: inbox, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles]
@@ -71,6 +98,7 @@ enum SharedImportInbox {
         _ items: [(file: URL, staged: URL, staging: URL, wrapsApps: Bool)]) {
         var apps = 0
         var tweaks = 0
+        var failedTweaks = 0
         for item in items {
             let file = item.file
             let staged = item.staged
@@ -116,14 +144,24 @@ enum SharedImportInbox {
                 tweaks += 1
                 try? FileManager.default.removeItem(at: file)
             case "dylib", "deb", "framework", "bundle":
+                // Tweak files go to Tweaks → Saved, never Library.
                 if TweakManager.shared.addTweak(
                     name: staged.deletingPathExtension().lastPathComponent,
                     from: staged
                 ) != nil {
                     tweaks += 1
+                    try? FileManager.default.removeItem(at: file)
+                } else {
+                    // Never drop a shared tweak silently: keep it
+                    // visible in Files so it can be imported again.
+                    failedTweaks += 1
+                    if let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
+                        let destination = documents.appendingPathComponent(file.lastPathComponent)
+                        try? FileManager.default.removeItem(at: destination)
+                        try? FileManager.default.moveItem(at: file, to: destination)
+                    }
                 }
                 try? FileManager.default.removeItem(at: staging)
-                try? FileManager.default.removeItem(at: file)
             default:
                 // Unknown type: keep it visible in Files instead of dropping
                 // it silently — move to Documents and tell the user.
@@ -138,14 +176,21 @@ enum SharedImportInbox {
             }
         }
 
-        if apps > 0 {
+        if tweaks > 0 && apps == 0 {
+            TabSelectionObserver.shared.openTweaksSaved()
+            Toast.success(
+                tweaks == 1 ? String.localized("Added to Saved Tweaks") : String.localized("Added %lld tweaks to Saved", arguments: tweaks),
+                systemImage: "wrench.and.screwdriver.fill"
+            )
+        } else if apps > 0 {
             TabSelectionObserver.shared.open(.library)
             Toast.success(
                 apps == 1 ? String.localized("Importing to Library") : String.localized("Importing %lld apps to Library", arguments: apps),
                 systemImage: "square.and.arrow.down.fill"
             )
-        } else if tweaks > 0 {
-            Toast.success(String.localized("Added to Tweak Manager"), systemImage: "wrench.and.screwdriver.fill")
+        }
+        if failedTweaks > 0 {
+            Toast.error(String.localized("Tweak import failed — kept in Files"), systemImage: "exclamationmark.triangle.fill")
         }
     }
 }
