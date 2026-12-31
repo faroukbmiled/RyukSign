@@ -33,6 +33,10 @@ enum AppMetadataLookup {
 		var sellerName: String?
 		var trackName: String?
 		var artworkURL: URL?
+		/// Original App Store screenshots (iPhone first),
+		/// for poster artwork. Optional so entries cached
+		/// before this field existed still decode.
+		var screenshotURLs: [URL]?
 		/// App Store track ID, needed for the customer
 		/// reviews feed. Optional so entries cached before
 		/// this field existed still decode.
@@ -70,6 +74,9 @@ enum AppMetadataLookup {
 			let trackName: String?
 			let artworkUrl512: String?
 			let trackId: Int?
+			let bundleId: String?
+			let screenshotUrls: [String]?
+			let ipadScreenshotUrls: [String]?
 		}
 		let results: [Result]
 	}
@@ -81,6 +88,8 @@ enum AppMetadataLookup {
 
 	private static var _cache: [String: _Entry]?
 	private static var _inFlight: [String: Task<Metadata, Never>] = [:]
+	/// Save coalescing generation (see _saveCache).
+	private static var _saveGeneration = 0
 
 	private static var _fileURL: URL {
 		URL.applicationSupportDirectory
@@ -106,9 +115,20 @@ enum AppMetadataLookup {
 			for (key, _) in excess { cache.removeValue(forKey: key) }
 			_cache = cache
 		}
+		// Coalesced + debounced: a Top 10 Games batch store
+		// used to spawn one full-cache JSON encode + atomic
+		// write PER GAME (up to 40 racing writes of a
+		// description-heavy file) on every ranking pass —
+		// IO/CPU storm behind Home scroll. Only the latest
+		// snapshot writes, once, behind the paint.
+		_saveGeneration += 1
+		let generation = _saveGeneration
 		let snapshot = cache
 		let fileURL = _fileURL
 		Task.detached(priority: .utility) {
+			try? await Task.sleep(nanoseconds: 400_000_000)
+			let current = await MainActor.run { generation == _saveGeneration }
+			guard current else { return }
 			try? FileManager.default.createDirectory(
 				at: fileURL.deletingLastPathComponent(),
 				withIntermediateDirectories: true
@@ -131,7 +151,9 @@ enum AppMetadataLookup {
 			// Entries cached before trackId existed would
 			// block the reviews feed for a week; refetch
 			// those once so the field lands.
-			if entry.metadata.trackName == nil || entry.metadata.trackId != nil {
+			if entry.metadata.trackName == nil
+				|| (entry.metadata.trackId != nil
+					&& entry.metadata.screenshotURLs != nil) {
 				return entry.metadata
 			}
 		}
@@ -164,8 +186,16 @@ enum AppMetadataLookup {
 			_store(Metadata(), for: bundleID)
 			return Metadata()
 		}
+		let metadata = _metadata(from: first)
+		_store(metadata, for: bundleID)
+		return metadata
+	}
+
+	private static func _metadata(from first: _Response.Result) -> Metadata {
 		let iso = ISO8601DateFormatter()
-		let metadata = Metadata(
+		let shots = (first.screenshotUrls?.isEmpty == false)
+			? first.screenshotUrls ?? [] : first.ipadScreenshotUrls ?? []
+		return Metadata(
 			languages: first.languageCodesISO2A ?? [],
 			minimumOSVersion: first.minimumOsVersion,
 			rating: first.averageUserRating,
@@ -181,10 +211,71 @@ enum AppMetadataLookup {
 			sellerName: first.sellerName,
 			trackName: first.trackName,
 			artworkURL: first.artworkUrl512.flatMap(URL.init(string:)),
+			screenshotURLs: shots.compactMap(URL.init(string:)),
 			trackId: first.trackId
 		)
-		_store(metadata, for: bundleID)
-		return metadata
+	}
+
+	/// Batch lookup for ranking (Top 10 Games): real App
+	/// Store rating / rating count / release date /
+	/// screenshots for many bundle IDs in chunked
+	/// multi-bundle requests instead of one request per
+	/// game. Fresh cache entries are reused; misses are
+	/// cached like single lookups; a network failure
+	/// returns whatever stale cache exists and caches
+	/// nothing. Keys are the bundle IDs as passed in.
+	static func metadata(forBundleIDs bundleIDs: [String]) async -> [String: Metadata] {
+		var result: [String: Metadata] = [:]
+		var missing: [String] = []
+		let cache = _loadCache()
+		for bundleID in bundleIDs where result[bundleID] == nil {
+			if let entry = cache[bundleID], _isFresh(entry),
+			   entry.metadata.trackName == nil
+				|| (entry.metadata.trackId != nil
+					&& entry.metadata.screenshotURLs != nil) {
+				result[bundleID] = entry.metadata
+			} else if !missing.contains(bundleID) {
+				missing.append(bundleID)
+			}
+		}
+		guard !missing.isEmpty else { return result }
+		let country = Locale.current.region?.identifier ?? "US"
+		for start in stride(from: 0, to: missing.count, by: 40) {
+			let chunk = Array(missing[start..<min(start + 40, missing.count)])
+			let joined = chunk.joined(separator: ",")
+			guard
+				let encoded = joined.addingPercentEncoding(
+					withAllowedCharacters: .urlQueryAllowed),
+				let url = URL(string: "https://itunes.apple.com/lookup?bundleId=\(encoded)&country=\(country)"),
+				let (data, _) = try? await URLSession.shared.data(from: url),
+				let response = try? JSONDecoder().decode(_Response.self, from: data)
+			else {
+				// Offline chunk: stale cache beats nothing,
+				// and nothing new is cached.
+				for bundleID in chunk {
+					if let stale = _loadCache()[bundleID]?.metadata {
+						result[bundleID] = stale
+					}
+				}
+				continue
+			}
+			var byLower: [String: Metadata] = [:]
+			for item in response.results {
+				guard let id = item.bundleId else { continue }
+				byLower[id.lowercased()] = _metadata(from: item)
+			}
+			for bundleID in chunk {
+				let metadata = byLower[bundleID.lowercased()] ?? Metadata()
+				// In-memory only here; one save after the
+				// whole batch (see _saveCache coalescing).
+				var cache = _loadCache()
+				cache[bundleID] = _Entry(date: Date(), metadata: metadata)
+				_cache = cache
+				result[bundleID] = metadata
+			}
+		}
+		_saveCache()
+		return result
 	}
 
 	private static func _store(_ metadata: Metadata, for bundleID: String) {
