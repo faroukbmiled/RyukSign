@@ -561,12 +561,6 @@ struct SearchTabView: View {
 			}
 		}
 
-		_glassCard {
-			Label(String.localized("Search every app in your sources, your Library and Telegram — by name, bundle ID, developer or category."),
-				  systemImage: "magnifyingglass")
-				.font(.wasm(.subheadline))
-				.foregroundStyle(.secondary)
-		}
 	}
 
 	// MARK: - Results
