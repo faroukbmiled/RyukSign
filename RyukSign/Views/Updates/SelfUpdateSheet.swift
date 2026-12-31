@@ -204,9 +204,12 @@ private enum _NotesParser {
 			if trimmed.isEmpty { continue }
 			let lower = trimmed.lowercased()
 			if trimmed.hasPrefix("#") {
-				sectionFix = lower.contains("fix") || trimmed.contains("إصلاح")
+				// English only card: an Arabic heading must
+				// not steer English rows that follow it
+				// (notes ordered Arabic-first leaked its
+				// Fixes/More flags into the English half).
+				sectionFix = lower.contains("fix")
 				sectionMore = lower.contains("more") || lower.contains("other")
-					|| trimmed.contains("المزيد") || trimmed.contains("أخرى")
 				continue
 			}
 			if lower.hasPrefix("what's new") || lower.hasPrefix("download") { continue }
@@ -224,11 +227,20 @@ private enum _NotesParser {
 			}
 			if line.isEmpty || !meaningful { continue }
 			if line.allSatisfy({ "-*_=#| ".contains($0) }) { continue }
-			let isArabic = line.unicodeScalars.contains { (0x0600...0x06FF).contains($0.value) }
 			let parts = line.components(separatedBy: " — ")
 			var title = parts[0].trimmingCharacters(in: .whitespaces)
 			var detail = parts.dropFirst().joined(separator: " — ")
 				.trimmingCharacters(in: .whitespaces)
+			func hasArabic(_ text: String) -> Bool {
+				text.unicodeScalars.contains { (0x0600...0x06FF).contains($0.value) }
+			}
+			// A mixed line with an English title is an
+			// English row whose detail strayed Arabic:
+			// keep the row, drop only the Arabic detail
+			// (the whole row used to vanish). A row is
+			// Arabic only when its title is.
+			let isArabic = hasArabic(title)
+			if !isArabic, hasArabic(detail) { detail = "" }
 			if detail.isEmpty, let colon = title.firstIndex(of: ":") {
 				detail = String(title[title.index(after: colon)...])
 					.trimmingCharacters(in: .whitespaces)
@@ -457,7 +469,10 @@ private struct _WhatsNewPager: View, Equatable {
 			_header(pages: pages)
 			if pages.isEmpty {
 				ScrollView(showsIndicators: false) {
-					MarkdownView(text: notes.components(separatedBy: .newlines).filter { !$0.unicodeScalars.contains { (0x0600...0x06FF).contains($0.value) } }.joined(separator: "\n"))
+					let englishNotes = notes.components(separatedBy: .newlines).filter { !$0.unicodeScalars.contains { (0x0600...0x06FF).contains($0.value) } }.joined(separator: "\n")
+					MarkdownView(text: englishNotes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+						? "This update includes fixes and improvements."
+						: englishNotes)
 						.foregroundStyle(.secondary)
 						.frame(maxWidth: .infinity, alignment: .leading)
 						.padding(.horizontal, 24)
@@ -563,6 +578,8 @@ private struct _WhatsNewPager: View, Equatable {
 			} label: {
 				Text(verbatim: "Try It")
 					.font(.wasm(.footnote).weight(.semibold))
+					.lineLimit(1)
+					.fixedSize(horizontal: true, vertical: false)
 					.padding(.horizontal, 14)
 					.padding(.vertical, 7)
 					.wasmGlassButton(corner: 15, flat: true)
@@ -611,6 +628,8 @@ private struct _PrimaryButton: View {
 				if let trailing {
 					Text(verbatim: trailing)
 						.font(.wasm(.footnote).weight(.semibold))
+						.lineLimit(1)
+						.minimumScaleFactor(0.7)
 						.opacity(0.85)
 				}
 				Spacer(minLength: 0)
@@ -637,6 +656,8 @@ private struct _PreviousVersionsButton: View {
 		Button(action: action) {
 			Text(verbatim: "Previous Versions")
 				.font(.wasm(.subheadline).weight(.semibold))
+				.lineLimit(1)
+				.minimumScaleFactor(0.7)
 				.frame(maxWidth: .infinity)
 				.frame(height: 44)
 				.wasmGlassButton(corner: 16, flat: true)
@@ -677,8 +698,8 @@ struct SelfUpdateSheet: View {
 	private var _title: String {
 		switch release.change {
 		case .update: _isWorking ? "Updating" : "Update Available"
-		case .reinstall: .localized(_isWorking ? "Reinstalling" : "Reinstall")
-		case .downgrade: .localized(_isWorking ? "Downgrading" : "Downgrade")
+		case .reinstall: _isWorking ? "Reinstalling" : "Reinstall"
+		case .downgrade: _isWorking ? "Downgrading" : "Downgrade"
 		}
 	}
 
@@ -690,13 +711,39 @@ struct SelfUpdateSheet: View {
 		}
 	}
 
+	/// English only card: pin date/size formatting to
+	/// en_US explicitly — the layout-direction override
+	/// alone left Arabic month names / numerals here
+	/// when the app language is Arabic.
+	static func englishSize(_ bytes: Int64) -> String {
+		// ByteCountFormatter follows the process locale
+		// (Arabic units/numerals in Arabic mode), so
+		// format the file size in English directly.
+		let units = ["bytes", "KB", "MB", "GB", "TB"]
+		var value = Double(bytes)
+		var unit = 0
+		while value >= 1000, unit < units.count - 1 {
+			value /= 1000
+			unit += 1
+		}
+		if unit == 0 { return "\(bytes) bytes" }
+		let text = value >= 100
+			? String(format: "%.0f", value)
+			: String(format: "%.1f", value)
+		return "\(text) \(units[unit])"
+	}
+
 	private var _subtitle: String {
 		var parts = [String(format: "Version %@", release.version)]
 		if let date = release.publishedAt {
-			parts.append(date.formatted(date: .abbreviated, time: .omitted))
+			let formatter = DateFormatter()
+			formatter.locale = Locale(identifier: "en_US")
+			formatter.dateStyle = .medium
+			formatter.timeStyle = .none
+			parts.append(formatter.string(from: date))
 		}
 		if release.assetSize > 0 {
-			parts.append(ByteCountFormatter.string(fromByteCount: release.assetSize, countStyle: .file))
+			parts.append(Self.englishSize(release.assetSize))
 		}
 		return parts.joined(separator: " • ")
 	}
@@ -717,7 +764,7 @@ struct SelfUpdateSheet: View {
 	}
 
 	var body: some View {
-		_FloatingGlassCard(fixedHeight: !_isWorking, onDismiss: {
+		_FloatingGlassCard(fixedHeight: true, onDismiss: {
 			if _isWorking { _hide() } else { _close() }
 		}) { dismissCard in
 			if _isWorking {
@@ -727,6 +774,7 @@ struct SelfUpdateSheet: View {
 			}
 		}
 		.environment(\.layoutDirection, .leftToRight)
+		.environment(\.locale, Locale(identifier: "en_US"))
 		.onAppear { _manager.setShown(true) }
 		.onDisappear { _manager.setShown(false) }
 	}
@@ -747,6 +795,7 @@ struct SelfUpdateSheet: View {
 			.frame(maxHeight: .infinity)
 			.clipped()
 			_footer(dismissCard: dismissCard)
+				.fixedSize(horizontal: false, vertical: true)
 				.padding(.horizontal, 20)
 				.padding(.bottom, 14)
 		}
@@ -755,26 +804,46 @@ struct SelfUpdateSheet: View {
 	private func _workingContent(
 		dismissCard: @escaping (@escaping () -> Void) -> Void
 	) -> some View {
-		VStack(spacing: 16) {
-			Image.currentAppIcon.appIconStyle(size: 56)
-			Text(verbatim: _title)
-				.font(.wasm(size: 26, weight: .bold))
-			Text(verbatim: _subtitle)
-				.font(.wasm(.subheadline))
-				.foregroundStyle(.secondary)
-			SelfUpdateProgressView(release: release)
-			_PrimaryButton(title: "Hide") {
-				dismissCard { _manager.hideCard(release) }
+		// Buttons are pinned inside the card and only the
+		// progress middle scrolls/shrinks. Previously this
+		// state sized to content under a 620pt cap, so the
+		// Hide button overflowed and showed as a clipped
+		// grey bar at the card's bottom edge.
+		VStack(spacing: 0) {
+			VStack(spacing: 4) {
+				Text(verbatim: _title)
+					.font(.wasm(size: 26, weight: .bold))
+					.lineLimit(1)
+					.minimumScaleFactor(0.8)
+				Text(verbatim: _subtitle)
+					.font(.wasm(.subheadline))
+					.foregroundStyle(.secondary)
+					.lineLimit(1)
+					.minimumScaleFactor(0.8)
 			}
-			if _isCancellable {
-				Button("Cancel") { _manager.endFlow() }
+			.padding(.top, 4)
+			ScrollView(showsIndicators: false) {
+				SelfUpdateProgressView(release: release)
+			}
+			.frame(maxHeight: .infinity)
+			VStack(spacing: 8) {
+				_PrimaryButton(title: "Hide") {
+					dismissCard { _manager.hideCard(release) }
+				}
+				if _isCancellable {
+					Button { _manager.endFlow() } label: {
+						Text(verbatim: "Cancel")
+							.frame(minHeight: 32)
+					}
 					.font(.wasm(.subheadline).weight(.semibold))
 					.foregroundStyle(_watusiGreen)
+				}
 			}
+			.fixedSize(horizontal: false, vertical: true)
+			.padding(.top, 10)
+			.padding(.bottom, 16)
 		}
 		.padding(.horizontal, 24)
-		.padding(.top, 8)
-		.padding(.bottom, 20)
 	}
 
 	private func _footer(
@@ -782,21 +851,22 @@ struct SelfUpdateSheet: View {
 	) -> some View {
 		VStack(spacing: _isLandscape ? 6 : 10) {
 			if _manager.phase == .signedReady {
-				Label(
-					"Downloaded and signed with your remembered certificate. Set up pairing in Installation settings, then try again. Update files are deleted after use and never stay in the Library.",
-					systemImage: "checkmark.circle.fill"
-				)
+				Label {
+					Text(verbatim: "Downloaded and signed with your remembered certificate. Set up pairing in Installation settings, then try again. Update files are deleted after use and never stay in the Library.")
+				} icon: {
+					Image(systemName: "checkmark.circle.fill")
+				}
 				.font(.wasm(.footnote))
 				.foregroundStyle(.green)
 				.frame(maxWidth: .infinity, alignment: .leading)
 			}
 			if let failure = _failure {
-				Label(failure, systemImage: "exclamationmark.triangle.fill")
+				Label { Text(verbatim: failure) } icon: { Image(systemName: "exclamationmark.triangle.fill") }
 					.font(.wasm(.footnote))
 					.foregroundStyle(.red)
 					.frame(maxWidth: .infinity, alignment: .leading)
 				if _manager.method == .idevice, InstallConnection.current == .localDevVPN {
-					Button("Connect to LocalDevVPN", action: LoopbackVPN.connect)
+					Button(action: LoopbackVPN.connect) { Text(verbatim: "Connect to LocalDevVPN") }
 						.font(.wasm(.subheadline).weight(.semibold))
 						.foregroundStyle(_watusiGreen)
 				}
@@ -818,7 +888,7 @@ struct SelfUpdateSheet: View {
 				_PrimaryButton(
 					title: _failure == nil ? _actionTitle : "Try Again",
 					trailing: release.assetSize > 0
-						? ByteCountFormatter.string(fromByteCount: release.assetSize, countStyle: .file)
+						? Self.englishSize(release.assetSize)
 						: nil,
 					green: true
 				) {
@@ -834,38 +904,65 @@ struct SelfUpdateSheet: View {
 				}
 			}
 
-			HStack(spacing: 14) {
-				Button {
-					dismissCard { _manager.hideCard(release) }
-				} label: {
-					Label("Hide", systemImage: "eye.slash")
-						.padding(.horizontal, 14)
-						.padding(.vertical, 8)
-						.wasmGlassButton(corner: 16, flat: true)
-				}
-				if offersReminders, _failure == nil {
-					Button("Remind Me Later") { dismissCard {} }
-					Button("Ignore This Version", role: .destructive) {
-						dismissCard { _manager.ignore(release.tag) }
+			// Hide + Remind + Ignore are wider than the
+			// card at phone width: the row clipped its
+			// end buttons. Same row when it fits, the
+			// same buttons stacked when it does not —
+			// nothing resized, nothing clipped.
+			ViewThatFits(in: .horizontal) {
+				HStack(spacing: 14) {
+					Button {
+						dismissCard { _manager.hideCard(release) }
+					} label: {
+						Label { Text(verbatim: "Hide") } icon: { Image(systemName: "eye.slash") }
+							.padding(.horizontal, 14)
+							.padding(.vertical, 8)
+							.wasmGlassButton(corner: 16, flat: true)
+					}
+					if offersReminders, _failure == nil {
+						Button { dismissCard {} } label: { Text(verbatim: "Remind Me Later") }
+						Button(role: .destructive) {
+							dismissCard { _manager.ignore(release.tag) }
+						} label: { Text(verbatim: "Ignore This Version") }
 					}
 				}
+				.font(.wasm(.subheadline).weight(.semibold))
+				.foregroundStyle(_watusiGreen)
+				.lineLimit(1)
+				.minimumScaleFactor(0.7)
+				VStack(spacing: 8) {
+					Button {
+						dismissCard { _manager.hideCard(release) }
+					} label: {
+						Label { Text(verbatim: "Hide") } icon: { Image(systemName: "eye.slash") }
+							.padding(.horizontal, 14)
+							.padding(.vertical, 8)
+							.wasmGlassButton(corner: 16, flat: true)
+					}
+					if offersReminders, _failure == nil {
+						Button { dismissCard {} } label: { Text(verbatim: "Remind Me Later") }
+						Button(role: .destructive) {
+							dismissCard { _manager.ignore(release.tag) }
+						} label: { Text(verbatim: "Ignore This Version") }
+					}
+				}
+				.font(.wasm(.subheadline).weight(.semibold))
+				.foregroundStyle(_watusiGreen)
+				.lineLimit(1)
+				.minimumScaleFactor(0.7)
 			}
-			.font(.wasm(.subheadline).weight(.semibold))
-			.foregroundStyle(_watusiGreen)
-			.lineLimit(1)
-			.minimumScaleFactor(0.7)
 			.fixedSize(horizontal: false, vertical: true)
 
 			if release.downloadURL != nil || release.releaseURL != nil {
 				HStack(spacing: 22) {
 					if let url = release.downloadURL {
 						Link(destination: url) {
-							Label("Download IPA", systemImage: "arrow.down.circle")
+							Label { Text(verbatim: "Download IPA") } icon: { Image(systemName: "arrow.down.circle") }
 						}
 					}
 					if let url = release.releaseURL {
 						Link(destination: url) {
-							Label("Open Release", systemImage: "safari")
+							Label { Text(verbatim: "Open Release") } icon: { Image(systemName: "safari") }
 						}
 					}
 				}
@@ -918,11 +1015,13 @@ struct PostUpdateSheet: View {
 						}
 					}
 				}
+				.fixedSize(horizontal: false, vertical: true)
 				.padding(.horizontal, 20)
 				.padding(.bottom, 14)
 			}
 		}
 		.environment(\.layoutDirection, .leftToRight)
+		.environment(\.locale, Locale(identifier: "en_US"))
 		.onDisappear { SelfUpdateManager.shared.markPostUpdateSeen() }
 	}
 

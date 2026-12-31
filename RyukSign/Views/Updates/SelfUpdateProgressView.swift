@@ -17,10 +17,10 @@ struct SelfUpdateProgressView: View {
 
 		var title: String {
 			switch self {
-			case .download: .localized("Download")
-			case .prepare: .localized("Prepare")
-			case .sign: .localized("Sign")
-			case .install: .localized("Install")
+			case .download: "Download"
+			case .prepare: "Prepare"
+			case .sign: "Sign"
+			case .install: "Install"
 			}
 		}
 	}
@@ -49,7 +49,7 @@ struct SelfUpdateProgressView: View {
 	}
 
 	var body: some View {
-		VStack(spacing: 24) {
+		VStack(spacing: 16) {
 			ProgressIcon(
 				size: 92,
 				progress: (Double(_current) + (_fraction ?? 0)) / Double(_steps.count),
@@ -61,7 +61,7 @@ struct SelfUpdateProgressView: View {
 			VStack(spacing: 4) {
 				Text(verbatim: "WasmSign \(release.version)")
 					.font(.wasm(.title3).bold())
-				Text(_hint ?? " ")
+				Text(verbatim: _hint ?? " ")
 					.font(.wasm(.subheadline))
 					.foregroundStyle(.secondary)
 					.multilineTextAlignment(.center)
@@ -74,7 +74,7 @@ struct SelfUpdateProgressView: View {
 					.tint(Color.accentColor)
 					.animation(.easeInOut(duration: 0.35), value: _fraction)
 				HStack {
-					Text(_steps[min(_current, _steps.count - 1)].title)
+					Text(verbatim: _steps[min(_current, _steps.count - 1)].title)
 						.font(.wasm(.caption).weight(.semibold))
 						.foregroundStyle(.secondary)
 					Spacer()
@@ -103,10 +103,10 @@ struct SelfUpdateProgressView: View {
 
 	private var _hint: String? {
 		guard _manager.phase == .installing || _manager.phase == .signedReady else { return nil }
-		return _manager.phase == .signedReady ? String.localized("Signed. Update files are deleted after use.")
+		return _manager.phase == .signedReady ? "Signed. Update files are deleted after use."
 			: _manager.method == .server && _manager.installProgress == 0
-			? String.localized("Tap Install when iOS asks.")
-			: String.localized("WasmSign closes when it's done.")
+			? "Tap Install when iOS asks."
+			: "WasmSign closes when it's done."
 	}
 
 	private func _row(_ step: Step, index: Int) -> some View {
@@ -123,7 +123,7 @@ struct SelfUpdateProgressView: View {
 			.frame(width: 22, height: 22)
 			.transition(.opacity)
 
-			Text(step.title)
+			Text(verbatim: step.title)
 				.fontWeight(index == _current ? .semibold : .regular)
 				.foregroundStyle(index > _current ? .secondary : .primary)
 
@@ -135,7 +135,7 @@ struct SelfUpdateProgressView: View {
 					.foregroundStyle(.secondary)
 			}
 		}
-		.frame(minHeight: 48)
+		.frame(minHeight: 42)
 		.accessibilityElement(children: .combine)
 	}
 }
