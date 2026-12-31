@@ -1850,12 +1850,21 @@ struct HomeView: View {
 				}
 				.prefix(5)
 				.map { SourceRow(source: $0[0].source, sourceKey: $0[0].sourceKey, apps: Array($0.prefix(30))) }
-			// Today news, kept useful: deduped (same card from several
-			// sources shows once), one per source, no far-future dates
-			// ("in 24 years" filler), nothing stale, capped at 3.
+			// Today, kept fresh and rich: up to 7 real
+			// source-news cards (was 3), at most 2 per
+			// source so one repo can't fill the section,
+			// deduped across sources. Freshness wins: a
+			// pinned card only leads while it is recent
+			// (<=14 days); dated cards older than 60 days
+			// drop out (pinned: 90), far-future filler and
+			// ended cards never show, undated cards rank
+			// below dated ones. When news is sparse the
+			// view fills the grid with real fresh drops
+			// from `recent`, so Today always feels alive
+			// without inventing stories.
 			let newsNow = Date.now
 			var seenNews = Set<String>()
-			var newsSources = Set<String>()
+			var newsPerSource: [String: Int] = [:]
 			out.news = pairs.flatMap { pair in
 					(pair.repo.news ?? []).map { (pair.repo, $0, pair.fallbackKey) }
 				}
@@ -1863,13 +1872,21 @@ struct HomeView: View {
 					if let end = pair.1.endDate?.date, end <= newsNow { return false }
 					if let date = pair.1.date?.date {
 						if date > newsNow.addingTimeInterval(7 * 24 * 3600) { return false }
-						if date < newsNow.addingTimeInterval(-90 * 24 * 3600) { return false }
+						let maxAge: TimeInterval = pair.1.pinned ? 90 * 24 * 3600 : 60 * 24 * 3600
+						if date < newsNow.addingTimeInterval(-maxAge) { return false }
 					}
 					return true
 				}
-				.sorted {
-					if $0.1.pinned != $1.1.pinned { return $0.1.pinned }
-					return ($0.1.date?.date ?? .distantPast) > ($1.1.date?.date ?? .distantPast)
+				.sorted { a, b in
+					func rank(_ pair: (ASRepository, ASRepository.News, String)) -> (Int, Date) {
+						let date = pair.1.date?.date
+						let freshPinned = pair.1.pinned
+							&& (date.map { $0 > newsNow.addingTimeInterval(-14 * 24 * 3600) } ?? false)
+						return (freshPinned ? 0 : (date == nil ? 2 : 1), date ?? .distantPast)
+					}
+					let ra = rank(a), rb = rank(b)
+					if ra.0 != rb.0 { return ra.0 < rb.0 }
+					return ra.1 > rb.1
 				}
 				.filter { pair in
 					let key = pair.1.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -1877,9 +1894,12 @@ struct HomeView: View {
 					let sourceKey = [pair.0.id, pair.0.name]
 						.compactMap { $0?.trimmingCharacters(in: .whitespaces) }
 						.first { !$0.isEmpty } ?? pair.2
-					return seenNews.insert(key).inserted && newsSources.insert(sourceKey).inserted
+					guard seenNews.insert(key).inserted,
+						(newsPerSource[sourceKey] ?? 0) < 2 else { return false }
+					newsPerSource[sourceKey, default: 0] += 1
+					return true
 				}
-				.prefix(3).map { pair in
+				.prefix(7).map { pair in
 					(pair.0,
 					 [pair.0.id, pair.0.name]
 						.compactMap { $0?.trimmingCharacters(in: .whitespaces) }
@@ -2485,7 +2505,7 @@ struct HomeView: View {
 		case .recentlyAdded:
 			if !_recentlyAdded.isEmpty { _recentlyAddedSection }
 		case .todayNews:
-			if !_news.isEmpty { _todaySection }
+			if !_news.isEmpty || !_todayDrops.isEmpty { _todaySection }
 		case .topSources:
 			if !_topSourceRows.isEmpty { _topSourcesSection }
 		case .gitHub:
@@ -4773,57 +4793,247 @@ struct HomeView: View {
 
 	// MARK: - Today (source news)
 
+	/// Real fresh drops that fill Today when source news
+	/// is sparse: newest catalog entries from the last
+	/// 7 days (already built + snapshot-persisted in
+	/// `recent`, so this is a cheap filter, no rescan),
+	/// one copy per app, hidden apps/sources excluded.
+	private var _todayDrops: [Entry] {
+		let cutoff = Date.now.addingTimeInterval(-7 * 24 * 3600)
+		var seen = Set<String>()
+		return _visible(_sections.recent).filter { entry in
+			entry.date > cutoff && entry.date <= Date.now.addingTimeInterval(24 * 3600)
+				&& seen.insert(entry.normalizedName).inserted
+		}
+	}
+
 	private var _todaySection: some View {
-		_shelf(
+		let news = _news
+		let drops = Array(_todayDrops.prefix(max(0, 7 - news.count)))
+		let total = news.count + drops.count
+		let newest = news.compactMap { $0.item.date?.date }.max()
+		let subtitle: String = {
+			var parts = ["\(total) " + String.localized(total == 1 ? "fresh story" : "fresh stories")]
+			if let newest {
+				parts.append(String.localized("updated")
+					+ " " + newest.formatted(.relative(presentation: .named)))
+			}
+			return parts.joined(separator: " · ")
+		}()
+		return _shelf(
 			HomeSectionID.todayNews.title,
-			subtitle: .localized("From your sources"),
+			subtitle: subtitle,
 			section: .todayNews
 		) {
-			LazyVStack(spacing: 14) {
-				ForEach(Array(_news.enumerated()), id: \.offset) { _, pair in
-					_todayCard(source: pair.source, item: pair.item)
+			VStack(spacing: 14) {
+				if let lead = news.first {
+					_todayCard(source: lead.source, item: lead.item)
+				}
+				let compactNews = Array(news.dropFirst())
+				if !compactNews.isEmpty || !drops.isEmpty {
+					LazyVGrid(
+						columns: [GridItem(.flexible(), spacing: 14),
+								  GridItem(.flexible(), spacing: 14)],
+						alignment: .leading, spacing: 14
+					) {
+						ForEach(Array(compactNews.enumerated()), id: \.offset) { _, pair in
+							_todayCompactCard(source: pair.source, item: pair.item)
+						}
+						ForEach(drops) { entry in
+							_todayDropCard(entry)
+						}
+					}
 				}
 			}
+		}
+	}
+
+	/// Shared Today-card app resolution (memoized): exact
+	/// appID, then case-insensitive ID, then the news
+	/// title naming the app. Tapping always opens the
+	/// app page inside WasmSign, never a browser/store.
+	private func _todayLinked(source: ASRepository,
+							  item: ASRepository.News)
+		-> (app: ASRepository.App?, source: ASRepository, entry: Entry?) {
+		let linkKey = "\(item.title)|\(item.appID ?? "")|\(source.name ?? "")|\(_lastBuiltRevision)|\(_entries.count)"
+		if let cached = _todayLinkCache.values[linkKey] {
+			return (cached.app, cached.entry?.source ?? source, cached.entry)
+		}
+		let ownApp = item.appID.flatMap { id in
+			source.apps.first { $0.id == id }
+				?? source.apps.first { $0.id?.lowercased() == id?.lowercased() }
+		} ?? source.apps.first {
+			!$0.currentName.isEmpty
+				&& item.title.localizedCaseInsensitiveContains($0.currentName)
+		}
+		let linkedEntry = ownApp == nil ? _entries.first { entry in
+			if let id = item.appID, let appID = entry.app.id,
+			   appID.lowercased() == id?.lowercased() { return true }
+			return !entry.name.isEmpty
+				&& item.title.localizedCaseInsensitiveContains(entry.name)
+		} : nil
+		if _todayLinkCache.values.count > 64 { _todayLinkCache.values.removeAll() }
+		_todayLinkCache.values[linkKey] = (ownApp, linkedEntry)
+		return (ownApp ?? linkedEntry?.app, linkedEntry?.source ?? source, linkedEntry)
+	}
+
+	private func _todayBadge(_ item: ASRepository.News) -> String {
+		if item.pinned { return String.localized("PINNED") }
+		if let date = item.date?.date,
+		   date > Date.now.addingTimeInterval(-24 * 3600) {
+			return String.localized("NEW TODAY")
+		}
+		return String.localized("HAPPENING NOW")
+	}
+
+	/// Compact Today card for the 2-column grid under the
+	/// lead story: artwork, source + relative date, title,
+	/// caption, then the linked app row with GET.
+	@ViewBuilder
+	private func _todayCompactCard(source: ASRepository,
+								   item: ASRepository.News) -> some View {
+		let base = Color(red: 0.05, green: 0.12, blue: 0.22)
+		let linked = _todayLinked(source: source, item: item)
+		let artwork = item.allImageURLs.first
+			?? linked.app?.bannerURL
+			?? linked.app?.screenshotURLs?.first
+		let card = VStack(alignment: .leading, spacing: 0) {
+			ZStack(alignment: .topLeading) {
+				Color.clear.frame(height: 88).overlay {
+					if let artwork {
+						LazyImage(url: artwork) { state in
+							if let img = state.image { img.resizable().scaledToFill() }
+							else { LinearGradient(colors: [.blue, .purple], startPoint: .topLeading, endPoint: .bottomTrailing) }
+						}.processors([.resize(width: 480)])
+					} else {
+						LinearGradient(colors: [.blue, .purple], startPoint: .topLeading, endPoint: .bottomTrailing)
+					}
+				}.clipped()
+				Text(verbatim: _todayBadge(item))
+					.font(.wasm(size: 10, weight: .bold)).foregroundStyle(.white)
+					.padding(.horizontal, 10).padding(.vertical, 5)
+					.background(base.opacity(0.92),
+						in: UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 0, bottomTrailingRadius: 12, topTrailingRadius: 0, style: .continuous))
+			}
+			VStack(alignment: .leading, spacing: 4) {
+				Text([(source.name ?? "").uppercased(),
+					  item.date?.date.formatted(.relative(presentation: .named)) ?? ""]
+					.filter { !$0.isEmpty }.joined(separator: " · "))
+					.font(.wasm(size: 10, weight: .bold))
+					.foregroundStyle(.white.opacity(0.65)).lineLimit(1)
+				Text(item.title)
+					.font(.wasm(size: 16, weight: .bold)).foregroundStyle(.white)
+					.lineLimit(2).minimumScaleFactor(0.75)
+					.fixedSize(horizontal: false, vertical: true)
+				if !item.caption.isEmpty {
+					Text(item.caption).font(.wasm(size: 12))
+						.foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+				}
+				Spacer(minLength: 6)
+				HStack(spacing: 8) {
+					HomeAppIcon(url: linked.app?.iconURL ?? source.iconURL, size: 34)
+					Text(linked.app?.currentName ?? source.name ?? "")
+						.font(.wasm(size: 13, weight: .semibold))
+						.foregroundStyle(.white).lineLimit(1)
+					Spacer(minLength: 4)
+					if let app = linked.app {
+						HomeGetButton(app: app, source: linked.source,
+									  sourceID: linked.entry?.sourceID,
+									  style: .onImage, compact: true)
+					}
+				}
+			}
+			.padding(14)
+			.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+			.background(base)
+		}
+		.frame(height: 268)
+		.clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+		if let app = linked.app {
+			card.background {
+				NavigationLink { SourceAppsDetailView(source: linked.source, app: app) } label: { Color.clear }
+					.buttonStyle(.plain)
+			}
+		} else {
+			card.background {
+				NavigationLink { SourceNewsCardInfoView(new: item) } label: { Color.clear }
+					.buttonStyle(.plain)
+			}
+		}
+	}
+
+	/// Fresh-drop filler card: a real newest catalog entry
+	/// (last 7 days) in the same compact shape, so Today
+	/// stays full and current even when sources post no
+	/// news. Artwork is the app's own banner/screenshot.
+	private func _todayDropCard(_ entry: Entry) -> some View {
+		let base = Color(red: 0.05, green: 0.12, blue: 0.22)
+		let artwork = entry.app.bannerURL ?? entry.app.screenshotURLs?.first
+		let card = VStack(alignment: .leading, spacing: 0) {
+			ZStack(alignment: .topLeading) {
+				Color.clear.frame(height: 88).overlay {
+					if let artwork {
+						LazyImage(url: artwork) { state in
+							if let img = state.image { img.resizable().scaledToFill() }
+							else { LinearGradient(colors: [.teal, .blue], startPoint: .topLeading, endPoint: .bottomTrailing) }
+						}.processors([.resize(width: 480)])
+					} else {
+						LinearGradient(colors: [.teal, .blue], startPoint: .topLeading, endPoint: .bottomTrailing)
+					}
+				}.clipped()
+				Text(verbatim: String.localized("JUST DROPPED"))
+					.font(.wasm(size: 10, weight: .bold)).foregroundStyle(.white)
+					.padding(.horizontal, 10).padding(.vertical, 5)
+					.background(base.opacity(0.92),
+						in: UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 0, bottomTrailingRadius: 12, topTrailingRadius: 0, style: .continuous))
+			}
+			VStack(alignment: .leading, spacing: 4) {
+				Text([(entry.source.name ?? "").uppercased(),
+					  entry.dateText ?? ""]
+					.filter { !$0.isEmpty }.joined(separator: " · "))
+					.font(.wasm(size: 10, weight: .bold))
+					.foregroundStyle(.white.opacity(0.65)).lineLimit(1)
+				Text(entry.name)
+					.font(.wasm(size: 16, weight: .bold)).foregroundStyle(.white)
+					.lineLimit(2).minimumScaleFactor(0.75)
+					.fixedSize(horizontal: false, vertical: true)
+				if !entry.subtitle.isEmpty {
+					Text(entry.subtitle).font(.wasm(size: 12))
+						.foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+				}
+				Spacer(minLength: 6)
+				HStack(spacing: 8) {
+					HomeAppIcon(url: entry.app.iconURL, size: 34)
+					Text(entry.version.map { "v\($0)" } ?? "")
+						.font(.wasm(size: 13, weight: .semibold))
+						.foregroundStyle(.white.opacity(0.85)).lineLimit(1)
+					Spacer(minLength: 4)
+					_getButton(entry, style: .onImage)
+				}
+			}
+			.padding(14)
+			.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+			.background(base)
+		}
+		.frame(height: 268)
+		.clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+		return card.background {
+			NavigationLink { SourceAppsDetailView(source: entry.source, app: entry.app) } label: { Color.clear }
+				.buttonStyle(.plain)
 		}
 	}
 
 	@ViewBuilder
 	private func _todayCard(source: ASRepository, item: ASRepository.News) -> some View {
 		let base = Color(red: 0.05, green: 0.12, blue: 0.22)
-		// Resolve the card's app inside this source: exact
-		// appID, then case-insensitive ID, then the news
-		// title naming the app. Tapping always opens the
-		// app page inside WasmSign, never a browser/store.
-		let linkKey = "\(item.title)|\(item.appID ?? "")|\(source.name ?? "")|\(_lastBuiltRevision)|\(_entries.count)"
-		let cachedLink = _todayLinkCache.values[linkKey]
-		let ownApp: ASRepository.App?
-		let linkedEntry: Entry?
-		if let cachedLink {
-			ownApp = cachedLink.app
-			linkedEntry = cachedLink.entry
-		} else {
-			ownApp = item.appID.flatMap { id in
-				source.apps.first { $0.id == id }
-					?? source.apps.first { $0.id?.lowercased() == id?.lowercased() }
-			} ?? source.apps.first {
-				!$0.currentName.isEmpty
-					&& item.title.localizedCaseInsensitiveContains($0.currentName)
-			}
-			linkedEntry = ownApp == nil ? _entries.first { entry in
-				if let id = item.appID, let appID = entry.app.id,
-				   appID.lowercased() == id?.lowercased() { return true }
-				return !entry.name.isEmpty
-					&& item.title.localizedCaseInsensitiveContains(entry.name)
-			} : nil
-			if _todayLinkCache.values.count > 64 { _todayLinkCache.values.removeAll() }
-			_todayLinkCache.values[linkKey] = (ownApp, linkedEntry)
-		}
-		let linkedApp = ownApp ?? linkedEntry?.app
-		let linkedSource = linkedEntry?.source ?? source
+		let linked = _todayLinked(source: source, item: item)
+		let linkedApp = linked.app
+		let linkedSource = linked.source
+		let linkedEntry = linked.entry
 		let card = ZStack(alignment: .topLeading) {
 			VStack(spacing: 0) {
 				ZStack(alignment: .bottomLeading) {
-					if let image = item.allImageURLs.first {
+					if let image = item.allImageURLs.first ?? linkedApp?.bannerURL ?? linkedApp?.screenshotURLs?.first {
 						Color.clear.frame(height: 220).overlay {
 							LazyImage(url: image) { state in
 								if let img = state.image { img.resizable().scaledToFill() }
@@ -4858,7 +5068,7 @@ struct HomeView: View {
 				}
 				.padding(20).background(base)
 			}
-			Text(verbatim: item.pinned ? String.localized("PINNED") : String.localized("HAPPENING NOW"))
+			Text(verbatim: _todayBadge(item))
 				.font(.wasm(.caption).weight(.bold)).foregroundStyle(.white)
 				.padding(.horizontal, 14).padding(.vertical, 8)
 				.background(base, in: UnevenRoundedRectangle(topLeadingRadius: 24, bottomLeadingRadius: 0, bottomTrailingRadius: 16, topTrailingRadius: 0, style: .continuous))
