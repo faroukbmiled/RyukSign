@@ -72,7 +72,7 @@ enum BuiltInSources {
 	/// aggregates written by an older classifier are then
 	/// refused at paint time instead of showing non-games
 	/// until the rebuild lands.
-	static let gamesClassifierVersion = 2
+	static let gamesClassifierVersion = 3
 	private static let _gamesSeededKey = "wasm.builtin.arcade-games.seeded.v1"
 
 	static func isGames(_ url: URL) -> Bool {
@@ -124,14 +124,18 @@ enum BuiltInSources {
 	/// source still opens and fills in as sources load.
 	static func gamesCatalog(from repositories: [ASRepository]) -> ASRepository {
 		// Cross-source identity veto: if ANY copy of the
-		// same bundle+name reveals itself as an emulator/
+		// same bundle or same exact name reveals itself as an emulator/
 		// tool/store (name, bundle ID, headline or
 		// description), no cleaner-filed copy of it may
 		// enter under a Games category elsewhere.
-		var vetoedKeys: Set<String> = []
+		var vetoedBundleIDs: Set<String> = []
+		var vetoedNames: Set<String> = []
 		for repo in repositories where repo.id != gamesIdentifier {
 			for app in repo.apps where _hasHardIdentityVeto(app) {
-				vetoedKeys.insert(_gamesKey(app))
+				if let id = app.id?.lowercased(), !id.isEmpty {
+					vetoedBundleIDs.insert(id)
+				}
+				vetoedNames.insert(_normalizedName(app.currentName))
 			}
 		}
 		var best: [String: _GamesEntry] = [:]
@@ -139,7 +143,8 @@ enum BuiltInSources {
 			let fromGamesSource = _isGamesSource(repo)
 			for app in repo.apps {
 				let key = _gamesKey(app)
-				guard !vetoedKeys.contains(key),
+				guard !(app.id.map { vetoedBundleIDs.contains($0.lowercased()) } ?? false),
+					  !vetoedNames.contains(_normalizedName(app.currentName)),
 					  app.iconURL != nil,
 					  app.currentDownloadUrl != nil,
 					  // Identity veto already settled by
@@ -159,9 +164,22 @@ enum BuiltInSources {
 					let donor = _isNewerCopy(app, than: existing.app)
 						? existing.app : app
 					if winner.bannerURL == nil { winner.bannerURL = donor.bannerURL }
-					if winner.currentScreenshotURLs.isEmpty {
-						winner.screenshotURLs = donor.currentScreenshotURLs
-						winner.screenshots = donor.screenshots
+					// Union, not winner-or-donor: a winner
+					// whose only "screenshots" are its icon
+					// (or dead URLs) used to discard the
+					// donor copy's real artwork entirely,
+					// leaving the Arcade hero/poster with
+					// nothing to show. Winner's shots lead,
+					// donor's follow, deduped, capped.
+					var shots = winner.currentScreenshotURLs
+					for shot in donor.currentScreenshotURLs
+					where !shots.contains(shot) {
+						shots.append(shot)
+						if shots.count >= 8 { break }
+					}
+					if shots != winner.currentScreenshotURLs {
+						winner.screenshotURLs = shots
+						winner.screenshots = nil
 					}
 					if winner.tintColor == nil { winner.tintColor = donor.tintColor }
 					best[key] = _GamesEntry(
@@ -238,6 +256,14 @@ enum BuiltInSources {
 		guard let decoded = try? JSONDecoder().decode(ASRepository.self, from: data),
 			  decoded.apps.count == rawApps.count
 		else { return nil }
+		var vetoedBundleIDs: Set<String> = []
+		var vetoedNames: Set<String> = []
+		for app in decoded.apps where _hasHardIdentityVeto(app) {
+			if let id = app.id?.lowercased(), !id.isEmpty {
+				vetoedBundleIDs.insert(id)
+			}
+			vetoedNames.insert(_normalizedName(app.currentName))
+		}
 		var seen: Set<String> = []
 		var games: [ASRepository.App] = []
 		for (app, raw) in zip(decoded.apps, rawApps) {
@@ -247,6 +273,8 @@ enum BuiltInSources {
 			var evidence = app
 			evidence.category = raw["wasmOriginalCategory"] as? String
 			guard app.iconURL != nil, app.currentDownloadUrl != nil,
+				  !(app.id.map { vetoedBundleIDs.contains($0.lowercased()) } ?? false),
+				  !vetoedNames.contains(_normalizedName(app.currentName)),
 				  isRealGame(evidence, fromGamesSource: fromGamesSource)
 			else { continue }
 			guard seen.insert(_gamesKey(app)).inserted else { continue }
@@ -360,12 +388,22 @@ enum BuiltInSources {
 		var candidates = [tokens.joined()]
 		var parts = tokens.filter { $0 != "the" }
 		let suffixes = [
-			"emulator", "emulators", "sideloading", "signing",
-			"signer", "premium", "unlocked", "official",
-			"mobile", "plus", "pro", "lite", "gold", "vip",
-			"beta", "pal", "app", "ios", "emu", "os", "se",
-			"sign", "store",
+			"emulator", "emulators", "emulation", "sideloading",
+			"signing", "signer", "premium", "unlocked",
+			"official", "mobile", "plus", "pro", "lite",
+			"gold", "vip", "beta", "pal", "app", "ios",
+			"emu", "os", "se", "sign", "store", "edition",
+			"hd", "max", "ultra", "project", "team", "llc",
+			"inc", "virtual", "machine", "machines",
 		]
+		let prefixes: Set<String> = [
+			"new", "best", "free", "latest", "updated",
+			"official", "emulator", "emu", "download",
+		]
+		while let first = parts.first, prefixes.contains(first),
+			  parts.count > 1 {
+			parts.removeFirst()
+		}
 		while let last = parts.last, suffixes.contains(last), parts.count > 1 {
 			parts.removeLast()
 		}
@@ -376,6 +414,14 @@ enum BuiltInSources {
 		var stripped = true
 		while stripped {
 			stripped = false
+			for prefix in prefixes where core.count > prefix.count
+				&& core.hasPrefix(prefix) {
+				core = String(core.dropFirst(prefix.count))
+				candidates.append(core)
+				stripped = true
+				break
+			}
+			if stripped { continue }
 			for suffix in suffixes where core.count > suffix.count
 				&& core.hasSuffix(suffix) {
 				core = String(core.dropLast(suffix.count))
@@ -391,7 +437,7 @@ enum BuiltInSources {
 	}
 
 	private static func _isGamesSource(_ repo: ASRepository) -> Bool {
-		let text = [repo.name, repo.id, repo.subtitle].compactMap { $0 }
+		let text = [repo.name, repo.id, repo.subtitle, repo.description].compactMap { $0 }
 			.joined(separator: " ")
 		let words = Set(_tokens(text))
 		// A "games" source that also advertises apps/tools/
@@ -490,27 +536,61 @@ enum BuiltInSources {
 	}
 
 	private static let _vetoCores: Set<String> = [
+		// Signers / sideloaders / containers / jailbreak.
 		"feather", "esign", "gbox", "scarlet", "altstore",
 		"sidestore", "trollstore", "livecontainer", "utm",
-		"dolphin", "ppsspp", "delta", "provenance",
-		"retroarch", "folium", "manicemu", "ignited",
-		"aethersx2", "playcover", "whisky", "ryujinx",
-		"yuzu", "cemu", "xenia", "rpcs3", "pcsx2",
 		"signulous", "appdb", "ipasigner", "zsign",
 		"filza", "icleaner", "cercube", "uyouplus",
 		"trybox", "wasmsign", "ryuksign", "cydia", "sileo",
+		"zebra", "installer5", "dopamine", "palera1n",
+		"unc0ver", "checkra1n", "taurine", "odyssey",
+		"chimera", "electra", "h3lix", "phoenix", "yalu",
+		"pangu", "taig", "evasi0n", "redsn0w", "snowbreeze",
+		"limera1n", "greenpois0n", "absinthe", "ish",
+		"ashell", "parallels", "vmware", "virtualbox",
+		"qemu", "bochs", "crossover",
+		// Emulators / frontends / compatibility layers.
+		"dolphin", "ppsspp", "delta", "provenance",
+		"retroarch", "folium", "manicemu", "ignited",
+		"aethersx2", "nethersx2", "damonps2", "playcover",
+		"whisky", "ryujinx", "yuzu", "sudachi", "eden",
+		"suyu", "skyline", "eggns", "cemu", "xenia",
+		"rpcs3", "pcsx2", "citra", "lime3ds", "azahar",
+		"vita3k", "xemu", "cxbx", "mame", "epsxe",
+		"fpse", "drastic", "melonds", "desmume", "mgba",
+		"myboy", "pizzaboy", "lemuroid", "snes9x", "bsnes",
+		"higan", "ares", "sameboy", "gambatte",
+		"visualboyadvance", "vbam", "gba4ios", "nds4ios",
+		"inds", "igba", "happychick", "johngbac",
+		// Third-party stores / IPA libraries.
 		"happymod", "tutuapp", "pandahelper", "appvalley",
-		"tweakbox", "appstore", "playstore",
+		"tweakbox", "appstore", "playstore", "flekstore",
+		"khoindvn", "applejr", "ioshaven", "appcake",
+		"vshare", "kuaiyong", "tongbu", "pphelper",
+		"xyhelper", "buildstore",
+		// Ordinary apps repeatedly misfiled as games
+		// (variant dressing strips to these cores).
+		"youtube", "spotify", "instagram", "tiktok",
+		"whatsapp", "telegram", "snapchat", "facebook",
+		"messenger", "threads", "discord", "twitch",
+		"netflix", "hulu", "capcut", "picsart",
+		"lightroom", "photoshop", "canva", "locket",
+		"bereal", "duolingo",
 	]
 	private static let _vetoHeadlineTokens: Set<String> = [
-		"emulator", "emulators", "signer", "signing",
-		"sideload", "sideloading", "sideloader",
-		"jailbreak", "jailbroken", "tweak", "tweaks",
-		"injector", "injection", "downloader", "installer",
+		"emulator", "emulators", "emulation", "emulate",
+		"emulates", "frontend", "hypervisor", "bios",
+		"signer", "signing", "sideload", "sideloading",
+		"sideloader", "jailbreak", "jailbroken", "tweak",
+		"tweaks", "injector", "injection", "downloader",
+		"installer", "uninstaller", "extractor", "archiver",
 		"certificate", "certificates", "ipa", "ipas", "vpn",
-		"cleaner", "wallpaper", "wallpapers", "ringtone",
-		"ringtones", "keyboard", "launcher", "gamepad",
-		"controller", "rom", "roms",
+		"cleaner", "booster", "optimizer", "optimiser",
+		"converter", "browser", "terminal", "ssh",
+		"wallpaper", "wallpapers", "ringtone", "ringtones",
+		"keyboard", "launcher", "gamepad", "controller",
+		"rom", "roms", "streaming", "messenger",
+		"cheat", "cheats",
 	]
 	private static let _vetoPhrases: [String] = [
 		"emulator for", "is an emulator", "an emulator",
@@ -522,7 +602,19 @@ enum BuiltInSources {
 		"third-party app store", "signing certificate",
 		"certificate service", "jailbreak tweak",
 		"package manager", "download ipa", "ipa downloader",
-		"ipa store", "tweak store",
+		"ipa store", "tweak store", "virtual machine",
+		"virtual machines", "run windows", "run linux",
+		"run android", "operating system",
+		"desktop environment", "multi-system",
+		"multi system", "retro frontend", "save states",
+		"load rom", "rom files", "game booster",
+		"game launcher", "game store", "mod menu",
+		"file manager", "download manager",
+		"package manager", "app manager", "video player",
+		"music player", "media player", "photo editor",
+		"video editor", "watch movies", "movies and tv",
+		"social media", "messaging app", "ipa library",
+		"signing service", "emulation frontend",
 	]
 
 	/// Any stripping stage: checking only the final core
@@ -568,13 +660,31 @@ enum BuiltInSources {
 				return true
 			}
 		}
+		if let developer = app.developer,
+		   _isVetoName(_tokens(developer)) {
+			return true
+		}
 		let headline = app.currentName + " " + (app.subtitle ?? "")
 		if !Set(_tokens(headline)).isDisjoint(with: _vetoHeadlineTokens) {
 			return true
 		}
-		let text = (headline + " "
-			+ (app.localizedDescription ?? app.description ?? ""))
-			.lowercased()
+		let descriptions = [
+			app.localizedDescription, app.description,
+			app.versionDescription,
+			app.currentAppVersion?.localizedDescription,
+		].compactMap { $0 }.joined(separator: " ")
+		let text = (headline + " " + descriptions).lowercased()
+		// A description that names emulation/sideloading/
+		// jailbreaking at all is not a game, whatever the
+		// filing says — purity over recall.
+		let descriptionTokens = Set(_tokens(descriptions))
+		if !descriptionTokens.isDisjoint(with: [
+			"emulator", "emulators", "emulation", "emulate",
+			"emulates", "sideloading", "sideloader",
+			"jailbreak", "jailbroken", "injector",
+		]) {
+			return true
+		}
 		return _vetoPhrases.contains { text.contains($0) }
 	}
 
