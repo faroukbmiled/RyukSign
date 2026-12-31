@@ -118,4 +118,30 @@ extension Storage {
 			return false
 		}
 	}
+
+	/// Repairs a built-in source's stored fields in place.
+	/// Seeding only writes them once, so a stale name/URL/icon
+	/// (e.g. an icon URL from an older build, or a bundle file
+	/// URL whose container path changed on update) would
+	/// otherwise stick forever. Returns false when no such
+	/// source exists (never creates one — deletion sticks).
+	@discardableResult
+	func updateSource(
+		identifier: String, name: String, url: URL, iconURL: URL?
+	) -> Bool {
+		let fetchRequest: NSFetchRequest<AltSource> = AltSource.fetchRequest()
+		fetchRequest.predicate = NSPredicate(format: "identifier == %@", identifier)
+		fetchRequest.fetchLimit = 1
+		guard let source = (try? context.fetch(fetchRequest))?.first else {
+			return false
+		}
+		if source.name != name || source.sourceURL != url
+			|| source.iconURL != iconURL {
+			source.name = name
+			source.sourceURL = url
+			source.iconURL = iconURL
+			saveContext()
+		}
+		return true
+	}
 }

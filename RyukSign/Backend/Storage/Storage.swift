@@ -87,7 +87,10 @@ final class Storage: ObservableObject {
 
 			self.container.loadPersistentStores { _, error in
 				if let error {
-					fatalError("Core Data unrecoverable: \(error)")
+					// Never crash-loop on a broken store: keep the app usable
+					// with the error surfaced instead of terminating.
+					Logger.misc.error("CoreData reload failed: \(error)")
+					self.loadError = error as NSError
 				}
 			}
 		}
