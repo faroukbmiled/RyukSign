@@ -1004,6 +1004,71 @@ struct HomeView: View {
 			&+ _heroArtworkStyleRaw.hashValue
 	}
 
+	/// Identity for the 5-minute hero-source refresh task.
+	private var _heroRefreshKey: String {
+		_heroSourcesRaw + "|" + String(_sourceSetKey)
+	}
+
+	/// The stored sources feeding the hero: the chosen
+	/// hero sources (max 3, matched by the same repo
+	/// id/name key the picker stores, or the stored
+	/// identifier), or every source when none is chosen
+	/// (the picker's own meaning). A chosen selection
+	/// that matches nothing yet (catalogs still loading)
+	/// returns empty — never a fallback to unchosen
+	/// sources.
+	private func _heroRefreshSources() -> [AltSource] {
+		let all = Array(_sources)
+		let picked = _heroPicked
+		guard !picked.isEmpty else { return all }
+		let reposByURL: [String: ASRepository] = Dictionary(
+			_sourcesVM.sources.compactMap { pair in
+				pair.key.sourceURL.map { ($0.absoluteString, pair.value) }
+			},
+			uniquingKeysWith: { first, _ in first }
+		)
+		return all.filter { alt in
+			if let identifier = alt.identifier, picked.contains(identifier) {
+				return true
+			}
+			guard let url = alt.sourceURL,
+				  let repo = reposByURL[url.absoluteString]
+			else { return false }
+			let key = [repo.id, repo.name]
+				.compactMap { $0?.trimmingCharacters(in: .whitespaces) }
+				.first { !$0.isEmpty }
+			return key.map { picked.contains($0) } ?? false
+		}
+	}
+
+	/// Every 5 minutes while the app is active, re-fetch
+	/// the hero sources' catalogs so a newer release from
+	/// a chosen source enters the hero on its own — no
+	/// pull-to-refresh, and unrelated to the hero page
+	/// auto-advance. Light by construction: at most the
+	/// 3 chosen sources are forced (none chosen = every
+	/// source, as the picker says), unchanged catalogs
+	/// answer 304 via ETag revalidation and publish
+	/// nothing, other sources stay stale-filtered inside
+	/// reload(), and a changed catalog lands through the
+	/// existing publish → coalesced detached rebuild, so
+	/// scrolling never waits on it. The first tick is a
+	/// full 5 minutes out: launch already loaded fresh.
+	/// Background ticks are skipped, not queued — iOS
+	/// suspends the sleep anyway, and foregrounding has
+	/// its own stale refresh.
+	private func _refreshHeroSourcesLoop() async {
+		while !Task.isCancelled {
+			try? await Task.sleep(nanoseconds: 300_000_000_000)
+			guard !Task.isCancelled else { return }
+			guard UIApplication.shared.applicationState == .active
+			else { continue }
+			let changed = _heroRefreshSources()
+			guard !changed.isEmpty else { continue }
+			await _sourcesVM.reload(changed)
+		}
+	}
+
 	private func _rebuildSections() async {
 		let revision = _sourcesVM.revision &* 31
 			&+ SourceCollections.shared.hiddenApps.count
@@ -1782,6 +1847,12 @@ struct HomeView: View {
 				await _sourcesVM.loadOnLaunch(Array(_sources))
 			}
 			.task(id: _sourcesKey) { await _rebuildSections() }
+			// Hero apps refresh from their sources every
+			// 5 minutes (the apps themselves, not the hero
+			// page rotation): re-keyed by the hero-source
+			// selection + source set, so changing either
+			// restarts the clock with a fresh capture.
+			.task(id: _heroRefreshKey) { await _refreshHeroSourcesLoop() }
 			// Catalog publishes / completed loads bump the
 			// rebuild key without Home observing the model:
 			// isFinished flips and other publishes no longer
