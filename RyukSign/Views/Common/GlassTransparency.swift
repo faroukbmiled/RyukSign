@@ -9,9 +9,12 @@
 //  injected into the environment at the root
 //  (`wasmRootEnvironment`), and read by the shared glass
 //  helpers (`WasmGlassButton`, `ClearGlassCircle`) and by
-//  the native tab bar setup, so committing the slider
-//  restyles the tab bar, glass buttons and glass
-//  containers everywhere, with no per-screen wiring.
+//  the native tab bar setup. Dragging publishes a quantized
+//  draft (see `quantized(_:)`) that the root environment and
+//  the tab bar setup follow live, so the tab bar, glass
+//  buttons and glass containers everywhere track the thumb
+//  — not only the preview, and not only after commit —
+//  with no per-screen wiring.
 //
 
 import SwiftUI
@@ -28,6 +31,17 @@ enum GlassTransparency {
 
 	static func clamp(_ value: Double) -> Double {
 		min(max(value, 0), 1)
+	}
+
+	/// Live-drag granularity: 2% steps. The draft feeds the
+	/// root environment, so every step re-renders the glass
+	/// surfaces under it; posting the raw slider value did
+	/// that per touch tick and hung. 50 steps across the
+	/// whole travel still reads continuous (the preview and
+	/// the % label keep the exact value), and the committed
+	/// value is always stored exact, never quantized.
+	static func quantized(_ value: Double) -> Double {
+		(clamp(value) * 50).rounded() / 50
 	}
 
 	/// For UIKit surfaces (the native tab bar) that read the
@@ -93,11 +107,13 @@ enum GlassTransparency {
 		return atDefault + (0.92 - atDefault) * pow(t, 1.2)
 	}
 
-	/// Posted by the slider on every drag tick with the
-	/// draft clarity as an NSNumber, so the native tab
-	/// bar restyles live under the thumb (Chroma-style
-	/// control) without writing AppStorage per tick,
-	/// which invalidated the whole tree and hung.
+	/// Posted by the slider whenever the quantized draft
+	/// crosses a step (and once exact on commit/reset),
+	/// with the draft clarity as an NSNumber, so the root
+	/// environment and the native tab bar restyle live
+	/// under the thumb (Chroma-style control) without
+	/// writing AppStorage per tick, which invalidated the
+	/// whole tree and hung.
 	static let draftNotification = Notification.Name("wasm.glassClarityDraft")
 
 	/// Material for the pre-iOS 26 fallback, and for how
@@ -136,15 +152,62 @@ extension EnvironmentValues {
 	}
 }
 
-/// Reads the stored clarity once at the root and publishes
-/// it through the environment; every glass helper below
-/// updates live when the slider moves.
+/// Reads the stored clarity at the root and publishes it
+/// through the environment. While the slider drags, the
+/// quantized draft overrides the stored value here, so
+/// every glass helper below this root (buttons, circles,
+/// containers — in the Settings sheet and on the tabs
+/// behind it alike) tracks the thumb live instead of
+/// waiting for commit. The draft only ever changes in
+/// `quantized(_:)` steps and only when the step actually
+/// changes, so a full sweep re-renders at most 50 times,
+/// never per touch tick.
 struct GlassClarityEnvironment: ViewModifier {
 	@AppStorage(GlassTransparency.key)
 	private var _clarity = GlassTransparency.defaultClarity
+	/// In-flight quantized draft; nil when not dragging.
+	@State private var _draft: Double?
+
+	private var _effective: Double {
+		// Once the commit lands the stored value equals
+		// (or passes) the last draft step and takes over
+		// again, exact — a leftover draft can never pin
+		// the environment to a quantized value.
+		if let _draft, abs(_draft - _clarity) > 0.0001 {
+			return _draft
+		}
+		return _clarity
+	}
 
 	func body(content: Content) -> some View {
-		content.environment(\.glassClarity, _clarity)
+		content
+			.environment(\.glassClarity, _effective)
+			// The glass sits exactly where the thumb is:
+			// no implicit animation chasing the draft or
+			// the commit across the whole subtree.
+			.animation(nil, value: _effective)
+			.onReceive(
+				NotificationCenter.default.publisher(
+					for: GlassTransparency.draftNotification)
+			) { note in
+				guard let value = (note.object as? NSNumber)?.doubleValue
+				else { return }
+				// The commit/reset post carries the exact
+				// stored value: land on stored truth, never
+				// re-pin the environment to its quantized
+				// step (up to 1% off, stuck until next drag).
+				if abs(value - _clarity) <= 0.0001 {
+					_draft = nil
+					return
+				}
+				let step = GlassTransparency.quantized(value)
+				if step != _draft { _draft = step }
+			}
+			.onChange(of: _clarity) { _ in
+				// Commit/reset landed: drop the draft so
+				// the next drag starts from stored truth.
+				_draft = nil
+			}
 	}
 }
 
@@ -159,13 +222,12 @@ extension View {
 /// circle + glass pill over colour, so the transparency
 /// change is visible before leaving Settings).
 ///
-/// Light by design: dragging only moves a local `@State`
-/// draft, which the preview reads directly, so the preview
-/// tracks the thumb instantly while nothing else in the app
-/// is touched. The stored value (and with it the root
-/// `glassClarity` environment every glass helper reads, and
-/// the UserDefaults change the native tab bar restyles on)
-/// is written once, when the finger lifts — writing
+/// Light by design: dragging moves a local `@State` draft,
+/// which the preview reads directly (exact, tracks the
+/// thumb instantly), and publishes the draft in quantized
+/// steps for the root environment + native tab bar, so the
+/// real glass everywhere tracks the thumb too. The stored
+/// value is written once, when the finger lifts — writing
 /// `@AppStorage` on every tick invalidated the whole view
 /// tree and restyled the native bar per tick, which is
 /// what made this slider feel heavy.
@@ -175,6 +237,10 @@ struct GlassTransparencySlider: View {
 
 	/// In-flight drag value; nil when not dragging.
 	@State private var _draft: Double?
+	/// Last quantized step published to the environment /
+	/// tab bar, so a drag posts at most 50 times per sweep
+	/// instead of once per touch tick.
+	@State private var _lastPostedStep: Double?
 
 	private var _clarity: Double { _draft ?? _stored }
 
@@ -184,12 +250,16 @@ struct GlassTransparencySlider: View {
 			set: {
 				let value = GlassTransparency.clamp($0)
 				_draft = value
-				// Live tab bar only: a plain notification the
-				// bar's setup view listens for. No AppStorage
-				// write per tick, so no tree invalidation.
+				// Live environment + tab bar: a plain
+				// notification, quantized to 2% steps. No
+				// AppStorage write per tick, so the tree
+				// re-renders per step, never per tick.
+				let step = GlassTransparency.quantized(value)
+				guard step != _lastPostedStep else { return }
+				_lastPostedStep = step
 				NotificationCenter.default.post(
 					name: GlassTransparency.draftNotification,
-					object: NSNumber(value: value)
+					object: NSNumber(value: step)
 				)
 			}
 		)
@@ -197,10 +267,20 @@ struct GlassTransparencySlider: View {
 
 	private func _commit() {
 		guard let draft = _draft else { return }
-		_draft = nil
+		// Stored first, then clear the draft: clearing
+		// first flashed the old stored clarity for a
+		// frame in the preview and every glass surface.
 		if abs(draft - _stored) > 0.0001 {
 			_stored = draft
 		}
+		_draft = nil
+		_lastPostedStep = nil
+		// Exact landing for the tab bar: the last drag
+		// post was a quantized step up to 1% off.
+		NotificationCenter.default.post(
+			name: GlassTransparency.draftNotification,
+			object: NSNumber(value: draft)
+		)
 	}
 
 	var body: some View {
@@ -216,6 +296,12 @@ struct GlassTransparencySlider: View {
 						// whole tree on every animation frame.
 						_draft = nil
 						_stored = GlassTransparency.defaultClarity
+						// Restyle the native bar now too: the
+						// draft path is what it listens to
+						// live, and reset bypassed it.
+						NotificationCenter.default.post(
+							name: GlassTransparency.draftNotification,
+							object: NSNumber(value: GlassTransparency.defaultClarity))
 					} label: {
 						Image(systemName: "arrow.counterclockwise")
 							.accessibilityLabel(String.localized("Reset"))
@@ -248,6 +334,18 @@ struct GlassTransparencySlider: View {
 		// Leaving the page mid-drag still lands the value
 		// the preview was showing.
 		.onDisappear { _commit() }
+		// VoiceOver/keyboard adjustment sets the binding
+		// without onEditingChanged ever ending, so the
+		// value never committed. A settled draft (no
+		// change for a beat, finger already up or no
+		// finger at all) commits itself; a live drag
+		// keeps moving the draft and restarts the wait.
+		.task(id: _draft) {
+			guard _draft != nil else { return }
+			try? await Task.sleep(nanoseconds: 600_000_000)
+			guard !Task.isCancelled else { return }
+			_commit()
+		}
 	}
 
 	/// The preview reads the local draft value directly and
@@ -262,7 +360,6 @@ struct GlassTransparencySlider: View {
 	/// animation on the value: the preview must sit exactly
 	/// where the thumb is, every tick.
 	private func _preview(clarity: Double) -> some View {
-		let tint = Color(.systemBackground).opacity(GlassTransparency.surfaceFrost(clarity))
 		return ZStack {
 			LinearGradient(
 				colors: [.teal, .blue, .purple, .pink],
@@ -279,36 +376,34 @@ struct GlassTransparencySlider: View {
 				}
 				.padding(.horizontal, 8)
 				.frame(height: 52)
-				.background(
-					RoundedRectangle(cornerRadius: 26, style: .continuous)
-						.fill(tint)
-				)
+				// No extra tint fill: the glass helpers
+				// already lay surfaceFrost under the
+				// glass, so painting it here too made
+				// the preview twice as frosted as the
+				// real bar at every slider position.
 				.wasmGlassSurface(corner: 26)
 
 				Image(systemName: "magnifyingglass")
 					.font(.wasm(size: 17, weight: .semibold))
 					.frame(width: 52, height: 52)
-					.background(Circle().fill(tint))
 					.modifier(ClearGlassCircle(interactive: false))
 
 				Text(verbatim: .localized("GET"))
 					.font(.wasm(.headline).bold())
 					.padding(.horizontal, 14)
 					.frame(height: 38)
-					.background(
-						RoundedRectangle(cornerRadius: 19, style: .continuous)
-							.fill(tint)
-					)
 					.wasmGlassButton(corner: 19)
 			}
 			.padding(.horizontal, 12)
 		}
 		.frame(height: 84)
 		.clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-		// Local value, scoped to the preview subtree only:
-		// dragging restyles these three shapes and nothing
-		// else in the app until the value is committed.
+		// Exact local value for the preview subtree: the
+		// rest of the app follows the same drag through
+		// the quantized draft environment, a step behind
+		// at most, so preview and real glass agree.
 		.environment(\.glassClarity, clarity)
+		.animation(nil, value: clarity)
 		.accessibilityHidden(true)
 	}
 }
