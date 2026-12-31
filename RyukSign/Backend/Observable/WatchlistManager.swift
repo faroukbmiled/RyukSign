@@ -121,12 +121,16 @@ final class WatchlistManager: ObservableObject {
 	/// posts a notification for each newer version. Safe to call often:
 	/// baselines only advance after a notification is posted, so repeat
 	/// calls never re-notify the same version.
-	func checkNow() async {
-		guard !_isChecking, !entries.isEmpty, UpdateNotifications.isEnabled else { return }
+	/// Returns overflow past the individual cap. Callers running a
+	/// combined check pass postSummary: false and fold the count
+	/// into their single summary instead of a second banner.
+	@discardableResult
+	func checkNow(postSummary: Bool = true) async -> Int {
+		guard !_isChecking, !entries.isEmpty, UpdateNotifications.isEnabled else { return 0 }
 		_isChecking = true
 		defer { _isChecking = false }
 
-		guard await UpdateNotifications.ensureAuthorization() else { return }
+		guard await UpdateNotifications.ensureAuthorization() else { return 0 }
 
 		// Snapshot (source identifier, catalog) pairs on the main actor;
 		// ASRepository values are Sendable, AltSource objects are not read
@@ -135,7 +139,7 @@ final class WatchlistManager: ObservableObject {
 			SourcesViewModel.shared.sources.map { alt, repo in
 				(alt.identifier, alt.name ?? repo.name, repo)
 			}
-		guard !catalogs.isEmpty else { return }
+		guard !catalogs.isEmpty else { return 0 }
 
 		var posted = 0
 		var overflow = 0
@@ -178,17 +182,19 @@ final class WatchlistManager: ObservableObject {
 			}
 		}
 
-		if overflow > 0 {
+		if overflow > 0, postSummary {
 			let content = UNMutableNotificationContent()
 			content.title = "WasmSign"
 			content.body = "\(overflow) more updates available"
 			content.sound = .default
+			content.badge = NSNumber(value: GeneralUpdatesModel.shared.badgeCount)
 			NotificationRouter.configure(content, kind: .watchlist, route: .updates)
 			Task { try? await UNUserNotificationCenter.current().add(
-				UNNotificationRequest(identifier: "watchlist.summary", content: content, trigger: nil)) }
+				UNNotificationRequest(identifier: "update.summary", content: content, trigger: nil)) }
 		}
 
 		if changed { _save() }
+		return overflow
 	}
 
 	private func _newestMatch(
@@ -228,6 +234,7 @@ final class WatchlistManager: ObservableObject {
 		content.title = entry.name
 		content.body = "Update \(version) available"
 		content.sound = .default
+		content.badge = NSNumber(value: GeneralUpdatesModel.shared.badgeCount)
 		NotificationRouter.configure(content, kind: .watchlist, route: .app(appID: appID, appName: entry.name, sourceID: sourceID))
 		Task {
 			let decorated = await NotificationAppIcon.decorate(
@@ -235,7 +242,7 @@ final class WatchlistManager: ObservableObject {
 				bundleID: entry.bundleID, iconURL: iconURL)
 			try? await UNUserNotificationCenter.current().add(
 				UNNotificationRequest(
-					identifier: "watchlist.\(entry.id).\(version)",
+					identifier: UpdateNotifications.appVersionNotificationID(bundleID: entry.bundleID, version: version, fallbackName: entry.name),
 					content: decorated,
 					trigger: nil
 				))
