@@ -82,24 +82,19 @@ struct RyukSignApp: App {
         }
         // Self-heal a dangling alternate icon: iOS keeps the chosen
         // alternate across updates, and if an older signing wiped
-        // its files/declaration the system shows the blank grid in
-        // notifications. Reset only when broken (or "WasmTeal",
-        // which is the primary teal icon now) — valid choices stay.
+        // its declaration the system shows the blank grid in
+        // notifications. Reset ONLY "WasmTeal" (the primary teal
+        // icon now, so no alternate row matches it) or a name this
+        // bundle declares in neither icon section. A declared
+        // icon stays even if this build's hardcoded lists predate
+        // it or it ships no loose PNG (Assets.car rendition only)
+        // — resetting those was wiping valid newer choices.
         if let alternate = UIApplication.shared.alternateIconName {
-            let known: Set<String> = [
-                "WasmDark", "WasmPeach", "WasmPastel", "WasmMint",
-                "WasmAurora", "WasmSunset", "WasmOcean", "WasmRose", "WasmBubble", "WasmAquaLight", "WasmAquaDark",
-                "WasmGlowDark", "WasmGlassLight", "WasmWaveLight",
-                "RyukSign", "RyukSignWhite", "RyukSignBlack", "RyukSignV2",
-                "RyukSignClassic", "RyukSignOG", "Feather", "Wing",
-                "Donor", "V0", "V1", "V1Mac", "V2Mac"
-            ]
-            let fileExists = ["@3x.png", "@2x.png", ".png"].contains {
-                FileManager.default.fileExists(
-                    atPath: Bundle.main.bundleURL.appendingPathComponent(alternate + $0).path
-                )
+            let declared = ["CFBundleIcons", "CFBundleIcons~ipad"].contains { key in
+                ((Bundle.main.infoDictionary?[key] as? [String: Any])?["CFBundleAlternateIcons"]
+                    as? [String: Any])?[alternate] != nil
             }
-            if alternate == "WasmTeal" || !known.contains(alternate) || !fileExists {
+            if alternate == "WasmTeal" || !declared {
                 UIApplication.shared.setAlternateIconName(nil) { _ in }
             }
         }
@@ -325,17 +320,15 @@ struct RyukSignApp: App {
             // is one continuous motion, never a jump.
             .overlay {
                 if _splashVisible {
-                    WasmSplashView()
-                        .transition(.opacity.combined(with: .scale(scale: 1.06)))
-                        .zIndex(10)
-                }
-            }
-            .task {
-                let reduce = UIAccessibility.isReduceMotionEnabled
-                try? await Task.sleep(nanoseconds: reduce ? 450_000_000 : 1_100_000_000)
-                withAnimation(reduce ? .easeOut(duration: 0.25)
-                                     : .spring(response: 0.55, dampingFraction: 0.92)) {
-                    _splashVisible = false
+                    WasmSplashView {
+                        let reduce = UIAccessibility.isReduceMotionEnabled
+                        withAnimation(reduce ? .easeOut(duration: 0.25)
+                                             : .easeInOut(duration: 0.35)) {
+                            _splashVisible = false
+                        }
+                    }
+                    .transition(.opacity.combined(with: .scale(scale: 1.04)))
+                    .zIndex(10)
                 }
             }
         }
@@ -976,9 +969,15 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
 /// opacity), so launch -> splash never jumps backwards;
 /// then the caustic glow blooms, motes fade in, a shine
 /// sweeps the glass and the mark settles with a slight
-/// scale. Transform and opacity only, ~1.1s, smooth and
-/// light. Reduce Motion: static mark.
+/// scale. Transform and opacity only. The countdown starts
+/// in `onAppear`, after the splash is actually on screen,
+/// so launch work cannot eat the animation: entrance and
+/// shine finish, the finished mark holds briefly, then it
+/// fades out — ~2.2s visible in total, while Home keeps
+/// loading behind it (hit testing is off, nothing blocks).
+/// Reduce Motion: static mark, short hold.
 struct WasmSplashView: View {
+    var onFinished: () -> Void = {}
     @Environment(\.accessibilityReduceMotion) private var _reduceMotion
     @State private var _in = false
     @State private var _shine = false
@@ -1041,8 +1040,15 @@ struct WasmSplashView: View {
                 _in = true
                 _shine = true
             } else {
-                withAnimation(.easeOut(duration: 0.75)) { _in = true }
-                withAnimation(.easeInOut(duration: 0.55).delay(0.32)) { _shine = true }
+                // Full entrance: glow/motes/settle over ~1.05s,
+                // shine sweep 0.55s -> 1.30s, then a calm hold
+                // on the finished mark before the 0.35s fade.
+                withAnimation(.easeOut(duration: 1.05)) { _in = true }
+                withAnimation(.easeInOut(duration: 0.75).delay(0.55)) { _shine = true }
+            }
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: _reduceMotion ? 450_000_000 : 1_850_000_000)
+                onFinished()
             }
         }
     }
