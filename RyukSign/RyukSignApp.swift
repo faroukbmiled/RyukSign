@@ -713,12 +713,33 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
 	@available(iOS 19.0, *)
 	private func _handleContinuedProcessing(task: BGContinuedProcessingTask) {
         // Runs in background; DownloadManager already handles Live Activity updates.
+        // Expiration and the polling loop race each other, and
+        // downloads is mutated on the main queue: guard the
+        // flags with a lock, snapshot on main, and complete
+        // the task exactly once (a second setTaskCompleted
+        // is misuse the system can trap on).
+        let lock = NSLock()
         var wasExpired = false
+        var completed = false
+        func complete(_ success: Bool) {
+            lock.lock()
+            let first = !completed
+            completed = true
+            lock.unlock()
+            if first { task.setTaskCompleted(success: success) }
+        }
+        func expired() -> Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return wasExpired
+        }
 
         task.expirationHandler = {
+            lock.lock()
             wasExpired = true
+            lock.unlock()
             // Don't pause — let DownloadManager handle continuation.
-            task.setTaskCompleted(success: false)
+            complete(false)
         }
 
         // Progress tracking is required by the system.
@@ -726,33 +747,49 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
         progress.totalUnitCount = 100
 
         DispatchQueue.global(qos: .userInitiated).async {
-            while !wasExpired && !DownloadManager.shared.downloads.isEmpty {
-                let activeDownloads = DownloadManager.shared.downloads.filter {
-                    $0.isActive || ($0.progress > 0 && $0.progress < 1.0 && !$0.isPaused)
+            while !expired() {
+                // (hasDownloads, average active progress)
+                let snapshot: (Bool, Double?) = DispatchQueue.main.sync {
+                    let downloads = DownloadManager.shared.downloads
+                    let active = downloads.filter {
+                        $0.isActive || ($0.progress > 0 && $0.progress < 1.0 && !$0.isPaused)
+                    }
+                    return (!downloads.isEmpty,
+                            active.isEmpty ? nil : active.reduce(0.0) { $0 + $1.progress } / Double(active.count))
                 }
-
-                if activeDownloads.isEmpty {
+                guard snapshot.0, let average = snapshot.1 else {
                     progress.completedUnitCount = 100
                     break
                 }
-
-                let totalProgress = activeDownloads.reduce(0.0) { $0 + $1.progress }
-                let averageProgress = activeDownloads.isEmpty ? 1.0 : totalProgress / Double(activeDownloads.count)
-                progress.completedUnitCount = Int64(averageProgress * 100)
-
+                progress.completedUnitCount = Int64(average * 100)
                 Thread.sleep(forTimeInterval: 2.0)
             }
 
-            task.setTaskCompleted(success: !wasExpired && DownloadManager.shared.downloads.isEmpty)
+            let drained = DispatchQueue.main.sync { DownloadManager.shared.downloads.isEmpty }
+            complete(!expired() && drained)
         }
     }
 	#endif
 
 	// iOS 17 and below.
 	private func _handleBackgroundDownload(task: BGProcessingTask) {
+        // Same race as above: expiration (arbitrary queue)
+        // vs the polling loop, and downloads lives on main.
+        let lock = NSLock()
+        var completed = false
+        func complete(_ success: Bool) {
+            lock.lock()
+            let first = !completed
+            completed = true
+            lock.unlock()
+            if first { task.setTaskCompleted(success: success) }
+        }
+
         task.expirationHandler = {
-            DownloadManager.shared.pauseAllDownloads(byUser: false)
-            task.setTaskCompleted(success: false)
+            DispatchQueue.main.async {
+                DownloadManager.shared.pauseAllDownloads(byUser: false)
+                complete(false)
+            }
         }
 
         DownloadManager.shared.resumeAllDownloads(byUser: false)
@@ -761,13 +798,13 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
         let startTime = Date()
 
         DispatchQueue.global().async {
-            while !DownloadManager.shared.downloads.isEmpty {
+            while DispatchQueue.main.sync(execute: { !DownloadManager.shared.downloads.isEmpty }) {
                 if Date().timeIntervalSince(startTime) > timeout {
                     break
                 }
                 Thread.sleep(forTimeInterval: 5.0)
             }
-            task.setTaskCompleted(success: true)
+            complete(true)
         }
     }
 	
@@ -902,7 +939,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
 			// original beside the processed image, so every
 			// other size is reprocessed from disk offline.
 			$0.dataCachePolicy = .storeAll
-			$0.isStoringPreviewsInMemoryCache = true
+			$0.isStoringPreviewsInMemoryCache = false
 		}
 		
 		ImagePipeline.shared = pipeline
