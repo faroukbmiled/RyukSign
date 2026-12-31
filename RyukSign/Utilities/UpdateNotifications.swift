@@ -442,8 +442,8 @@ enum NotificationAppIcon {
 		// before iOS copied it.
 		let file = FileManager.default.temporaryDirectory
 			.appendingPathComponent("notif-icon-\(UUID().uuidString).png")
-		let data = png
-		if (try? data.write(to: file)) != nil,
+		let pngData = png
+		if (try? pngData.write(to: file)) != nil,
 		   let attachment = try? UNNotificationAttachment(
 			identifier: "app-icon", url: file) {
 			content.attachments = [attachment]
