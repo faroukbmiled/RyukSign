@@ -2255,7 +2255,9 @@ struct HomeView: View {
 	/// under the plain header. The row is never pushed
 	/// to the top of the page.
 	private var _filterChipsTopPadding: CGFloat {
-		if _showsHero { return _isLandscape ? 4 : 6 }
+		// Portrait hero: row + hero sit a little lower
+		// (8pt) under the greeting, by request.
+		if _showsHero { return _isLandscape ? 4 : 14 }
 		return _isLandscape ? 10 : 8
 	}
 
