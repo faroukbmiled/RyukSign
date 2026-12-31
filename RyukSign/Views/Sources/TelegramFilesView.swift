@@ -380,7 +380,7 @@ struct ChannelAvatar: View {
 	var size: CGFloat = 56
 	var body: some View {
 		Group {
-			if let path = chat.photoPath, let image = UIImage(contentsOfFile: path) {
+			if let path = chat.photoPath, let image = LocalImageCache.image(atPath: path) {
 				Image(uiImage: image).resizable().scaledToFill()
 			} else {
 				ZStack {

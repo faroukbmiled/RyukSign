@@ -48,6 +48,10 @@ $(SCHEMES):
 	done
 	@echo "Bundled dylibs verified in bundle root and Frameworks/"
 	python3 scripts/verify-bundled-dylibs.py "$(STAGE)/Payload/$@.app"
+	# Arcade Games icon is bundled artwork, never a remote URL.
+	@test -s "$(STAGE)/Payload/$@.app/ArcadeGames.png" \
+	    || { echo "error: ArcadeGames.png missing from bundle root" >&2; exit 1; }
+	@echo "Arcade Games icon verified in bundle"
 
 	chmod -R 0755 "$(STAGE)/Payload/$@.app"
 	codesign --force --sign - --timestamp=none "$(STAGE)/Payload/$@.app"
@@ -62,7 +66,8 @@ $(SCHEMES):
 	    "Payload/$@.app/FilePickerFix.dylib" \
 	    "Payload/$@.app/Frameworks/FilePickerFix.dylib" \
 	    "Payload/$@.app/SandboxEscapeBlock.dylib" \
-	    "Payload/$@.app/Frameworks/SandboxEscapeBlock.dylib"; do \
+	    "Payload/$@.app/Frameworks/SandboxEscapeBlock.dylib" \
+	    "Payload/$@.app/ArcadeGames.png"; do \
 	    unzip -l "packages/WasmSign.ipa" "$$entry" >/dev/null 2>&1 \
 	        || { echo "error: $$entry missing from packages/WasmSign.ipa" >&2; exit 1; }; \
 	done

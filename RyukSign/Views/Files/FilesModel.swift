@@ -261,7 +261,21 @@ final class FilesModel: ObservableObject {
 			try Task.checkCancellation()
 			busy = FileBusy(message: message)
 		}
+		// ZipWriter reports every 64KB chunk; a MainActor
+		// task + @Published mutation per chunk flooded main
+		// on large archives. Half-percent steps suffice.
+		final class Step: @unchecked Sendable {
+			let lock = NSLock()
+			var last = -1
+		}
+		let step = Step()
 		let progress: (Double) -> Void = { value in
+			let bucket = min(200, Int(value * 200))
+			step.lock.lock()
+			let passes = value >= 1 || bucket != step.last
+			if passes { step.last = bucket }
+			step.lock.unlock()
+			guard passes else { return }
 			Task { @MainActor in self.busy?.progress = value }
 		}
 		Task {

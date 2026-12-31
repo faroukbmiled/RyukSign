@@ -69,6 +69,13 @@ class DownloadManager: NSObject, ObservableObject {
 	var lastUpdateTime: Date = Date()
 	/// Last manager-wide publish per external (Telegram) download.
 	private var _lastExternalPublish: [String: Date] = [:]
+	/// Last progress step enqueued per external download, so
+	/// per-chunk reports are dropped before they reach the
+	/// main queue instead of after. Guarded by its lock:
+	/// callers report from TDLib/URLSession delegate queues.
+	private let _externalProgressLock = NSLock()
+	private var _externalProgressStep: [String: Int] = [:]
+	private var _externalProgressAt: [String: Date] = [:]
 	var updateThrottle: TimeInterval = 2.0
 
 	/// Makes the next Live Activity / progress notification skip the update throttle.
@@ -79,6 +86,13 @@ class DownloadManager: NSObject, ObservableObject {
 	var isCreatingLiveActivity = false
 
 	private var speedTracker = DownloadSpeedTracker()
+	/// Downloads created but not yet appended (the append
+	/// hops to main): a fast double-tap on GET used to
+	/// pass the existing-download check twice and start
+	/// two downloads of the same URL. Guarded by lock —
+	/// startDownload is not main-actor isolated.
+	private var _startingDownloads: [URL: Download] = [:]
+	private let _startingLock = NSLock()
 
 	var completedDownloadNames: [String] = []
 	var isActivityShowingCompletion = false
@@ -535,6 +549,12 @@ class DownloadManager: NSObject, ObservableObject {
             resumeDownload(existingDownload)
             return existingDownload
         }
+        _startingLock.lock()
+        if let starting = _startingDownloads[url] {
+            _startingLock.unlock()
+            return starting
+        }
+        _startingLock.unlock()
 
         let download = Download(id: id, url: url, appName: appName, appDescription: appDescription)
         download.origin = origin
@@ -559,10 +579,18 @@ class DownloadManager: NSObject, ObservableObject {
 		let task = resumeData.map(session.downloadTask(withResumeData:)) ?? session.downloadTask(with: request)
 		download.task = task
 		task.priority = 1.0
+		_startingLock.lock()
+		_startingDownloads[url] = download
+		_startingLock.unlock()
 
 		DispatchQueue.main.async {
 			self.objectWillChange.send()
-			self.downloads.append(download)
+			if !self.downloads.contains(where: { $0 === download }) {
+				self.downloads.append(download)
+			}
+			self._startingLock.lock()
+			self._startingDownloads.removeValue(forKey: url)
+			self._startingLock.unlock()
 			// Delegate needs it registered before finishing.
 			task.resume()
 
@@ -654,6 +682,27 @@ class DownloadManager: NSObject, ObservableObject {
 	}
 
 	func updateExternalProgress(_ download: Download, bytesDownloaded: Int64, totalBytes: Int64) {
+		// Drop per-chunk reports here, on the caller's queue:
+		// enqueueing every chunk on main (even with the
+		// publish throttle below) kept the main queue busy
+		// for the whole transfer. Half-percent steps match
+		// the native didWriteData gate; unknown totals fall
+		// back to a 0.2s cadence. Completion always passes.
+		let step = totalBytes > 0
+			? min(200, Int(Double(bytesDownloaded) / Double(totalBytes) * 200))
+			: -1
+		_externalProgressLock.lock()
+		let now = Date()
+		let passes = step >= 200
+			|| (step >= 0 && _externalProgressStep[download.id] != step)
+			|| (step < 0 && now.timeIntervalSince(_externalProgressAt[download.id] ?? .distantPast) >= 0.2)
+		if passes {
+			_externalProgressStep[download.id] = step
+			_externalProgressAt[download.id] = now
+		}
+		_externalProgressLock.unlock()
+		guard passes else { return }
+
 		DispatchQueue.main.async {
 			download.bytesDownloaded = bytesDownloaded
 			if totalBytes > 0 { download.totalBytes = totalBytes }
@@ -828,7 +877,39 @@ class DownloadManager: NSObject, ObservableObject {
 	}
 	
 	func download(for update: AppUpdate) -> Download? {
-		update.candidates.lazy.compactMap { self.getDownload(by: $0.app.currentUniqueId) }.first
+		download(for: update, in: downloads)
+	}
+
+	/// Same match against a supplied list. `$downloads`
+	/// publishes in willSet, before `downloads` itself
+	/// changes, so a subscriber that re-reads the manager
+	/// sees the OLD list and misses the download that
+	/// just started; it must match against the published
+	/// value instead (Home GET pills never flipped to
+	/// progress for exactly this reason).
+	func download(for update: AppUpdate, in list: [Download]) -> Download? {
+		update.candidates.lazy.compactMap { self.download(for: $0.app, in: list) }.first
+	}
+
+	/// Match a download to a source app copy. Exact id
+	/// alone missed most Home pills: `currentUniqueId`
+	/// embeds a per-decode UUID for versions[] apps (no
+	/// legacy downloadURL), so any re-decoded catalog /
+	/// snapshot copy of the same app never equalled the
+	/// id the download was started with, and GET never
+	/// turned into progress. The download URL and the
+	/// origin bundle ID are stable across decodes.
+	func download(for app: ASRepository.App) -> Download? {
+		download(for: app, in: downloads)
+	}
+
+	func download(for app: ASRepository.App, in list: [Download]) -> Download? {
+		if let exact = list.first(where: { $0.id == app.currentUniqueId }) { return exact }
+		let url = app.currentDownloadUrl
+		return list.first {
+			(url != nil && $0.url == url)
+				|| (app.id != nil && $0.origin?.appID == app.id)
+		}
 	}
 
 	func getDownloadIndex(by id: String) -> Int? {

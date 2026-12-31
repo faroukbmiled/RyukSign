@@ -150,6 +150,9 @@ final class WidgetManager {
 	private func _icon(at url: URL?) async -> Data? {
 		guard let url else { return nil }
 		if let icon = _icons[url.absoluteString] { return icon }
+		// Session-lifetime cache: cap it instead of holding
+		// every icon ever shown until the app is killed.
+		if _icons.count >= 96 { _icons.removeAll() }
 		let image = url.isFileURL ? UIImage(contentsOfFile: url.path) : try? await ImagePipeline.shared.image(for: url)
 		let icon = image.map(Self._thumbnail)
 		_icons[url.absoluteString] = icon
@@ -166,6 +169,7 @@ final class WidgetManager {
 
 	private func _icon(for update: AppUpdate) async -> Data? {
 		if let icon = _icons[update.libraryUUID] { return icon }
+		if _icons.count >= 96 { _icons.removeAll() }
 		guard
 			let app = AppUpdateChecker.shared.libraryApp(for: update),
 			let directory = Storage.shared.getAppDirectory(for: app)

@@ -933,27 +933,19 @@ struct TweakStoreView: View {
 
 /// Tweak of the Day shelf (Mustafa, 2026-12-31):
 /// several cards side by side in a horizontal lazy
-/// shelf, rotating continuously through a pool drawn
-/// round-robin from ALL jailbreak sources. No-hang
-/// rules: fixed card size, LazyHStack (only visible
-/// cards build), cached downsampled icons, flat
-/// gradients (no live blur), rotation state lives in
-/// this child only so the store list never re-renders,
-/// and rotation pauses under Reduce Motion.
+/// shelf drawn round-robin from ALL jailbreak
+/// sources. Manual swipe only — the cards never
+/// change by themselves: no timer, no auto-rotation,
+/// no offset state. The whole pool (capped at 24)
+/// is swipeable. No-hang rules: fixed card size,
+/// LazyHStack (only visible cards build), cached
+/// downsampled icons, flat gradients (no live blur).
 private struct _TweakOfDayShelf: View, Equatable {
 	let pool: [StorePackage]
 	let onTap: (StorePackage) -> Void
-	@State private var _offset = 0
-	@Environment(\.accessibilityReduceMotion) private var _reduceMotion
 
 	static func == (lhs: _TweakOfDayShelf, rhs: _TweakOfDayShelf) -> Bool {
 		lhs.pool.map(\.id) == rhs.pool.map(\.id)
-	}
-
-	private var _visible: [StorePackage] {
-		guard !pool.isEmpty else { return [] }
-		let start = _offset % pool.count
-		return Array((pool[start...] + pool[..<start]).prefix(12))
 	}
 
 	var body: some View {
@@ -963,7 +955,7 @@ private struct _TweakOfDayShelf: View, Equatable {
 				.foregroundStyle(.secondary)
 			ScrollView(.horizontal, showsIndicators: false) {
 				LazyHStack(spacing: 12) {
-					ForEach(Array(_visible.enumerated()), id: \.element.id) { index, package in
+					ForEach(Array(pool.enumerated()), id: \.element.id) { index, package in
 						_card(package, index: index)
 					}
 				}
@@ -971,16 +963,6 @@ private struct _TweakOfDayShelf: View, Equatable {
 			}
 			// Bleed to the page edges like Home shelves.
 			.padding(.horizontal, -16)
-		}
-		.task(id: pool.count) {
-			guard pool.count > 3, !_reduceMotion else { return }
-			while !Task.isCancelled {
-				try? await Task.sleep(nanoseconds: 5_000_000_000)
-				guard !Task.isCancelled, UIApplication.shared.applicationState == .active else { continue }
-				withAnimation(.spring(response: 0.55, dampingFraction: 0.88)) {
-					_offset += 1
-				}
-			}
 		}
 	}
 

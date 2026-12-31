@@ -391,6 +391,10 @@ enum WasmBackgroundStore {
 			  data.count <= 25 * 1024 * 1024,
 			  let image = UIImage(data: data)
 		else { return false }
-		return await MainActor.run { save(image, sourceURL: trimmed) }
+		// save() renders/encodes/writes; none of it needs
+		// the main actor, and a 25MB image froze the UI.
+		return await Task.detached(priority: .userInitiated) {
+			save(image, sourceURL: trimmed)
+		}.value
 	}
 }

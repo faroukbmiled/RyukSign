@@ -264,7 +264,12 @@ struct AppearanceView: View {
 					// moment the photo is chosen; the save then
 					// bumps the revision for Home + this row.
 					_bgPreview = image
-					if !WasmBackgroundStore.save(image) {
+					// Render + JPEG-encode + write off main:
+					// a full-size photo froze Settings here.
+					let saved = await Task.detached(priority: .userInitiated) {
+						WasmBackgroundStore.save(image)
+					}.value
+					if !saved {
 						// Never leave an unsaved photo looking applied.
 						_bgPreview = WasmBackgroundStore.loadImage(
 							path: UserDefaults.standard.string(

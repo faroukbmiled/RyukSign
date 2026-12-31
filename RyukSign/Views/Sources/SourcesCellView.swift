@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UIKit
 import AltSourceKit
 import NimbleViews
 import NukeUI
@@ -124,11 +125,19 @@ extension SourcesCellView {
 		}
 	}
 
+	@ViewBuilder
 	private var _icon: some View {
-		LazyImage(url: source.iconURL) { state in
-			(state.image ?? Image("App_Unknown")).appIconStyle(size: 44)
+		if let iconURL = source.iconURL, iconURL.isFileURL,
+		   let bundled = UIImage(contentsOfFile: iconURL.path) {
+			// Bundled artwork (Arcade Games): local file,
+			// never the network.
+			Image(uiImage: bundled).appIconStyle(size: 44)
+		} else {
+			LazyImage(url: source.iconURL) { state in
+				(state.image ?? Image("App_Unknown")).appIconStyle(size: 44)
+			}
+			.processors([.resize(width: 132)])
 		}
-		.processors([.resize(width: 132)])
 	}
 
 	private func _favoriteAction() -> some View {

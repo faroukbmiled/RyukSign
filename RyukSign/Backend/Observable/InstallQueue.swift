@@ -117,6 +117,17 @@ final class InstallQueue: ObservableObject {
 		_abandon()
 	}
 
+	/// Re-run the current (failed) app from scratch.
+	func retry() {
+		guard installer?.viewModel.isFailed == true, current != nil else { return }
+		_failures.removeAll { $0.name == (installer?.app.name ?? String.localized("App")) }
+		installer?.stop()
+		installer = nil
+		isFinished = false
+		isSheetPresented = true
+		activate()
+	}
+
 	private func _handle(_ result: Result<AppInstaller.Outcome, Error>) {
 		switch result {
 		case .success(.cancelled):

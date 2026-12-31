@@ -14,18 +14,21 @@ private final class _AppLanguageBundleCache: @unchecked Sendable {
 	static let shared = _AppLanguageBundleCache()
 
 	private let _lock = NSLock()
-	private var _cached: (code: String, bundle: Bundle)?
+	// Per code, not a single slot: the English fallback
+	// alternates with the chosen language on missing keys,
+	// and a single slot rebuilt both bundles every call.
+	private var _cached: [String: Bundle] = [:]
 
 	func bundle(for code: String) -> Bundle {
 		_lock.lock()
 		defer { _lock.unlock() }
 
-		if let cached = _cached, cached.code == code {
-			return cached.bundle
+		if let cached = _cached[code] {
+			return cached
 		}
 		let bundle = Bundle.main.path(forResource: code, ofType: "lproj")
 			.flatMap(Bundle.init(path:)) ?? .main
-		_cached = (code, bundle)
+		_cached[code] = bundle
 		return bundle
 	}
 }
@@ -64,9 +67,11 @@ extension String {
 		let value = bundle.localizedString(forKey: name, value: nil, table: nil)
 		// A key missing from the chosen language falls back to English
 		// (the source language), never to a third language.
-		if value == name, bundle != .main, appLanguageCode != "en",
-		   let englishPath = Bundle.main.path(forResource: "en", ofType: "lproj"),
-		   let english = Bundle(path: englishPath) {
+		if value == name, bundle != .main, appLanguageCode != "en" {
+			// Cached like the chosen language: rebuilding the
+			// English bundle per missing key made lists with
+			// untranslated strings pay it on every render.
+			let english = _AppLanguageBundleCache.shared.bundle(for: "en")
 			let fallback = english.localizedString(forKey: name, value: nil, table: nil)
 			if fallback != name { return fallback }
 		}

@@ -51,19 +51,31 @@ struct FileTextEditorView: View {
 			}
 		}
 		.interactiveDismissDisabled(_isDirty)
-		.task { _load() }
+		.task { await _load() }
 	}
 
-	private func _load() {
-		do {
-			let data = try Data(contentsOf: url)
-			guard let text = String(data: data, encoding: .utf8) else {
-				_error = .localized("This file isn't UTF-8 text.")
-				return
+	// Read + decode off main: a multi-megabyte text file
+	// froze the sheet on open.
+	private func _load() async {
+		let url = url
+		let result = await Task.detached(priority: .userInitiated) { () -> Result<String, Error> in
+			do {
+				let data = try Data(contentsOf: url)
+				guard let text = String(data: data, encoding: .utf8) else {
+					return .failure(NSError(domain: "FileTextEditor", code: 1, userInfo: [
+						NSLocalizedDescriptionKey: String.localized("This file isn't UTF-8 text.")
+					]))
+				}
+				return .success(text)
+			} catch {
+				return .failure(error)
 			}
+		}.value
+		switch result {
+		case .success(let text):
 			_text = text
 			_original = text
-		} catch {
+		case .failure(let error):
 			_error = error.localizedDescription
 		}
 	}

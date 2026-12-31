@@ -81,7 +81,20 @@ extension DownloadManager: URLSessionDownloadDelegate {
 		let activeDownloads = self.downloads.filter { $0.progress > 0 && $0.progress < 1.0 && !$0.isPaused }
 		if !activeDownloads.isEmpty {
 			if self.isAppInBackground {
-				// Fresh runtime assertion per chunk keeps the download and Live Activity alive in the background.
+				// Throttled like the foreground path: a fresh
+				// background-task assertion + delayed end per
+				// chunk flooded the main queue (this delegate
+				// runs on it) for no benefit — the background
+				// session keeps downloading on its own, and
+				// updateLiveActivity already drops updates
+				// inside the throttle window. A missing Live
+				// Activity still starts immediately.
+				guard self.downloadActivity == nil
+					|| Date().timeIntervalSince(self.lastUpdateTime) >= self.updateThrottle
+				else { return }
+				// A start attempt that cannot create an activity
+				// (disabled/failed) must not re-arm every chunk.
+				if self.downloadActivity == nil { self.lastUpdateTime = Date() }
 				let taskID = UIApplication.shared.beginBackgroundTask {}
 
 				if self.downloadActivity != nil {

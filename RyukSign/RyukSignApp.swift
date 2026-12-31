@@ -327,7 +327,7 @@ struct RyukSignApp: App {
             }
             .task {
                 let reduce = UIAccessibility.isReduceMotionEnabled
-                try? await Task.sleep(nanoseconds: reduce ? 500_000_000 : 1_550_000_000)
+                try? await Task.sleep(nanoseconds: reduce ? 450_000_000 : 1_100_000_000)
                 withAnimation(reduce ? .easeOut(duration: 0.25)
                                      : .spring(response: 0.55, dampingFraction: 0.92)) {
                     _splashVisible = false
@@ -713,12 +713,33 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
 	@available(iOS 19.0, *)
 	private func _handleContinuedProcessing(task: BGContinuedProcessingTask) {
         // Runs in background; DownloadManager already handles Live Activity updates.
+        // Expiration and the polling loop race each other, and
+        // downloads is mutated on the main queue: guard the
+        // flags with a lock, snapshot on main, and complete
+        // the task exactly once (a second setTaskCompleted
+        // is misuse the system can trap on).
+        let lock = NSLock()
         var wasExpired = false
+        var completed = false
+        func complete(_ success: Bool) {
+            lock.lock()
+            let first = !completed
+            completed = true
+            lock.unlock()
+            if first { task.setTaskCompleted(success: success) }
+        }
+        func expired() -> Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return wasExpired
+        }
 
         task.expirationHandler = {
+            lock.lock()
             wasExpired = true
+            lock.unlock()
             // Don't pause — let DownloadManager handle continuation.
-            task.setTaskCompleted(success: false)
+            complete(false)
         }
 
         // Progress tracking is required by the system.
@@ -726,33 +747,49 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
         progress.totalUnitCount = 100
 
         DispatchQueue.global(qos: .userInitiated).async {
-            while !wasExpired && !DownloadManager.shared.downloads.isEmpty {
-                let activeDownloads = DownloadManager.shared.downloads.filter {
-                    $0.isActive || ($0.progress > 0 && $0.progress < 1.0 && !$0.isPaused)
+            while !expired() {
+                // (hasDownloads, average active progress)
+                let snapshot: (Bool, Double?) = DispatchQueue.main.sync {
+                    let downloads = DownloadManager.shared.downloads
+                    let active = downloads.filter {
+                        $0.isActive || ($0.progress > 0 && $0.progress < 1.0 && !$0.isPaused)
+                    }
+                    return (!downloads.isEmpty,
+                            active.isEmpty ? nil : active.reduce(0.0) { $0 + $1.progress } / Double(active.count))
                 }
-
-                if activeDownloads.isEmpty {
+                guard snapshot.0, let average = snapshot.1 else {
                     progress.completedUnitCount = 100
                     break
                 }
-
-                let totalProgress = activeDownloads.reduce(0.0) { $0 + $1.progress }
-                let averageProgress = activeDownloads.isEmpty ? 1.0 : totalProgress / Double(activeDownloads.count)
-                progress.completedUnitCount = Int64(averageProgress * 100)
-
+                progress.completedUnitCount = Int64(average * 100)
                 Thread.sleep(forTimeInterval: 2.0)
             }
 
-            task.setTaskCompleted(success: !wasExpired && DownloadManager.shared.downloads.isEmpty)
+            let drained = DispatchQueue.main.sync { DownloadManager.shared.downloads.isEmpty }
+            complete(!expired() && drained)
         }
     }
 	#endif
 
 	// iOS 17 and below.
 	private func _handleBackgroundDownload(task: BGProcessingTask) {
+        // Same race as above: expiration (arbitrary queue)
+        // vs the polling loop, and downloads lives on main.
+        let lock = NSLock()
+        var completed = false
+        func complete(_ success: Bool) {
+            lock.lock()
+            let first = !completed
+            completed = true
+            lock.unlock()
+            if first { task.setTaskCompleted(success: success) }
+        }
+
         task.expirationHandler = {
-            DownloadManager.shared.pauseAllDownloads(byUser: false)
-            task.setTaskCompleted(success: false)
+            DispatchQueue.main.async {
+                DownloadManager.shared.pauseAllDownloads(byUser: false)
+                complete(false)
+            }
         }
 
         DownloadManager.shared.resumeAllDownloads(byUser: false)
@@ -761,13 +798,13 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
         let startTime = Date()
 
         DispatchQueue.global().async {
-            while !DownloadManager.shared.downloads.isEmpty {
+            while DispatchQueue.main.sync(execute: { !DownloadManager.shared.downloads.isEmpty }) {
                 if Date().timeIntervalSince(startTime) > timeout {
                     break
                 }
                 Thread.sleep(forTimeInterval: 5.0)
             }
-            task.setTaskCompleted(success: true)
+            complete(true)
         }
     }
 	
@@ -902,7 +939,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
 			// original beside the processed image, so every
 			// other size is reprocessed from disk offline.
 			$0.dataCachePolicy = .storeAll
-			$0.isStoringPreviewsInMemoryCache = true
+			$0.isStoringPreviewsInMemoryCache = false
 		}
 		
 		ImagePipeline.shared = pipeline
@@ -925,55 +962,71 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
 }
 
 
-/// Spectacular but light splash. The first SwiftUI frame is
-/// pixel-identical to the launch screen (same background, same
-/// 260x208 logo dead-center, fully opaque), so there is no
-/// blank/fade-in gap: motion starts on the very first frame —
-/// logo springs up a touch, a teal glow and ring bloom out,
-/// and the wordmark rises under the logo. Transform and
-/// opacity only — no blur — so it stays smooth on iPhone 12.
-/// Reduce Motion: static logo + wordmark, short fade out.
+/// Approved splash: the glass logo mark only — no arcs, no
+/// icon tile, no text. Chromatic ghosts converge into the
+/// mark as it springs in, a shine sweeps across the glass,
+/// then it fades into Home. Transform and opacity only (no
+/// blur, no per-frame work), ~1.1s total, so it stays smooth
+/// and light on iPhone 12. Reduce Motion: static mark.
 struct WasmSplashView: View {
     @Environment(\.accessibilityReduceMotion) private var _reduceMotion
-    @State private var _animated = false
-    @State private var _glow = false
+    @State private var _in = false
+    @State private var _shine = false
 
     private static let _teal = Color(red: 0.05, green: 0.75, blue: 0.70)
+    private static let _violet = Color(red: 0.55, green: 0.45, blue: 0.95)
+
+    private var _mark: some View {
+        Image("WasmSplash")
+            .resizable()
+            .scaledToFit()
+            .frame(width: 260, height: 208)
+    }
 
     var body: some View {
         ZStack {
             Color(uiColor: UIColor(named: "WasmSplashBackground") ?? .systemBackground)
-            RadialGradient(colors: [Self._teal.opacity(_glow ? 0.35 : 0),
+            // Caustic teal glow blooming behind the mark.
+            RadialGradient(colors: [Self._teal.opacity(_in ? 0.30 : 0.05),
                                     .clear],
                            center: .center, startRadius: 10, endRadius: 320)
-                .scaleEffect(_glow ? 1.25 : 0.7)
-            Circle()
-                .stroke(Self._teal.opacity(_glow ? 0 : 0.35), lineWidth: 1.5)
-                .frame(width: 240, height: 240)
-                .scaleEffect(_glow ? 1.5 : 0.8)
-            Image("WasmSplash")
-                .resizable()
-                .scaledToFit()
-                .frame(width: 260, height: 208)
-                .scaleEffect(_reduceMotion ? 1 : (_animated ? 1.05 : 1))
-            Text("WasmSign")
-                .font(.system(.title, design: .rounded).weight(.bold))
-                .foregroundStyle(.primary)
-                .opacity(_animated ? 1 : 0)
-                .offset(y: _reduceMotion ? 148 : (_animated ? 148 : 160))
+                .scaleEffect(_in ? 1.2 : 0.75)
+            // Chromatic refraction ghosts converging into the mark.
+            _mark
+                .colorMultiply(Self._teal)
+                .opacity(_reduceMotion ? 0 : (_in ? 0 : 0.35))
+                .offset(x: _in ? 0 : -14, y: _in ? 0 : 6)
+            _mark
+                .colorMultiply(Self._violet)
+                .opacity(_reduceMotion ? 0 : (_in ? 0 : 0.30))
+                .offset(x: _in ? 0 : 14, y: _in ? 0 : -6)
+            // The glass mark itself, springing in.
+            _mark
+                .overlay {
+                    // Shine sweep clipped to the glass shape.
+                    LinearGradient(colors: [.clear,
+                                            .white.opacity(0.55),
+                                            .clear],
+                                   startPoint: .topLeading,
+                                   endPoint: .bottomTrailing)
+                        .offset(x: _shine ? 300 : -300)
+                        .mask(_mark)
+                }
+                .scaleEffect(_reduceMotion ? 1 : (_in ? 1.04 : 0.90))
+                .rotationEffect(.degrees(_reduceMotion ? 0 : (_in ? 0 : -2.5)))
+                .offset(y: _reduceMotion ? 0 : (_in ? 0 : 14))
+                .opacity(_reduceMotion ? 1 : (_in ? 1 : 0.55))
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .onAppear {
-            // No delay anywhere: the animation is already moving
-            // on the first frame after the launch screen.
             if _reduceMotion {
-                _animated = true
-                _glow = true
+                _in = true
+                _shine = true
             } else {
-                withAnimation(.spring(response: 0.6, dampingFraction: 0.8)) { _animated = true }
-                withAnimation(.easeOut(duration: 0.95)) { _glow = true }
+                withAnimation(.spring(response: 0.62, dampingFraction: 0.78)) { _in = true }
+                withAnimation(.easeInOut(duration: 0.55).delay(0.38)) { _shine = true }
             }
         }
     }

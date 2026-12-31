@@ -54,9 +54,12 @@ final class GeneralUpdatesModel: ObservableObject {
 	var badgeCount: Int { cachedBadgeCount }
 
 	private func _persistBadge(installed: Int, unseen: Int) {
-		cachedInstalledCount = installed
-		cachedUnseenCount = unseen
-		cachedBadgeCount = installed + unseen
+		// Equality guards: identical recomputes must not
+		// republish, rewrite defaults, or re-set the icon
+		// badge (each invalidated Home/tab observers).
+		if cachedInstalledCount != installed { cachedInstalledCount = installed }
+		if cachedUnseenCount != unseen { cachedUnseenCount = unseen }
+		if cachedBadgeCount != installed + unseen { cachedBadgeCount = installed + unseen }
 		let defaults = UserDefaults.standard
 		defaults.set(cachedBadgeCount, forKey: "RyukSign.generalUpdates.cachedBadge")
 		defaults.set(installed, forKey: "RyukSign.generalUpdates.cachedInstalled")
@@ -177,7 +180,7 @@ final class GeneralUpdatesModel: ObservableObject {
 				|| (SourcesViewModel.shared.isFinished && !snapshots.isEmpty
 					&& AppUpdateChecker.shared.hasComputed)
 			else { return }
-			newVersions = built
+			if newVersions.map(\.key) != built.map(\.key) { newVersions = built }
 			_updateUnseen()
 			_persistBadge(
 				installed: AppUpdateChecker.shared.updates.count,
@@ -196,11 +199,12 @@ final class GeneralUpdatesModel: ObservableObject {
 				defaults.set(Array(keys), forKey: Self._seenKey)
 				defaults.set(true, forKey: Self._seededKey)
 			}
-			unseenKeys = []
+			if !unseenKeys.isEmpty { unseenKeys = [] }
 			return
 		}
 		let seen = Set(defaults.stringArray(forKey: Self._seenKey) ?? [])
-		unseenKeys = keys.subtracting(seen)
+		let unseen = keys.subtracting(seen)
+		if unseenKeys != unseen { unseenKeys = unseen }
 	}
 }
 

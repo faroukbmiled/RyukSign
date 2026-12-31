@@ -146,7 +146,7 @@ struct DownloadHistoryRow: View {
 
 	var body: some View {
 		HStack(alignment: _showsFullError ? .top : .center, spacing: NBSpacing.row) {
-			DownloadIcon(image: UIImage(contentsOfFile: _history.iconURL(for: record).path), url: record.iconURL, size: Metrics.icon)
+			DownloadIcon(image: LocalImageCache.image(atPath: _history.iconURL(for: record).path), url: record.iconURL, size: Metrics.icon)
 				.overlay(alignment: .bottomTrailing) { _badge }
 				.frame(width: Metrics.slot)
 

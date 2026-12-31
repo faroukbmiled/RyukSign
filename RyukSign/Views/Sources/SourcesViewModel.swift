@@ -517,8 +517,26 @@ final class SourcesViewModel: ObservableObject {
 			let catalog = await Task.detached(priority: .utility) {
 				BuiltInSources.gamesCatalog(from: repositories)
 			}.value
-			for source in gamesSources { working[source] = catalog }
-			sources = working
+			// Publish only on a real change: assigning
+			// `sources` unconditionally re-rendered Home
+			// and restarted its full rebuild on every
+			// fetch/resume, even when nothing changed.
+			let previous = gamesSources.first.flatMap { working[$0] }
+			let changed = previous == nil
+				|| previous!.apps.count != catalog.apps.count
+				|| zip(previous!.apps, catalog.apps).contains {
+					$0.currentUniqueId != $1.currentUniqueId
+						|| $0.currentVersion != $1.currentVersion
+						// Same game, new download URL/icon in
+						// its home source: publish, or Arcade
+						// GET keeps fetching the dead URL.
+						|| $0.currentDownloadUrl != $1.currentDownloadUrl
+						|| $0.iconURL != $1.iconURL
+				}
+			if changed {
+				for source in gamesSources { working[source] = catalog }
+				sources = working
+			}
 		}
 
 		Logger.misc.info("fetchSources DONE: \(working.count, privacy: .public)/\(items.count, privacy: .public) loaded")
@@ -527,8 +545,19 @@ final class SourcesViewModel: ObservableObject {
 	// MARK: - Workers (nonisolated, Sendable inputs only)
 
 	private static func _decodeCached(_ url: URL) -> (date: Date, repo: ASRepository)? {
-		guard let hit = SourceCache.data(for: url),
-			  let repo = try? JSONDecoder().decode(ASRepository.self, from: hit.data)
+		guard let hit = SourceCache.data(for: url) else { return nil }
+		// Arcade Games cache never paints as stored: it is
+		// re-filtered through the current strict classifier
+		// with its original evidence, and a cache written by
+		// an older classifier (which may hold apps/emulators
+		// filed under forced "games") is refused outright
+		// until the aggregate rebuilds from live catalogs.
+		if BuiltInSources.isGames(url) {
+			guard let repo = BuiltInSources.sanitizedCachedGamesCatalog(hit.data)
+			else { return nil }
+			return (hit.date, repo)
+		}
+		guard let repo = try? JSONDecoder().decode(ASRepository.self, from: hit.data)
 		else { return nil }
 		return (hit.date, repo)
 	}

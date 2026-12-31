@@ -13,6 +13,7 @@ import NimbleExtensions
 // MARK: - Tab wrapper (Tweak Store + Saved library, v6.6)
 struct TweaksView: View {
 	@State private var _page = 0 // 0 = Store, 1 = Saved
+	@ObservedObject private var _tabs = TabSelectionObserver.shared
 
 	var body: some View {
 		NBNavigationView(String.localized("Tweaks")) {
@@ -31,7 +32,16 @@ struct TweaksView: View {
 					TweakLibraryList()
 				}
 			}
+			.onAppear { _consumeSavedRequest() }
+			.onChange(of: _tabs.tweaksSavedRequested) { _ in _consumeSavedRequest() }
 		}
+	}
+
+	/// Shared .dylib/.deb imports land in Saved: show that page.
+	private func _consumeSavedRequest() {
+		guard _tabs.tweaksSavedRequested else { return }
+		_page = 1
+		_tabs.tweaksSavedRequested = false
 	}
 }
 

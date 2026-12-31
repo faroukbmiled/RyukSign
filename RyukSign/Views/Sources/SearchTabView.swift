@@ -965,7 +965,7 @@ struct SearchTabView: View {
 					.background(tint.gradient,
 						in: RoundedRectangle(cornerRadius: 13, style: .continuous))
 				if let path = chat?.photoPath,
-					let photo = UIImage(contentsOfFile: path) {
+					let photo = LocalImageCache.image(atPath: path) {
 					Image(uiImage: photo)
 						.resizable().scaledToFill()
 						.frame(width: 20, height: 20)
@@ -1146,9 +1146,13 @@ struct SearchTabView: View {
 		}
 		// Snapshot Sendable values on the main actor; AltSource objects
 		// themselves never leave it.
-		let pairs: [(key: String, repo: ASRepository)] = _sourcesVM.sources.map {
-			(_key(for: $0.key), $0.value)
-		}
+		// Arcade Games duplicates every game from the
+		// other sources: indexing it doubled every game
+		// in results and inflated category counts. The
+		// source itself stays searchable via sourceEntries.
+		let pairs: [(key: String, repo: ASRepository)] = _sourcesVM.sources
+			.filter { $0.key.identifier != BuiltInSources.gamesIdentifier }
+			.map { (_key(for: $0.key), $0.value) }
 		let built = await Task.detached(priority: .utility) { () -> ([Entry], [CategoryCount]) in
 			var out: [Entry] = []
 			out.reserveCapacity(pairs.reduce(0) { $0 + $1.repo.apps.count })

@@ -145,7 +145,10 @@ struct SettingsView: View {
         .environment(\.defaultMinListRowHeight, 44)
         .wasmAnimated(_search.isEmpty)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            // One group: two separate topBarTrailing items
+            // could collapse to one on phone widths,
+            // hiding either the pencil or Close.
+            ToolbarItemGroup(placement: .topBarTrailing) {
                 Button {
                     _showEditSections = true
                 } label: {
@@ -156,9 +159,7 @@ struct SettingsView: View {
                     }
                 }
                 .accessibilityLabel(String.localized("Edit Settings Sections"))
-            }
             if let onClose {
-                ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         onClose()
                     } label: {
@@ -169,7 +170,7 @@ struct SettingsView: View {
                     }
                     .buttonStyle(.wasmPress(scale: 0.9))
                     .accessibilityLabel(String.localized("Close"))
-                }
+            }
             }
         }
         .searchable(text: $_search, placement: _sizeClass == .regular ? .navigationBarDrawer(displayMode: .always) : .automatic)
@@ -226,7 +227,12 @@ extension SettingsView {
     }
 
     static func orderedSectionIDs(_ raw: String) -> [String] {
-        let saved = raw.split(separator: ",").map(String.init).filter { defaultSectionIDs.contains($0) }
+        // Dedupe keeping first occurrence: a saved order
+        // with a repeated id rendered that section twice
+        // (duplicate ForEach identity) and broke dragging.
+        var seen = Set<String>()
+        let saved = raw.split(separator: ",").map(String.init)
+            .filter { defaultSectionIDs.contains($0) && seen.insert($0).inserted }
         return saved + defaultSectionIDs.filter { !saved.contains($0) }
     }
 

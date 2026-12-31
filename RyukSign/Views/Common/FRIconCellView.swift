@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UIKit
 import NukeUI
 import NimbleViews
 
@@ -20,7 +21,13 @@ struct FRIconCellView: View {
 	// MARK: Body
 	var body: some View {
 		HStack(spacing: NBSpacing.row) {
-			if let iconURL = iconUrl {
+			if let iconURL = iconUrl, iconURL.isFileURL,
+			   let bundled = UIImage(contentsOfFile: iconURL.path) {
+				// Bundled artwork (Arcade Games): load the
+				// local file directly, never the network.
+				Image(uiImage: bundled)
+					.appIconStyle(size: size, isCircle: isCircle)
+			} else if let iconURL = iconUrl {
 				LazyImage(url: iconURL) { state in
 					if let image = state.image {
 						image.appIconStyle(size: size, isCircle: isCircle)

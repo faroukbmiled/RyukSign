@@ -96,7 +96,11 @@ struct ReSignAppsView: View {
 			}
 		}
 		.onAppear(perform: _seedSelectionIfNeeded)
-		.task(id: _certificates.compactMap(\.uuid).joined(separator: ",")) {
+		// FetchRequest can land after onAppear: without
+		// this the preselection never happened on a
+		// cold open (empty fetch at appear, no re-fire).
+		.onChange(of: _signedApps.count) { _ in _seedSelectionIfNeeded() }
+		.task(id: _certificates.map { ($0.uuid ?? "") + ":" + ($0.nickname ?? "") }.joined(separator: ",")) {
 			_loadCertNames()
 		}
 		.sheet(isPresented: $_isAddingCertificate, onDismiss: {
@@ -374,12 +378,16 @@ struct ReSignAppsView: View {
 	}
 
 	private func _loadCertNames() {
+		// Rebuild, not fill-missing: a renamed/deleted
+		// certificate kept its old name here forever.
+		var names: [String: String] = [:]
 		for cert in _certificates {
-			guard let uuid = cert.uuid, _certNames[uuid] == nil else { continue }
-			_certNames[uuid] = cert.nickname
+			guard let uuid = cert.uuid else { continue }
+			names[uuid] = cert.nickname
 				?? Storage.shared.getProvisionFileDecoded(for: cert)?.Name
 				?? .localized("Unknown")
 		}
+		_certNames = names
 	}
 
 	private func _certName(_ cert: CertificatePair) -> String {

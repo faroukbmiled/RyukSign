@@ -11,6 +11,7 @@
 import SwiftUI
 import Combine
 import AltSourceKit
+import Nuke
 import NukeUI
 import NimbleExtensions
 
@@ -215,15 +216,14 @@ struct HomeGetButton: View {
 	}
 
 	private var _download: Download? {
-		_downloads.getDownload(by: app.currentUniqueId)
+		_downloads.download(for: app)
 			?? _update.flatMap { _downloads.download(for: $0) }
 	}
 
 	/// Everything that can change this pill's face, as one
 	/// comparable string. Download progress itself is not
 	/// in it (the progress button observes its download).
-	private var _currentSignature: String {
-		let download = _download
+	private func _currentSignature(download: Download?) -> String {
 		let inLibrary = app.id.map { _checker.libraryKeys.contains($0) } ?? false
 		return "\(app.currentUniqueId)|\(download?.id ?? "-")"
 			+ "|\(download.map { String(describing: $0.phase) } ?? "-")"
@@ -235,16 +235,24 @@ struct HomeGetButton: View {
 	/// signature (update-candidate scan included). Only
 	/// this app's download id/phase can change the pill
 	/// on that channel, so check just that (dict lookup).
-	private func _syncDownloadOnly() {
-		let download = _download
+	/// Match against the published list: `$downloads`
+	/// fires in willSet, so `_download` (re-reading the
+	/// manager) still sees the list WITHOUT the download
+	/// that just started, the key never changed, and the
+	/// pill stayed on GET for the whole download.
+	private func _syncDownloadOnly(in list: [Download]) {
+		let download = _downloads.download(for: app, in: list)
+			?? _update.flatMap { _downloads.download(for: $0, in: list) }
 		let key = "\(download?.id ?? "-")|\(download.map { String(describing: $0.phase) } ?? "-")"
 		guard key != _downloadKey else { return }
 		_downloadKey = key
-		_syncSignature()
+		_syncSignature(download: download)
 	}
 
-	private func _syncSignature() {
-		let signature = _currentSignature
+	private func _syncSignature() { _syncSignature(download: _download) }
+
+	private func _syncSignature(download: Download?) {
+		let signature = _currentSignature(download: download)
 		guard signature != _signature else { return }
 		_signature = signature
 		_refreshInstalled()
@@ -262,7 +270,10 @@ struct HomeGetButton: View {
 				// Clear interactive glass (not flat): only the
 				// downloading pill pays for live glass, and it
 				// reacts to the pause/resume tap.
-				DownloadProgressButton(download: download)
+				DownloadProgressButton(
+					download: download,
+					minWidth: style == .onImage ? (compact ? 84 : 96) : 84,
+					minHeight: style == .onImage ? (compact ? 38 : 46) : 34)
 					.wasmGlassButton(corner: 17, tone: style == .standard ? .adaptive : .onDark)
 			} else if let update, !_checker.isAutomatic(update) {
 				// Several sources offer it and no rule picks one:
@@ -290,7 +301,7 @@ struct HomeGetButton: View {
 		.wasmAnimated(title)
 		.wasmAnimated(download != nil)
 		.onAppear { _syncSignature() }
-		.onReceive(DownloadManager.shared.$downloads.dropFirst()) { _ in _syncDownloadOnly() }
+		.onReceive(DownloadManager.shared.$downloads.dropFirst()) { _syncDownloadOnly(in: $0) }
 		.onReceive(AppUpdateChecker.shared.$updates.dropFirst()) { _ in _syncSignature() }
 		.onReceive(AppUpdateChecker.shared.$libraryKeys.dropFirst()) { _ in _syncSignature() }
 		.onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in _refreshInstalled() }
@@ -398,37 +409,189 @@ struct HomeGetButton: View {
 
 // MARK: - Shared Home pieces (also used by the Updates page)
 
-/// Downscaled, cached app icon with the App Store corner radius.
+/// Stable identity + decoded-image cache for Home shelf
+/// icons. Icons used to reload/flash on scroll, rebuild and
+/// recycle for three compounding reasons:
+///
+/// 1. The cache key was the raw icon URL, so the same icon
+///    arriving with a cache-busting/token query, a different
+///    host casing, a fragment, or an App Store size suffix
+///    (256x256bb vs 512x512bb) was a brand-new cache entry.
+/// 2. The decode width depended on the display size (96 for
+///    small icons, 144 for large, size*2 on category tiles),
+///    so one icon held several memory-cache entries and each
+///    surface re-decoded its own.
+/// 3. Decoded icons shared Nuke's memory cache with hero
+///    banners and screenshots; those large entries evicted
+///    the small icons, so scrolling back found a memory miss
+///    and flashed the placeholder while disk/network caught up.
+///
+/// Fix: one canonical request for every shelf icon (144px,
+/// the old large-icon decode), keyed by a normalized URL via
+/// `imageIdKey` (the fetch still uses the original URL, so
+/// signed/tokenized links keep working), backed by Nuke's
+/// memory + disk caches, plus this small dedicated decoded
+/// cache that artwork loads cannot evict. A clean URL
+/// normalizes to itself, so existing disk entries are reused.
+enum HomeIconCache {
+	/// Canonical decode width for every shelf icon: covers
+	/// the largest Home icon (72pt) at 2x, downsampled once
+	/// and shared by every smaller size.
+	static let decodeWidth: CGFloat = 144
+
+	private static let _decoded: NSCache<NSString, UIImage> = {
+		let cache = NSCache<NSString, UIImage>()
+		// ~290 icons at 144x144x4; bounded so the pinned
+		// shelf working set never pressures the app.
+		cache.totalCostLimit = 24 * 1024 * 1024
+		cache.countLimit = 320
+		return cache
+	}()
+
+	/// Query keys that never change the picture: cache
+	/// busters and short-lived auth. Size/format keys are
+	/// kept — they do change the bytes.
+	private static let _volatileQueryKeys: Set<String> = [
+		"v", "ver", "version", "t", "ts", "timestamp", "time",
+		"cache", "cachebust", "cache_bust", "cb", "_", "rand",
+		"random", "token", "access_token", "signature", "sig",
+		"expires", "auth",
+	]
+
+	/// Normalized cache key for an icon URL. Pure string
+	/// work, cheap enough for body: shelf bodies already
+	/// rebuild URLs from the catalog on every render.
+	static func key(for url: URL) -> String {
+		guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+		      let host = components.host, !host.isEmpty
+		else { return url.absoluteString }
+		components.scheme = components.scheme?.lowercased()
+		components.host = host.lowercased()
+		if (components.scheme == "https" && components.port == 443)
+			|| (components.scheme == "http" && components.port == 80) {
+			components.port = nil
+		}
+		components.fragment = nil
+		var path = components.percentEncodedPath
+		while path.contains("//") {
+			path = path.replacingOccurrences(of: "//", with: "/")
+		}
+		if path.count > 1, path.hasSuffix("/") { path.removeLast() }
+		// App Store artwork: .../512x512bb.jpg and
+		// .../256x256bb.jpg are the same icon at two sizes;
+		// the canonical decode makes them one entry.
+		if let range = path.range(
+			of: #"/[0-9]+x[0-9]+(bb)?\.(jpg|jpeg|png)$"#,
+			options: [.regularExpression, .caseInsensitive]) {
+			let ext = path[range].split(separator: ".").last.map(String.init) ?? "jpg"
+			path.replaceSubrange(range, with: "/sizebb.\(ext.lowercased())")
+		}
+		components.percentEncodedPath = path
+		let query = (components.queryItems ?? [])
+			.filter { !_volatileQueryKeys.contains($0.name.lowercased()) }
+			.sorted {
+				$0.name == $1.name
+					? ($0.value ?? "") < ($1.value ?? "")
+					: $0.name < $1.name
+			}
+		components.queryItems = query.isEmpty ? nil : query
+		return components.string ?? url.absoluteString
+	}
+
+	/// The one request every shelf icon loads through, so
+	/// memory cache, disk cache and task coalescing all see
+	/// a single identity per icon.
+	static func request(for url: URL, key: String) -> ImageRequest {
+		ImageRequest(
+			url: url,
+			processors: [.resize(width: decodeWidth)],
+			userInfo: [.imageIdKey: key])
+	}
+
+	/// Synchronous hit for the first frame: dedicated cache
+	/// first, then Nuke's memory cache (promoted, so the
+	/// next recycle survives artwork-driven eviction).
+	static func cachedImage(for url: URL, key: String) -> UIImage? {
+		if let hit = _decoded.object(forKey: key as NSString) {
+			return hit
+		}
+		guard let hit = ImagePipeline.shared.cache[request(for: url, key: key)]?.image
+		else { return nil }
+		store(hit, forKey: key)
+		return hit
+	}
+
+	static func store(_ image: UIImage, forKey key: String) {
+		let width = image.cgImage?.width ?? Int(image.size.width * image.scale)
+		let height = image.cgImage?.height ?? Int(image.size.height * image.scale)
+		_decoded.setObject(image, forKey: key as NSString,
+						   cost: max(1, width * height * 4))
+	}
+}
+
+/// Downscaled, cached app icon with the App Store corner
+/// radius. The image is seeded synchronously from cache on
+/// every (re)creation — scroll recycle, section rebuild,
+/// snapshot-to-live swap — so a known icon never flashes
+/// its placeholder; only a genuinely new icon loads, once,
+/// through the shared pipeline (memory + disk).
 struct HomeAppIcon: View {
 	let url: URL?
 	var size: CGFloat = 54
+	/// Category tiles: letter on white instead of the grey
+	/// placeholder while (or if) the icon cannot load.
+	var fallbackLetter: String?
+
+	/// Last loaded image, tagged with its cache key so a
+	/// recycled view can never paint the previous app's
+	/// icon, and a rebuild with a URL variant of the same
+	/// icon (same key) keeps painting without a reload.
+	@State private var _loaded: (key: String, image: UIImage)?
 
 	var body: some View {
+		let key = url.map(HomeIconCache.key(for:))
+		let image = _loaded.flatMap { $0.key == key ? $0.image : nil }
+			?? url.flatMap { cached in
+				key.flatMap { HomeIconCache.cachedImage(for: cached, key: $0) }
+			}
 		Group {
-			if let url {
-				LazyImage(url: url) { state in
-					if let image = state.image {
-						image.resizable().scaledToFill()
-					} else {
-						_placeholder
-					}
-				}
-				// 2x decode: row icons by the dozen at 3x was
-			// needless decode/memory on the scroll path.
-			.processors([.resize(width: size * 2)])
+			if let image {
+				Image(uiImage: image).resizable().scaledToFill()
 			} else {
 				_placeholder
 			}
 		}
 		.frame(width: size, height: size)
 		.clipShape(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
+		.task(id: key) {
+			guard let url, let key, image == nil else { return }
+			// Unstructured on purpose: scrolling past must not
+			// cancel the load before it reaches the caches,
+			// or fast scrolls leave every icon uncached and
+			// the next pass reloads them all again. Nuke
+			// coalesces duplicates and bounds concurrency;
+			// the result lands in the dedicated cache even
+			// if this view is already gone.
+			let request = HomeIconCache.request(for: url, key: key)
+			let load = Task { try? await ImagePipeline.shared.image(for: request) }
+			guard let loaded = await load.value else { return }
+			HomeIconCache.store(loaded, forKey: key)
+			_loaded = (key, loaded)
+		}
 	}
 
 	private var _placeholder: some View {
 		ZStack {
-			Color.secondary.opacity(0.18)
-			Image(systemName: "app.dashed")
-				.foregroundStyle(.secondary)
+			if let fallbackLetter {
+				Color.white.opacity(0.92)
+				Text(fallbackLetter)
+					.font(.wasm(size: size * 0.44, weight: .heavy))
+					.foregroundStyle(.black.opacity(0.55))
+			} else {
+				Color.secondary.opacity(0.18)
+				Image(systemName: "app.dashed")
+					.foregroundStyle(.secondary)
+			}
 		}
 	}
 }

@@ -748,24 +748,33 @@ extension SigningHandler {
 	/// its bundled fixes already stripped from the root (the old
 	/// tweak pass deleted/relocated them). Put back any that the
 	/// running app still has, in both places the build embeds them,
-	/// so the newly signed copy can find them again.
+	/// so the newly signed copy can find them again. The source
+	/// falls back to the embedded byte-identical copy, so this
+	/// works even when the running bundle lost both of its own.
 	private func _restoreBundledDylibs(in app: URL) {
 		for name in ["FilePickerFix.dylib", "SandboxEscapeBlock.dylib"] {
-			guard let source = BundledDylib.url(named: name) else { continue }
+			guard let source = BundledDylib.url(named: name) else {
+				SigningLog.shared.error("Could not restore bundled \(name): no valid copy available")
+				continue
+			}
 			for directory in [app, app.appendingPathComponent("Frameworks")] {
 				let destination = directory.appendingPathComponent(name)
-				// Keep any non-empty copy already in the bundle:
-				// during a self-update it may be NEWER than the
-				// running app's. Only a missing or empty (stripped/
-				// truncated) copy is restored.
-				// Keep only a valid Mach-O copy (it may be newer
-				// during self-update); missing, empty or corrupt
-				// copies are restored from the running bundle.
-				guard !BundledDylib._isValidMachO(at: destination) else { continue }
+				// Keep only a copy that passes the full identity
+				// check for THIS dylib (it may be newer during a
+				// self-update). Missing, empty, truncated,
+				// garbage-with-a-Mach-O-magic, or wrong-dylib
+				// copies are replaced — a magic sniff kept all
+				// of those and the signed copy then failed or
+				// injected junk.
+				guard !BundledDylib.isValidBundledDylib(at: destination, named: name) else { continue }
 				do {
 					try _fileManager.createDirectoryIfNeeded(at: directory)
 					try? _fileManager.removeItem(at: destination)
 					try _fileManager.copyItem(at: source, to: destination)
+					guard BundledDylib.isValidBundledDylib(at: destination, named: name) else {
+						SigningLog.shared.error("Restored bundled \(name) failed validation in \(directory.lastPathComponent)")
+						continue
+					}
 					SigningLog.shared.info("Restored bundled \(name) to \(directory.lastPathComponent == "Frameworks" ? "Frameworks/" : "bundle root")")
 				} catch {
 					SigningLog.shared.error("Could not restore bundled \(name): \(error.localizedDescription)")

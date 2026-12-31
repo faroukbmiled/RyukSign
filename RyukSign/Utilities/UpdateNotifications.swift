@@ -366,8 +366,8 @@ enum UpdateNotifications {
 		// temporarily fails to load does not re-alert when it returns.
 		var merged = known
 		for (key, version) in current { merged[key] = version }
-		defaults.set(merged, forKey: _knownReleasesKey)
-		defaults.set(true, forKey: _seededKey)
+		if merged != known { defaults.set(merged, forKey: _knownReleasesKey) }
+		if !defaults.bool(forKey: _seededKey) { defaults.set(true, forKey: _seededKey) }
 	}
 
 	// MARK: - Certificates
@@ -431,11 +431,19 @@ enum NotificationAppIcon {
 			  AppOpener.isInstalled(bundleID),
 			  let iconURL,
 			  let (data, _) = try? await URLSession.shared.data(from: iconURL),
-			  UIImage(data: data) != nil
+			  let image = UIImage(data: data),
+			  // Re-encode as PNG: source icons are often JPEG
+			  // bytes, and JPEG data in a .png file made
+			  // UNNotificationAttachment reject/blank it.
+			  let png = image.pngData()
 		else { return content }
+		// Unique per notification: a shared path let a
+		// second alert overwrite the first's thumbnail
+		// before iOS copied it.
 		let file = FileManager.default.temporaryDirectory
-			.appendingPathComponent("notif-icon-\(bundleID).png")
-		if (try? data.write(to: file)) != nil,
+			.appendingPathComponent("notif-icon-\(UUID().uuidString).png")
+		let pngData = png
+		if (try? pngData.write(to: file)) != nil,
 		   let attachment = try? UNNotificationAttachment(
 			identifier: "app-icon", url: file) {
 			content.attachments = [attachment]

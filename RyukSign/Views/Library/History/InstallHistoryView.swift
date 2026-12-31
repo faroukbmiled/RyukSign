@@ -177,7 +177,7 @@ struct InstallRecordIcon: View {
 	let size: CGFloat
 
 	var body: some View {
-		let image = UIImage(contentsOfFile: _history.iconURL(for: record).path)
+		let image = LocalImageCache.image(atPath: _history.iconURL(for: record).path)
 		Group {
 			if let image {
 				Image(uiImage: image).appIconStyle(size: size)
