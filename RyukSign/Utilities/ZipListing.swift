@@ -69,7 +69,7 @@ enum ZipListing {
 			}
 			status = unzGoToNextFile(zip)
 		}
-		return status == UNZ_END_OF_LIST && apps.count == 1 && foundInfoPlist
+		return status == UNZ_END_OF_LIST_OF_FILE && apps.count == 1 && foundInfoPlist
 	}
 
 	/// Zip.unzipFile follows `..` in entry names
