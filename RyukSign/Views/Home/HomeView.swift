@@ -2789,8 +2789,20 @@ struct HomeView: View {
 				+ (_heroStyle == .card ? 6 : 0)
 			return min(215, max(190, viewport - chrome))
 		}
-		guard _heroStyle == .fullBleed else { return 500 }
-		return 700
+		// Portrait: budgeted from the viewport so
+		// greeting + row + hero + dots fit the first
+		// screen above the tab bar in BOTH styles.
+		// Chrome above the hero: top inset + 10 pad +
+		// greeting ~92 + 2 + chips 46 = topInset + 150
+		// (Cards adds its 12pt top pad); below: 94pt
+		// tab-bar clearance. iPhone 12 (844, inset 47):
+		// fit 553 -> capped 500 both styles, hero ends
+		// ~697, dots ~685, tab bar ~750. The old fixed
+		// 700 Full Screen ran off-screen and stranded
+		// the dots far below GET near the tab bar.
+		let fit = UIScreen.main.bounds.height - _topSafeInset - 244
+			- (_heroStyle == .card ? 12 : 0)
+		return min(500, max(400, fit))
 	}
 
 	/// The ONE finite width every hero page is built at. The old
@@ -2926,10 +2938,11 @@ struct HomeView: View {
 			// bottom padding is the VISUAL capsule inset
 			// minus (36 - 7) / 2 = 14.5pt. Padding by the
 			// visual inset directly (the old 22/18/26) put
-			// the capsule ~14pt too high, crowding GET:
-			// portrait capsule now sits 22pt above the
-			// hero/card edge with a calm ~27pt gap under
-			// GET (56pt text-stack inset), landscape Cards
+			// the capsule ~14pt too high, crowding GET.
+			// Portrait capsule sits 12pt above the
+			// hero/card edge (nudged 6pt down at his
+			// word) with a calm 26pt gap under GET,
+			// landscape Cards
 			// ~16pt / ~19pt gap, landscape Full Screen
 			// 16pt / ~27pt gap. Dots stay inside the hero,
 			// whose height already clears the tab bar.
@@ -2937,7 +2950,8 @@ struct HomeView: View {
 				Spacer()
 				_heroDots(count: _hero.isEmpty ? (_snapshot?.items.count ?? 0) : _hero.count)
 					.padding(.bottom, _isLandscape
-						? (_heroStyle == .card ? 2 : 1.5) : 7.5)
+						? (_heroStyle == .card ? 2 : 1.5) : 3.5)
+					.offset(y: _isLandscape ? 0 : 6)
 			}
 			.frame(maxWidth: .infinity, alignment: .center)
 			// Only the dots strip itself takes touches (its
@@ -3589,10 +3603,10 @@ struct HomeView: View {
 				.padding(.top, compact ? 6 : 12)
 		}
 		.frame(width: textWidth)
-		// GET ends well above the dots capsule (22pt
+		// GET ends well above the dots capsule (12pt
 		// visual inset + 7pt tall portrait, ~16 + 7
 		// landscape) with a calm gap under GET in every
-		// shape: ~27pt portrait and landscape Full
+		// shape: 26pt portrait, ~27pt landscape Full
 		// Screen, ~19pt landscape Cards.
 		.padding(.bottom, compact ? 40 : 0)
 	}
@@ -3681,9 +3695,14 @@ struct HomeView: View {
 					.wasmGlassButton(tone: .onDark)
 					.allowsHitTesting(false)
 			}
-			.padding(.top, _isLandscape ? 0 : 160 + max(0, (_heroHeight - 385) / 2))
+			// Bottom-anchored portrait: GET ends 45pt
+			// above the hero edge, dots capsule 12pt
+			// above it — a calm 26pt gap right below
+			// GET in every style, never stranded at
+			// the hero bottom far from GET.
+			.padding(.bottom, _isLandscape ? 0 : 45)
 			.frame(width: pageWidth, height: _heroHeight,
-				   alignment: _isLandscape ? .bottom : .top)
+				   alignment: .bottom)
 			.offset(x: _isLandscape
 				? pageWidth * 0.20 * (_layoutDirection == .rightToLeft ? -1 : 1) : 0)
 			.allowsHitTesting(false)
@@ -3749,9 +3768,14 @@ struct HomeView: View {
 						   subtitle: entry.subtitle, pageWidth: pageWidth) {
 				_getButton(entry, style: .onImage)
 			}
-			.padding(.top, _isLandscape ? 0 : 160 + max(0, (_heroHeight - 385) / 2))
+			// Bottom-anchored portrait: GET ends 45pt
+			// above the hero edge, dots capsule 12pt
+			// above it — a calm 26pt gap right below
+			// GET in every style, never stranded at
+			// the hero bottom far from GET.
+			.padding(.bottom, _isLandscape ? 0 : 45)
 			.frame(width: pageWidth, height: _heroHeight,
-				   alignment: _isLandscape ? .bottom : .top)
+				   alignment: .bottom)
 			.offset(x: _isLandscape
 				? pageWidth * 0.20 * (_layoutDirection == .rightToLeft ? -1 : 1) : 0)
 		}
@@ -4372,10 +4396,10 @@ struct HomeView: View {
 			.allowsHitTesting(false)
 			// Big rank, top-leading over the artwork.
 			Text("\(rank)")
-				.font(.wasm(size: 52, weight: .black))
+				.font(.wasm(size: 59, weight: .black))
 				.foregroundStyle(.white)
 				.shadow(color: .black.opacity(0.35), radius: 3, y: 1)
-				.padding(.leading, 14)
+				.padding(.leading, 14).padding(.top, 10)
 				.frame(maxWidth: .infinity, maxHeight: .infinity,
 					   alignment: .topLeading)
 				.allowsHitTesting(false)
@@ -4387,7 +4411,7 @@ struct HomeView: View {
 					SourceAppsDetailView(source: entry.source, app: entry.app)
 				} label: {
 				HStack(alignment: .top, spacing: 9) {
-					HomeAppIcon(url: entry.app.iconURL, size: 38)
+					HomeAppIcon(url: entry.app.iconURL, size: 39)
 						.overlay(RoundedRectangle(cornerRadius: 10,
 												  style: .continuous)
 							.strokeBorder(.white.opacity(0.35),
@@ -4421,7 +4445,7 @@ struct HomeView: View {
 			}
 			.padding(14)
 		}
-		.frame(width: 158, height: 290)
+		.frame(width: 175, height: 320)
 		.clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
 		.overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
 			.strokeBorder(.white.opacity(0.16), lineWidth: 0.7))
@@ -5793,7 +5817,7 @@ private struct _HeroWholeImage: View {
 				// a ~77pt void above the title while
 				// a screenshot filled the zone exactly.
 				.padding(.top, landscape ? 0
-					: 16 + max(0, (height - 385) / 2)
+					: max(0, height - 261 - zoneHeight)
 						+ max(0, (zoneHeight - displayHeight) / 2))
 		}
 		// Frame alignment is the root fix: the ZStack is
@@ -6065,7 +6089,7 @@ private struct _HeroLetterTile: View {
 			: (height < 560 ? 120 : 140)
 		let centerOffset: CGFloat = landscape
 			? -height * 0.06
-			: (136 + max(0, (height - 385) / 2) - tile / 2) - height / 2
+			: (height - 261 - tile / 2) - height / 2
 		return Text(String(name.prefix(1)).uppercased())
 			.font(.wasm(size: tile * 0.46, weight: .heavy))
 			.foregroundStyle(.white.opacity(0.92))
@@ -6125,7 +6149,7 @@ private struct _HeroIconTileImage: View {
 			// composition inside the peek card.
 			.offset(x: landscape
 				? -pageWidth * 0.28 * (_layoutDirection == .rightToLeft ? -1 : 1) : 0,
-					y: landscape ? -height * 0.06 : (136 + max(0, (height - 385) / 2) - tile / 2) - height / 2)
+					y: landscape ? -height * 0.06 : (height - 261 - tile / 2) - height / 2)
 			.frame(width: pageWidth, height: height, alignment: .center)
 			.clipped()
 			.allowsHitTesting(false)
@@ -6639,14 +6663,14 @@ private struct _Top10Poster: View {
 			// is always underneath the poster image.
 			Circle()
 				.fill(.white.opacity(0.18))
-				.frame(width: 190, height: 190)
-				.offset(x: 62, y: -118)
+				.frame(width: 175, height: 175)
+				.offset(x: 57, y: -109)
 			Circle()
 				.fill(.white.opacity(0.10))
-				.frame(width: 130, height: 130)
-				.offset(x: -76, y: -36)
+				.frame(width: 120, height: 120)
+				.offset(x: -70, y: -33)
 			_fallback
-				.offset(y: -52)
+				.offset(y: -48)
 			if let url = _posterURL {
 				LazyImage(url: url) { state in
 					if let image = state.image {
@@ -6680,7 +6704,7 @@ private struct _Top10Poster: View {
 						   alignment: .topTrailing)
 			}
 		}
-		.frame(width: 190, height: 348)
+		.frame(width: 175, height: 320)
 		.clipped()
 		.animation(.easeInOut(duration: 0.25), value: _posterURL)
 		.accessibilityHidden(true)
@@ -6716,7 +6740,7 @@ private struct _Top10Poster: View {
 					}
 				}
 				.processors([.resize(width: 256)])
-				.frame(width: 118, height: 118)
+				.frame(width: 109, height: 109)
 				.clipShape(RoundedRectangle(cornerRadius: 26,
 											style: .continuous))
 				.overlay(RoundedRectangle(cornerRadius: 26,
@@ -6745,7 +6769,7 @@ private struct _Top10Poster: View {
 		Text(String(entry.name.prefix(1)).uppercased())
 			.font(.wasm(size: 72, weight: .heavy))
 			.foregroundStyle(.white.opacity(0.92))
-			.frame(width: 118, height: 118)
+			.frame(width: 109, height: 109)
 			.background(.white.opacity(0.16),
 						in: RoundedRectangle(cornerRadius: 26,
 											 style: .continuous))
