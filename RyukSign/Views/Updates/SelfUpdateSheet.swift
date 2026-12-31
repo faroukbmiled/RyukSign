@@ -276,7 +276,7 @@ private struct _FloatingGlassCard<Content: View>: View {
 	@State private var _leaving = false
 	@State private var _dragY: CGFloat = 0
 	@Environment(\.accessibilityReduceMotion) private var _reduceMotion
-	@Environment(\.glassClarity) private var _clarity
+	@Environment(\.colorScheme) private var _scheme
 
 	/// Readability floor under the card glass, same pattern
 	/// as the Downloads card but stronger: this card is
@@ -285,8 +285,11 @@ private struct _FloatingGlassCard<Content: View>: View {
 	/// never readable text colliding with the rows. The
 	/// slider still moves it towards Frosted. Plain fill,
 	/// no blur pass, so paging stays free.
-	private var _readabilityFloor: Double {
-		min(0.97, 0.88 + GlassTransparency.surfaceFrost(_clarity) * 0.12)
+	/// Solid seamless surface: pure black in dark mode
+	/// (white in light), edges exactly the same colour,
+	/// no glass rim and no page bleeding through.
+	private var _surface: Color {
+		_scheme == .dark ? .black : .white
 	}
 
 	var body: some View {
@@ -312,20 +315,19 @@ private struct _FloatingGlassCard<Content: View>: View {
 				.frame(width: min(geometry.size.width > geometry.size.height ? 720 : 560,
 				                  geometry.size.width - 28))
 				.frame(height: fixedHeight
-					? min(760, geometry.size.height
-					      - (geometry.size.width > geometry.size.height ? 24 : 64))
+					? min(620, geometry.size.height
+					      - (geometry.size.width > geometry.size.height ? 24 : 170))
 					: nil)
-				.frame(maxHeight: min(760, geometry.size.height
-					- (geometry.size.width > geometry.size.height ? 24 : 64)))
+				.frame(maxHeight: min(620, geometry.size.height
+					- (geometry.size.width > geometry.size.height ? 24 : 170)))
 				.background {
 					RoundedRectangle(cornerRadius: 36, style: .continuous)
-						.fill(Color(.systemBackground).opacity(_readabilityFloor))
+						.fill(_surface)
 				}
 				.clipShape(RoundedRectangle(cornerRadius: 36, style: .continuous))
-				.wasmGlassSurface(corner: 36)
 				.overlay(
 					RoundedRectangle(cornerRadius: 36, style: .continuous)
-						.strokeBorder(Color.white.opacity(0.35), lineWidth: 0.8)
+						.strokeBorder(_surface, lineWidth: 1)
 				)
 				.compositingGroup()
 				.shadow(color: .black.opacity(0.18), radius: 12, y: 6)
@@ -340,7 +342,7 @@ private struct _FloatingGlassCard<Content: View>: View {
 			if _reduceMotion {
 				withAnimation(.easeOut(duration: 0.2)) { _appeared = true }
 			} else {
-				withAnimation(.spring(response: 0.32, dampingFraction: 0.92)) {
+				withAnimation(.spring(response: 0.42, dampingFraction: 0.82)) {
 					_appeared = true
 				}
 			}
@@ -349,12 +351,12 @@ private struct _FloatingGlassCard<Content: View>: View {
 
 	private var _scale: CGFloat {
 		if _reduceMotion { return 1 }
-		return _appeared && !_leaving ? 1 : 0.97
+		return _appeared && !_leaving ? 1 : (_leaving ? 0.97 : 0.94)
 	}
 
 	private var _offsetY: CGFloat {
-		if _leaving { return _reduceMotion ? 0 : 20 }
-		if !_appeared { return _reduceMotion ? 0 : 16 }
+		if _leaving { return _reduceMotion ? 0 : 42 }
+		if !_appeared { return _reduceMotion ? 0 : 30 }
 		return _dragY
 	}
 
@@ -402,7 +404,7 @@ private struct _FloatingGlassCard<Content: View>: View {
 			withAnimation(.easeOut(duration: 0.18)) { _dragY = 0 }
 			DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { finish() }
 		} else {
-			withAnimation(.spring(response: 0.26, dampingFraction: 0.95)) { _dragY = 0 }
+			withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) { _dragY = 0 }
 			DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) { finish() }
 		}
 	}
