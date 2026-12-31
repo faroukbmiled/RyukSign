@@ -176,7 +176,10 @@ struct AppIconView: View {
 			AltIcon(displayName: "WasmSign Rose", author: "Mustafa", key: "WasmRose"),
 			AltIcon(displayName: "WasmSign Bubble", author: "Mustafa", key: "WasmBubble"),
 			AltIcon(displayName: "WasmSign Aqua Light", author: "Mustafa", key: "WasmAquaLight"),
-			AltIcon(displayName: "WasmSign Aqua Dark", author: "Mustafa", key: "WasmAquaDark")
+			AltIcon(displayName: "WasmSign Aqua Dark", author: "Mustafa", key: "WasmAquaDark"),
+			AltIcon(displayName: "WasmSign Glow Dark", author: "Mustafa", key: "WasmGlowDark"),
+			AltIcon(displayName: "WasmSign Glass Light", author: "Mustafa", key: "WasmGlassLight"),
+			AltIcon(displayName: "WasmSign Wave Light", author: "Mustafa", key: "WasmWaveLight")
 		]),
 		("RyukSign", [
 			AltIcon(displayName: "RyukSign", author: "Ryuk", key: "RyukSign"),
@@ -245,6 +248,9 @@ extension AppIconView {
 				}
 				if ["WasmAquaLight", "WasmAquaDark"].contains(icon.key ?? "") {
 					NewTag(setting: "appIcon.aquaIcons")
+				}
+				if ["WasmGlowDark", "WasmGlassLight", "WasmWaveLight"].contains(icon.key ?? "") {
+					NewTag(setting: "appIcon.glowIcons")
 				}
 
 				Spacer()
