@@ -47,10 +47,6 @@ struct TweakStoreView: View {
 	@State private var _loginSource: TweakSource?
 	@State private var _toast: String?
 	@State private var _pullRefresh = HomePullRefreshModel()
-	/// Versions drop-down: collapsed to the chosen
-	/// version until tapped (Mustafa, 2026-12-31 —
-	/// 53 rows must not flood the page).
-	@State private var _versionsExpanded = false
 	@Environment(\.accessibilityReduceMotion) private var _reduceMotion
 	@Environment(\.verticalSizeClass) private var _verticalSizeClass
 	private var _isLandscape: Bool { _verticalSizeClass == .compact }
@@ -949,7 +945,8 @@ private struct _TweakOfDayShelf: View, Equatable {
 	let onTap: (StorePackage) -> Void
 
 	static func == (lhs: _TweakOfDayShelf, rhs: _TweakOfDayShelf) -> Bool {
-		lhs.pool.map(\.id) == rhs.pool.map(\.id)
+		lhs.pool.map { $0.id + ($0.isCommercial ? "|paid" : "") }
+			== rhs.pool.map { $0.id + ($0.isCommercial ? "|paid" : "") }
 	}
 
 	var body: some View {
@@ -995,11 +992,12 @@ private struct _TweakOfDayShelf: View, Equatable {
 					.font(.subheadline).foregroundStyle(.white.opacity(0.9))
 					.lineLimit(2).multilineTextAlignment(.leading)
 					.frame(height: 42, alignment: .topLeading)
-				HStack {
+				HStack(spacing: 8) {
 					Text(package.source.name)
 						.font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.75)
 						.padding(.horizontal, 10).padding(.vertical, 5)
 						.background(.white.opacity(0.18), in: Capsule())
+					if package.isCommercial { _PaidBadge() }
 					Spacer()
 					Text("GET")
 						.font(.subheadline.bold()).lineLimit(1).fixedSize()
@@ -1017,6 +1015,23 @@ private struct _TweakOfDayShelf: View, Equatable {
 				in: RoundedRectangle(cornerRadius: 24, style: .continuous))
 		}
 		.buttonStyle(.plain)
+	}
+}
+
+/// Paid badge (Mustafa, 2026-12-31): shown only
+/// from real metadata — the APT `Tag:
+/// cydia::commercial` flag (`isCommercial`), or a
+/// real non-zero vendor price on the detail page.
+/// Never guessed from the source or the name.
+private struct _PaidBadge: View {
+	var body: some View {
+		Label("PAID", systemImage: "lock.fill")
+			.font(.caption2.bold())
+			.lineLimit(1).fixedSize()
+			.padding(.horizontal, 8).padding(.vertical, 4)
+			.background(Color.orange, in: Capsule())
+			.foregroundStyle(.white)
+			.accessibilityLabel("Paid tweak")
 	}
 }
 
@@ -1042,10 +1057,13 @@ private struct _PackageRow: View, Equatable {
 								 background: Color.blue.opacity(0.14),
 								 foreground: .blue)
 				VStack(alignment: .leading, spacing: 2) {
-					Text(package.name).font(.headline).lineLimit(2)
-						.minimumScaleFactor(0.8)
-						.multilineTextAlignment(.leading)
-						.frame(height: 42, alignment: .topLeading)
+					HStack(alignment: .top, spacing: 6) {
+						Text(package.name).font(.headline).lineLimit(2)
+							.minimumScaleFactor(0.8)
+							.multilineTextAlignment(.leading)
+						if package.isCommercial { _PaidBadge() }
+					}
+					.frame(height: 42, alignment: .topLeading)
 					Text("\(package.source.name) · v\(package.version)\(package.sizeText.isEmpty ? "" : " · \(package.sizeText)")\(package.section.isEmpty ? "" : " · \(package.section)")")
 						.font(.caption).foregroundStyle(.secondary).lineLimit(1)
 						.minimumScaleFactor(0.75)
@@ -1256,6 +1274,10 @@ private struct _TweakPackageDetailView: View {
 	@State private var _showLogin = false
 	@State private var _viewerIndex: Int?
 	@State private var _pullRefresh = HomePullRefreshModel()
+	/// Versions drop-down: collapsed to the chosen
+	/// version until tapped (Mustafa, 2026-12-31 —
+	/// 53 rows must not flood the page).
+	@State private var _versionsExpanded = false
 
 	init(package: StorePackage, versions: [StorePackage] = []) {
 		self.versions = versions.isEmpty ? [package] : versions
@@ -1455,9 +1477,12 @@ private struct _TweakPackageDetailView: View {
 			Image(systemName: selected ? "checkmark.circle.fill" : "circle")
 				.foregroundStyle(selected ? Color.blue : Color.secondary)
 			VStack(alignment: .leading, spacing: 2) {
-				Text("v\(version.version)")
-					.font(.subheadline.weight(selected ? .bold : .regular))
-					.lineLimit(1)
+				HStack(spacing: 6) {
+					Text("v\(version.version)")
+						.font(.subheadline.weight(selected ? .bold : .regular))
+						.lineLimit(1)
+					if _isPaid(version) { _PaidBadge() }
+				}
 				Text(_versionMeta(version))
 					.font(.caption).foregroundStyle(.secondary)
 					.lineLimit(1).minimumScaleFactor(0.75)
@@ -1624,28 +1649,41 @@ private struct _TweakPackageDetailView: View {
 				Text(_subtitle)
 					.font(.subheadline).foregroundStyle(.secondary)
 					.fixedSize(horizontal: false, vertical: true)
-				Button {
-					Task { await _download() }
-				} label: {
-					if _downloading {
-						ProgressView().controlSize(.small)
-							.padding(.horizontal, 22).padding(.vertical, 7)
-					} else {
-						Text(_saved ? "SAVED" : "GET")
-							.font(.subheadline.bold())
-							.lineLimit(1)
-							.fixedSize()
-							.padding(.horizontal, 22).padding(.vertical, 7)
+				HStack(spacing: 8) {
+					Button {
+						Task { await _download() }
+					} label: {
+						if _downloading {
+							ProgressView().controlSize(.small)
+								.padding(.horizontal, 22).padding(.vertical, 7)
+						} else {
+							Text(_saved ? "SAVED" : "GET")
+								.font(.subheadline.bold())
+								.lineLimit(1)
+								.fixedSize()
+								.padding(.horizontal, 22).padding(.vertical, 7)
+						}
 					}
+					.buttonStyle(.plain)
+					.background(Color.blue.opacity(0.16), in: Capsule())
+					.foregroundStyle(.blue)
+					.disabled(_downloading || _saved)
+					if _isPaid(package) { _PaidBadge() }
 				}
-				.buttonStyle(.plain)
-				.background(Color.blue.opacity(0.16), in: Capsule())
-				.foregroundStyle(.blue)
-				.disabled(_downloading || _saved)
 				.padding(.top, 2)
 			}
 			Spacer(minLength: 0)
 		}
+	}
+
+	/// Real paid state for a version: its own APT
+	/// commercial tag, or the vendor's real price
+	/// for this package (non-zero, not "Free").
+	private func _isPaid(_ version: StorePackage) -> Bool {
+		if version.isCommercial { return true }
+		guard let price = _storeInfo?.price, !price.isEmpty else { return false }
+		let digits = price.filter { $0.isNumber || $0 == "." }
+		return (Double(digits) ?? 0) > 0
 	}
 
 	private var _subtitle: String {

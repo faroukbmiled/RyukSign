@@ -238,8 +238,14 @@ enum APTParser {
 				depictionURL: field(["depiction"]).flatMap { resolveImageURL($0, base: source.url) },
 				sileoDepictionURL: field(["sileodepiction"]).flatMap { resolveImageURL($0, base: source.url) },
 				screenshotURLs: Array(screenshots.prefix(12)),
+				// Real paid metadata only: the APT Tag
+				// field's commercial token (Chariz/Havoc
+				// spell it `cydia::commercial`, some
+				// repos plain `commercial`). Never
+				// inferred from source or name.
 				isCommercial: (lower["tag"] ?? "").lowercased()
-					.contains("cydia::commercial"))
+					.split(whereSeparator: { $0 == "," || $0 == " " })
+					.contains { $0 == "cydia::commercial" || $0 == "commercial" })
 		}
 	}
 
