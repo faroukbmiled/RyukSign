@@ -63,7 +63,15 @@ struct LogsHistoryView: View {
 			let entries = LogParser.parseFile(FileLogger.readAll(), limit: 2000)
 			DispatchQueue.main.async {
 				guard generation == _loadGeneration else { return }
-				_entries = entries
+				// Every parse mints fresh entry IDs, so assigning
+				// an unchanged history rebuilt every row (and
+				// reset scroll) on each 3s refresh tick.
+				let unchanged = entries.count == _entries.count
+					&& zip(entries, _entries).allSatisfy {
+						$0.date == $1.date && $0.category == $1.category
+							&& $0.message == $1.message && $0.kind == $1.kind
+					}
+				if !unchanged { _entries = entries }
 			}
 		}
 	}
