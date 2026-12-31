@@ -273,7 +273,8 @@ struct HomeGetButton: View {
 				DownloadProgressButton(
 					download: download,
 					minWidth: style == .onImage ? (compact ? 84 : 96) : 84,
-					minHeight: style == .onImage ? (compact ? 38 : 46) : 34)
+					minHeight: style == .onImage ? (compact ? 38 : 46) : 34,
+					ink: style == .standard ? nil : .white)
 					.wasmGlassButton(corner: 17, tone: style == .standard ? .adaptive : .onDark)
 			} else if let update, !_checker.isAutomatic(update) {
 				// Several sources offer it and no rule picks one:
@@ -458,10 +459,33 @@ enum HomeIconCache {
 		"expires", "auth",
 	]
 
-	/// Normalized cache key for an icon URL. Pure string
-	/// work, cheap enough for body: shelf bodies already
-	/// rebuild URLs from the catalog on every render.
+	/// Memoized normalized keys: key(for:) runs in every
+	/// icon's body, and body re-evaluates for every visible
+	/// icon on any Home invalidation — URLComponents parsing
+	/// plus a regex range scan per icon per render was
+	/// steady main-thread tax while scrolling. Bounded;
+	/// cleared whole when full (keys re-derive on demand).
+	private static let _keyLock = NSLock()
+	private static var _keyMemo: [String: String] = [:]
+
+	/// Normalized cache key for an icon URL.
 	static func key(for url: URL) -> String {
+		let raw = url.absoluteString
+		_keyLock.lock()
+		if let hit = _keyMemo[raw] {
+			_keyLock.unlock()
+			return hit
+		}
+		_keyLock.unlock()
+		let key = _normalizedKey(for: url)
+		_keyLock.lock()
+		if _keyMemo.count >= 1024 { _keyMemo.removeAll() }
+		_keyMemo[raw] = key
+		_keyLock.unlock()
+		return key
+	}
+
+	private static func _normalizedKey(for url: URL) -> String {
 		guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
 		      let host = components.host, !host.isEmpty
 		else { return url.absoluteString }
