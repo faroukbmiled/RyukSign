@@ -72,25 +72,58 @@ enum UpdateNotifications {
 		UserDefaults.standard.set(map, forKey: _perSourceKey)
 	}
 
+	/// "v1.2", " 1.2 " and "1.2" are the same release; sources
+	/// disagree on the spelling, so the ledger normalizes it.
+	static func normalizedVersion(_ version: String) -> String {
+		var v = version.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+		if v.hasPrefix("v"), v.dropFirst().first?.isNumber == true {
+			v = String(v.dropFirst())
+		}
+		return v
+	}
+
+	private static func _claimKeys(bundleID: String?, version: String, fallbackName: String?) -> [String] {
+		let version = normalizedVersion(version)
+		guard !version.isEmpty else { return [] }
+		var keys: [String] = []
+		if let bundleID, !bundleID.isEmpty {
+			keys.append(bundleID.lowercased() + "|" + version)
+		}
+		if let fallbackName {
+			let name = fallbackName
+				.trimmingCharacters(in: .whitespacesAndNewlines)
+				.lowercased()
+			if !name.isEmpty {
+				keys.append("name:" + name + "|" + version)
+			}
+		}
+		return keys
+	}
+
 	/// One notification per app version across library updates, source
 	/// releases and the watchlist: whoever claims it first posts, the
 	/// other paths stay silent instead of duplicating the same alert.
+	/// BOTH identities are claimed (bundle ID and name): one catalog
+	/// may carry the bundle ID while another only has the name, and
+	/// claiming just one let the other path re-notify the same app.
 	static func claimAppVersion(bundleID: String?, version: String, fallbackName: String? = nil) -> Bool {
-		guard !version.isEmpty else { return true }
-		let identity: String
-		if let bundleID, !bundleID.isEmpty {
-			identity = bundleID.lowercased()
-		} else if let fallbackName, !fallbackName.isEmpty {
-			identity = "name:" + fallbackName.lowercased()
-		} else {
-			return true
-		}
-		let key = identity + "|" + version
+		let keys = _claimKeys(bundleID: bundleID, version: version, fallbackName: fallbackName)
+		guard !keys.isEmpty else { return true }
 		var claimed = UserDefaults.standard.stringArray(forKey: _claimedAppVersionsKey) ?? []
-		guard !claimed.contains(key) else { return false }
-		claimed.append(key)
+		let claimedSet = Set(claimed)
+		guard keys.allSatisfy({ !claimedSet.contains($0) }) else { return false }
+		claimed.append(contentsOf: keys)
 		UserDefaults.standard.set(Array(claimed.suffix(1000)), forKey: _claimedAppVersionsKey)
 		return true
+	}
+
+	/// The same deterministic identifier on every path, so even if a
+	/// claim ever raced, iOS replaces the delivered notification
+	/// instead of stacking a second banner for the same app version.
+	static func appVersionNotificationID(bundleID: String?, version: String, fallbackName: String? = nil) -> String {
+		let key = _claimKeys(bundleID: bundleID, version: version, fallbackName: fallbackName).first
+			?? "unknown|" + normalizedVersion(version)
+		return "app-update." + key
 	}
 
 	private static func _perSource() -> [String: Bool] {
@@ -190,39 +223,57 @@ enum UpdateNotifications {
 		// Baselines advance even while a category is toggled off, so
 		// turning it back on never floods alerts for everything that
 		// landed meanwhile.
-		_notifyLibraryUpdates(notify: libraryEnabled && authorized)
-		_notifyNewReleases(notify: releasesEnabled && authorized)
+		// ONE summary for the whole check: library, releases and
+		// watchlist overflow used to post up to three near-identical
+		// "more updates available" banners back to back.
+		var overflow = _notifyLibraryUpdates(notify: libraryEnabled && authorized)
+		overflow += _notifyNewReleases(notify: releasesEnabled && authorized)
 		_checkCertificates()
-		await WatchlistManager.shared.checkNow()
+		overflow += await WatchlistManager.shared.checkNow(postSummary: false)
+		if overflow > 0, authorized {
+			_post(
+				id: "update.summary",
+				title: "WasmSign",
+				body: "\(overflow) more updates available",
+				kind: .appUpdate, route: .updates
+			)
+		}
 		await TelegramFilesModel.shared.checkPinnedChannelsForNewFiles()
 		return CheckSummary(ran: true, authorized: authorized, libraryUpdates: AppUpdateChecker.shared.updates.count)
 	}
 
 	// MARK: - Library updates
 
-	private static func _notifyLibraryUpdates(notify: Bool) {
-		var notified = Set(UserDefaults.standard.stringArray(forKey: _notifiedUpdatesKey) ?? [])
+	/// Returns how many eligible updates overflowed the individual
+	/// cap; the caller folds them into the check's single summary.
+	@discardableResult
+	private static func _notifyLibraryUpdates(notify: Bool) -> Int {
+		// Ordered ledger: truncating a Set drops arbitrary entries,
+		// which could forget a recent update and re-notify it while
+		// it is still sitting in the updates list.
+		var notified = UserDefaults.standard.stringArray(forKey: _notifiedUpdatesKey) ?? []
+		let notifiedSet = Set(notified)
 		var fresh: [AppUpdate] = []
 		for update in AppUpdateChecker.shared.updates {
-			let key = update.id + "|" + update.best.version
-			guard !notified.contains(key) else { continue }
+			let key = update.id.lowercased() + "|" + normalizedVersion(update.best.version)
+			guard !notifiedSet.contains(key) else { continue }
 			fresh.append(update)
 		}
 		// Every fresh update is marked notified in this same check:
-		// overflow goes into one summary below instead of staying
+		// overflow goes into one summary instead of staying
 		// pending and flooding the next refresh/relaunch.
 		for update in fresh {
-			notified.insert(update.id + "|" + update.best.version)
+			notified.append(update.id.lowercased() + "|" + normalizedVersion(update.best.version))
 		}
 		UserDefaults.standard.set(Array(notified.suffix(500)), forKey: _notifiedUpdatesKey)
 
-		guard notify else { return }
+		guard notify else { return 0 }
 		let eligible = fresh.filter {
 			claimAppVersion(bundleID: $0.id, version: $0.best.version, fallbackName: $0.name)
 		}
 		for update in eligible.prefix(_maxIndividual) {
 			_post(
-				id: "update.\(update.id).\(update.best.version)",
+				id: appVersionNotificationID(bundleID: update.id, version: update.best.version, fallbackName: update.name),
 				title: update.name,
 				body: "Update \(update.best.version) available",
 				iconURL: update.best.app.iconURL,
@@ -231,14 +282,7 @@ enum UpdateNotifications {
 				route: .app(appID: update.best.app.currentUniqueId, appName: update.name, sourceID: update.best.sourceID)
 			)
 		}
-		if eligible.count > _maxIndividual {
-			_post(
-				id: "update.summary",
-				title: "WasmSign",
-				body: "\(eligible.count - _maxIndividual) more updates available",
-				kind: .appUpdate, route: .updates
-			)
-		}
+		return max(0, eligible.count - _maxIndividual)
 	}
 
 	// MARK: - Source / GitHub releases
@@ -264,7 +308,9 @@ enum UpdateNotifications {
 		}
 	}
 
-	private static func _notifyNewReleases(notify: Bool) {
+	/// Returns overflow past the individual cap for the single summary.
+	@discardableResult
+	private static func _notifyNewReleases(notify: Bool) -> Int {
 		var current: [String: String] = [:]
 		var details: [String: _Release] = [:]
 
@@ -296,7 +342,7 @@ enum UpdateNotifications {
 				details[key] = _Release(key: key, sourceID: sourceID, appID: app.currentUniqueId, sourceName: sourceName, appName: app.currentName, bundleID: app.id, version: version, notifyEnabled: notifyEnabled, iconURL: app.iconURL)
 			}
 		}
-		guard !current.isEmpty else { return }
+		guard !current.isEmpty else { return 0 }
 
 		let defaults = UserDefaults.standard
 		let presentSources = Set(details.values.map(\.sourceID))
@@ -310,7 +356,7 @@ enum UpdateNotifications {
 			defaults.set(Array(presentSources), forKey: _seededSourcesKey)
 			defaults.set(true, forKey: _seededKey)
 			defaults.set(true, forKey: _stableBaselineKey)
-			return
+			return 0
 		}
 
 		let known = defaults.dictionary(forKey: _knownReleasesKey) as? [String: String] ?? [:]
@@ -332,7 +378,7 @@ enum UpdateNotifications {
 			.sorted { $0.appName.localizedCaseInsensitiveCompare($1.appName) == .orderedAscending }
 			.filter {
 				let identity = ($0.bundleID?.lowercased() ?? "name:" + $0.appName.lowercased())
-					+ "|" + $0.version
+					+ "|" + normalizedVersion($0.version)
 				return seenIdentities.insert(identity).inserted
 			}
 			.filter {
@@ -341,21 +387,13 @@ enum UpdateNotifications {
 
 		for release in fresh.prefix(_maxIndividual) {
 			_post(
-				id: "release.\(release.key).\(release.version)",
+				id: appVersionNotificationID(bundleID: release.bundleID, version: release.version, fallbackName: release.appName),
 				title: release.appName,
 				body: "Update \(release.version) available",
 				iconURL: release.iconURL,
 				bundleID: release.bundleID,
 				kind: .sourceRelease,
 				route: .app(appID: release.appID, appName: release.appName, sourceID: release.sourceID)
-			)
-		}
-		if fresh.count > _maxIndividual {
-			_post(
-				id: "release.summary",
-				title: "WasmSign",
-				body: "\(fresh.count - _maxIndividual) more updates available",
-				kind: .sourceRelease, route: .updates
 			)
 		}
 
@@ -368,6 +406,7 @@ enum UpdateNotifications {
 		for (key, version) in current { merged[key] = version }
 		if merged != known { defaults.set(merged, forKey: _knownReleasesKey) }
 		if !defaults.bool(forKey: _seededKey) { defaults.set(true, forKey: _seededKey) }
+		return max(0, fresh.count - _maxIndividual)
 	}
 
 	// MARK: - Certificates
@@ -442,8 +481,8 @@ enum NotificationAppIcon {
 		// before iOS copied it.
 		let file = FileManager.default.temporaryDirectory
 			.appendingPathComponent("notif-icon-\(UUID().uuidString).png")
-		let pngData = png
-		if (try? pngData.write(to: file)) != nil,
+		let data = png
+		if (try? data.write(to: file)) != nil,
 		   let attachment = try? UNNotificationAttachment(
 			identifier: "app-icon", url: file) {
 			content.attachments = [attachment]
