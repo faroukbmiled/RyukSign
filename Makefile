@@ -52,6 +52,15 @@ $(SCHEMES):
 	@test -s "$(STAGE)/Payload/$@.app/ArcadeGames.png" \
 	    || { echo "error: ArcadeGames.png missing from bundle root" >&2; exit 1; }
 	@echo "Arcade Games icon verified in bundle"
+	# Alternate icons need loose @2x/@3x files at the bundle root:
+	# preview loads them and LaunchServices refuses name-only icons.
+	@for icon in WasmGlowDark WasmGlassLight WasmWaveLight; do \
+	    for suffix in "@2x.png" "@3x.png"; do \
+	        test -s "$(STAGE)/Payload/$@.app/$$icon$$suffix" \
+	            || { echo "error: $$icon$$suffix missing from bundle root" >&2; exit 1; }; \
+	    done; \
+	done
+	@echo "Alternate icon files verified in bundle"
 
 	chmod -R 0755 "$(STAGE)/Payload/$@.app"
 	codesign --force --sign - --timestamp=none "$(STAGE)/Payload/$@.app"
