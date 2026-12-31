@@ -213,6 +213,16 @@ private enum _NotesParser {
 				continue
 			}
 			if lower.hasPrefix("what's new") || lower.hasPrefix("download") { continue }
+			// Build/release plumbing is not a user feature:
+			// CI pipeline, branch, checksum and unsigned-IPA
+			// signing notes must never become feature rows.
+			let internalMarkers = [
+				"circleci", "pipeline ", "(pipeline", "github actions",
+				"stable release, built", "built by", "from `main`",
+				"unsigned ipa", "sign it with your own certificate",
+				"sha256", "asset:", "merge commit", "staging branch"
+			]
+			if internalMarkers.contains(where: { lower.contains($0) }) { continue }
 			var line = trimmed
 			for prefix in ["- ", "• ", "* "] where line.hasPrefix(prefix) {
 				line = String(line.dropFirst(prefix.count))
@@ -287,6 +297,7 @@ private struct _FloatingGlassCard<Content: View>: View {
 	@State private var _appeared = false
 	@State private var _leaving = false
 	@State private var _dragY: CGFloat = 0
+	@State private var _containerHeight: CGFloat = 800
 	@Environment(\.accessibilityReduceMotion) private var _reduceMotion
 	@Environment(\.colorScheme) private var _scheme
 
@@ -311,7 +322,7 @@ private struct _FloatingGlassCard<Content: View>: View {
 				// from the app behind it and keeps hero text
 				// from competing with the card's own text.
 				// Fades with the card, tap outside dismisses.
-				Color.black.opacity(_appeared && !_leaving ? 0.38 : 0)
+				Color.black.opacity(_backdropOpacity)
 					.contentShape(Rectangle())
 					.ignoresSafeArea()
 					.onTapGesture { _dismiss() }
@@ -345,9 +356,11 @@ private struct _FloatingGlassCard<Content: View>: View {
 				.shadow(color: .black.opacity(0.18), radius: 12, y: 6)
 				.scaleEffect(_scale)
 				.offset(y: _offsetY)
-				.opacity(_appeared && !_leaving ? 1 : 0)
+				.opacity(_cardOpacity)
 			}
 			.frame(width: geometry.size.width, height: geometry.size.height)
+			.onAppear { _containerHeight = geometry.size.height }
+			.onChange(of: geometry.size.height) { _containerHeight = $0 }
 		}
 		.background(Color.clear)
 		.onAppear {
@@ -361,15 +374,36 @@ private struct _FloatingGlassCard<Content: View>: View {
 		}
 	}
 
+	private var _dragProgress: CGFloat {
+		min(max(_dragY, 0) / 320, 1)
+	}
+
+	private var _backdropOpacity: CGFloat {
+		guard _appeared else { return 0 }
+		return 0.38 * (1 - min(_dragProgress * 1.15, 1))
+	}
+
+	private var _cardOpacity: CGFloat {
+		guard _appeared else { return 0 }
+		if _reduceMotion { return _leaving ? 0 : 1 }
+		// Fade only in the last stretch of travel, from
+		// the same value during drag and dismissal: no
+		// opacity jump when the finger lets go.
+		return 1 - max(_dragProgress - 0.55, 0) / 0.45
+	}
+
 	private var _scale: CGFloat {
 		if _reduceMotion { return 1 }
-		return _appeared && !_leaving ? 1 : (_leaving ? 0.97 : 0.94)
+		if !_appeared { return 0.94 }
+		return 1 - _dragProgress * 0.025
 	}
 
 	private var _offsetY: CGFloat {
-		if _leaving { return _reduceMotion ? 0 : 42 }
 		if !_appeared { return _reduceMotion ? 0 : 30 }
-		return _dragY
+		// Leaving continues from wherever the finger left
+		// the card: _dragY is animated to the exit point,
+		// never reset, so there is no jump on release.
+		return _reduceMotion && _leaving ? 0 : _dragY
 	}
 
 	private var _grabber: some View {
@@ -377,23 +411,41 @@ private struct _FloatingGlassCard<Content: View>: View {
 			.fill(Color.secondary.opacity(0.45))
 			.frame(width: 40, height: 5)
 			.frame(maxWidth: .infinity)
-			.frame(height: 22)
+			// Taller hit area, still only the grabber strip:
+			// the feature list below keeps its own scroll
+			// gesture with no competition.
+			.frame(height: 28)
 			.contentShape(Rectangle())
 			.gesture(
-				DragGesture(minimumDistance: 2)
+				// Global coordinates: the card moves with the
+				// finger, so local translation would feed
+				// back into itself and judder.
+				DragGesture(minimumDistance: 1, coordinateSpace: .global)
 					.onChanged { value in
-						// 1:1 finger-following downwards;
-						// slight rubber-band upwards so the
-						// card never feels stuck to a wall.
 						let y = value.translation.height
-						_dragY = y >= 0 ? y : y * 0.25
+						// 1:1 downwards with gentle resistance
+						// deep into the drag; rubber-band up.
+						if y >= 0 {
+							_dragY = y <= 240 ? y : 240 + (y - 240) * 0.55
+						} else {
+							_dragY = y * 0.22
+						}
 					}
 					.onEnded { value in
-						if value.translation.height > 80
-							|| value.predictedEndTranslation.height > 160 {
-							_dismiss()
+						// Projected travel past release is the
+						// flick velocity signal: a short fast
+						// swipe closes, a slow short drag
+						// springs back with its own momentum.
+						let projected = value.predictedEndTranslation.height
+							- value.translation.height
+						let velocity = projected * 4
+						if _dragY > 90 || (_dragY > 24 && projected > 70) {
+							_dismiss(velocity: velocity)
 						} else {
-							withAnimation(.spring(response: 0.3, dampingFraction: 0.9)) {
+							withAnimation(.interpolatingSpring(
+								stiffness: 300, damping: 30,
+								initialVelocity: _dragY == 0 ? 0
+									: Double(velocity / -_dragY))) {
 								_dragY = 0
 							}
 						}
@@ -405,7 +457,8 @@ private struct _FloatingGlassCard<Content: View>: View {
 	/// Animate out first; the caller's close/navigation runs
 	/// only after the card is gone, so nothing fights the
 	/// dismissal for frames.
-	private func _dismiss(then: (() -> Void)? = nil) {
+	private func _dismiss(velocity: CGFloat = 0,
+	                      then: (() -> Void)? = nil) {
 		guard !_leaving else { return }
 		_leaving = true
 		let finish = {
@@ -416,8 +469,18 @@ private struct _FloatingGlassCard<Content: View>: View {
 			withAnimation(.easeOut(duration: 0.18)) { _dragY = 0 }
 			DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { finish() }
 		} else {
-			withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) { _dragY = 0 }
-			DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) { finish() }
+			// Exit downwards from the current position,
+			// carrying the finger's velocity into the
+			// spring; backdrop and card fade with travel.
+			let exitY = max(_containerHeight * 0.72, _dragY + 320)
+			let remaining = max(exitY - _dragY, 1)
+			withAnimation(.interpolatingSpring(
+				stiffness: 210, damping: 28,
+				initialVelocity: Double(max(velocity, 0) / remaining))) {
+				_dragY = exitY
+			}
+			let travel = velocity > 900 ? 0.26 : 0.36
+			DispatchQueue.main.asyncAfter(deadline: .now() + travel) { finish() }
 		}
 	}
 }
@@ -460,7 +523,6 @@ private struct _WhatsNewPager: View, Equatable {
 	}
 
 	@State private var _page = 0
-	@Environment(\.sizeCategory) private var _sizeCategory
 	private var _isLandscape: Bool { landscape }
 
 	var body: some View {
@@ -469,7 +531,12 @@ private struct _WhatsNewPager: View, Equatable {
 			_header(pages: pages)
 			if pages.isEmpty {
 				ScrollView(showsIndicators: false) {
-					let englishNotes = notes.components(separatedBy: .newlines).filter { !$0.unicodeScalars.contains { (0x0600...0x06FF).contains($0.value) } }.joined(separator: "\n")
+					let englishNotes = notes.components(separatedBy: .newlines).filter { line in
+						let lower = line.lowercased()
+						let internalMarkers = ["circleci", "pipeline ", "(pipeline", "github actions", "stable release, built", "built by", "from `main`", "unsigned ipa", "sign it with your own certificate", "sha256", "asset:", "merge commit", "staging branch"]
+						return !line.unicodeScalars.contains { (0x0600...0x06FF).contains($0.value) }
+							&& !internalMarkers.contains { lower.contains($0) }
+					}.joined(separator: "\n")
 					MarkdownView(text: englishNotes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 						? "This update includes fixes and improvements."
 						: englishNotes)
@@ -515,25 +582,16 @@ private struct _WhatsNewPager: View, Equatable {
 	}
 
 	private func _pageView(_ page: _Page) -> some View {
-		// A page that fits needs no ScrollView and no lazy
-		// grid: nested vertical scroll inside the paging
-		// TabView was the heavy, fighty part of navigating
-		// the card. Only long pages (or accessibility text
-		// sizes) scroll; the rest is a plain stack the
-		// pager can move for free. Landscape reads two
-		// columns, portrait one — same as before.
+		// Always scroll the feature list. Row count alone
+		// cannot prove a page fits: long titles/details,
+		// Dynamic Type and the pinned footer can clip even
+		// a three-row page, and clipped text with no scroll
+		// is unreachable. Vertical scrolling inside the
+		// horizontal pager keeps every row and Try It pill
+		// reachable in portrait and landscape.
 		let columns = _isLandscape ? 2 : 1
-		let rows = (page.features.count + columns - 1) / columns
-		let fits = !_sizeCategory.isAccessibilityCategory && rows <= (_isLandscape ? 3 : 3)
-		return Group {
-			if fits {
-				_columns(page, columns: columns)
-					.frame(maxHeight: .infinity, alignment: .top)
-			} else {
-				ScrollView(showsIndicators: false) {
-					_columns(page, columns: columns)
-				}
-			}
+		return ScrollView(showsIndicators: true) {
+			_columns(page, columns: columns)
 		}
 	}
 
