@@ -54,6 +54,89 @@ enum TweakExtractor {
 		_scan(directory, appRoot: directory)
 	}
 
+	// MARK: - Library Extract Dylibs
+
+	/// One real `.dylib` inside a library app, with its
+	/// companion MobileSubstrate filter plist when present
+	/// beside it (same basename).
+	struct AppDylib {
+		let dylib: URL
+		let plist: URL?
+		var name: String { dylib.deletingPathExtension().lastPathComponent }
+	}
+
+	/// Flat scan cache keyed by app path, invalidated by the
+	/// newest mtime of the app root / Frameworks folder, so
+	/// Library rows never re-enumerate on scroll.
+	private static var _dylibCache: [String: (stamp: Date, items: [AppDylib])] = [:]
+	private static let _dylibCacheLock = NSLock()
+
+	/// Dylibs actually inside the app: flat scan of the app
+	/// root and `Frameworks/` only (where injected tweaks
+	/// live) — no recursive walk, symlinks skipped. Empty
+	/// when the app carries none, so callers can hide the
+	/// Extract Dylibs menu item entirely.
+	static func dylibs(inApp appURL: URL) -> [AppDylib] {
+		let frameworks = appURL.appendingPathComponent("Frameworks", isDirectory: true)
+		let stamp = [appURL, frameworks]
+			.compactMap { (try? $0.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate }
+			.max() ?? .distantPast
+
+		_dylibCacheLock.lock()
+		if let cached = _dylibCache[appURL.path], cached.stamp == stamp {
+			_dylibCacheLock.unlock()
+			return cached.items
+		}
+		_dylibCacheLock.unlock()
+
+		var items: [AppDylib] = []
+		var seen: Set<String> = []
+		for directory in [appURL, frameworks] {
+			let contents = (try? _fm.contentsOfDirectory(
+				at: directory,
+				includingPropertiesForKeys: [.isSymbolicLinkKey, .isDirectoryKey],
+				options: [.skipsHiddenFiles]
+			)) ?? []
+			for url in contents where url.pathExtension.lowercased() == "dylib" {
+				let values = try? url.resourceValues(forKeys: [.isSymbolicLinkKey, .isDirectoryKey])
+				guard values?.isSymbolicLink != true, values?.isDirectory != true,
+					  seen.insert(url.lastPathComponent.lowercased()).inserted else { continue }
+				let plist = url.deletingPathExtension().appendingPathExtension("plist")
+				items.append(AppDylib(dylib: url, plist: _fm.fileExists(atPath: plist.path) ? plist : nil))
+			}
+		}
+		items.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+
+		_dylibCacheLock.lock()
+		_dylibCache[appURL.path] = (stamp, items)
+		_dylibCacheLock.unlock()
+		return items
+	}
+
+	/// Copies each dylib (+ companion plist) into a fresh
+	/// temp folder so Saved Tweaks imports stable files even
+	/// if the library app is deleted mid-import. Caller
+	/// deletes `workDir` after importing. Run detached.
+	static func stageDylibs(inApp appURL: URL) throws -> (workDir: URL, staged: [(name: String, files: [URL])]) {
+		let found = dylibs(inApp: appURL)
+		let workDir = _fm.temporaryDirectory
+			.appendingPathComponent("WasmExtractDylibs_\(UUID().uuidString)", isDirectory: true)
+		try _fm.createDirectoryIfNeeded(at: workDir)
+		var staged: [(name: String, files: [URL])] = []
+		for item in found {
+			var files: [URL] = []
+			for source in [item.dylib, item.plist].compactMap({ $0 }) {
+				let destination = workDir.appendingPathComponent(source.lastPathComponent)
+				try? _fm.removeItem(at: destination)
+				if (try? _fm.copyItem(at: source, to: destination)) != nil {
+					files.append(destination)
+				}
+			}
+			if !files.isEmpty { staged.append((item.name, files)) }
+		}
+		return (workDir, staged)
+	}
+
 	/// The caller has to delete the returned folder
 	static func extract(fromZip archive: URL) async throws -> (workDir: URL, candidates: [TweakCandidate]) {
 		let workDir = _fm.temporaryDirectory

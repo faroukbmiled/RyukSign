@@ -252,6 +252,18 @@ final class SigningHandler: NSObject {
 			throw SigningFileHandlerError.missingCertifcate
 		}
 		
+		if isSelf {
+			_restoreBundledDylibs(in: movedAppPath)
+			for name in ["FilePickerFix.dylib", "SandboxEscapeBlock.dylib"] {
+				let root = movedAppPath.appendingPathComponent(name)
+				let frameworks = movedAppPath.appendingPathComponent("Frameworks").appendingPathComponent(name)
+				guard BundledDylib.isValidBundledDylib(at: root, named: name),
+				      BundledDylib.isValidBundledDylib(at: frameworks, named: name),
+				      (try? Data(contentsOf: root)) == (try? Data(contentsOf: frameworks)) else {
+					throw SigningFileHandlerError.appNotFound
+				}
+			}
+		}
 		try await self.move()
 		try await self.addToDatabase()
 		
