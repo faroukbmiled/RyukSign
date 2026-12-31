@@ -117,10 +117,18 @@ final class SigningHandler: NSObject {
 			// Match by file name, not exact path spelling: a
 			// remembered "./FilePickerFix.dylib" or
 			// "Frameworks//FilePickerFix.dylib" must not strip
-			// the bundled fix from our own bundle either.
+			// the bundled fix from our own bundle either. Every
+			// declared icon file is protected too — primary and
+			// alternate, both sections, whatever base names the
+			// incoming IPA declares (RyukSign/Feather/Wing/V0…
+			// and icons newer than this build included), plus
+			// the known alternates _forceWasmSignIdentity may
+			// re-declare and the WasmTeal primary preview.
+			let protectedIcons = _protectedIconFileNames(in: infoDictionary)
 			_options.removeFiles = _options.removeFiles.filter {
 				let fileName = ($0 as NSString).lastPathComponent
 				return !["Assets.car", "Info.plist", "FilePickerFix.dylib", "SandboxEscapeBlock.dylib"].contains(fileName)
+					&& !protectedIcons.contains(fileName)
 					&& !fileName.hasPrefix("AppIcon")
 					&& !fileName.hasPrefix("Wasm")
 			}
@@ -518,6 +526,52 @@ extension SigningHandler {
 		value.count == 10 && value.allSatisfy { $0.isUppercase && $0.isLetter || $0.isNumber }
 	}
 
+	/// Every file name an icon declaration can resolve to: for
+	/// each primary/alternate dict in both sections, its
+	/// CFBundleIconFiles bases, its CFBundleIconName and the
+	/// alternate's own key, expanded over the scale/device
+	/// suffixes iOS appends. Known alternates and the WasmTeal
+	/// preview are included even when an older incoming IPA
+	/// does not declare them yet.
+	private func _protectedIconFileNames(in infoDictionary: NSMutableDictionary) -> Set<String> {
+		var bases: Set<String> = [
+			"WasmTeal", "WasmDark", "WasmPeach", "WasmPastel", "WasmMint",
+			"WasmAurora", "WasmSunset", "WasmOcean", "WasmRose", "WasmBubble", "WasmAquaLight", "WasmAquaDark",
+			"WasmGlowDark", "WasmGlassLight", "WasmWaveLight", "WasmVioletLight", "WasmMintLight",
+			"RyukSign", "RyukSignWhite", "RyukSignBlack", "RyukSignV2",
+			"RyukSignClassic", "RyukSignOG", "Feather", "Wing",
+			"Donor", "V0", "V1", "V1Mac", "V2Mac"
+		]
+		for key in ["CFBundleIcons", "CFBundleIcons~ipad"] {
+			guard let icons = infoDictionary[key] as? [String: Any] else { continue }
+			var dicts: [[String: Any]] = []
+			if let primary = icons["CFBundlePrimaryIcon"] as? [String: Any] {
+				dicts.append(primary)
+			}
+			if let alternates = icons["CFBundleAlternateIcons"] as? [String: Any] {
+				for (name, value) in alternates {
+					bases.insert(name)
+					if let dict = value as? [String: Any] { dicts.append(dict) }
+				}
+			}
+			for dict in dicts {
+				if let name = dict["CFBundleIconName"] as? String { bases.insert(name) }
+				for file in dict["CFBundleIconFiles"] as? [String] ?? [] {
+					bases.insert((file as NSString).lastPathComponent)
+				}
+			}
+		}
+		var names: Set<String> = []
+		for base in bases where !base.isEmpty {
+			names.insert(base)
+			let stem = base.hasSuffix(".png") ? String(base.dropLast(4)) : base
+			for suffix in [".png", "@2x.png", "@3x.png", "~ipad.png", "@2x~ipad.png", "@3x~ipad.png"] {
+				names.insert(stem + suffix)
+			}
+		}
+		return names
+	}
+
 	/// Installed copy always reads WasmSign with the teal primary
 	/// icon. Root cause of the icon-switch refusals (verified in
 	/// the v6.0 IPA): every appiconset was single-size 1024 only,
@@ -527,11 +581,13 @@ extension SigningHandler {
 	/// on @3x phones). LaunchServices then had no usable icon at
 	/// the required size and LSIconAlertManager refused every
 	/// change with POSIX 35. The sets now carry 60@2x/@3x and
-	/// iPad slots, and here every alternate declares BOTH its
-	/// asset name and its loose files (120/180px PNGs bundled at
-	/// the app root for every name, Wing included), with the
-	/// primary declaring the full file list — the classic shape
-	/// iOS has always accepted, repairing older IPAs too.
+	/// iPad slots (120/180px loose PNGs bundled at the app root
+	/// for every name, Wing included), with the primary
+	/// declaring the full file list. Alternate dicts the
+	/// incoming IPA already declares are preserved verbatim —
+	/// rebuilding them here stripped file lists/keys a newer
+	/// build chose; only alternates missing from a section are
+	/// synthesized (asset name, plus loose files when present).
 	private func _forceWasmSignIdentity(_ infoDictionary: NSMutableDictionary, in app: URL) {
 		infoDictionary["CFBundleName"] = "WasmSign"
 		infoDictionary["CFBundleDisplayName"] = "WasmSign"
@@ -539,29 +595,69 @@ extension SigningHandler {
 		let alternateNames = [
 			"WasmDark", "WasmPeach", "WasmPastel", "WasmMint",
 			"WasmAurora", "WasmSunset", "WasmOcean", "WasmRose", "WasmBubble", "WasmAquaLight", "WasmAquaDark",
-			"WasmGlowDark", "WasmGlassLight", "WasmWaveLight",
+			"WasmGlowDark", "WasmGlassLight", "WasmWaveLight", "WasmVioletLight", "WasmMintLight",
 			"RyukSign", "RyukSignWhite", "RyukSignBlack", "RyukSignV2",
 			"RyukSignClassic", "RyukSignOG", "Feather", "Wing",
 			"Donor", "V0", "V1", "V1Mac", "V2Mac"
 		]
-		var alternates: [String: Any] = [:]
-		for name in alternateNames {
+		// CRITICAL: this runs in the OLD installed copy signing a
+		// NEWER update. Replacing CFBundleAlternateIcons with only
+		// the names this version knows strips every icon added in
+		// the update (the recurring "new icons are blank/refused"
+		// breakage), and rebuilding a declared dict strips the
+		// file list/keys that build chose for it. So each
+		// section starts from its incoming dicts verbatim, known
+		// or not; a name declared in only one section is copied
+		// verbatim into the other, and only a known name missing
+		// from both is synthesized.
+		var declaredBySection: [String: [String: Any]] = [:]
+		for key in ["CFBundleIcons", "CFBundleIcons~ipad"] {
+			declaredBySection[key] = ((infoDictionary[key] as? [String: Any])?["CFBundleAlternateIcons"]
+				as? [String: Any]) ?? [:]
+		}
+		func synthesized(_ name: String) -> [String: Any] {
 			// Only declare loose files that actually exist in
 			// the bundle; a dangling CFBundleIconFiles entry
 			// makes LaunchServices refuse the whole set.
 			let hasFile = ["@3x.png", "@2x.png", ".png"].contains {
 				FileManager.default.fileExists(atPath: app.appendingPathComponent(name + $0).path)
 			}
-			alternates[name] = hasFile
+			return hasFile
 				? ["CFBundleIconFiles": [name], "CFBundleIconName": name]
 				: ["CFBundleIconName": name]
 		}
 		for key in ["CFBundleIcons", "CFBundleIcons~ipad"] {
+			var alternates = declaredBySection[key] ?? [:]
+			let otherKey = key == "CFBundleIcons" ? "CFBundleIcons~ipad" : "CFBundleIcons"
+			for name in alternateNames where !(alternates[name] is [String: Any]) {
+				if let declared = declaredBySection[otherKey]?[name] as? [String: Any] {
+					alternates[name] = declared
+				} else {
+					alternates[name] = synthesized(name)
+				}
+			}
+			// A declared name newer than this build, present in
+			// only one section, is copied verbatim too — never
+			// dropped from the other section.
+			for (name, declared) in declaredBySection[otherKey] ?? [:]
+			where alternates[name] == nil {
+				alternates[name] = declared
+			}
 			var icons = (infoDictionary[key] as? [String: Any]) ?? [:]
+			// Declare only primary files that actually ship (the
+			// v6.24 IPA has no AppIcon83.5x83.5 file, so declaring
+			// it was a dangling entry).
+			let primaryCandidates = key == "CFBundleIcons~ipad"
+				? ["AppIcon60x60", "AppIcon76x76", "AppIcon83.5x83.5"]
+				: ["AppIcon60x60"]
+			let primaryFiles = primaryCandidates.filter { base in
+				["@3x.png", "@2x.png", "@2x~ipad.png", ".png"].contains {
+					FileManager.default.fileExists(
+						atPath: app.appendingPathComponent(base + $0).path)
+				}
+			}
 			icons["CFBundlePrimaryIcon"] = [
-				"CFBundleIconFiles": key == "CFBundleIcons~ipad"
-					? ["AppIcon60x60", "AppIcon76x76", "AppIcon83.5x83.5"]
-					: ["AppIcon60x60"],
+				"CFBundleIconFiles": primaryFiles.isEmpty ? ["AppIcon60x60"] : primaryFiles,
 				"CFBundleIconName": "AppIcon"
 			]
 			icons["CFBundleAlternateIcons"] = alternates
