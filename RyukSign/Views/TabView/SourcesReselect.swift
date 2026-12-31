@@ -123,8 +123,16 @@ private final class HomeTabLongPress: NSObject, UIGestureRecognizerDelegate {
 	}
 
 	func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-		_pressedTab = nil
-		return (Self.isEnabled && _isOnTab(touch, .home)) || _isOnTab(touch, .library) || _isOnTab(touch, .sources)
+		// Identify the pressed tab once, then claim only
+		// Home (when enabled), Library and Sources. Every
+		// other tab — Tweaks included — keeps its normal
+		// long-press behaviour and opens no sheet.
+		_pressedTab = _tab(at: touch)
+		switch _pressedTab {
+		case .home: return Self.isEnabled
+		case .library, .sources: return true
+		default: return false
+		}
 	}
 
 	func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
@@ -145,43 +153,52 @@ private final class HomeTabLongPress: NSObject, UIGestureRecognizerDelegate {
 	}
 	private var _pressedTab: TabEnum?
 
-	/// The iOS 18+ bar keeps button views for hidden tabs too, so
-	/// counting controls against visible items always mismatched
-	/// and the press was silently dropped. Identify Home from the
-	/// visible controls instead, falling back to equal segments
-	/// across their extent when the structure is unfamiliar
-	/// (iOS 26 glass bar).
-	private func _isOnTab(_ touch: UITouch, _ tab: TabEnum) -> Bool {
+	/// The tab actually under the touch, or nil when it
+	/// cannot be identified exactly. The visible controls
+	/// (left to right) are trusted only when their count
+	/// matches a known rendered set exactly: every bar tab
+	/// with the separate round button included, or the
+	/// in-bar tabs alone when that button is not a control
+	/// in the bar hierarchy. Any other structure — a
+	/// minimized bar, hidden-tab buttons kept around,
+	/// unfamiliar iOS 26 glass nesting — claims nothing.
+	/// Guessing with equal segments across the controls'
+	/// extent is what mapped a Tweaks long-press onto
+	/// Sources and opened the wrong sheet; never guess.
+	private func _tab(at touch: UITouch) -> TabEnum? {
 		guard
 			let bar = _controller?.tabBar, !bar.isHidden,
 			let view = touch.view, view.isDescendant(of: bar)
-		else { return false }
-		// Match against every rendered tab, separate round
-		// button included: it lives in the same bar hierarchy
-		// and its extent shifts the segment maths, so counting
-		// only in-bar tabs mapped Tweaks onto Sources.
-		let tabs = TabBarPreferences.shared.barTabs
-		guard let homeIndex = tabs.firstIndex(of: tab), !tabs.isEmpty else { return false }
-		let isRTL = bar.effectiveUserInterfaceLayoutDirection == .rightToLeft
-		let visualHomeIndex = isRTL ? tabs.count - 1 - homeIndex : homeIndex
-
+		else { return nil }
+		let prefs = TabBarPreferences.shared
 		let controls = _visibleControls(in: bar)
-		if controls.count == tabs.count {
-			let hit = controls[visualHomeIndex] === sequence(first: view, next: \.superview)
-				.first(where: { $0 is UIControl })
-			if hit { _pressedTab = tab }
-			return hit
+		let tabs: [TabEnum]
+		if controls.count == prefs.barTabs.count {
+			tabs = prefs.barTabs
+		} else if controls.count == prefs.inBarTabs.count {
+			tabs = prefs.inBarTabs
+		} else {
+			return nil
 		}
-
-		let extent = controls.reduce(CGRect.null) { $0.union($1.convert($1.bounds, to: bar)) }
-		let area = extent.isNull ? bar.bounds : extent
-		guard area.width > 0 else { return false }
-		let x = touch.location(in: bar).x - area.minX
-		guard x >= 0, x <= area.width else { return false }
-		let segment = min(tabs.count - 1, max(0, Int(x / (area.width / CGFloat(tabs.count)))))
-		let hit = segment == visualHomeIndex
-		if hit { _pressedTab = tab }
-		return hit
+		guard !tabs.isEmpty else { return nil }
+		// Controls are sorted visually left to right; in
+		// RTL the first tab sits rightmost.
+		let ordered = bar.effectiveUserInterfaceLayoutDirection == .rightToLeft
+			? Array(tabs.reversed()) : tabs
+		// The pressed control itself first…
+		if let control = sequence(first: view, next: \.superview)
+			.first(where: { $0 is UIControl }) as? UIControl,
+		   let index = controls.firstIndex(where: { $0 === control }) {
+			return ordered[index]
+		}
+		// …else the control whose real frame holds the
+		// touch (the hit view can be plumbing inside the
+		// button, or the button's own background).
+		let point = touch.location(in: bar)
+		guard let index = controls.firstIndex(where: {
+			$0.convert($0.bounds, to: bar).contains(point)
+		}) else { return nil }
+		return ordered[index]
 	}
 
 	/// Outermost visible controls in the bar, left to right.
