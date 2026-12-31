@@ -137,17 +137,17 @@ private enum _PageKind: Int, Identifiable {
 
 	var title: String {
 		switch self {
-		case .whatsNew: .localized("What's New")
-		case .more: .localized("More Features")
-		case .fixes: .localized("Fixes & Improvements")
+		case .whatsNew: "What's New"
+		case .more: "More Features"
+		case .fixes: "Fixes & Improvements"
 		}
 	}
 
 	var subtitle: String {
 		switch self {
 		case .whatsNew: ""
-		case .more: .localized("Other additions in this update.")
-		case .fixes: .localized("Other notable changes in this update.")
+		case .more: "Other additions in this update."
+		case .fixes: "Other notable changes in this update."
 		}
 	}
 
@@ -193,7 +193,7 @@ private enum _NotesParser {
 	}
 
 	private static func _features(from notes: String) -> [_Feature] {
-		let wantArabic = AppLanguage.current.isRightToLeft
+		// Update / post-update card is English only (owner order).
 		var english: [_Feature] = []
 		var arabic: [_Feature] = []
 		var sectionFix = false
@@ -243,7 +243,7 @@ private enum _NotesParser {
 				      CharacterSet.letters.contains($0)
 			      }) else { continue }
 			if detail.isEmpty {
-				detail = isArabic ? "ضمن هذا التحديث." : "Included in this update."
+				detail = "Included in this update."
 			}
 			let text = line.lowercased()
 			let fixWords = ["fix", "fixed", "crash", "bug", "broken", "resolve", "repair",
@@ -256,7 +256,7 @@ private enum _NotesParser {
 			if isArabic { arabic.append(feature) } else { english.append(feature) }
 			if english.count + arabic.count >= 60 { break }
 		}
-		let chosen = wantArabic && !arabic.isEmpty ? arabic : english
+		let chosen = english
 		return Array(chosen.prefix(30))
 	}
 }
@@ -457,7 +457,7 @@ private struct _WhatsNewPager: View, Equatable {
 			_header(pages: pages)
 			if pages.isEmpty {
 				ScrollView(showsIndicators: false) {
-					MarkdownView(text: notes)
+					MarkdownView(text: notes.components(separatedBy: .newlines).filter { !$0.unicodeScalars.contains { (0x0600...0x06FF).contains($0.value) } }.joined(separator: "\n"))
 						.foregroundStyle(.secondary)
 						.frame(maxWidth: .infinity, alignment: .leading)
 						.padding(.horizontal, 24)
@@ -509,7 +509,7 @@ private struct _WhatsNewPager: View, Equatable {
 		// columns, portrait one — same as before.
 		let columns = _isLandscape ? 2 : 1
 		let rows = (page.features.count + columns - 1) / columns
-		let fits = !_sizeCategory.isAccessibilityCategory && rows <= (_isLandscape ? 3 : 5)
+		let fits = !_sizeCategory.isAccessibilityCategory && rows <= (_isLandscape ? 3 : 3)
 		return Group {
 			if fits {
 				_columns(page, columns: columns)
@@ -561,14 +561,14 @@ private struct _WhatsNewPager: View, Equatable {
 			Button {
 				onTryIt(feature)
 			} label: {
-				Text(verbatim: .localized("Try It"))
+				Text(verbatim: "Try It")
 					.font(.wasm(.footnote).weight(.semibold))
 					.padding(.horizontal, 14)
 					.padding(.vertical, 7)
 					.wasmGlassButton(corner: 15, flat: true)
 			}
 			.buttonStyle(.plain)
-			.accessibilityLabel(String.localized("Try It: %@", arguments: feature.title))
+			.accessibilityLabel(String(format: "Try It: %@", feature.title))
 			}
 		}
 	}
@@ -635,7 +635,7 @@ private struct _PreviousVersionsButton: View {
 
 	var body: some View {
 		Button(action: action) {
-			Text(verbatim: .localized("Previous Versions"))
+			Text(verbatim: "Previous Versions")
 				.font(.wasm(.subheadline).weight(.semibold))
 				.frame(maxWidth: .infinity)
 				.frame(height: 44)
@@ -676,7 +676,7 @@ struct SelfUpdateSheet: View {
 
 	private var _title: String {
 		switch release.change {
-		case .update: .localized(_isWorking ? "Updating" : "Update Available")
+		case .update: _isWorking ? "Updating" : "Update Available"
 		case .reinstall: .localized(_isWorking ? "Reinstalling" : "Reinstall")
 		case .downgrade: .localized(_isWorking ? "Downgrading" : "Downgrade")
 		}
@@ -684,14 +684,14 @@ struct SelfUpdateSheet: View {
 
 	private var _actionTitle: String {
 		switch release.change {
-		case .update: .localized("Update to %@", arguments: release.version)
-		case .reinstall: .localized("Reinstall %@", arguments: release.version)
-		case .downgrade: .localized("Downgrade to %@", arguments: release.version)
+		case .update: String(format: "Update to %@", release.version)
+		case .reinstall: String(format: "Reinstall %@", release.version)
+		case .downgrade: String(format: "Downgrade to %@", release.version)
 		}
 	}
 
 	private var _subtitle: String {
-		var parts = [String.localized("Version %@", arguments: release.version)]
+		var parts = [String(format: "Version %@", release.version)]
 		if let date = release.publishedAt {
 			parts.append(date.formatted(date: .abbreviated, time: .omitted))
 		}
@@ -726,6 +726,7 @@ struct SelfUpdateSheet: View {
 				_offerContent(dismissCard: dismissCard)
 			}
 		}
+		.environment(\.layoutDirection, .leftToRight)
 		.onAppear { _manager.setShown(true) }
 		.onDisappear { _manager.setShown(false) }
 	}
@@ -743,6 +744,8 @@ struct SelfUpdateSheet: View {
 				dismissCard { feature.destination?.open() }
 			}
 			.equatable()
+			.frame(maxHeight: .infinity)
+			.clipped()
 			_footer(dismissCard: dismissCard)
 				.padding(.horizontal, 20)
 				.padding(.bottom, 14)
@@ -760,11 +763,11 @@ struct SelfUpdateSheet: View {
 				.font(.wasm(.subheadline))
 				.foregroundStyle(.secondary)
 			SelfUpdateProgressView(release: release)
-			_PrimaryButton(title: .localized("Hide")) {
+			_PrimaryButton(title: "Hide") {
 				dismissCard { _manager.hideCard(release) }
 			}
 			if _isCancellable {
-				Button(String.localized("Cancel")) { _manager.endFlow() }
+				Button("Cancel") { _manager.endFlow() }
 					.font(.wasm(.subheadline).weight(.semibold))
 					.foregroundStyle(_watusiGreen)
 			}
@@ -780,7 +783,7 @@ struct SelfUpdateSheet: View {
 		VStack(spacing: _isLandscape ? 6 : 10) {
 			if _manager.phase == .signedReady {
 				Label(
-					String.localized("Downloaded and signed with your remembered certificate. Set up pairing in Installation settings, then try again. Update files are deleted after use and never stay in the Library."),
+					"Downloaded and signed with your remembered certificate. Set up pairing in Installation settings, then try again. Update files are deleted after use and never stay in the Library.",
 					systemImage: "checkmark.circle.fill"
 				)
 				.font(.wasm(.footnote))
@@ -793,12 +796,12 @@ struct SelfUpdateSheet: View {
 					.foregroundStyle(.red)
 					.frame(maxWidth: .infinity, alignment: .leading)
 				if _manager.method == .idevice, InstallConnection.current == .localDevVPN {
-					Button(String.localized("Connect to LocalDevVPN"), action: LoopbackVPN.connect)
+					Button("Connect to LocalDevVPN", action: LoopbackVPN.connect)
 						.font(.wasm(.subheadline).weight(.semibold))
 						.foregroundStyle(_watusiGreen)
 				}
 			} else if let cert = _manager.resolvedCertificate() {
-				Text(verbatim: String.localized("Signing certificate: %@", arguments: cert.nickname ?? String.localized("Selected certificate")))
+				Text(verbatim: String(format: "Signing certificate: %@", cert.nickname ?? "Selected certificate"))
 					.font(.wasm(.footnote))
 					.foregroundStyle(.secondary)
 					.multilineTextAlignment(.center)
@@ -813,7 +816,7 @@ struct SelfUpdateSheet: View {
 				: AnyLayout(VStackLayout(spacing: 10))
 			actions {
 				_PrimaryButton(
-					title: _failure == nil ? _actionTitle : String.localized("Try Again"),
+					title: _failure == nil ? _actionTitle : "Try Again",
 					trailing: release.assetSize > 0
 						? ByteCountFormatter.string(fromByteCount: release.assetSize, countStyle: .file)
 						: nil,
@@ -826,40 +829,43 @@ struct SelfUpdateSheet: View {
 					dismissCard {
 						AppNavigationManager.shared.openSettings(
 							SettingsRoute(page: .selfUpdates,
-							              focus: .localized("All Versions")))
+							              focus: "All Versions"))
 					}
 				}
 			}
 
-			HStack(spacing: 24) {
+			HStack(spacing: 14) {
 				Button {
 					dismissCard { _manager.hideCard(release) }
 				} label: {
-					Label(String.localized("Hide"), systemImage: "eye.slash")
+					Label("Hide", systemImage: "eye.slash")
 						.padding(.horizontal, 14)
 						.padding(.vertical, 8)
 						.wasmGlassButton(corner: 16, flat: true)
 				}
 				if offersReminders, _failure == nil {
-					Button(String.localized("Remind Me Later")) { dismissCard {} }
-					Button(String.localized("Ignore This Version"), role: .destructive) {
+					Button("Remind Me Later") { dismissCard {} }
+					Button("Ignore This Version", role: .destructive) {
 						dismissCard { _manager.ignore(release.tag) }
 					}
 				}
 			}
 			.font(.wasm(.subheadline).weight(.semibold))
 			.foregroundStyle(_watusiGreen)
+			.lineLimit(1)
+			.minimumScaleFactor(0.7)
+			.fixedSize(horizontal: false, vertical: true)
 
 			if release.downloadURL != nil || release.releaseURL != nil {
 				HStack(spacing: 22) {
 					if let url = release.downloadURL {
 						Link(destination: url) {
-							Label(String.localized("Download IPA"), systemImage: "arrow.down.circle")
+							Label("Download IPA", systemImage: "arrow.down.circle")
 						}
 					}
 					if let url = release.releaseURL {
 						Link(destination: url) {
-							Label(String.localized("Open Release"), systemImage: "safari")
+							Label("Open Release", systemImage: "safari")
 						}
 					}
 				}
@@ -886,27 +892,29 @@ struct PostUpdateSheet: View {
 			VStack(spacing: 0) {
 				_WhatsNewPager(
 					version: info.version,
-					subtitle: String.localized("Version %@", arguments: info.version),
+					subtitle: String(format: "Version %@", info.version),
 					notes: info.notes,
 					landscape: _verticalSizeClass == .compact
 				) { feature in
 					dismissCard { feature.destination?.open() }
 				}
 				.equatable()
+				.frame(maxHeight: .infinity)
+				.clipped()
 				// Landscape: Continue + Previous Versions in
 				// one row, pager keeps the height.
 				let actions = _verticalSizeClass == .compact
 					? AnyLayout(HStackLayout(spacing: 10))
 					: AnyLayout(VStackLayout(spacing: 6))
 				actions {
-					_PrimaryButton(title: .localized("Continue")) {
+					_PrimaryButton(title: "Continue") {
 						dismissCard {}
 					}
 					_PreviousVersionsButton {
 						dismissCard {
 							AppNavigationManager.shared.openSettings(
 								SettingsRoute(page: .selfUpdates,
-								              focus: .localized("All Versions")))
+								              focus: "All Versions"))
 						}
 					}
 				}
@@ -914,6 +922,7 @@ struct PostUpdateSheet: View {
 				.padding(.bottom, 14)
 			}
 		}
+		.environment(\.layoutDirection, .leftToRight)
 		.onDisappear { SelfUpdateManager.shared.markPostUpdateSeen() }
 	}
 
@@ -947,21 +956,21 @@ struct SelfUpdateHiddenPill: View {
 	private func _label(_ release: SelfUpdateRelease) -> String {
 		switch _manager.phase {
 		case .idle:
-			String.localized("Update to %@", arguments: release.version)
+			String(format: "Update to %@", release.version)
 		case .downloading(let value):
-			"\(String.localized("Updating")) \(Int((value * 100).rounded()))%"
+			"\("Updating") \(Int((value * 100).rounded()))%"
 		case .importing:
-			String.localized("Prepare")
+			"Prepare"
 		case .signing:
-			String.localized("Sign")
+			"Sign"
 		case .installing:
-			String.localized("Install")
+			"Install"
 		case .signedReady:
-			String.localized("Update Ready")
+			"Update Ready"
 		case .failed:
-			String.localized("Update Failed")
+			"Update Failed"
 		case .done:
-			String.localized("Updating")
+			"Updating"
 		}
 	}
 
@@ -1001,7 +1010,7 @@ struct SelfUpdateHiddenPill: View {
 				.shadow(color: (_isFailed ? Color.red : _watusiGreen).opacity(0.22), radius: 8, y: 4)
 			}
 			.buttonStyle(PressableStyle(scale: 0.97))
-			.accessibilityLabel(String.localized("Show update card"))
+			.accessibilityLabel("Show update card")
 			.padding(.leading, 16)
 			.padding(.bottom, 60 + _bottomBar.height)
 			.transition(.move(edge: .bottom).combined(with: .opacity))
