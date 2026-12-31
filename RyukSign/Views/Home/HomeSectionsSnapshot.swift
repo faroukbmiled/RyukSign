@@ -38,6 +38,10 @@ struct HomeSnapshotApp: Codable, Sendable {
 	var downloadURL: String?
 	var localizedDescription: String?
 	var iconURL: String?
+	/// Banner artwork; nil in payloads saved before it
+	/// was persisted (restored hero/Today then simply
+	/// had no banner until the live rebuild landed).
+	var bannerURL: String? = nil
 	var size: Int64?
 	var category: String?
 	var beta: Bool?
@@ -61,6 +65,9 @@ struct HomeSnapshotEntry: Codable, Sendable {
 	var subtitle: String
 	var version: String?
 	var downloads: Int64?
+	/// Original source keys for Arcade Games aggregate
+	/// entries; nil in older payloads / ordinary entries.
+	var originSourceKeys: [String]? = nil
 }
 
 struct HomeSnapshotNews: Codable, Sendable {
@@ -235,11 +242,28 @@ enum HomeSectionsSnapshotStore {
 			mix(entry.id)
 			mix(entry.version ?? "")
 			mix(String(entry.downloads ?? -1))
+			// Artwork identity: same listing with newly
+			// merged Arcade banner/screenshots/icon must
+			// rewrite the snapshot — without this the
+			// icon-only copy was "unchanged" forever.
+			mix(entry.app.iconURL ?? "")
+			mix(entry.app.bannerURL ?? "")
+			for shot in entry.app.screenshots { mix(shot) }
+			for key in entry.originSourceKeys ?? [] { mix(key) }
 		}
 		mixInts(snapshot.hero)
 		mixInts(snapshot.suggested)
 		mixInts(snapshot.gitHub)
 		mixInts(snapshot.recent)
+		// Today news identity/order (was missing: a
+		// news-only change never rewrote the snapshot,
+		// so restored Today kept yesterday's cards).
+		for item in snapshot.news {
+			mix(item.id)
+			mix(item.title)
+			mix(item.imageURL ?? "")
+			mix(String(item.date ?? -1))
+		}
 		mixInts(snapshot.gamesToTry)
 		mixInts(snapshot.topAll)
 		mixInts(snapshot.top10)
