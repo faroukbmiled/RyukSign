@@ -58,5 +58,4 @@ workflows:
       - build-unsigned-ipa:
           filters:
             branches:
-              only:
-            - main
+              only: [main]
