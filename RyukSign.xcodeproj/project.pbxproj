@@ -1490,7 +1490,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 6.22;
-				PRODUCT_BUNDLE_IDENTIFIER = ryuk2.anoxclan.com.ShareExtension;
+				PRODUCT_BUNDLE_IDENTIFIER = ryuk2.anoxclan.com.Tunnel;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SDKROOT = iphoneos;
@@ -1515,7 +1515,7 @@
 				"DEVELOPMENT_TEAM[sdk=iphoneos*]" = 6HK6J39N3Q;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = RyukSignShareExtension/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = RyukSignShareExtension;
+				INFOPLIST_KEY_CFBundleDisplayName = WasmSign;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1582,7 +1582,7 @@
 				"DEVELOPMENT_TEAM[sdk=iphoneos*]" = 6HK6J39N3Q;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = RyukSignShareExtension/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = RyukSignShareExtension;
+				INFOPLIST_KEY_CFBundleDisplayName = WasmSign;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1650,7 +1650,7 @@
 				"DEVELOPMENT_TEAM[sdk=iphoneos*]" = 6HK6J39N3Q;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = RyukSignShareExtension/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = RyukSignShareExtension;
+				INFOPLIST_KEY_CFBundleDisplayName = WasmSign;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1719,7 +1719,7 @@
 				"DEVELOPMENT_TEAM[sdk=iphoneos*]" = 6HK6J39N3Q;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = RyukSignShareExtension/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = RyukSignShareExtension;
+				INFOPLIST_KEY_CFBundleDisplayName = WasmSign;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
