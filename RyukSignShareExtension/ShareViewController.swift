@@ -5,9 +5,9 @@ import UniformTypeIdentifiers
 ///
 /// Copies every shared file into the app-group inbox
 /// (`SharedImports/` inside `group.ryuk2.anoxclan.com`) and then tries to
-/// open RyukSign, which imports the inbox into the Library / Tweak Manager
+/// open WasmSign, which imports the inbox into the Library / Tweak Manager
 /// on launch and on every foreground. If opening the host app is refused
-/// by the system, the files still import next time RyukSign is opened —
+/// by the system, the files still import next time WasmSign is opened —
 /// nothing is lost.
 final class ShareViewController: UIViewController {
     static let appGroup = "group.ryuk2.anoxclan.com"
@@ -65,7 +65,7 @@ final class ShareViewController: UIViewController {
         }
 
         guard let inbox = Self.inboxURL() else {
-            finish(message: "Could not access the shared container. Open RyukSign once, then try again.")
+            finish(message: "Could not access the shared container. Open WasmSign once, then try again.")
             return
         }
 
@@ -89,8 +89,8 @@ final class ShareViewController: UIViewController {
         }
 
         statusLabel.text = imported == 1
-            ? "Saved. Opening RyukSign…"
-            : "Saved \(imported) files. Opening RyukSign…"
+            ? "Saved. Opening WasmSign…"
+            : "Saved \(imported) files. Opening WasmSign…"
         openHostApp()
         // Give the open attempt a moment, then dismiss either way. The
         // inbox is imported on launch/foreground even if opening fails.
@@ -167,9 +167,7 @@ final class ShareViewController: UIViewController {
     }
 
     static func inboxURL() -> URL? {
-        guard let container = FileManager.default
-            .containerURL(forSecurityApplicationGroupIdentifier: appGroup)
-        else { return nil }
+        guard let container = containerURL() else { return nil }
         let inbox = container.appendingPathComponent(inboxFolder, isDirectory: true)
         try? FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
         return inbox
@@ -195,5 +193,64 @@ final class ShareViewController: UIViewController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
             self?.extensionContext?.completeRequest(returningItems: nil)
         }
+    }
+
+    /// The group this signed copy was actually granted. The
+    /// hardcoded group is only valid when the signing profile
+    /// grants it; paid certificates grant their own group id and
+    /// containerURL returns nil otherwise. Read the signed
+    /// entitlements from our own executable and prefer the
+    /// hardcoded group when present (existing data), matching
+    /// the host app's choice exactly.
+    static func containerURL() -> URL? {
+        let granted = grantedAppGroups()
+        let candidates = granted.contains(appGroup) ? [appGroup] : granted.sorted()
+        for group in candidates {
+            if let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) {
+                return url
+            }
+        }
+        return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)
+    }
+
+    private static func grantedAppGroups() -> [String] {
+        guard let executable = Bundle.main.executableURL,
+              let data = try? Data(contentsOf: executable, options: .mappedIfSafe)
+        else { return [] }
+        func u32(_ offset: Int, bigEndian: Bool) -> UInt32? {
+            guard offset >= 0, offset + 4 <= data.count else { return nil }
+            let b = [UInt8](data[offset..<offset + 4])
+            return bigEndian
+                ? UInt32(b[0]) << 24 | UInt32(b[1]) << 16 | UInt32(b[2]) << 8 | UInt32(b[3])
+                : UInt32(b[3]) << 24 | UInt32(b[2]) << 16 | UInt32(b[1]) << 8 | UInt32(b[0])
+        }
+        // Thin arm64 Mach-O (what we ship); fat binaries not expected here.
+        guard u32(0, bigEndian: false) == 0xfeedfacf,
+              let ncmds = u32(16, bigEndian: false) else { return [] }
+        var cmd = 32
+        for _ in 0..<ncmds {
+            guard let cmdId = u32(cmd, bigEndian: false),
+                  let cmdSize = u32(cmd + 4, bigEndian: false), cmdSize >= 8 else { return [] }
+            if cmdId == 0x1d, let off = u32(cmd + 8, bigEndian: false) {
+                let sig = Int(off)
+                guard u32(sig, bigEndian: true) == 0xfade0cc0,
+                      let count = u32(sig + 8, bigEndian: true) else { return [] }
+                for i in 0..<Int(count) {
+                    let index = sig + 12 + i * 8
+                    guard u32(index, bigEndian: true) == 5,
+                          let blobOff = u32(index + 4, bigEndian: true) else { continue }
+                    let blob = sig + Int(blobOff)
+                    guard u32(blob, bigEndian: true) == 0xfade7171,
+                          let length = u32(blob + 4, bigEndian: true), length > 8,
+                          blob + Int(length) <= data.count else { return [] }
+                    let plist = data.subdata(in: blob + 8..<blob + Int(length))
+                    let dict = (try? PropertyListSerialization.propertyList(from: plist, options: [], format: nil)) as? [String: Any]
+                    return dict?["com.apple.security.application-groups"] as? [String] ?? []
+                }
+                return []
+            }
+            cmd += Int(cmdSize)
+        }
+        return []
     }
 }
