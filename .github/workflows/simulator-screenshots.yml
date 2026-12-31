@@ -1,0 +1,180 @@
+# Simulator screenshots on a free macOS runner (no card, no Apple account).
+#
+# Grant-ready: upload to .github/workflows/simulator-screenshots.yml in
+# MustafaMohammed12/WasmSign, then run it from the Actions tab
+# (workflow_dispatch) whenever simulator screenshots are needed before an
+# upload. Screenshots come back as the "simulator-screenshots" artifact.
+#
+# Runner choices (all free / no-card routes, same workflow):
+#   macos-26        GitHub-hosted, unlimited on this public repo (default;
+#                   arm64, may queue when GitHub's macOS pool is scarce)
+#   macos-26-intel  GitHub-hosted Intel pool (separate queue; simulator
+#                   builds x86_64 -- a binary SPM dependency without an
+#                   x86_64 simulator slice will fail here, use macos-26)
+#   macrunners      MacRunners (100 free min/month; private beta, needs the
+#                   GitHub App installed + access granted first)
+#   getmac          GetMac (100 free min/month; needs the GitHub App
+#                   installed first)
+# Do NOT pick macrunners/getmac before their GitHub App is installed --
+# the job would sit queued forever waiting for a runner that never comes.
+name: Simulator screenshots
+
+'on':
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: 'Free macOS runner'
+        type: choice
+        default: macos-26
+        options:
+          - macos-26
+          - macos-26-intel
+          - macrunners
+          - getmac
+      device:
+        description: 'Simulator device name (substring match)'
+        type: string
+        default: 'iPhone 16 Pro'
+      appearance:
+        description: 'Appearance to capture'
+        type: choice
+        default: both
+        options:
+          - both
+          - light
+          - dark
+      settle_seconds:
+        description: 'Seconds to wait after launch before each screenshot'
+        type: string
+        default: '12'
+
+concurrency:
+  group: simulator-screenshots-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  screenshots:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: 'true'
+          fetch-depth: 1
+
+      # GitHub-hosted images carry several Xcodes; pin the same one the
+      # IPA workflow uses. Third-party runner images pin their own.
+      - name: Use Xcode 26.6 (GitHub-hosted only)
+        if: startsWith(inputs.runner, 'macos-')
+        run: |
+          if [ -d /Applications/Xcode_26.6.app ]; then
+            sudo xcode-select -s /Applications/Xcode_26.6.app/Contents/Developer
+          fi
+          xcodebuild -version
+
+      - name: Reassemble Localizable (only if tracked file absent)
+        run: |
+          if [ ! -f RyukSign/Resources/Localizable.xcstrings ] \
+             && [ -f RyukSign/Resources/Localizable.part1 ]; then
+            cat RyukSign/Resources/Localizable.part1 \
+                RyukSign/Resources/Localizable.part2 \
+                RyukSign/Resources/Localizable.part3 \
+                > RyukSign/Resources/Localizable.xcstrings
+          fi
+
+      - name: Cache SwiftPM
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/org.swift.swiftpm
+          key: ryuksign-spm-${{ hashFiles('RyukSign.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+          restore-keys: |
+            ryuksign-spm-
+
+      - name: Build for iOS Simulator (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project RyukSign.xcodeproj \
+            -scheme RyukSign \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath .build-sim \
+            -skipPackagePluginValidation \
+            CODE_SIGNING_ALLOWED=NO \
+            build 2>&1 | tee build.log | tail -50
+
+      - name: Boot simulator, install, launch, screenshot
+        env:
+          DEVICE_NAME: ${{ inputs.device }}
+          APPEARANCE: ${{ inputs.appearance }}
+          SETTLE: ${{ inputs.settle_seconds }}
+        run: |
+          set -euo pipefail
+          APP=$(find .build-sim/Build/Products -maxdepth 2 -name '*.app' | head -1)
+          test -n "$APP" || { echo "no .app produced"; exit 1; }
+          BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")
+          echo "App: $APP  Bundle: $BUNDLE_ID"
+
+          # Pick the first available iPhone matching the requested name,
+          # falling back to any available iPhone on this image.
+          UDID=$(python3 - "$DEVICE_NAME" <<'PY'
+          import json, subprocess, sys
+          want = sys.argv[1].lower()
+          data = json.loads(subprocess.check_output(
+              ["xcrun", "simctl", "list", "devices", "available", "-j"]))
+          candidates = []
+          for runtime, devices in data["devices"].items():
+              if "iOS" not in runtime:
+                  continue
+              for d in devices:
+                  if d.get("isAvailable") and "iPhone" in d["name"]:
+                      candidates.append((runtime, d))
+          candidates.sort(key=lambda rd: rd[0], reverse=True)  # newest iOS first
+          for _, d in candidates:
+              if want in d["name"].lower():
+                  print(d["udid"]); break
+          else:
+              print(candidates[0][1]["udid"] if candidates else "")
+          PY
+          )
+          test -n "$UDID" || { echo "no available iPhone simulator"; xcrun simctl list devices; exit 1; }
+          echo "Simulator UDID: $UDID"
+
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          # Clean status bar for presentable screenshots.
+          xcrun simctl status_bar "$UDID" override \
+            --time "9:41" --batteryState charged --batteryLevel 100 \
+            --cellularBars 4 --wifiBars 3 || true
+          xcrun simctl install "$UDID" "$APP"
+
+          mkdir -p screenshots
+          capture() {
+            local mode="$1"
+            xcrun simctl ui "$UDID" appearance "$mode" || true
+            xcrun simctl terminate "$UDID" "$BUNDLE_ID" || true
+            xcrun simctl launch "$UDID" "$BUNDLE_ID"
+            sleep "$SETTLE"
+            xcrun simctl io "$UDID" screenshot "screenshots/home-$mode.png"
+            echo "captured screenshots/home-$mode.png"
+          }
+          case "$APPEARANCE" in
+            light) capture light ;;
+            dark)  capture dark ;;
+            *)     capture light; capture dark ;;
+          esac
+          ls -lh screenshots/
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simulator-screenshots
+          path: |
+            screenshots/*.png
+            build.log
+          if-no-files-found: warn
+          retention-days: 14
