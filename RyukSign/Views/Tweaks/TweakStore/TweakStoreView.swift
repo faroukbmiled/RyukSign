@@ -47,6 +47,10 @@ struct TweakStoreView: View {
 	@State private var _loginSource: TweakSource?
 	@State private var _toast: String?
 	@State private var _pullRefresh = HomePullRefreshModel()
+	/// Versions drop-down: collapsed to the chosen
+	/// version until tapped (Mustafa, 2026-12-31 —
+	/// 53 rows must not flood the page).
+	@State private var _versionsExpanded = false
 	@Environment(\.accessibilityReduceMotion) private var _reduceMotion
 	@Environment(\.verticalSizeClass) private var _verticalSizeClass
 	private var _isLandscape: Bool { _verticalSizeClass == .compact }
@@ -1406,23 +1410,46 @@ private struct _TweakPackageDetailView: View {
 
 	// MARK: Versions
 
-	/// Every version, newest first: tap to choose it,
-	/// GET downloads that exact version. The sticky
-	/// bar downloads the chosen one.
+	/// Drop-down menu: collapsed it shows only the
+	/// chosen version (version · source · size ·
+	/// architecture + GET); tap to expand and pick
+	/// another version/architecture, tap a row to
+	/// choose it and collapse again. GET downloads
+	/// that exact row. The expanded list scrolls
+	/// inside a capped height, so 53 versions never
+	/// flood the page.
 	@ViewBuilder
 	private var _versionsSection: some View {
 		if versions.count > 1 {
 			_section("Versions (\(versions.count))") {
 				VStack(spacing: 0) {
-					ForEach(versions, id: \.versionRowID) { (version: StorePackage) in
-						_versionRow(version)
+					_versionRow(package, isDropDownHeader: true)
+					if _versionsExpanded {
+						Divider()
+						ScrollView(showsIndicators: true) {
+							LazyVStack(spacing: 0) {
+								ForEach(versions, id: \.versionRowID) { (version: StorePackage) in
+									_versionRow(version)
+								}
+							}
+						}
+						.frame(maxHeight: min(CGFloat(versions.count) * 57, 342))
+						.transition(.opacity.combined(with: .move(edge: .top)))
 					}
 				}
+				.padding(.horizontal, 12)
+				.background(Color.primary.opacity(0.06),
+							in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+				.overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+					.strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.7))
+				.animation(.spring(response: 0.35, dampingFraction: 0.86),
+						   value: _versionsExpanded)
 			}
 		}
 	}
 
-	private func _versionRow(_ version: StorePackage) -> some View {
+	private func _versionRow(_ version: StorePackage,
+							 isDropDownHeader: Bool = false) -> some View {
 		let selected: Bool = version.versionRowID == package.versionRowID
 		return HStack(spacing: 12) {
 			Image(systemName: selected ? "checkmark.circle.fill" : "circle")
@@ -1443,6 +1470,7 @@ private struct _TweakPackageDetailView: View {
 			} else {
 				Button {
 					_choose(version)
+					withAnimation { _versionsExpanded = false }
 					Task { await _download(version) }
 				} label: {
 					Text("GET")
@@ -1456,11 +1484,31 @@ private struct _TweakPackageDetailView: View {
 				.disabled(_downloading)
 				.accessibilityLabel("Download version \(version.version)")
 			}
+			if isDropDownHeader {
+				Image(systemName: "chevron.down")
+					.font(.caption.bold())
+					.foregroundStyle(.secondary)
+					.rotationEffect(.degrees(_versionsExpanded ? 180 : 0))
+			}
 		}
 		.padding(.vertical, 9)
 		.contentShape(Rectangle())
-		.onTapGesture { _choose(version) }
-		.overlay(alignment: .bottom) { Divider() }
+		.onTapGesture {
+			if isDropDownHeader {
+				withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) {
+					_versionsExpanded.toggle()
+				}
+			} else {
+				_choose(version)
+				withAnimation { _versionsExpanded = false }
+			}
+		}
+		.accessibilityAddTraits(isDropDownHeader ? .isButton : [])
+		.accessibilityValue(isDropDownHeader
+			? (_versionsExpanded ? "Expanded" : "Collapsed") : "")
+		.overlay(alignment: .bottom) {
+			if !isDropDownHeader { Divider() }
+		}
 	}
 
 	private func _versionMeta(_ version: StorePackage) -> String {
