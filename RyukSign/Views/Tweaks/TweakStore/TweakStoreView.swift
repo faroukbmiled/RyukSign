@@ -945,7 +945,8 @@ private struct _TweakOfDayShelf: View, Equatable {
 	let onTap: (StorePackage) -> Void
 
 	static func == (lhs: _TweakOfDayShelf, rhs: _TweakOfDayShelf) -> Bool {
-		lhs.pool.map(\.id) == rhs.pool.map(\.id)
+		lhs.pool.map { $0.id + ($0.isCommercial ? "|paid" : "") }
+			== rhs.pool.map { $0.id + ($0.isCommercial ? "|paid" : "") }
 	}
 
 	var body: some View {
@@ -991,11 +992,12 @@ private struct _TweakOfDayShelf: View, Equatable {
 					.font(.subheadline).foregroundStyle(.white.opacity(0.9))
 					.lineLimit(2).multilineTextAlignment(.leading)
 					.frame(height: 42, alignment: .topLeading)
-				HStack {
+				HStack(spacing: 8) {
 					Text(package.source.name)
 						.font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.75)
 						.padding(.horizontal, 10).padding(.vertical, 5)
 						.background(.white.opacity(0.18), in: Capsule())
+					if package.isCommercial { _PaidBadge() }
 					Spacer()
 					Text("GET")
 						.font(.subheadline.bold()).lineLimit(1).fixedSize()
@@ -1013,6 +1015,23 @@ private struct _TweakOfDayShelf: View, Equatable {
 				in: RoundedRectangle(cornerRadius: 24, style: .continuous))
 		}
 		.buttonStyle(.plain)
+	}
+}
+
+/// Paid badge (Mustafa, 2026-12-31): shown only
+/// from real metadata — the APT `Tag:
+/// cydia::commercial` flag (`isCommercial`), or a
+/// real non-zero vendor price on the detail page.
+/// Never guessed from the source or the name.
+private struct _PaidBadge: View {
+	var body: some View {
+		Label("PAID", systemImage: "lock.fill")
+			.font(.caption2.bold())
+			.lineLimit(1).fixedSize()
+			.padding(.horizontal, 8).padding(.vertical, 4)
+			.background(Color.orange, in: Capsule())
+			.foregroundStyle(.white)
+			.accessibilityLabel("Paid tweak")
 	}
 }
 
@@ -1038,10 +1057,13 @@ private struct _PackageRow: View, Equatable {
 								 background: Color.blue.opacity(0.14),
 								 foreground: .blue)
 				VStack(alignment: .leading, spacing: 2) {
-					Text(package.name).font(.headline).lineLimit(2)
-						.minimumScaleFactor(0.8)
-						.multilineTextAlignment(.leading)
-						.frame(height: 42, alignment: .topLeading)
+					HStack(alignment: .top, spacing: 6) {
+						Text(package.name).font(.headline).lineLimit(2)
+							.minimumScaleFactor(0.8)
+							.multilineTextAlignment(.leading)
+						if package.isCommercial { _PaidBadge() }
+					}
+					.frame(height: 42, alignment: .topLeading)
 					Text("\(package.source.name) · v\(package.version)\(package.sizeText.isEmpty ? "" : " · \(package.sizeText)")\(package.section.isEmpty ? "" : " · \(package.section)")")
 						.font(.caption).foregroundStyle(.secondary).lineLimit(1)
 						.minimumScaleFactor(0.75)
@@ -1252,6 +1274,14 @@ private struct _TweakPackageDetailView: View {
 	@State private var _showLogin = false
 	@State private var _viewerIndex: Int?
 	@State private var _pullRefresh = HomePullRefreshModel()
+	/// Versions drop-down: collapsed to the chosen
+	/// version until tapped (Mustafa, 2026-12-31 —
+	/// 53 rows must not flood the page).
+	@State private var _versionsExpanded = false
+	/// Real per-version dates filled lazily from each
+	/// file's Last-Modified header (APT indexes state
+	/// none); absent = unknown, nothing shown.
+	@State private var _versionDates: [String: Date] = [:]
 
 	init(package: StorePackage, versions: [StorePackage] = []) {
 		self.versions = versions.isEmpty ? [package] : versions
@@ -1319,6 +1349,10 @@ private struct _TweakPackageDetailView: View {
 						_detailRow("Package ID", package.packageID)
 						_detailRow("Source", package.source.name)
 						_detailRow("Version", package.version)
+					if let date = _versionDate(package) {
+						_detailRow("Release date",
+								   Self._versionDateFormatter.string(from: date))
+					}
 						_detailRow("Architecture", package.architecture)
 						_detailRow("Section", package.section)
 						_detailRow("Size", package.sizeText)
@@ -1391,6 +1425,12 @@ private struct _TweakPackageDetailView: View {
 		}
 		.task { await _loadDepictionImages() }
 		.task { await _loadStoreInfo() }
+		.task {
+			if versions.count > 1 {
+				_versionDates = await TweakStoreService
+					.versionDates(for: versions)
+			}
+		}
 		.sheet(isPresented: $_showLogin, onDismiss: {
 			Task { await _loadStoreInfo() }
 		}) {
@@ -1406,31 +1446,57 @@ private struct _TweakPackageDetailView: View {
 
 	// MARK: Versions
 
-	/// Every version, newest first: tap to choose it,
-	/// GET downloads that exact version. The sticky
-	/// bar downloads the chosen one.
+	/// Drop-down menu: collapsed it shows only the
+	/// chosen version (version · source · size ·
+	/// architecture + GET); tap to expand and pick
+	/// another version/architecture, tap a row to
+	/// choose it and collapse again. GET downloads
+	/// that exact row. The expanded list scrolls
+	/// inside a capped height, so 53 versions never
+	/// flood the page.
 	@ViewBuilder
 	private var _versionsSection: some View {
 		if versions.count > 1 {
 			_section("Versions (\(versions.count))") {
 				VStack(spacing: 0) {
-					ForEach(versions, id: \.versionRowID) { (version: StorePackage) in
-						_versionRow(version)
+					_versionRow(package, isDropDownHeader: true)
+					if _versionsExpanded {
+						Divider()
+						ScrollView(showsIndicators: true) {
+							LazyVStack(spacing: 0) {
+								ForEach(versions, id: \.versionRowID) { (version: StorePackage) in
+									_versionRow(version)
+								}
+							}
+						}
+						.frame(maxHeight: min(CGFloat(versions.count) * 57, 342))
+						.transition(.opacity.combined(with: .move(edge: .top)))
 					}
 				}
+				.padding(.horizontal, 12)
+				.background(Color.primary.opacity(0.06),
+							in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+				.overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+					.strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.7))
+				.animation(.spring(response: 0.35, dampingFraction: 0.86),
+						   value: _versionsExpanded)
 			}
 		}
 	}
 
-	private func _versionRow(_ version: StorePackage) -> some View {
+	private func _versionRow(_ version: StorePackage,
+							 isDropDownHeader: Bool = false) -> some View {
 		let selected: Bool = version.versionRowID == package.versionRowID
 		return HStack(spacing: 12) {
 			Image(systemName: selected ? "checkmark.circle.fill" : "circle")
 				.foregroundStyle(selected ? Color.blue : Color.secondary)
 			VStack(alignment: .leading, spacing: 2) {
-				Text("v\(version.version)")
-					.font(.subheadline.weight(selected ? .bold : .regular))
-					.lineLimit(1)
+				HStack(spacing: 6) {
+					Text("v\(version.version)")
+						.font(.subheadline.weight(selected ? .bold : .regular))
+						.lineLimit(1)
+					if _isPaid(version) { _PaidBadge() }
+				}
 				Text(_versionMeta(version))
 					.font(.caption).foregroundStyle(.secondary)
 					.lineLimit(1).minimumScaleFactor(0.75)
@@ -1443,6 +1509,7 @@ private struct _TweakPackageDetailView: View {
 			} else {
 				Button {
 					_choose(version)
+					withAnimation { _versionsExpanded = false }
 					Task { await _download(version) }
 				} label: {
 					Text("GET")
@@ -1456,18 +1523,53 @@ private struct _TweakPackageDetailView: View {
 				.disabled(_downloading)
 				.accessibilityLabel("Download version \(version.version)")
 			}
+			if isDropDownHeader {
+				Image(systemName: "chevron.down")
+					.font(.caption.bold())
+					.foregroundStyle(.secondary)
+					.rotationEffect(.degrees(_versionsExpanded ? 180 : 0))
+			}
 		}
 		.padding(.vertical, 9)
 		.contentShape(Rectangle())
-		.onTapGesture { _choose(version) }
-		.overlay(alignment: .bottom) { Divider() }
+		.onTapGesture {
+			if isDropDownHeader {
+				withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) {
+					_versionsExpanded.toggle()
+				}
+			} else {
+				_choose(version)
+				withAnimation { _versionsExpanded = false }
+			}
+		}
+		.accessibilityAddTraits(isDropDownHeader ? .isButton : [])
+		.accessibilityValue(isDropDownHeader
+			? (_versionsExpanded ? "Expanded" : "Collapsed") : "")
+		.overlay(alignment: .bottom) {
+			if !isDropDownHeader { Divider() }
+		}
 	}
 
 	private func _versionMeta(_ version: StorePackage) -> String {
-		[version.source.name, version.sizeText, version.architecture]
-			.filter { !$0.isEmpty }
+		var parts = [version.source.name, version.sizeText,
+					 version.architecture]
+		if let date = _versionDate(version) {
+			parts.append(Self._versionDateFormatter.string(from: date))
+		}
+		return parts.filter { !$0.isEmpty }
 			.joined(separator: " · ")
 	}
+
+	private func _versionDate(_ version: StorePackage) -> Date? {
+		version.versionDate ?? _versionDates[version.versionRowID]
+	}
+
+	private static let _versionDateFormatter: DateFormatter = {
+		let formatter = DateFormatter()
+		formatter.dateStyle = .medium
+		formatter.timeStyle = .none
+		return formatter
+	}()
 
 	// MARK: Screenshots
 
@@ -1576,28 +1678,41 @@ private struct _TweakPackageDetailView: View {
 				Text(_subtitle)
 					.font(.subheadline).foregroundStyle(.secondary)
 					.fixedSize(horizontal: false, vertical: true)
-				Button {
-					Task { await _download() }
-				} label: {
-					if _downloading {
-						ProgressView().controlSize(.small)
-							.padding(.horizontal, 22).padding(.vertical, 7)
-					} else {
-						Text(_saved ? "SAVED" : "GET")
-							.font(.subheadline.bold())
-							.lineLimit(1)
-							.fixedSize()
-							.padding(.horizontal, 22).padding(.vertical, 7)
+				HStack(spacing: 8) {
+					Button {
+						Task { await _download() }
+					} label: {
+						if _downloading {
+							ProgressView().controlSize(.small)
+								.padding(.horizontal, 22).padding(.vertical, 7)
+						} else {
+							Text(_saved ? "SAVED" : "GET")
+								.font(.subheadline.bold())
+								.lineLimit(1)
+								.fixedSize()
+								.padding(.horizontal, 22).padding(.vertical, 7)
+						}
 					}
+					.buttonStyle(.plain)
+					.background(Color.blue.opacity(0.16), in: Capsule())
+					.foregroundStyle(.blue)
+					.disabled(_downloading || _saved)
+					if _isPaid(package) { _PaidBadge() }
 				}
-				.buttonStyle(.plain)
-				.background(Color.blue.opacity(0.16), in: Capsule())
-				.foregroundStyle(.blue)
-				.disabled(_downloading || _saved)
 				.padding(.top, 2)
 			}
 			Spacer(minLength: 0)
 		}
+	}
+
+	/// Real paid state for a version: its own APT
+	/// commercial tag, or the vendor's real price
+	/// for this package (non-zero, not "Free").
+	private func _isPaid(_ version: StorePackage) -> Bool {
+		if version.isCommercial { return true }
+		guard let price = _storeInfo?.price, !price.isEmpty else { return false }
+		let digits = price.filter { $0.isNumber || $0 == "." }
+		return (Double(digits) ?? 0) > 0
 	}
 
 	private var _subtitle: String {

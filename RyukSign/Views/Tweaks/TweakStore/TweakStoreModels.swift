@@ -58,6 +58,12 @@ struct StorePackage: Identifiable, Equatable, Codable {
 	/// `Tag: cydia::commercial` — paid package behind
 	/// the store's payment provider (Chariz/Havoc).
 	var isCommercial: Bool = false
+	/// Real release date of this exact version, only
+	/// when the source states it (APT Date-like field,
+	/// GitHub release published_at). Nil = unknown;
+	/// the detail page may fill it from the file's
+	/// real Last-Modified header. Never invented.
+	var versionDate: Date? = nil
 
 	var id: String { source.name + "|" + packageID + "|" + version }
 	/// Unique per downloadable build (architecture
@@ -238,9 +244,50 @@ enum APTParser {
 				depictionURL: field(["depiction"]).flatMap { resolveImageURL($0, base: source.url) },
 				sileoDepictionURL: field(["sileodepiction"]).flatMap { resolveImageURL($0, base: source.url) },
 				screenshotURLs: Array(screenshots.prefix(12)),
+				// Real paid metadata only: the APT Tag
+				// field's commercial token (Chariz/Havoc
+				// spell it `cydia::commercial`, some
+				// repos plain `commercial`). Never
+				// inferred from source or name.
 				isCommercial: (lower["tag"] ?? "").lowercased()
-					.contains("cydia::commercial"))
+					.split(whereSeparator: { $0 == "," || $0 == " " })
+					.contains { $0 == "cydia::commercial" || $0 == "commercial" },
+				versionDate: field(["date", "created-at", "created_at",
+									"created", "last-modified",
+									"updated-at", "updated_at", "timestamp"])
+					.flatMap(parseVersionDate))
 		}
+	}
+
+	/// Parse a source-stated version date: ISO 8601,
+	/// `yyyy-MM-dd[ HH:mm:ss]`, RFC 1123/2822, or a
+	/// Unix timestamp. Anything else is nil — a date
+	/// is shown only when the source really states it.
+	static func parseVersionDate(_ raw: String) -> Date? {
+		let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard !value.isEmpty else { return nil }
+		if let seconds = Double(value), seconds > 946_684_800 {
+			// Seconds, or milliseconds when far future.
+			let date = Date(timeIntervalSince1970:
+				seconds > 4_102_444_800 ? seconds / 1000 : seconds)
+			return date <= Date().addingTimeInterval(7 * 86_400) ? date : nil
+		}
+		let iso = ISO8601DateFormatter()
+		iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+		if let date = iso.date(from: value) { return date }
+		iso.formatOptions = [.withInternetDateTime]
+		if let date = iso.date(from: value) { return date }
+		for format in ["yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd",
+					   "EEE, dd MMM yyyy HH:mm:ss zzz",
+					   "EEE, dd MMM yyyy HH:mm:ss Z",
+					   "dd MMM yyyy HH:mm:ss zzz"] {
+			let formatter = DateFormatter()
+			formatter.locale = Locale(identifier: "en_US_POSIX")
+			formatter.timeZone = TimeZone(secondsFromGMT: 0)
+			formatter.dateFormat = format
+			if let date = formatter.date(from: value) { return date }
+		}
+		return nil
 	}
 
 	/// Absolute http(s) URL for an image/depiction field,
@@ -914,6 +961,8 @@ enum TweakStoreService {
 		var tag_name: String
 		var name: String?
 		var body: String?
+		var published_at: String?
+		var created_at: String?
 		var assets: [Asset]
 	}
 
@@ -943,7 +992,9 @@ enum TweakStoreService {
 					// Repo owner's avatar as the package icon;
 					// release-body images as screenshots.
 					iconURL: URL(string: "https://github.com/\(parts[0]).png?size=128"),
-					screenshotURLs: bodyImageURLs(rel.body ?? "")))
+					screenshotURLs: bodyImageURLs(rel.body ?? ""),
+					versionDate: (rel.published_at ?? rel.created_at)
+						.flatMap(APTParser.parseVersionDate)))
 			}
 		}
 		return out
@@ -1177,6 +1228,77 @@ enum TweakStoreService {
 			Array(head[0..<4]) == [0x52, 0x49, 0x46, 0x46],
 			Array(head[8..<12]) == [0x57, 0x45, 0x42, 0x50] { return true }
 		return false
+	}
+
+	/// Real per-version dates for the Versions drop
+	/// menu (Mustafa, 2026-12-31): APT indexes carry
+	/// no date, so for versions the source did not
+	/// date, ask the file itself — one HEAD request
+	/// reading its real `Last-Modified` header.
+	/// Bounded to 6 at a time, cached in the unified
+	/// SourceCache (misses too, until stale), paid
+	/// packages skipped (their file needs the signed
+	/// link). No header / refused = no date shown,
+	/// never an invented one.
+	static func versionDates(
+		for versions: [StorePackage]
+	) async -> [String: Date] {
+		var found: [String: Date] = [:]
+		var pending: [StorePackage] = []
+		for version in versions where version.versionDate == nil
+			&& !version.isCommercial
+			&& version.source.kind != .github {
+			let url = version.downloadURL
+			if let hit = SourceCache.data(
+					for: url, namespace: "tweak-version-date"),
+				!SourceCache.isStale(hit.date) {
+				if let stamp = Double(
+						String(decoding: hit.data, as: UTF8.self)),
+					stamp > 0 {
+					found[version.versionRowID] =
+						Date(timeIntervalSince1970: stamp)
+				}
+			} else {
+				pending.append(version)
+			}
+		}
+		var index = 0
+		while index < pending.count {
+			let chunk = Array(pending[index..<min(index + 6, pending.count)])
+			await withTaskGroup(of: (String, URL, Date?).self) { group in
+				for version in chunk {
+					group.addTask {
+						(version.versionRowID, version.downloadURL,
+						 await _fileLastModified(version))
+					}
+				}
+				for await (rowID, url, date) in group {
+					if let date { found[rowID] = date }
+					SourceCache.store(
+						Data(String(date?.timeIntervalSince1970 ?? 0).utf8),
+						for: url, namespace: "tweak-version-date")
+				}
+			}
+			index += chunk.count
+		}
+		return found
+	}
+
+	private static func _fileLastModified(
+		_ version: StorePackage
+	) async -> Date? {
+		var head = request(version.downloadURL, source: version.source)
+		head.httpMethod = "HEAD"
+		head.timeoutInterval = 10
+		guard let (_, response) = try? await URLSession.shared.data(for: head),
+			let http = response as? HTTPURLResponse,
+			http.statusCode == 200,
+			let raw = http.value(forHTTPHeaderField: "Last-Modified"),
+			let date = APTParser.parseVersionDate(raw),
+			date > Date(timeIntervalSince1970: 946_684_800),
+			date <= Date().addingTimeInterval(7 * 86_400)
+		else { return nil }
+		return date
 	}
 
 	/// Downloads the package file and saves it into the existing tweaks library.
