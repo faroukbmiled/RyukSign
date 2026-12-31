@@ -4533,29 +4533,22 @@ struct HomeView: View {
 		// app page inside WasmSign, never a browser/store.
 		let linkKey = "\(item.title)|\(item.appID ?? "")|\(source.name ?? "")|\(_lastBuiltRevision)|\(_entries.count)"
 		let cachedLink = _todayLinkCache.values[linkKey]
-		let ownApp: ASRepository.App?
-		let linkedEntry: Entry?
-		if let cachedLink {
-			ownApp = cachedLink.app
-			linkedEntry = cachedLink.entry
-		} else {
-			ownApp = item.appID.flatMap { id in
+		let (ownApp, linkedEntry): (ASRepository.App?, Entry?) = { if let cachedLink { return (cachedLink.app, cachedLink.entry) } else {
+			let ownApp = item.appID.flatMap { id in
 				source.apps.first { $0.id == id }
 					?? source.apps.first { $0.id?.lowercased() == id?.lowercased() }
 			} ?? source.apps.first {
 				!$0.currentName.isEmpty
 					&& item.title.localizedCaseInsensitiveContains($0.currentName)
 			}
-			linkedEntry = ownApp == nil ? _entries.first { entry in
+			let linkedEntry = ownApp == nil ? _entries.first { entry in
 				if let id = item.appID, let appID = entry.app.id,
 				   appID.lowercased() == id?.lowercased() { return true }
 				return !entry.name.isEmpty
 					&& item.title.localizedCaseInsensitiveContains(entry.name)
 			} : nil
 			if _todayLinkCache.values.count > 64 { _todayLinkCache.values.removeAll() }
-			_todayLinkCache.values[linkKey] = (ownApp, linkedEntry)
-		}
-		let linkedApp = ownApp ?? linkedEntry?.app
+			_todayLinkCache.values[linkKey] = (ownApp, linkedEntry); return (ownApp, linkedEntry) } }(); let linkedApp = ownApp ?? linkedEntry?.app
 		let linkedSource = linkedEntry?.source ?? source
 		let card = ZStack(alignment: .topLeading) {
 			VStack(spacing: 0) {
