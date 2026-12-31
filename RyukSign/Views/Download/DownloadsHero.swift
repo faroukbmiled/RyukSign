@@ -123,6 +123,9 @@ private final class SpeedHistory: ObservableObject {
 		_timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect().sink { [weak self] _ in
 			guard let self else { return }
 			current = DownloadManager.shared.currentDownloadSpeed
+			// Idle: publishing a fresh all-zero curve every
+			// second re-rendered the hero forever.
+			guard current != 0 || samples.contains(where: { $0 > 0.5 }) else { return }
 			samples = samples.dropFirst() + [(samples.last ?? 0) * 0.6 + Double(current) * 0.4]
 		}
 	}

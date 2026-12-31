@@ -54,13 +54,17 @@ struct DownloadMenu: View {
 	private var _readabilityFloor: Double {
 		// Strong frost (reported unreadable 2026-12-31:
 		// page text showed straight through at the old
-		// 0.42 base / 0.80 cap). Floor is now 0.88 even
-		// at Clear, up to 0.97 towards Frosted, so the
-		// page behind is only a faint colour wash and
+		// 0.42 base / 0.80 cap, and 0.88 still let the
+		// saturated Home field tint the card and wash
+		// out the secondary row text). Floor is now
+		// 0.94 even at Clear, up to 0.99 towards
+		// Frosted: this is a modal card, so the page
+		// behind is at most a faint colour wash and
 		// never readable text, in light or dark. The
-		// glass surface + top sheen above this fill keep
-		// the glass look; plain fill, no blur pass.
-		min(0.97, 0.88 + GlassTransparency.surfaceFrost(_clarity) * 0.30)
+		// glass rim + top sheen (under the text, see
+		// body) keep the glass look; plain fill, no
+		// blur pass, so scrolling stays free.
+		min(0.99, 0.94 + GlassTransparency.surfaceFrost(_clarity) * 0.30)
 	}
 
 	private var _summary: DownloadProgressSummary { _model.summary }
@@ -100,22 +104,25 @@ struct DownloadMenu: View {
 		}
 		.frame(height: _height)
 		.background {
-			RoundedRectangle(cornerRadius: 32, style: .continuous)
-				.fill(Color(.systemBackground).opacity(_readabilityFloor))
+			ZStack {
+				RoundedRectangle(cornerRadius: 32, style: .continuous)
+					.fill(Color(.systemBackground).opacity(_readabilityFloor))
+				// A whisper of light across the top of
+				// the glass — static gradient, no live
+				// blur of our own, so scrolling stays
+				// free. In the background, UNDER the
+				// text: as an overlay it sat on top of
+				// the title and first rows and washed
+				// them out, worst in light mode.
+				LinearGradient(
+					colors: [.white.opacity(0.16), .white.opacity(0.03), .clear],
+					startPoint: .top, endPoint: .center
+				)
+				.clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
+			}
 		}
 		.clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
 		.wasmGlassSurface(corner: 32)
-		.overlay {
-			// A whisper of light across the top of the
-			// glass — static gradient, no live blur of
-			// our own, so scrolling stays free.
-			LinearGradient(
-				colors: [.white.opacity(0.16), .white.opacity(0.03), .clear],
-				startPoint: .top, endPoint: .center
-			)
-			.clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
-			.allowsHitTesting(false)
-		}
 		.overlay(alignment: .top) {
 			Capsule().fill(Color.primary.opacity(0.22)).frame(width: 38, height: 5).padding(.top, 8)
 		}
@@ -145,7 +152,7 @@ struct DownloadMenu: View {
 						}
 						Text(_status)
 							.font(.wasm(.subheadline).weight(.medium))
-							.foregroundStyle(Color.primary.opacity(0.75))
+							.foregroundStyle(Color.primary.opacity(0.85))
 							.monospacedDigit()
 					}
 					.lineLimit(1)
@@ -207,7 +214,7 @@ struct DownloadMenu: View {
 			if !_manager.recent.isEmpty {
 				Text(verbatim: .localized("Recent"))
 					.font(.wasm(.subheadline).weight(.semibold))
-					.foregroundStyle(Color.primary.opacity(0.75))
+					.foregroundStyle(Color.primary.opacity(0.85))
 					.frame(maxWidth: .infinity, alignment: .leading)
 					.modifier(MenuRow(height: _sectionHeight))
 				ForEach(_manager.recent) { record in
