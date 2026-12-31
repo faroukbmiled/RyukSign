@@ -4245,7 +4245,7 @@ struct HomeView: View {
 		// real GET pill instead of none.
 		let linkedEntry = ownApp == nil ? _entries.first { entry in
 			if let id = item.appID, let appID = entry.app.id,
-			   appID?.lowercased() == id?.lowercased() { return true }
+			   appID.lowercased() == id?.lowercased() { return true }
 			return !entry.name.isEmpty
 				&& item.title.localizedCaseInsensitiveContains(entry.name)
 		} : nil
