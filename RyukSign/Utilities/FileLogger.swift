@@ -99,9 +99,13 @@ enum FileLogger {
 		try? _fm.moveItem(at: url, to: rotated)
 	}
 
-	private static func _timestamp() -> String {
+	private static let _formatter: ISO8601DateFormatter = {
 		let f = ISO8601DateFormatter()
 		f.formatOptions = [.withInternetDateTime]
-		return f.string(from: Date())
+		return f
+	}()
+
+	private static func _timestamp() -> String {
+		_formatter.string(from: Date())
 	}
 }
