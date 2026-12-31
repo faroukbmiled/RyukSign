@@ -19,6 +19,9 @@ struct WhatsNewItem {
 extension WhatsNewItem {
 	// Tags expire on their own once the app moves two releases past `release`, so this list never needs pruning. Every NewTag(setting:) in the UI needs an entry here, or it can never show.
 	static let all: [WhatsNewItem] = [
+		// v6.19: hero dots below GET with page sizes fixed, Top 10 original shape slightly smaller.
+		WhatsNewItem(page: .appearance, setting: "heroStyle", release: "6.19"),
+		WhatsNewItem(page: .selfUpdates, release: "6.19"),
 		// v6.18: hero restored original size/composition, artwork/title separation root fix, Whats New card shorter black edges better animation.
 		WhatsNewItem(page: .appearance, setting: "heroStyle", release: "6.18"),
 		WhatsNewItem(page: .selfUpdates, release: "6.18"),
