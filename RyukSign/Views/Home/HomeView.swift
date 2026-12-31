@@ -282,11 +282,6 @@ struct HomeView: View {
 	/// layer mid-swipe, while the pager is also compositing, was
 	/// a visible frame-rate dip on iPhone 12.
 	@State private var _heroBackgroundPage = HomeHeroSnapshotStore.load()?.page ?? 0
-	/// Offset into the hero pool: advances each full cycle so the
-	/// ~10 visible cards are replaced by the next unseen batch.
-	/// Persisted, so a relaunch continues through the pool
-	/// instead of restarting on the same first ten apps.
-	@AppStorage("wasm.hero.rotation") private var _heroRotation = 0
 	/// Hero sources picker (max 3 sourceKeys, comma-joined;
 	/// empty = every source). Settings > Appearance > Home.
 	@AppStorage("wasm.hero.sources") private var _heroSourcesRaw = ""
@@ -880,57 +875,77 @@ struct HomeView: View {
 		return out
 	}
 
-	/// Large diverse rotating pool (see _rebuildSections).
-	private var _heroPool: [Entry] {
-		let all = _visible(_sections.hero)
-		// At most 3 hero sources, even if an older build or
-		// a restored backup stored more.
-		let picked = Set(_heroSourcesRaw.split(separator: ",")
+	/// Hero sources the user chose (max 3; empty = every
+	/// source, as the picker itself says).
+	private var _heroPicked: Set<String> {
+		Set(_heroSourcesRaw.split(separator: ",")
 			.prefix(3).map(String.init))
-		guard !picked.isEmpty else { return all }
-		let filtered = all.filter { picked.contains($0.sourceKey) || ($0.sourceID.map { picked.contains($0) } ?? false) }
-		return filtered.isEmpty ? all : filtered
 	}
-	/// About 10 cards at a time, taken as a window over the
-	/// pool: each full cycle replaces the whole batch with the
-	/// next ten. The window start is ALWAYS clamped to
-	/// pool.count - 10, so the visible batch is a full ten
-	/// whenever the pool has ten — a persisted rotation near
-	/// the pool's end used to leave a 3-app tail window (3
-	/// pages, 3 dots), which read as the hero being capped
-	/// at 3 apps. Max-3 is the hero SOURCES limit, never an
-	/// app limit. Swiping moves between the visible cards.
-	private var _hero: [Entry] {
-		let pool = _heroPool
-		guard pool.count > 10 else { return pool }
-		let start = min(max(_heroRotation, 0), max(pool.count - 10, 0))
-		return Array(pool[start..<min(start + 10, pool.count)])
+	/// The persisted first-frame hero carries no source
+	/// identity, so it can only stand in when no hero
+	/// sources are chosen; with a selection it could show
+	/// an app from an unchosen source. The restored
+	/// sections hero (filtered below) covers that case.
+	private var _usableHeroSnapshot: HomeHeroSnapshot? {
+		_heroPicked.isEmpty ? _snapshot : nil
 	}
-
-	/// Bundle keys of hero apps already shown this epoch.
-	/// Persisted so rebuilds/relaunches demote them behind
-	/// never-shown apps until the pool is exhausted.
-	private static let _heroSeenKey = "wasm.hero.seenKeys"
-	private func _markHeroSeen(_ entries: [Entry]) {
-		guard !entries.isEmpty else { return }
-		let defaults = UserDefaults.standard
-		// Ordered oldest -> newest. Truncating a Set dropped
-		// arbitrary keys (sometimes the ones just marked, so the
-		// same batch came straight back); truncation must drop
-		// the OLDEST seen apps, which are the ones allowed to
-		// repeat first.
-		var seen = defaults.stringArray(forKey: Self._heroSeenKey) ?? []
-		let fresh = entries.map { ($0.app.id ?? $0.appKey).lowercased() }
-		let freshSet = Set(fresh)
-		seen.removeAll { freshSet.contains($0) }
-		var appended = Set<String>()
-		for key in fresh where appended.insert(key).inserted {
-			seen.append(key)
+	/// Newest release date an entry carries: the entry
+	/// date, the app-level dates, and every version date,
+	/// so a source that lists versions out of order still
+	/// ranks by its latest release.
+	private static func _heroLatestDate(_ entry: Entry) -> Date {
+		var latest = entry.date
+		if let date = entry.app.versionDate?.date, date > latest {
+			latest = date
 		}
-		// Bounded: the pool itself is capped at 240.
-		if seen.count > 480 { seen.removeFirst(seen.count - 480) }
-		defaults.set(seen, forKey: Self._heroSeenKey)
+		if let date = entry.app.date?.date, date > latest {
+			latest = date
+		}
+		for version in entry.app.versions ?? [] {
+			if let date = version.date?.date, date > latest {
+				latest = date
+			}
+		}
+		return latest
 	}
+	private static func _heroBundleKey(_ entry: Entry) -> String {
+		(entry.app.id ?? entry.appKey).lowercased()
+	}
+	/// The hero is exactly the latest, newest apps from
+	/// the sources the user chose: newest release first,
+	/// one copy per app, ten at a time. No diversity
+	/// scoring, no featured/artwork boost, no seen-app
+	/// demotion, and no rotation into older batches —
+	/// when a chosen source publishes something newer,
+	/// it leads the hero on the next rebuild. Display-side
+	/// as well as rebuild-side, so a restored snapshot
+	/// built under an older selection/order can never
+	/// show an unchosen or out-of-order app. A chosen
+	/// selection with no matching apps shows no hero,
+	/// never a fallback to unchosen sources.
+	private var _heroPool: [Entry] {
+		let picked = _heroPicked
+		let candidates = _visible(_sections.hero).filter {
+			picked.isEmpty
+				|| picked.contains($0.sourceKey)
+				|| ($0.sourceID.map { picked.contains($0) } ?? false)
+		}
+		let sorted = candidates.sorted {
+			let lhs = Self._heroLatestDate($0)
+			let rhs = Self._heroLatestDate($1)
+			if lhs != rhs { return lhs > rhs }
+			return $0.id < $1.id
+		}
+		var seen = Set<String>()
+		var out: [Entry] = []
+		for entry in sorted
+		where seen.insert(Self._heroBundleKey(entry)).inserted {
+			out.append(entry)
+			if out.count >= 10 { break }
+		}
+		return out
+	}
+	private var _hero: [Entry] { _heroPool }
 	private var _suggested: [Entry] { _visible(_sections.suggested, limit: 12) }
 	private var _gamesToTry: [Entry] { _visible(_sections.gamesToTry, limit: 9) }
 	private var _news: [(source: ASRepository, sourceKey: String, item: ASRepository.News)] {
@@ -985,6 +1000,7 @@ struct HomeView: View {
 		// sources right away, with no catalog change needed.
 		_catalogRevision &* 31 &+ SourceCollections.shared.hiddenApps.count
 			&+ _top10SourcesRaw.hashValue
+			&+ _heroSourcesRaw.hashValue
 			&+ _heroArtworkStyleRaw.hashValue
 	}
 
@@ -992,6 +1008,7 @@ struct HomeView: View {
 		let revision = _sourcesVM.revision &* 31
 			&+ SourceCollections.shared.hiddenApps.count
 			&+ _top10SourcesRaw.hashValue
+			&+ _heroSourcesRaw.hashValue
 			&+ _heroArtworkStyleRaw.hashValue
 		if revision == _lastBuiltRevision, !_sections.isSnapshot { return }
 		// Coalesce refresh bursts: catalogs publish one by one,
@@ -1023,27 +1040,24 @@ struct HomeView: View {
 						alt.identifier ?? alt.sourceURL?.absoluteString ?? "source-\(index)")
 			}
 		let globallyHidden = SourceCollections.shared.hiddenApps
-		// Hero is intentionally NOT fixed: no persisted/daily set.
-		// The pool is rebuilt from the live catalog on every source
-		// update (new apps surface immediately) and the visible
-		// window rotates through it. Clear the old daily-cache keys
-		// left by the short-lived stable-hero build.
+		// Hero is the latest, newest apps from the chosen
+		// hero sources (see _heroPool): rebuilt from the live
+		// catalog on every source update and every hero-source
+		// change, so a newer release leads immediately. Clear
+		// the old daily-cache and seen-rotation keys left by
+		// the short-lived stable/diverse-hero builds.
 		let defaults = UserDefaults.standard
-		let heroSeenKeys = Set(defaults.stringArray(forKey: Self._heroSeenKey) ?? [])
 		defaults.removeObject(forKey: "wasm.hero.cachedIDs")
 		defaults.removeObject(forKey: "wasm.hero.cachedDay")
 		defaults.removeObject(forKey: "wasm.hero.cachedSources")
+		defaults.removeObject(forKey: "wasm.hero.seenKeys")
+		defaults.removeObject(forKey: "wasm.hero.rotation")
 		// Top 10 sources (max 3; empty = every source),
 		// captured before the detached rebuild.
 		let top10Picked = _top10Picked
 		// Hero sources (max 3 SOURCES; empty = every source),
-		// captured the same way. The pool below is built from
-		// these sources only, so the 240-app pool — and the
-		// visible ~10 — are full of apps from the chosen
-		// sources. Filtering a whole-catalog pool down to 3
-		// sources afterwards starved the hero to a handful
-		// of apps.
-		let artworkMode = _heroArtworkStyle == .fullArtwork
+		// captured the same way. The hero below is built from
+		// these sources only.
 		let heroPicked = Set(_heroSourcesRaw.split(separator: ",")
 			.prefix(3).map(String.init))
 		let built = await Task.detached(priority: .userInitiated) { () -> Sections in
@@ -1145,23 +1159,13 @@ struct HomeView: View {
 				if $0.date != $1.date { return $0.date > $1.date }
 				return $0.id < $1.id
 			}
-			// Hero pool: genuinely varied, not the same newest
-			// featured set reshuffled. Up to 240 distinct apps
-			// (deduped by bundle id) picked greedily from the
-			// WHOLE catalog — featured/newest/artwork score up,
-			// but every pick penalises its source, category and
-			// app/game kind, so consecutive batches span many
-			// sources and categories instead of one source's
-			// latest uploads. Apps already shown this epoch are
-			// demoted behind everything unseen, so repeats only
-			// happen once the pool is exhausted.
-			// Category parsed ONCE per candidate below: the
-			// greedy hero pass scores up to 3000 candidates
-			// 240 times, and trimming/lowercasing the category
-			// (plus rebuilding the screenshot list for the
-			// artwork key) inside that loop was ~720k string
-			// allocations per rebuild — the single heaviest
-			// thing Home did while sources were landing.
+			// Hero: exactly the latest, newest apps from the
+			// chosen hero sources — newest release first, one
+			// copy per app, ten at a time. Nothing else ranks
+			// here: no featured/artwork/diversity scoring and
+			// no seen-app demotion, so the first hero card is
+			// always the newest release those sources carry.
+			// (Category helpers below serve Games to Try.)
 			let gameGenres: Set<String> = [
 				"action", "adventure", "arcade", "board", "card",
 				"casino", "dice", "family", "music", "puzzle",
@@ -1177,136 +1181,28 @@ struct HomeView: View {
 				// under its genre instead of literally "Games".
 				category.contains("game") || gameGenres.contains(category)
 			}
-			func isGame(_ e: Entry) -> Bool { isGameCategory(category(of: e)) }
 			func heroKey(_ e: Entry) -> String {
 				(e.app.id ?? e.appKey).lowercased()
 			}
 			func heroCategory(_ category: String, game: Bool) -> String {
 				category.isEmpty ? (game ? "games" : "apps") : category
 			}
-			var deduped: [Entry] = []
-			var dedupeSeen = Set<String>()
-			for e in byDate
-			where (heroPicked.isEmpty
-				|| heroPicked.contains(e.sourceKey)
-				|| (e.sourceID.map { heroPicked.contains($0) } ?? false))
-				&& dedupeSeen.insert(heroKey(e)).inserted {
-				deduped.append(e)
+			let heroCandidates = entries.filter {
+				heroPicked.isEmpty
+					|| heroPicked.contains($0.sourceKey)
+					|| ($0.sourceID.map { heroPicked.contains($0) } ?? false)
+			}.sorted {
+				let lhs = HomeView._heroLatestDate($0)
+				let rhs = HomeView._heroLatestDate($1)
+				if lhs != rhs { return lhs > rhs }
+				return $0.id < $1.id
 			}
-			// Bound the greedy pass: interleave sources (newest
-			// first within each) up to 3000 candidates, so older
-			// apps from every source stay eligible, not just the
-			// globally newest slice.
-			var heroBySource: [String: [Entry]] = [:]
-			for e in deduped { heroBySource[e.sourceKey, default: []].append(e) }
-			var candidates: [Entry] = []
-			var round = 0
-			while candidates.count < 3000 {
-				var added = false
-				for key in heroBySource.keys.sorted() {
-					let list = heroBySource[key] ?? []
-					if round < list.count {
-						candidates.append(list[round])
-						added = true
-						if candidates.count >= 3000 { break }
-					}
-				}
-				if !added { break }
-				round += 1
-			}
-			let heroNow = Date.now
+			var heroSeen = Set<String>()
 			var hero: [Entry] = []
-			var sourcePicks: [String: Int] = [:]
-			var categoryPicks: [String: Int] = [:]
-			var artworkPicks: [String: Int] = [:]
-			var gamePicks = 0, appPicks = 0
-			// Precompute everything the greedy loop needs, once
-			// per candidate: category, game flag, artwork key
-			// (the picture a hero page will actually show —
-			// distinct apps sharing one placeholder used to fill
-			// consecutive pages with the identical image) and
-			// the static part of the score. The loop itself is
-			// then plain arithmetic over tuples.
-			typealias HeroCandidate = (entry: Entry, category: String, game: Bool, artwork: String?, base: Double)
-			var pool: [HeroCandidate] = candidates.map { e in
-				let cat = category(of: e)
-				let game = isGameCategory(cat)
-				let artwork = (e.app.firstScreenshotURL ?? e.app.iconURL)?.absoluteString
-				var base = 0.0
-				if e.isFeatured { base += 12 }
-				// Real screenshot artwork leads the pool: in
-				// Full Artwork style it IS the hero picture,
-				// so apps with a real screenshot (not the
-				// icon re-listed as one) strongly lead and
-				// screenshot-less apps only fill in behind
-				// (their page shows the big icon tile, never
-				// an empty gradient). Icons mode keeps the
-				// gentler preference.
-				let realScreenshot = e.app.bannerURL != nil
-					|| e.app.currentScreenshotURLs
-						.contains { $0 != e.app.iconURL }
-				if realScreenshot {
-					base += artworkMode ? 60 : 18
-				} else if e.hasScreenshots {
-					base += artworkMode ? -10 : 6
-				} else {
-					base -= artworkMode ? 60 : 20
-				}
-				if artwork == nil { base -= 500 }
-				if e.date != .distantPast {
-					let ageDays = max(0, heroNow.timeIntervalSince(e.date) / 86_400)
-					base += max(0, 9 - ageDays / 21)
-				}
-				if heroSeenKeys.contains(heroKey(e)) { base -= 1_000 }
-				return (e, heroCategory(cat, game: game), game, artwork, base)
-			}
-			var lastSource: String?
-			var lastCategory: String?
-			while hero.count < 240, !pool.isEmpty {
-				if hero.count % 40 == 0, !gate.isCurrent(generation) { return Sections() }
-				// First-batch monotony: featured+screenshots+recency
-				// swamped the diversity penalties, so the visible
-				// first ~10 were one source's newest featured
-				// uploads in one category. Quality bonuses are
-				// smaller than a single repeat penalty, and
-				// penalties bite hardest inside the first batch,
-				// relaxing once the pool is deep enough that repeats
-				// no longer read as monotony.
-				let early = hero.count < 10
-				var bestIndex = 0
-				var bestScore = -Double.infinity
-				for (index, cand) in pool.enumerated() {
-					var score = cand.base
-					score -= Double(sourcePicks[cand.entry.sourceKey] ?? 0) * (early ? 30 : 13)
-					score -= Double(categoryPicks[cand.category] ?? 0) * (early ? 18 : 8)
-					score -= Double(cand.game ? gamePicks : appPicks) * (early ? 5 : 2.5)
-					// Same picture again: near-hard dedupe, but a
-					// penalty (not removal) so a tiny catalog whose
-					// apps all share placeholder art still fills.
-					if let art = cand.artwork, let repeats = artworkPicks[art] {
-						score -= Double(repeats) * 400
-					}
-					// No two in a row from one source/category even
-					// when both are top-scored.
-					if lastSource == cand.entry.sourceKey { score -= early ? 25 : 10 }
-					if lastCategory == cand.category { score -= early ? 12 : 5 }
-					if score > bestScore {
-						bestScore = score
-						bestIndex = index
-					}
-				}
-				// Swap-remove: remove(at:) shifted up to 3000
-				// large Entry values on every one of 240 picks.
-				let picked = pool[bestIndex]
-				pool[bestIndex] = pool[pool.count - 1]
-				pool.removeLast()
-				hero.append(picked.entry)
-				sourcePicks[picked.entry.sourceKey, default: 0] += 1
-				categoryPicks[picked.category, default: 0] += 1
-				if let art = picked.artwork { artworkPicks[art, default: 0] += 1 }
-				if picked.game { gamePicks += 1 } else { appPicks += 1 }
-				lastSource = picked.entry.sourceKey
-				lastCategory = picked.category
+			for entry in heroCandidates
+			where heroSeen.insert(heroKey(entry)).inserted {
+				hero.append(entry)
+				if hero.count >= 10 { break }
 			}
 			out.hero = hero
 			var seen = Set<String>()
@@ -1583,21 +1479,9 @@ struct HomeView: View {
 		let needed = min(_sections.sourceCount, _sources.count)
 		guard nextBuilt.sourceCount >= needed || _sourcesVM.isFinished else { return }
 		_lastBuiltRevision = revision
-		// Keep the rotation across rebuilds. Sources load
-		// incrementally, so rebuilds land again and again while
-		// Home is open; resetting rotation+page on every pool
-		// change snapped the hero back to the first batch (and
-		// page 0 mid-swipe) and the persisted rotation never
-		// actually progressed. The rebuilt pool is unseen-first,
-		// so the same offset still lands on unseen apps; only
-		// clamp into the new pool's bounds.
-		if built.hero.count <= 10 {
-			_heroRotation = 0
-		} else if _heroRotation > built.hero.count - 10 {
-			// Never park the rotation in the pool's tail: the
-			// visible window must stay a full ten apps.
-			_heroRotation = max(0, built.hero.count - 10)
-		}
+		// Keep the page across rebuilds (clamped to the
+		// newest-ten hero), so a rebuild landing mid-swipe
+		// never snaps the hero back to the first card.
 		_heroPage = min(_heroPage, max(0, min(10, built.hero.count) - 1))
 		_sections = nextBuilt
 		HomeView._cachedSections = nextBuilt
@@ -1844,7 +1728,7 @@ struct HomeView: View {
 				let hero = _hero
 				let light = _colorScheme != .dark
 				let fields = hero.map { _heroColourField($0, light: light) }
-				let snapshot = _snapshot
+				let snapshot = _usableHeroSnapshot
 				let snapshotFields: [_HeroColourField] =
 					(hero.isEmpty ? snapshot : nil).map { snap in
 						snap.items.indices.map {
@@ -1916,7 +1800,6 @@ struct HomeView: View {
 			}
 			.onChange(of: _bgRevision) { _ in _loadCustomBg() }
 			.onChange(of: _bgPath) { _ in _loadCustomBg() }
-			.onChange(of: _heroRotation) { _ in _persistHeroSnapshot() }
 			.onChange(of: _heroPage) { _ in
 				if !_hero.isEmpty { HomeHeroSnapshotStore.savePage(_heroPage) }
 			}
@@ -2198,7 +2081,7 @@ struct HomeView: View {
 	/// Full-bleed hero shows only on For You, and only while the
 	/// Featured section is not hidden in Edit Home.
 	private var _showsHero: Bool {
-		_filter == "For You" && (!_hero.isEmpty || _snapshot != nil)
+		_filter == "For You" && (!_hero.isEmpty || _usableHeroSnapshot != nil)
 			&& _prefs.visibleSections.contains(.featured)
 	}
 
@@ -2912,7 +2795,7 @@ struct HomeView: View {
 							   feedsBackground: Bool = true, showsChrome: Bool = true) -> some View {
 		let pageWidth = _heroPageWidth(horizontalInset: horizontalInset)
 		ZStack(alignment: .top) {
-			if _hero.isEmpty, let snapshot = _snapshot {
+			if _hero.isEmpty, let snapshot = _usableHeroSnapshot {
 				_snapshotCarousel(snapshot, pageWidth: pageWidth)
 			} else {
 				_heroPager(ids: _hero.map(\.id), pageWidth: pageWidth, feedsBackground: feedsBackground) { index in
@@ -2951,7 +2834,7 @@ struct HomeView: View {
 			// whose height already clears the tab bar.
 			VStack(alignment: .center) {
 				Spacer()
-				_heroDots(count: _hero.isEmpty ? (_snapshot?.items.count ?? 0) : _hero.count)
+				_heroDots(count: _hero.isEmpty ? (_usableHeroSnapshot?.items.count ?? 0) : _hero.count)
 					.padding(.bottom, _isLandscape
 						? (_heroStyle == .card ? 2 : 1.5) : 3.5)
 					.offset(y: _isLandscape ? 0 : 6)
@@ -2995,18 +2878,6 @@ struct HomeView: View {
 		// BEFORE any swipe, so no icon fetch or extraction
 		// ever happens during the gesture.
 		.task(id: _heroPrewarmKey) { await _prewarmHeroPalettes() }
-		// Mark only the page actually dwelt on. The old task
-		// marked the WHOLE batch seen after 15s on any page, so
-		// nine never-viewed apps were demoted as "seen" and the
-		// pool burned through itself. Batch-end rotation still
-		// marks the batch (auto-advance has shown every page by
-		// then); a page dwelt on here is marked on its own.
-		.task(id: _currentHeroEntry?.id) {
-			guard let entry = _currentHeroEntry else { return }
-			try? await Task.sleep(nanoseconds: 3_000_000_000)
-			guard !Task.isCancelled else { return }
-			_markHeroSeen([entry])
-		}
 		.accessibilityElement(children: .contain)
 		.accessibilityLabel(String.localized("Featured"))
 	}
@@ -3165,22 +3036,22 @@ struct HomeView: View {
 	}
 
 	/// Restart key for the auto-advance timer: any page change
-	/// (auto or manual swipe), rotation, pool refresh, or sheet
+	/// (auto or manual swipe), hero refresh, or sheet
 	/// opening/closing resets the countdown.
 	private var _heroAutoAdvanceKey: String {
-		"\(_heroPage)-\(_heroRotation)-\(_hero.count)-\(_heroAutoAdvanceRaw)-"
+		"\(_heroPage)-\(_hero.count)-\(_heroAutoAdvanceRaw)-"
 			+ "\(_hero.first?.id ?? "")-\(_showProfileSettings)-\(_showSelfUpdate)"
 		+ "-\(_selfUpdate.prompted.map { String($0.id) } ?? "")-\(_selfUpdate.postUpdate?.id ?? "")"
 	}
 
-	/// Advance one card; at the end of the visible ~10, jump back
-	/// to the first card AND rotate the window to the next batch
-	/// from the pool, so different apps/games keep surfacing.
-	/// Paused for Reduce Motion, while a sheet / What's New
-	/// covers Home (the restart key cancels this task when
-	/// one opens, and the guard refuses to start under one),
-	/// and while the user's finger is on Home — interaction
-	/// time does not count toward the duration.
+	/// Advance one card; at the end of the newest ten,
+	/// wrap back to the first card. The hero never rotates
+	/// into older apps. Paused for Reduce Motion, while a
+	/// sheet / What's New covers Home (the restart key
+	/// cancels this task when one opens, and the guard
+	/// refuses to start under one), and while the user's
+	/// finger is on Home — interaction time does not count
+	/// toward the duration.
 	private func _autoAdvanceHero() async {
 		let interval = _heroAutoAdvanceInterval.rawValue
 		guard interval > 0, !_reduceMotion, !_showProfileSettings,
@@ -3201,18 +3072,6 @@ struct HomeView: View {
 			if _heroPage >= _hero.count - 1 {
 				_heroWrapSnap = true
 				_heroPage = 0
-				if _heroPool.count > 10 {
-					_markHeroSeen(_hero)
-					let next = _heroRotation + _hero.count
-					if next >= _heroPool.count {
-						// Pool exhausted: start a new epoch,
-						// repeats are allowed again from here.
-						UserDefaults.standard.removeObject(forKey: Self._heroSeenKey)
-						_heroRotation = 0
-					} else {
-						_heroRotation = next
-					}
-				}
 			} else {
 				_heroPage += 1
 			}
@@ -3476,10 +3335,10 @@ struct HomeView: View {
 		}
 	}
 
-	/// Save the visible hero window for the next cold launch
-	/// and prefetch artwork for it plus the next batch, so the
-	/// hero is finished on the first frame and swiping/rotation
-	/// never wait on the network.
+	/// Save the visible hero (the newest ten) for the next
+	/// cold launch and prefetch its artwork, so the hero is
+	/// finished on the first frame and swiping never waits
+	/// on the network.
 	private func _persistHeroSnapshot() {
 		let window = _hero
 		guard !window.isEmpty else { return }
@@ -3487,7 +3346,7 @@ struct HomeView: View {
 		// and re-prefetching artwork even when the visible
 		// window hadn't changed at all.
 		let snapshotKey = window.map(\.id).joined(separator: "|")
-			+ "#\(_heroRotation)#\(_heroPage)#\(_heroArtworkStyleRaw)"
+			+ "#\(_heroPage)#\(_heroArtworkStyleRaw)"
 		guard snapshotKey != _lastSnapshotKey else { return }
 		_lastSnapshotKey = snapshotKey
 		let items = window.map { entry -> HomeHeroSnapshotItem in
@@ -3508,16 +3367,9 @@ struct HomeView: View {
 					_HeroColourField.cachedComponents(iconURL: $0)
 				})
 		}
-		let pool = _heroPool
-		let nextStart = min(_heroRotation + window.count, pool.count)
-		let upcoming = Array(pool[nextStart..<min(nextStart + 10, pool.count)])
-		// Only the next few upcoming pages: warming 20 full-size
-		// screenshots competed with the images actually on screen.
-		// Visible window first (its ambient twins must be cached
-		// before the first swipe blends to a neighbour), then
-		// the next batch.
+		// Prefetch only the visible newest ten: there is no
+		// next older batch to warm.
 		let prefetch = window.compactMap { _heroArtworkURL($0) }
-			+ upcoming.prefix(4).compactMap { _heroArtworkURL($0) }
 		HomeHeroSnapshotStore.save(items: items, page: _heroPage,
 								   prefetchURLs: prefetch,
 								   iconStyle: _heroArtworkStyle == .icons)
