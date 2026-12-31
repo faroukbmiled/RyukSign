@@ -50,7 +50,7 @@ struct DownloadButtonView: View {
 
 	var body: some View {
 		ZStack {
-			if let currentDownload = downloadManager.getDownload(by: app.currentUniqueId) {
+			if let currentDownload = downloadManager.download(for: app) {
 				DownloadProgressButton(download: currentDownload)
 					.transition(.scale.combined(with: .opacity))
 			} else if let installedApp = installedApp {
@@ -90,7 +90,7 @@ struct DownloadButtonView: View {
 		} message: {
 			Text(openFailure ?? "")
 		}
-		.animation(hasAppeared ? WasmMotion.state : nil, value: downloadManager.getDownload(by: app.currentUniqueId) != nil)
+		.animation(hasAppeared ? WasmMotion.state : nil, value: downloadManager.download(for: app) != nil)
 		.animation(hasAppeared ? WasmMotion.state : nil, value: installedApp != nil)
 		.wasmAnimated(_hasUpdate)
 		.wasmAnimated(isActuallyInstalled)
@@ -208,6 +208,11 @@ struct DownloadButtonView: View {
 
 struct DownloadProgressButton: View {
 	let download: Download
+	/// Caller pill size to hold (hero GET is 96x46, rows
+	/// 84x34): the progress face used to shrink the hero
+	/// pill to row size the moment a download started.
+	var minWidth: CGFloat = 84
+	var minHeight: CGFloat = 34
 	@State private var _phase: DownloadPhase = .queued
 	@State private var _progress: Double = 0
 
@@ -217,7 +222,11 @@ struct DownloadProgressButton: View {
 			download.$unpackageProgress.map { _ in }.eraseToAnyPublisher(),
 			download.$isPaused.map { _ in }.eraseToAnyPublisher(),
 			download.$isImporting.map { _ in }.eraseToAnyPublisher(),
-			download.$isSigning.map { _ in }.eraseToAnyPublisher()
+			download.$isSigning.map { _ in }.eraseToAnyPublisher(),
+			// queued -> downloading flips isActive before
+			// the first progress tick; without it the pill
+			// sat on "Queued" while already downloading.
+			download.$isActive.map { _ in }.eraseToAnyPublisher()
 		)
 		.receive(on: DispatchQueue.main)
 		.eraseToAnyPublisher()
@@ -264,15 +273,19 @@ struct DownloadProgressButton: View {
 					.font(.wasm(size: 13, weight: .bold))
 					.monospacedDigit()
 					.lineLimit(1)
+					.minimumScaleFactor(0.7)
 			}
 			.padding(.horizontal, 12)
-			.frame(minWidth: 84, minHeight: 34)
+			.frame(minWidth: minWidth, minHeight: minHeight)
 			.contentShape(Capsule())
 		}
 		.buttonStyle(PressableStyle(scale: 0.94))
 		.accessibilityLabel("\(_phase.title) \(_percent)%")
 		.onAppear { _sync(force: true) }
-		.onReceive(_changes) { _sync() }
+		// A new download object in the same pill (retry /
+		// update copy) must not inherit the old percent.
+		.onChange(of: download.id) { _ in _sync(force: true) }
+		.onReceive(_changes) { DispatchQueue.main.async { _sync() } }
 	}
 
 	/// Light: re-render only when the visible percent or
