@@ -5160,7 +5160,7 @@ struct HomeView: View {
 			_todayLinkCache.values.removeAll()
 		}
 		var linkedEntry: Entry?
-		if let id = item.appID?.lowercased(), !id.isEmpty {
+		if let id = item.appID??.lowercased(), !id.isEmpty {
 			linkedEntry = _todayLinkCache.byBundle[id]
 		}
 		if linkedEntry == nil {
