@@ -114,6 +114,7 @@ private struct TabPageSetup: UIViewRepresentable {
 		private weak var _container: UIViewController?
 		private var _changes: AnyCancellable?
 		private var _glassChanges: AnyCancellable?
+		private var _draftChanges: AnyCancellable?
 		private var _lastClarity: Double?
 
 		override func didMoveToWindow() {
@@ -167,6 +168,18 @@ private struct TabPageSetup: UIViewRepresentable {
 						guard let self, GlassTransparency.stored != self._lastClarity else { return }
 						self._updateBar()
 					}
+				}
+			// Live slider drag: restyle only this bar from
+			// the draft value, no defaults write. Visible
+			// tab only, so hidden roots don't redo the work.
+			_draftChanges = NotificationCenter.default
+				.publisher(for: GlassTransparency.draftNotification)
+				.receive(on: DispatchQueue.main)
+				.sink { [weak self] note in
+					guard let self, self.window != nil,
+						let value = (note.object as? NSNumber)?.doubleValue
+					else { return }
+					self._updateBar(clarity: value)
 				}
 		}
 
@@ -234,7 +247,7 @@ private struct TabPageSetup: UIViewRepresentable {
 				appearance.configureWithDefaultBackground()
 				appearance.backgroundEffect = UIBlurEffect(style: blur)
 				appearance.backgroundColor = UIColor.systemBackground
-					.withAlphaComponent(CGFloat((1 - clarity) * 0.45))
+					.withAlphaComponent(CGFloat(GlassTransparency.surfaceFrost(clarity)))
 				appearance.shadowColor = UIColor.separator.withAlphaComponent(0.5)
 			} else {
 				// Fully clear end of the slider.
@@ -300,12 +313,27 @@ private final class TabBarFrostView: UIView {
 
 	private func _refresh() {
 		guard let bar = _bar else { return }
-		// The system can drop unknown subviews while
-		// relayouting the bar; always re-seat at the back,
-		// behind the glass background and the items.
-		if superview !== bar || bar.subviews.first !== self {
+		// Seat above the glass background but below the
+		// item controls: behind the background the wash
+		// was swallowed by the pill's own material and
+		// the slider barely showed on the bar; here its
+		// alpha is exactly the frost the slider asks for,
+		// 0 at Clear (system clear glass only, Chroma
+		// style) to near-opaque at Frosted. The system
+		// can drop unknown subviews while relayouting,
+		// so re-seat whenever the order drifts.
+		let firstControl = bar.subviews.first { $0 is UIControl }
+		let seated = superview === bar && firstControl.map {
+			bar.subviews.firstIndex(of: self) ?? .max
+				< (bar.subviews.firstIndex(of: $0) ?? .max)
+		} ?? false
+		if !seated {
 			removeFromSuperview()
-			bar.insertSubview(self, at: 0)
+			if let firstControl {
+				bar.insertSubview(self, belowSubview: firstControl)
+			} else {
+				bar.addSubview(self)
+			}
 		}
 		frame = bar.bounds
 		_observeControls()
