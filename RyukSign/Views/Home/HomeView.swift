@@ -1715,7 +1715,7 @@ struct HomeView: View {
 	var body: some View {
 		ZStack {
 		NavigationStack {
-			ScrollViewReader { scrollProxy in
+			ScrollViewReader { _ in
 			ScrollView {
 				LazyVStack(alignment: .leading, spacing: 0) {
 					Color.clear.frame(height: 0).id("wasmHomeTop")
@@ -1769,6 +1769,7 @@ struct HomeView: View {
 					}
 					if _entries.isEmpty && _sourcesVM.isFinished { _emptyState }
 					}
+					.animation(nil, value: _heroStyleRaw)
 					.id(_filter)
 					.transition(.asymmetric(
 						insertion: .opacity.combined(with: .offset(y: 10)),
@@ -1782,7 +1783,7 @@ struct HomeView: View {
 				.frame(width: _contentWidth)
 				.padding(.bottom, _isLandscape ? 104 : 150)
 			}
-			.ignoresSafeArea(edges: _showsHero && _heroStyle == .fullBleed ? .top : [])
+			.ignoresSafeArea(edges: _showsHero ? .top : [])
 			.background {
 				GeometryReader { proxy in
 					Color.clear
@@ -1872,11 +1873,7 @@ struct HomeView: View {
 				_catalogRevision &+= 1
 			}
 			.onAppear { _loadCustomBg() }
-			.onReceive(TabSelectionObserver.shared.$homeRetapped.dropFirst()) { _ in
-				withAnimation(.easeInOut(duration: 0.45)) {
-					scrollProxy.scrollTo("wasmHomeTop", anchor: .top)
-				}
-			}
+			.background { SourcesReselectSetup() }
 			.onChange(of: _bgRevision) { _ in _loadCustomBg() }
 			.onChange(of: _bgPath) { _ in _loadCustomBg() }
 			.onChange(of: _heroPage) { _ in
@@ -2139,12 +2136,14 @@ struct HomeView: View {
 
 	/// Top of Home in both hero styles, above the filter
 	/// row and the hero. Full Screen ignores the top safe
-	/// area (colour field runs behind the status bar), so
-	/// the greeting itself clears it explicitly; Cards
-	/// keeps the safe area and only needs the small gap.
+	/// area in BOTH styles (toggling ignoresSafeArea on a
+	/// style swap reset the scroll position and relaid out
+	/// all of Home — the reload/hang on Cards<->Full), so
+	/// the greeting clears the status bar explicitly and
+	/// the layout is identical whichever style is chosen.
 	private var _greetingRow: some View {
 		_greetingHeader(onHero: true)
-			.padding(.top, (_heroStyle == .fullBleed && !_isLandscape ? _topSafeInset : 0)
+			.padding(.top, (!_isLandscape ? _topSafeInset : 0)
 					 + (_isLandscape ? 4 : 10))
 			.padding(.bottom, _isLandscape ? 0 : 2)
 	}
@@ -2761,7 +2760,7 @@ struct HomeView: View {
 				: max(0, _viewportHeight - 70)
 			let chrome: CGFloat = 38 + 44 + 8
 				+ (_heroStyle == .card ? 6 : 0)
-			return min(215, max(190, viewport - chrome))
+			return min(215 - (_heroStyle == .card ? 6 : 0), max(190, viewport - chrome))
 		}
 		// Portrait: budgeted from the viewport so
 		// greeting + row + hero + dots fit the first
@@ -2776,7 +2775,7 @@ struct HomeView: View {
 		// the dots far below GET near the tab bar.
 		let fit = UIScreen.main.bounds.height - _topSafeInset - 244
 			- (_heroStyle == .card ? 12 : 0)
-		return min(500, max(400, fit))
+		return min(500 - (_heroStyle == .card ? 12 : 0), max(400, fit))
 	}
 
 	/// The ONE finite width every hero page is built at. The old

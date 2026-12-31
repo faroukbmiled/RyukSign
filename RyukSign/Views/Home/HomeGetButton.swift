@@ -259,10 +259,11 @@ struct HomeGetButton: View {
 			: _isInstalled ? String.localized("OPEN") : String.localized("GET")
 		return Group {
 			if let download {
+				// Clear interactive glass (not flat): only the
+				// downloading pill pays for live glass, and it
+				// reacts to the pause/resume tap.
 				DownloadProgressButton(download: download)
-					.frame(minWidth: 72, minHeight: 34)
-					.wasmGlassButton(tone: style == .standard ? .adaptive : .onDark,
-										 flat: style != .onImage)
+					.wasmGlassButton(corner: 17, tone: style == .standard ? .adaptive : .onDark)
 			} else if let update, !_checker.isAutomatic(update) {
 				// Several sources offer it and no rule picks one:
 				// UPDATE opens the picker instead of guessing.
@@ -367,6 +368,12 @@ struct HomeGetButton: View {
 
 	@ViewBuilder
 	private var _quickActions: some View {
+		if let download = _download, download.canCancel {
+			Button(String.localized("Cancel Download"), systemImage: "xmark.circle", role: .destructive) {
+				DownloadManager.shared.cancelDownload(download)
+			}
+			Divider()
+		}
 		if _download == nil {
 			Button(_title, systemImage: _update != nil ? "arrow.triangle.2.circlepath"
 				   : _isInstalled ? "app.badge.checkmark" : "arrow.down.circle") {
