@@ -87,7 +87,8 @@ struct UpdateAllView: View {
 				Rectangle()
 					.foregroundStyle(.clear)
 					.frame(height: 30)
-					.listRowBackground(EmptyView())
+					.listRowBackground(Color.clear)
+					.listRowSeparator(.hidden)
 			}
 			.searchable(text: $_searchText, placement: .navigationBarDrawer(displayMode: .automatic))
 			.overlay(alignment: .bottom) { _startButton }
@@ -111,20 +112,13 @@ struct UpdateAllView: View {
 	}
 
 	private var _startButton: some View {
-		VStack(spacing: 0) {
-			NBVariableBlurView()
-				.frame(height: UIDevice.current.userInterfaceIdiom == .pad ? 60 : 80)
-				.rotationEffect(.degrees(180))
-				.overlay {
-					Button(action: _start) {
-						NBSheetButton(title: _startTitle, style: _selected.isEmpty ? .standard : .prominent)
-							.padding()
-					}
-					.buttonStyle(.plain)
-					.allowsHitTesting(!_selected.isEmpty)
-					.offset(y: UIDevice.current.userInterfaceIdiom == .pad ? -20 : -40)
-				}
+		Button(action: _start) {
+			NBSheetButton(title: _startTitle, style: _selected.isEmpty ? .standard : .prominent)
 		}
+		.buttonStyle(.plain)
+		.allowsHitTesting(!_selected.isEmpty)
+		.padding(.horizontal)
+		.padding(.bottom, UIDevice.current.userInterfaceIdiom == .pad ? 24 : 36)
 		.ignoresSafeArea(edges: .bottom)
 	}
 
