@@ -40,10 +40,12 @@ public struct NBSheetButton: View {
 					}
 				}
 				.labelStyle(.titleAndIcon)
+			.transition(.scale(scale: 0.85).combined(with: .opacity))
 			} else {
 				ProgressView()
 					.progressViewStyle(.circular)
 					.opacity(1)
+					.transition(.scale(scale: 0.85).combined(with: .opacity))
 			}
 		}
 		.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -60,6 +62,7 @@ public struct NBSheetButton: View {
 		.contentShape(RoundedRectangle(cornerRadius: _cornerRadius, style: .continuous))
 		.fontWeight(.semibold)
 		.frame(height: 50)
+		.animation(.spring(response: 0.4, dampingFraction: 0.84), value: isEnabled)
 	}
 	
 	@ViewBuilder
@@ -104,7 +107,7 @@ private extension View {
 	@ViewBuilder
 	func adaptiveGlassBackground() -> some View {
 		if #available(iOS 26.0, *) {
-			Color.nbGlassSurface.opacity(0.55)
+			Color.nbGlassSurface.opacity(0.88)
 				.glassEffect(.clear.interactive(),
 							 in: .rect(cornerRadius: NBRadius.large, style: .continuous))
 		} else {
@@ -112,7 +115,7 @@ private extension View {
 				RoundedRectangle(cornerRadius: NBRadius.large, style: .continuous)
 					.fill(.ultraThinMaterial)
 				RoundedRectangle(cornerRadius: NBRadius.large, style: .continuous)
-					.fill(Color.nbGlassSurface.opacity(0.55))
+					.fill(Color.nbGlassSurface.opacity(0.88))
 			}
 		}
 	}
