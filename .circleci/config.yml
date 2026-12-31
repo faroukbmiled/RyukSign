@@ -58,4 +58,6 @@ workflows:
       - build-unsigned-ipa:
           filters:
             branches:
-              only: [main]
+              only:
+                - main
+                - staging-v6.23-20261231
