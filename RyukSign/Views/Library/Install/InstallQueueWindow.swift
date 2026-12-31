@@ -91,7 +91,7 @@ private struct InstallQueueSheet: View {
 	var body: some View {
 		Group {
 			if let installer = queue.installer, let current = queue.current {
-				InstallCardView(installer: installer, upcoming: queue.upcoming, onCancel: queue.skip)
+				InstallCardView(installer: installer, upcoming: queue.upcoming, onCancel: queue.skip, onRetry: queue.retry)
 					.id(current.id)
 					.transition(.opacity)
 			} else {

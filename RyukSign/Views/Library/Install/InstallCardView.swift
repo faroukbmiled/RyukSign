@@ -18,6 +18,7 @@ struct InstallCardView: View {
 	@ObservedObject var installer: AppInstaller
 	var upcoming: [AnyApp] = []
 	var onCancel: () -> Void
+	var onRetry: (() -> Void)? = nil
 
 	var body: some View {
 		InstallCardContent(
@@ -25,7 +26,8 @@ struct InstallCardView: View {
 			viewModel: installer.viewModel,
 			isAwaitingVPN: installer.isAwaitingVPN,
 			upcoming: upcoming,
-			onCancel: onCancel
+			onCancel: onCancel,
+			onRetry: onRetry
 		)
 		.padding(.horizontal, 12)
 		.padding(.top, 10)
@@ -41,6 +43,7 @@ private struct InstallCardContent: View {
 	var isAwaitingVPN: Bool
 	var upcoming: [AnyApp]
 	var onCancel: () -> Void
+	var onRetry: (() -> Void)? = nil
 
 	@State private var _isShowingError = false
 
@@ -139,6 +142,11 @@ private struct InstallCardContent: View {
 			Spacer(minLength: 0)
 
 			if let failure = viewModel.failure {
+				if let onRetry {
+					Button(String.localized("Retry"), action: onRetry)
+						.buttonStyle(.wasmGlass(corner: 16, emphasized: true))
+						.font(.wasm(.subheadline).weight(.semibold))
+				}
 				Button(String.localized("Details")) { _isShowingError = true }
 					.buttonStyle(.wasmGlass(corner: 16))
 					.font(.wasm(.subheadline).weight(.semibold))
