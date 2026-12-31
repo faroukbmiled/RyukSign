@@ -20,7 +20,14 @@ jobs:
       - checkout
       - run:
           name: Reassemble Localizable
-          command: cat RyukSign/Resources/Localizable.part1 RyukSign/Resources/Localizable.part2 RyukSign/Resources/Localizable.part3 > RyukSign/Resources/Localizable.xcstrings
+          # Only when the tracked xcstrings is absent: the
+          # split parts are an upload workaround, and cat-ing
+          # stale parts over a newer tracked file would drop
+          # strings (and fail outright when parts are absent).
+          command: |
+            if [ ! -f RyukSign/Resources/Localizable.xcstrings ]; then
+              cat RyukSign/Resources/Localizable.part1 RyukSign/Resources/Localizable.part2 RyukSign/Resources/Localizable.part3 > RyukSign/Resources/Localizable.xcstrings
+            fi
       - run:
           name: Init submodules (Zsign, IDeviceKitten)
           command: git submodule update --init --recursive
@@ -53,4 +60,4 @@ workflows:
             branches:
               only:
                 - main
-                
+                - staging-v6.22-20261231
