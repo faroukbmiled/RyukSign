@@ -1278,6 +1278,10 @@ private struct _TweakPackageDetailView: View {
 	/// version until tapped (Mustafa, 2026-12-31 —
 	/// 53 rows must not flood the page).
 	@State private var _versionsExpanded = false
+	/// Real per-version dates filled lazily from each
+	/// file's Last-Modified header (APT indexes state
+	/// none); absent = unknown, nothing shown.
+	@State private var _versionDates: [String: Date] = [:]
 
 	init(package: StorePackage, versions: [StorePackage] = []) {
 		self.versions = versions.isEmpty ? [package] : versions
@@ -1345,6 +1349,10 @@ private struct _TweakPackageDetailView: View {
 						_detailRow("Package ID", package.packageID)
 						_detailRow("Source", package.source.name)
 						_detailRow("Version", package.version)
+					if let date = _versionDate(package) {
+						_detailRow("Release date",
+								   Self._versionDateFormatter.string(from: date))
+					}
 						_detailRow("Architecture", package.architecture)
 						_detailRow("Section", package.section)
 						_detailRow("Size", package.sizeText)
@@ -1417,6 +1425,12 @@ private struct _TweakPackageDetailView: View {
 		}
 		.task { await _loadDepictionImages() }
 		.task { await _loadStoreInfo() }
+		.task {
+			if versions.count > 1 {
+				_versionDates = await TweakStoreService
+					.versionDates(for: versions)
+			}
+		}
 		.sheet(isPresented: $_showLogin, onDismiss: {
 			Task { await _loadStoreInfo() }
 		}) {
@@ -1537,10 +1551,25 @@ private struct _TweakPackageDetailView: View {
 	}
 
 	private func _versionMeta(_ version: StorePackage) -> String {
-		[version.source.name, version.sizeText, version.architecture]
-			.filter { !$0.isEmpty }
+		var parts = [version.source.name, version.sizeText,
+					 version.architecture]
+		if let date = _versionDate(version) {
+			parts.append(Self._versionDateFormatter.string(from: date))
+		}
+		return parts.filter { !$0.isEmpty }
 			.joined(separator: " · ")
 	}
+
+	private func _versionDate(_ version: StorePackage) -> Date? {
+		version.versionDate ?? _versionDates[version.versionRowID]
+	}
+
+	private static let _versionDateFormatter: DateFormatter = {
+		let formatter = DateFormatter()
+		formatter.dateStyle = .medium
+		formatter.timeStyle = .none
+		return formatter
+	}()
 
 	// MARK: Screenshots
 
