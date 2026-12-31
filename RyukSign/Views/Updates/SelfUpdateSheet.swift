@@ -328,10 +328,10 @@ private struct _FloatingGlassCard<Content: View>: View {
 				                  geometry.size.width - 28))
 				.frame(height: fixedHeight
 					? min(620, geometry.size.height
-					      - (geometry.size.width > geometry.size.height ? 24 : 170))
+					      - (geometry.size.width > geometry.size.height ? 24 : 96))
 					: nil)
 				.frame(maxHeight: min(620, geometry.size.height
-					- (geometry.size.width > geometry.size.height ? 24 : 170)))
+					- (geometry.size.width > geometry.size.height ? 24 : 96)))
 				.background {
 					RoundedRectangle(cornerRadius: 36, style: .continuous)
 						.fill(_surface)
@@ -579,8 +579,8 @@ private struct _WhatsNewPager: View, Equatable {
 				Text(verbatim: "Try It")
 					.font(.wasm(.footnote).weight(.semibold))
 					.lineLimit(1)
-					.fixedSize(horizontal: true, vertical: false)
-					.padding(.horizontal, 14)
+					.minimumScaleFactor(0.8)
+					.padding(.horizontal, 10)
 					.padding(.vertical, 7)
 					.wasmGlassButton(corner: 15, flat: true)
 			}
@@ -635,15 +635,15 @@ private struct _PrimaryButton: View {
 				Spacer(minLength: 0)
 			}
 			.frame(maxWidth: .infinity)
-			.frame(height: 54)
+			.frame(minHeight: 54)
+			.padding(.vertical, 8)
 			// The exact Home glass: clear interactive glass
 			// driven by the transparency slider. UPDATE uses
 			// Home's green signal tone; Continue is the dark
 			// glass tone with white text, harmonious in both
 			// modes. No parallel material invented here.
-			.wasmGlassButton(corner: 18, emphasized: !green,
-			                 tone: green ? .updateGreen : .onDarkSurface,
-			                 flat: true)
+			.background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(green ? _watusiGreen : Color.primary))
+			.foregroundStyle(green ? Color.white : Color(.systemBackground))
 		}
 		.buttonStyle(PressableStyle(scale: 0.98))
 	}
@@ -659,7 +659,8 @@ private struct _PreviousVersionsButton: View {
 				.lineLimit(1)
 				.minimumScaleFactor(0.7)
 				.frame(maxWidth: .infinity)
-				.frame(height: 44)
+				.frame(minHeight: 44)
+				.padding(.vertical, 6)
 				.wasmGlassButton(corner: 16, flat: true)
 		}
 		.buttonStyle(.plain)
@@ -858,12 +859,14 @@ struct SelfUpdateSheet: View {
 				}
 				.font(.wasm(.footnote))
 				.foregroundStyle(.green)
+				.lineLimit(3)
 				.frame(maxWidth: .infinity, alignment: .leading)
 			}
 			if let failure = _failure {
 				Label { Text(verbatim: failure) } icon: { Image(systemName: "exclamationmark.triangle.fill") }
 					.font(.wasm(.footnote))
 					.foregroundStyle(.red)
+					.lineLimit(3)
 					.frame(maxWidth: .infinity, alignment: .leading)
 				if _manager.method == .idevice, InstallConnection.current == .localDevVPN {
 					Button(action: LoopbackVPN.connect) { Text(verbatim: "Connect to LocalDevVPN") }
@@ -875,6 +878,8 @@ struct SelfUpdateSheet: View {
 					.font(.wasm(.footnote))
 					.foregroundStyle(.secondary)
 					.multilineTextAlignment(.center)
+					.lineLimit(1)
+					.minimumScaleFactor(0.8)
 			}
 
 			// Landscape: Update + Previous Versions share one
@@ -954,7 +959,7 @@ struct SelfUpdateSheet: View {
 			.fixedSize(horizontal: false, vertical: true)
 
 			if release.downloadURL != nil || release.releaseURL != nil {
-				HStack(spacing: 22) {
+				ViewThatFits(in: .horizontal) { HStack(spacing: 22) {
 					if let url = release.downloadURL {
 						Link(destination: url) {
 							Label { Text(verbatim: "Download IPA") } icon: { Image(systemName: "arrow.down.circle") }
@@ -968,6 +973,9 @@ struct SelfUpdateSheet: View {
 				}
 				.font(.wasm(.footnote).weight(.semibold))
 				.foregroundStyle(_watusiGreen)
+				.lineLimit(1)
+				.minimumScaleFactor(0.75)
+			}
 			}
 		}
 	}
