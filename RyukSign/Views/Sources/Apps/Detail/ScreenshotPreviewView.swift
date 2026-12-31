@@ -283,6 +283,10 @@ struct ScreenshotPreviewView: View {
         // Landscape phone: slim vertical padding so a landscape
         // screenshot actually fills the wide screen; portrait
         // keeps the roomy chrome clearance.
+        // Cap the decode at screen width: full-size store
+        // screenshots decoded at native resolution for every
+        // page of the pager.
+        .processors([.resize(width: 1170)])
         .padding(.horizontal, _verticalSizeClass == .compact ? 56 : 20)
         .padding(.vertical, _verticalSizeClass == .compact ? 20 : 64)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

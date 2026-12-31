@@ -875,19 +875,29 @@ extension SourceAppsDetailView {
 
 	private func _loadRelatedAndMetadata() async {
 	// More from this source: same category first, then newest.
+	// Off main with precomputed keys: sorting a huge catalog
+	// here allocated a currentUniqueId + lowercased category
+	// per comparison on the main thread and froze the push.
 		let ownID = app.currentUniqueId
 		let ownCategory = app.category?.lowercased()
-		_moreFromSource = Array(
-			source.apps
-				.filter { $0.currentUniqueId != ownID }
-				.sorted {
-				let aSame = $0.category?.lowercased() == ownCategory && ownCategory != nil
-				let bSame = $1.category?.lowercased() == ownCategory && ownCategory != nil
-				if aSame != bSame { return aSame }
-				return ($0.currentDate?.date ?? .distantPast) > ($1.currentDate?.date ?? .distantPast)
+		let catalog = source.apps
+		_moreFromSource = await Task.detached(priority: .utility) {
+			let keyed = catalog.compactMap { candidate -> (app: ASRepository.App, same: Bool, date: Date)? in
+				guard candidate.currentUniqueId != ownID else { return nil }
+				return (candidate,
+						ownCategory != nil && candidate.category?.lowercased() == ownCategory,
+						candidate.currentDate?.date ?? .distantPast)
 			}
-				.prefix(30)
-		)
+			return Array(
+				keyed
+					.sorted { a, b in
+						if a.same != b.same { return a.same }
+						return a.date > b.date
+					}
+					.prefix(30)
+					.map { $0.app }
+			)
+		}.value
 
 	// More by this developer across every loaded source. Scanned once
 	// per app page off the main thread — catalogs can be huge.
