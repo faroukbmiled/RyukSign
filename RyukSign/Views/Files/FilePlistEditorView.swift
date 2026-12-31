@@ -47,23 +47,39 @@ struct FilePlistEditorView: View {
 			}
 		}
 		.interactiveDismissDisabled(_isDirty)
-		.task { _load() }
+		.task { await _load() }
 	}
 
-	private func _load() {
-		do {
-			let data = try Data(contentsOf: url)
+	// Read + parse off main, same reason as the text editor.
+	private func _load() async {
+		final class Box: @unchecked Sendable {
+			var dictionary: [String: Any]?
 			var format = PropertyListSerialization.PropertyListFormat.xml
-			let parsed = try PropertyListSerialization.propertyList(from: data, options: [], format: &format)
-
-			guard let dictionary = parsed as? [String: Any] else {
-				_error = .localized("Only property lists with a dictionary at the top can be edited here.")
-				return
+			var error: String?
+		}
+		let url = url
+		let box = await Task.detached(priority: .userInitiated) { () -> Box in
+			let box = Box()
+			do {
+				let data = try Data(contentsOf: url)
+				var format = PropertyListSerialization.PropertyListFormat.xml
+				let parsed = try PropertyListSerialization.propertyList(from: data, options: [], format: &format)
+				guard let dictionary = parsed as? [String: Any] else {
+					box.error = .localized("Only property lists with a dictionary at the top can be edited here.")
+					return box
+				}
+				box.format = format == .openStep ? .xml : format
+				box.dictionary = dictionary
+			} catch {
+				box.error = error.localizedDescription
 			}
-			_format = format == .openStep ? .xml : format
+			return box
+		}.value
+		if let dictionary = box.dictionary {
+			_format = box.format
 			_dictionary = dictionary
-		} catch {
-			_error = error.localizedDescription
+		} else {
+			_error = box.error
 		}
 	}
 
