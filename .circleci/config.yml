@@ -60,4 +60,4 @@ workflows:
             branches:
               only:
                 - main
-                # staging paused for reviews upload
+                - staging-v6.23-20261231
