@@ -66,6 +66,14 @@ struct LibraryCellView: View {
 	/// on appear and on return to foreground, so installing
 	/// flips Install to OPEN without relaunching.
 	@State private var _isInstalled = false
+	/// In-flight download of this row's update, so the
+	/// UPDATE pill shows live progress like Home's GET
+	/// instead of staying tappable-looking UPDATE.
+	@State private var _updateDownload: Download?
+	private func _syncUpdateDownload() {
+		let found = update.flatMap { DownloadManager.shared.download(for: $0) }
+		if found?.id != _updateDownload?.id { _updateDownload = found }
+	}
 	@AppStorage(LibraryRowStyle.key)
 	private var _rowStyleRaw = LibraryRowStyle.clean.rawValue
 	private var _rowStyle: LibraryRowStyle {
@@ -200,8 +208,10 @@ struct LibraryCellView: View {
 		} message: {
 			Text(_openFailure ?? "")
 		}
-		.onAppear { _refreshInstalled() }
-		.onChange(of: app.uuid) { _ in _refreshInstalled() }
+		.onAppear { _refreshInstalled(); _syncUpdateDownload() }
+		.onChange(of: app.uuid) { _ in _refreshInstalled(); _syncUpdateDownload() }
+		.onChange(of: update?.id) { _ in _syncUpdateDownload() }
+		.onReceive(DownloadManager.shared.$downloads.dropFirst()) { _ in _syncUpdateDownload() }
 		.onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
 			_refreshInstalled()
 		}
@@ -533,11 +543,23 @@ extension LibraryCellView {
 			if _offload.contains(app) {
 				_offloadedPill
 			} else if let update, let onUpdate {
-				// UPDATE replaces OPEN/Install as the trailing
-				// pill (App Store + AltStore); the others stay
-				// in the long-press menu and swipe actions.
-				_pill(String.localized("UPDATE"), color: .white, tone: .updateGreen) { onUpdate(update) }
-					.accessibilityLabel(String.localized("Update to %@", arguments: update.best.version))
+				if let download = _updateDownload {
+					// Same fixed pill size as UPDATE, live
+					// progress inside it.
+					DownloadProgressButton(
+						download: download,
+						minWidth: WasmActionPill.width,
+						minHeight: WasmActionPill.height)
+						.frame(width: WasmActionPill.width,
+							   height: WasmActionPill.height)
+						.wasmGlassButton(corner: 16, tone: .updateGreen)
+				} else {
+					// UPDATE replaces OPEN/Install as the trailing
+					// pill (App Store + AltStore); the others stay
+					// in the long-press menu and swipe actions.
+					_pill(String.localized("UPDATE"), color: .white, tone: .updateGreen) { onUpdate(update) }
+						.accessibilityLabel(String.localized("Update to %@", arguments: update.best.version))
+				}
 			} else if _isInstalled {
 				// Clear glass OPEN, App Store style; actually opens
 				// via AppOpener (private workspace, then the app's
