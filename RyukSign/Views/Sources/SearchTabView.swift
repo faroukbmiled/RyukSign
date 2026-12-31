@@ -144,6 +144,9 @@ struct SearchTabView: View {
 	private struct CategoryCount: Identifiable, Sendable {
 		let name: String
 		let count: Int
+		/// Newest real matching apps carrying an icon, for the
+		/// Home-design category tile (same two tilted icons).
+		let icons: [Entry]
 		var id: String { name }
 	}
 
@@ -550,17 +553,126 @@ struct SearchTabView: View {
 
 		if !_categories.isEmpty {
 			_sectionHeader(String.localized("Browse Categories"))
-			LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 8)], spacing: 8) {
+			// Exactly Home's Browse Categories design (gradient
+			// card, white bold title bottom-leading, two tilted
+			// overlapping real app icons top-trailing), at the
+			// small square size approved for Search: four
+			// across in portrait so the section fits the page,
+			// eight across in landscape.
+			LazyVGrid(
+				columns: Array(repeating: GridItem(.flexible(), spacing: 8),
+							   count: _isLandscape ? 8 : 4),
+				spacing: 8
+			) {
 				ForEach(Array(_categories.prefix(20))) { category in
-					_chip(category.name, selected: false) {
-						_category = category.name
-						_scope = .apps
-						_query = category.name
-					}
+					_categoryTile(category)
 				}
 			}
 		}
 
+	}
+
+	/// One Browse Categories tile: Home's design copied
+	/// exactly (same gradient pair per category name, soft
+	/// light pools, two tilted overlapping shadowed real app
+	/// icons top-trailing, white bold title bottom-leading),
+	/// shrunk to a small square for Search.
+	private func _categoryTile(_ category: CategoryCount) -> some View {
+		let pair = HomeView._categoryColorPair(category.name)
+		return Button {
+			_category = category.name
+			_scope = .apps
+			_query = category.name
+		} label: {
+			ZStack {
+				LinearGradient(
+					colors: [Color(wasmHex: pair.0),
+							 Color(wasmHex: pair.1)],
+					startPoint: .topLeading, endPoint: .bottomTrailing)
+				Circle()
+					.fill(.white.opacity(0.16))
+					.frame(width: 64, height: 64)
+					.frame(maxWidth: .infinity, maxHeight: .infinity,
+						   alignment: .topTrailing)
+					.offset(x: 20, y: -26)
+				Circle()
+					.fill(.black.opacity(0.10))
+					.frame(width: 58, height: 58)
+					.frame(maxWidth: .infinity, maxHeight: .infinity,
+						   alignment: .bottomLeading)
+					.offset(x: -24, y: 30)
+				ZStack {
+					if category.icons.count > 1 {
+						_categoryIcon(category.icons[1], size: 27)
+							.rotationEffect(.degrees(-11))
+							.offset(x: -23, y: -2)
+					}
+					if let front = category.icons.first {
+						_categoryIcon(front, size: 32)
+							.rotationEffect(.degrees(8))
+							.offset(x: 0, y: 5)
+					}
+				}
+				.padding(.top, 8)
+				.padding(.trailing, 8)
+				.frame(maxWidth: .infinity, maxHeight: .infinity,
+					   alignment: .topTrailing)
+				.accessibilityHidden(true)
+				Text(category.name)
+					.font(.wasm(size: category.name.count <= 12 ? 14 : 12,
+								weight: .bold))
+					.foregroundStyle(.white)
+					.lineLimit(3).lineSpacing(-1)
+					.minimumScaleFactor(0.55)
+					.fixedSize(horizontal: false, vertical: true)
+					.multilineTextAlignment(.leading)
+					.shadow(color: .black.opacity(0.22), radius: 4, y: 1)
+					.padding(.leading, 9)
+					.padding(.bottom, 8)
+					.padding(.trailing, 6)
+					.frame(maxWidth: .infinity, maxHeight: .infinity,
+						   alignment: .bottomLeading)
+			}
+			.aspectRatio(1, contentMode: .fit)
+			.clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+			.overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+				.strokeBorder(.white.opacity(0.18), lineWidth: 0.7))
+			.contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+		}
+		.buttonStyle(PressableStyle(scale: 0.97))
+		.accessibilityLabel("\(category.name), \(category.count)")
+	}
+
+	/// One real matching app's icon on a category tile,
+	/// shadowed like Home's; a missing/failed icon shows its
+	/// letter on a white wash, never a grey placeholder box.
+	private func _categoryIcon(_ entry: Entry, size: CGFloat) -> some View {
+		ZStack {
+			Color.white.opacity(0.92)
+			if let url = entry.app.iconURL {
+				LazyImage(url: url) { state in
+					if let image = state.image {
+						image.resizable().scaledToFill()
+					} else {
+						Text(String(entry.name.prefix(1)).uppercased())
+							.font(.wasm(size: size * 0.44, weight: .heavy))
+							.foregroundStyle(.black.opacity(0.55))
+					}
+				}
+				.processors([.resize(width: size * 2)])
+			} else {
+				Text(String(entry.name.prefix(1)).uppercased())
+					.font(.wasm(size: size * 0.44, weight: .heavy))
+					.foregroundStyle(.black.opacity(0.55))
+			}
+		}
+		.frame(width: size, height: size)
+		.clipShape(RoundedRectangle(cornerRadius: size * 0.24,
+									style: .continuous))
+		.overlay(RoundedRectangle(cornerRadius: size * 0.24,
+								  style: .continuous)
+			.strokeBorder(.white.opacity(0.55), lineWidth: 0.8))
+		.shadow(color: .black.opacity(0.25), radius: 3, y: 2)
 	}
 
 	// MARK: - Results
@@ -1037,10 +1149,11 @@ struct SearchTabView: View {
 		let pairs: [(key: String, repo: ASRepository)] = _sourcesVM.sources.map {
 			(_key(for: $0.key), $0.value)
 		}
-		let built = await Task.detached(priority: .utility) { () -> ([Entry], [(String, Int)]) in
+		let built = await Task.detached(priority: .utility) { () -> ([Entry], [CategoryCount]) in
 			var out: [Entry] = []
 			out.reserveCapacity(pairs.reduce(0) { $0 + $1.repo.apps.count })
 			var categoryCounts: [String: Int] = [:]
+			var categoryIcons: [String: [Entry]] = [:]
 			for (key, repo) in pairs {
 				let sourceName = repo.name ?? ""
 				let sourceLower = sourceName.lowercased()
@@ -1048,7 +1161,7 @@ struct SearchTabView: View {
 					if let category = app.category, !category.isEmpty {
 						categoryCounts[category.capitalized, default: 0] += 1
 					}
-					out.append(Entry(
+					let entry = Entry(
 						source: repo, app: app,
 						id: key + "/" + app.currentUniqueId,
 						sourceKey: key,
@@ -1063,17 +1176,36 @@ struct SearchTabView: View {
 						bundleLower: (app.id ?? "").lowercased(),
 						developerLower: (app.developer ?? "").lowercased(),
 						categoryLower: (app.category ?? "").lowercased(),
-						sourceLower: sourceLower))
+						sourceLower: sourceLower)
+					out.append(entry)
+					// Tile icons: newest two distinct real apps
+					// in the category that carry an icon.
+					if let category = app.category, !category.isEmpty,
+					   app.iconURL != nil {
+						let key = category.capitalized
+						var icons = categoryIcons[key] ?? []
+						if !icons.contains(where: {
+							$0.nameLower == entry.nameLower
+						}) {
+							icons.append(entry)
+							icons.sort {
+								($0.date ?? .distantPast)
+									> ($1.date ?? .distantPast)
+							}
+							categoryIcons[key] = Array(icons.prefix(2))
+						}
+					}
 				}
 			}
 			let categories = categoryCounts
-				.map { ($0.key, $0.value) }
-				.sorted { $0.1 > $1.1 }
+				.map { CategoryCount(name: $0.key, count: $0.value,
+									 icons: categoryIcons[$0.key] ?? []) }
+				.sorted { $0.count > $1.count }
 			return (out, Array(categories.prefix(30)))
 		}.value
 		guard !Task.isCancelled else { return }
 		_index = built.0
-		_categories = built.1.map { CategoryCount(name: $0.0, count: $0.1) }
+		_categories = built.1
 		_indexVersion += 1
 		_refreshLibrary()
 	}
@@ -1236,5 +1368,16 @@ struct SearchTabView: View {
 			Image(systemName: "app.dashed").foregroundStyle(.secondary)
 		}
 		.frame(width: size, height: size)
+	}
+}
+
+private extension Color {
+	/// 0xRRGGBB literal (Browse Categories gradient pairs,
+	/// same pairs Home uses via HomeView._categoryColorPair).
+	init(wasmHex hex: UInt) {
+		self.init(
+			red: Double((hex >> 16) & 0xFF) / 255,
+			green: Double((hex >> 8) & 0xFF) / 255,
+			blue: Double(hex & 0xFF) / 255)
 	}
 }
