@@ -1355,7 +1355,7 @@ struct HomeView: View {
 				if e.hasScreenshots { base += 6 }
 				if e.app.iconURL != nil { base += 2 }
 				if e.date != .distantPast {
-					let ageDays = max(0, heroNow.timeIntervalSince(e.date) / 86_400)
+					let ageDays = max(0, Date().timeIntervalSince(e.date) / 86_400)
 					base += max(0, 6 - ageDays / 30)
 				}
 				return (e, group.category, base)
