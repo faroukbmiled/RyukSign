@@ -184,6 +184,18 @@ struct TweakLibraryRow: View {
 			Button(action: onMove) {
 				Label(String.localized("Move to Folder"), systemImage: "folder")
 			}
+			if let convertible = _convertible {
+				Button {
+					_convert(convertible)
+				} label: {
+					Label(
+						convertible.component.fileType == .deb
+							? String.localized("Convert to Dylib")
+							: String.localized("Convert to Deb"),
+						systemImage: "arrow.triangle.2.circlepath"
+					)
+				}
+			}
 			if MenuAction.scanTweak.isShown(in: _hiddenActions) {
 				Button {
 					Presentation.afterDismiss { EscapeScanPresenter.scan(tweak) }
@@ -194,6 +206,67 @@ struct TweakLibraryRow: View {
 			Divider()
 			Button(role: .destructive, action: onDelete) {
 				Label(String.localized("Delete"), systemImage: "trash")
+			}
+		}
+	}
+}
+
+extension TweakLibraryRow {
+	/// First .deb/.dylib component of the active version, if convertible.
+	private var _convertible: (version: TweakVersion, component: TweakComponent)? {
+		guard let version = tweak.activeVersion,
+		      let component = version.components.first(where: { $0.fileType == .deb || $0.fileType == .dylib })
+		else { return nil }
+		return (version, component)
+	}
+
+	/// Converts deb <-> dylib and saves the result as a new tweak in Saved.
+	private func _convert(_ target: (version: TweakVersion, component: TweakComponent)) {
+		let tweak = tweak
+		let (version, component) = target
+		Task.detached(priority: .userInitiated) {
+			let manager = TweakManager.shared
+			let source = manager.fileURL(forTweak: tweak.id, version: version, component: component)
+			let outDir = FileManager.default.uniqueTemporaryDirectory("TweakConvert")
+			do {
+				try FileManager.default.createDirectoryIfNeeded(at: outDir)
+				let files: [URL]
+				let label: String
+				if component.fileType == .deb {
+					let result = try await TweakConverter.dylibs(fromDeb: source, into: outDir)
+					files = result.files
+					label = result.metadata?.version ?? version.label
+				} else {
+					let plistComponent = version.components.first {
+						$0.fileName.lowercased()
+							== component.fileName.replacingOccurrences(of: ".dylib", with: ".plist", options: .caseInsensitive).lowercased()
+					}
+					let plist = plistComponent.map {
+						manager.fileURL(forTweak: tweak.id, version: version, component: $0)
+					}
+					files = [try TweakConverter.deb(
+						fromDylib: source,
+						companionPlist: plist,
+						name: tweak.name,
+						version: version.label,
+						into: outDir
+					)]
+					label = version.label
+				}
+				await MainActor.run {
+					if manager.addTweak(name: tweak.name, fromFiles: files, versionLabel: label) != nil {
+						Toast.success(
+							String.localized("Converted %@", arguments: tweak.name),
+							systemImage: "arrow.triangle.2.circlepath"
+						)
+					} else {
+						Toast.error(String.localized("Couldn't save the converted tweak"), duration: .long)
+					}
+				}
+			} catch {
+				await MainActor.run {
+					Toast.error(error.localizedDescription, duration: .long)
+				}
 			}
 		}
 	}

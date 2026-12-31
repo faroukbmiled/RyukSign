@@ -82,6 +82,17 @@ enum GlassTransparency {
 		surfaceFrost(clarity)
 	}
 
+	/// Tab-bar-only frost. The general surface curve reaches
+	/// 0.92 at Frosted, which turned the floating iOS 26 bar
+	/// into an opaque white pill over coloured Home artwork
+	/// (2026-12-31 screenshot) and flattened the real glass.
+	/// Keep the same live direction, but cap the wash so the
+	/// system glass, adaptive labels and content behind the
+	/// bar remain visible at every slider position.
+	static func tabBarFrost(_ clarity: Double) -> Double {
+		min(surfaceFrost(clarity) * 0.45, 0.42)
+	}
+
 	/// Continuous page-coloured frost laid under the real
 	/// glass on every surface. This is what makes the
 	/// slider real across its whole travel: iOS 26
@@ -381,7 +392,8 @@ struct GlassTransparencySlider: View {
 				// glass, so painting it here too made
 				// the preview twice as frosted as the
 				// real bar at every slider position.
-				.wasmGlassSurface(corner: 26)
+				.background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Color.white.opacity(GlassTransparency.tabBarFrost(clarity))))
+				.overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
 
 				Image(systemName: "magnifyingglass")
 					.font(.wasm(size: 17, weight: .semibold))

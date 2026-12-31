@@ -345,8 +345,38 @@ struct HomeView: View {
 	}
 	/// Finger-on-Home flag (reference box, deliberately not
 	/// @State/@Published: flipping it must not re-render Home
-	/// at the exact moment a scroll starts).
-	private final class _TouchFlag { var touching = false }
+	/// at the exact moment a scroll starts). Also carries the
+	/// deferred catalog-bump state (see _bumpCatalogRevision):
+	/// reference-box fields, so marking a bump pending never
+	/// invalidates Home mid-scroll either.
+	private final class _TouchFlag {
+		var touching = false
+		var catalogBumpPending = false
+		var catalogBumpWaiterRunning = false
+	}
+	/// Memoized hero pool (reference box, no invalidation):
+	/// _heroPool was recomputed on EVERY access — _showsHero,
+	/// the ink colours, the background fields, the carousel,
+	/// dots, prewarm/auto-advance keys each re-filtered,
+	/// re-dated (walking every version of every candidate)
+	/// and re-sorted the pool, dozens of times per Home body
+	/// evaluation, and body re-evaluates on every hero page
+	/// turn. The pool only changes when the captured hero
+	/// entries, the hero-source selection, or the hidden
+	/// sets change, so cache on exactly those inputs.
+	private final class _HeroPoolCache {
+		var heroIDs: [String] = []
+		var heroIcons: [String?] = []
+		var heroVersions: [String?] = []
+		var heroDates: [Date] = []
+		var heroSubtitles: [String] = []
+		var pickedRaw: String?
+		var hiddenApps: Set<String> = []
+		var hiddenSources: Set<String> = []
+		var result: [Entry] = []
+		var valid = false
+	}
+	@State private var _heroPoolCache = _HeroPoolCache()
 	/// Memoized Today-card app resolution: the scan is
 	/// over the full catalog and ran per card per render.
 	private final class _TodayLinkCache {
@@ -446,7 +476,12 @@ struct HomeView: View {
 		let downloads: Int64?
 		/// Name with version suffixes/punctuation stripped, so
 		/// "Feather" and "feather_v1.4.1" dedupe as one app.
-		var normalizedName: String {
+		/// Stored, computed once at entry build: as a computed
+		/// property it re-ran the separator scan + filter on
+		/// every access, and the rebuild/chart passes access
+		/// it for every catalog entry several times over.
+		let normalizedName: String
+		static func normalizedName(forNameLower nameLower: String) -> String {
 			var s = nameLower
 			for sep in ["_v", "-v", " v", "_", "-"] {
 				if let r = s.range(of: sep) {
@@ -1014,8 +1049,29 @@ struct HomeView: View {
 	/// selection with no matching apps shows no hero,
 	/// never a fallback to unchosen sources.
 	private var _heroPool: [Entry] {
+		// Memoized on the pool's exact inputs (see
+		// _HeroPoolCache): entry identity + icon + version
+		// (a re-decoded catalog copy of the same listing
+		// with a new icon/version must not serve the stale
+		// entry), the selection, and the hidden sets.
+		let cache = _heroPoolCache
+		let hero = _sections.hero
+		if cache.valid,
+		   cache.pickedRaw == _heroSourcesRaw,
+		   cache.hiddenApps == _prefs.hiddenApps,
+		   cache.hiddenSources == _prefs.hiddenSources,
+		   cache.heroIDs.count == hero.count,
+		   zip(cache.heroIDs, hero).allSatisfy({ $0 == $1.id }),
+		   zip(cache.heroIcons, hero).allSatisfy({
+			   $0 == $1.app.iconURL?.absoluteString
+		   }),
+		   zip(cache.heroVersions, hero).allSatisfy({ $0 == $1.version }),
+		   zip(cache.heroDates, hero).allSatisfy({ $0 == $1.date }),
+		   zip(cache.heroSubtitles, hero).allSatisfy({ $0 == $1.subtitle }) {
+			return cache.result
+		}
 		let picked = _heroPicked
-		let candidates = _visible(_sections.hero).filter {
+		let candidates = _visible(hero).filter {
 			picked.isEmpty
 				|| picked.contains($0.sourceKey)
 				|| ($0.sourceID.map { picked.contains($0) } ?? false)
@@ -1032,6 +1088,16 @@ struct HomeView: View {
 			out.append(entry)
 			if out.count >= 10 { break }
 		}
+		cache.heroIDs = hero.map(\.id)
+		cache.heroIcons = hero.map { $0.app.iconURL?.absoluteString }
+		cache.heroVersions = hero.map(\.version)
+		cache.heroDates = hero.map(\.date)
+		cache.heroSubtitles = hero.map(\.subtitle)
+		cache.pickedRaw = _heroSourcesRaw
+		cache.hiddenApps = _prefs.hiddenApps
+		cache.hiddenSources = _prefs.hiddenSources
+		cache.result = out
+		cache.valid = true
 		return out
 	}
 	private var _hero: [Entry] { _heroPool }
@@ -1122,6 +1188,14 @@ struct HomeView: View {
 		let top10Picked = _top10Picked
 		guard !heroPicked.isEmpty, !top10Picked.isEmpty else { return all }
 		let picked = heroPicked.union(top10Picked)
+		// Arcade Games is synthesized from every source, so
+		// refreshing it means refreshing its origins: forcing
+		// only the aggregate row would rebuild it from stale
+		// catalogs and the hero games would never move.
+		if picked.contains(BuiltInSources.gamesIdentifier)
+			|| picked.contains(BuiltInSources.gamesName) {
+			return all
+		}
 		let reposByURL: [String: ASRepository] = Dictionary(
 			_sourcesVM.sources.compactMap { pair in
 				pair.key.sourceURL.map { ($0.absoluteString, pair.value) }
@@ -1193,7 +1267,7 @@ struct HomeView: View {
 			// catalog answered 304 and published nothing:
 			// the due swap (and its chart pass) still runs
 			// once, then the gate closes for 5 minutes.
-			_catalogRevision &+= 1
+			_bumpCatalogRevision()
 		}
 	}
 
@@ -1204,6 +1278,44 @@ struct HomeView: View {
 	private func _requestHeroTop10UserSwap() {
 		Self._heroTop10Gate.userSwapDue = true
 		_catalogRevision &+= 1
+	}
+
+	/// Catalog-driven invalidation, scroll-aware. Every
+	/// catalog publish / completed load / due 5-minute swap
+	/// used to bump _catalogRevision on the spot: that one
+	/// @State write re-evaluated the whole Home body (and
+	/// restarted the section rebuild, whose apply then
+	/// re-rendered every shelf) even mid-scroll — during a
+	/// launch/refresh trickle that landed every ~0.15-0.9s
+	/// under the finger, which is the Home hang/jank that
+	/// survived every per-view isolation. While the user is
+	/// scrolling and Home already has content, coalesce
+	/// bumps and land ONE when scroll goes idle (capped, so
+	/// a long continuous scroll still updates within ~4s;
+	/// the hero/Top 10 swap deferral already in the rebuild
+	/// then applies on top). Empty Home (first install, no
+	/// snapshot) never waits: first content paints at once.
+	private func _bumpCatalogRevision() {
+		guard _touch.touching, !_sections.entries.isEmpty else {
+			_catalogRevision &+= 1
+			return
+		}
+		_touch.catalogBumpPending = true
+		guard !_touch.catalogBumpWaiterRunning else { return }
+		_touch.catalogBumpWaiterRunning = true
+		let touch = _touch
+		Task { @MainActor in
+			var waited: TimeInterval = 0
+			while touch.catalogBumpPending, touch.touching, waited < 4 {
+				try? await Task.sleep(nanoseconds: 200_000_000)
+				waited += 0.2
+			}
+			touch.catalogBumpWaiterRunning = false
+			if touch.catalogBumpPending {
+				touch.catalogBumpPending = false
+				_catalogRevision &+= 1
+			}
+		}
 	}
 
 	private func _rebuildSections() async {
@@ -1250,6 +1362,17 @@ struct HomeView: View {
 						alt.sourceURL.flatMap { GitHubSource.parse($0) } != nil,
 						alt.identifier ?? alt.sourceURL?.absoluteString ?? "source-\(index)")
 			}
+		// Arcade Games is an aggregate of games already in
+		// the catalogs above, so it stays out of the general
+		// Home entries (every shelf would duplicate). But it
+		// IS a real choosable hero source: excluding it here
+		// outright meant picking Arcade Games for the hero
+		// matched zero entries and the hero showed nothing
+		// from it. Capture its catalog separately and feed
+		// it to the hero candidates only (below).
+		let arcadeRepo = _sourcesVM.sources.first {
+			$0.key.identifier == BuiltInSources.gamesIdentifier
+		}?.value
 		let globallyHidden = SourceCollections.shared.hiddenApps
 		// Hero is the latest, newest apps from the chosen
 		// hero sources (see _heroPool): candidates are
@@ -1273,7 +1396,14 @@ struct HomeView: View {
 		// these sources only.
 		let heroPicked = Set(_heroSourcesRaw.split(separator: ",")
 			.prefix(3).map(String.init))
-		let built = await Task.detached(priority: .userInitiated) { () -> Sections in
+		// Utility, not userInitiated: a full-catalog rebuild
+		// at userInitiated competed core-for-core with
+		// scroll/render (and the width-8 catalog decodes)
+		// on iPhone 12's two performance cores — the
+		// snapshot/previous sections stay painted meanwhile,
+		// so the rebuild must yield to the finger, not race
+		// it. Same priority as the chart/persist passes.
+		let built = await Task.detached(priority: .utility) { () -> Sections in
 			// Hero/row subtitle = the raw source description, which
 			// is often markdown: image/link syntax, bare URLs and
 			// HTML tags form single unbreakable tokens hundreds of
@@ -1308,6 +1438,21 @@ struct HomeView: View {
 					of: "[#>*_`~|]+", with: " ", options: .regularExpression)
 				let words = text.split(whereSeparator: { $0.isWhitespace })
 				return words.prefix(40).joined(separator: " ")
+			}
+			// Relative-date text cached by hour bucket (same
+			// as the snapshot restore): formatting it per
+			// entry ran a relative-date format for every app
+			// in every catalog on every rebuild, though only
+			// shelf-sized lists ever display it and entries
+			// in the same hour share identical text.
+			var dateTextCache: [Int: String] = [:]
+			func dateText(_ date: Date?) -> String? {
+				guard let date, date != .distantPast else { return nil }
+				let bucket = Int(date.timeIntervalSince1970 / 3600)
+				if let hit = dateTextCache[bucket] { return hit }
+				let text = date.formatted(.relative(presentation: .named))
+				dateTextCache[bucket] = text
+				return text
 			}
 			var out = Sections()
 			var entries: [Entry] = []
@@ -1365,12 +1510,11 @@ struct HomeView: View {
 						name: appName,
 						subtitle: cleanSubtitle(app.currentDescription ?? repo.name ?? ""),
 						version: app.currentVersion,
-						dateText: (app.currentDate?.date ?? .distantPast) == .distantPast
-							? nil
-							: (app.currentDate?.date ?? .distantPast)
-								.formatted(.relative(presentation: .named)),
+						dateText: dateText(app.currentDate?.date),
 						fromGamesSource: fromGamesSource,
-						downloads: app.currentDownloadCount))
+						downloads: app.currentDownloadCount,
+						normalizedName: Entry.normalizedName(
+							forNameLower: appName.lowercased())))
 				}
 			}
 			out.entries = entries
@@ -1408,16 +1552,64 @@ struct HomeView: View {
 			func heroCategory(_ category: String, game: Bool) -> String {
 				category.isEmpty ? (game ? "games" : "apps") : category
 			}
-			let heroCandidates = entries.filter {
+			// Arcade Games hero entries, built only when the
+			// user actually chose it as a hero source (the
+			// picker stores its repo id). The aggregate is
+			// already strict-games-only and deduped to the
+			// newest copy per game by BuiltInSources, and
+			// the hero dedupe below collapses any game also
+			// carried by another chosen source to one card.
+			var arcadeHeroEntries: [Entry] = []
+			if let arcadeRepo,
+			   heroPicked.contains(BuiltInSources.gamesIdentifier)
+				|| heroPicked.contains(BuiltInSources.gamesName) {
+				var arcadeIDCounts: [String: Int] = [:]
+				for app in arcadeRepo.apps {
+					if SourceCollections.isHidden(app, in: arcadeRepo, hidden: globallyHidden) { continue }
+					let appName = app.currentName
+					let stableBase = HomeView._stableEntryID(
+						sourceKey: BuiltInSources.gamesIdentifier, app: app)
+					let stableCount = arcadeIDCounts[stableBase, default: 0]
+					arcadeIDCounts[stableBase] = stableCount + 1
+					arcadeHeroEntries.append(Entry(
+						source: arcadeRepo, app: app,
+						sourceID: BuiltInSources.gamesIdentifier,
+						isGitHub: false,
+						id: stableCount == 0 ? stableBase : stableBase + "#\(stableCount + 1)",
+						sourceKey: BuiltInSources.gamesIdentifier,
+						appKey: SourceCollections.appKey(app, in: arcadeRepo),
+						date: app.currentDate?.date ?? .distantPast,
+						hasScreenshots: app.firstScreenshotURL != nil,
+						isFeatured: false,
+						nameLower: appName.lowercased(),
+						sourceLower: BuiltInSources.gamesName.lowercased(),
+						name: appName,
+						subtitle: cleanSubtitle(app.currentDescription ?? BuiltInSources.gamesName),
+						version: app.currentVersion,
+						dateText: dateText(app.currentDate?.date),
+						fromGamesSource: true,
+						downloads: app.currentDownloadCount,
+						normalizedName: Entry.normalizedName(
+							forNameLower: appName.lowercased())))
+				}
+			}
+			// Date each candidate ONCE before sorting: the
+			// comparator used to call _heroLatestDate (a walk
+			// over every version of the app) on both sides of
+			// every comparison — with no hero sources chosen
+			// the candidate list is the whole catalog, so one
+			// rebuild paid ~n·log n version walks.
+			let heroCandidates = (entries.filter {
 				heroPicked.isEmpty
 					|| heroPicked.contains($0.sourceKey)
 					|| ($0.sourceID.map { heroPicked.contains($0) } ?? false)
-			}.sorted {
-				let lhs = HomeView._heroLatestDate($0)
-				let rhs = HomeView._heroLatestDate($1)
-				if lhs != rhs { return lhs > rhs }
-				return $0.id < $1.id
-			}
+			} + arcadeHeroEntries)
+				.map { (entry: $0, date: HomeView._heroLatestDate($0)) }
+				.sorted {
+					if $0.date != $1.date { return $0.date > $1.date }
+					return $0.entry.id < $1.entry.id
+				}
+				.map(\.entry)
 			var heroSeen = Set<String>()
 			var hero: [Entry] = []
 			for entry in heroCandidates
@@ -1428,7 +1620,10 @@ struct HomeView: View {
 			out.hero = hero
 			var seen = Set<String>()
 			for e in out.hero + byDate where e.hasScreenshots {
-				if seen.insert(e.id).inserted { out.suggested.append(e) }
+				// Bundle key, not entry id: an Arcade hero game
+				// and its origin-source copy are one game and
+				// must not both land in Suggested.
+				if seen.insert(heroKey(e)).inserted { out.suggested.append(e) }
 				if out.suggested.count >= 30 { break }
 			}
 			// Games to Try = the MOST IMPORTANT games in the
@@ -1699,6 +1894,24 @@ struct HomeView: View {
 		// (first install) partial rebuilds paint progressively.
 		let needed = min(_sections.sourceCount, _sources.count)
 		guard nextBuilt.sourceCount >= needed || _sourcesVM.isFinished else { return }
+		// Apply at scroll idle, not under the finger: a
+		// rebuild that started before the scroll (or whose
+		// bump landed at idle) still replaced _sections
+		// mid-scroll, re-rendering and re-laying-out every
+		// shelf in one frame. The painted sections (live or
+		// snapshot) are complete meanwhile; cap the wait so
+		// a long scroll still updates, and bail if a newer
+		// rebuild superseded this one while waiting. Empty
+		// Home never waits (first paint).
+		if _touch.touching, !_sections.entries.isEmpty {
+			var waited: TimeInterval = 0
+			while _touch.touching, waited < 4 {
+				try? await Task.sleep(nanoseconds: 200_000_000)
+				waited += 0.2
+				guard !Task.isCancelled, gate.isCurrent(generation)
+				else { return }
+			}
+		}
 		_lastBuiltRevision = revision
 		// Hero/Top 10 gate (see `_HeroTop10Gate`): this
 		// rebuild replaces the displayed lists only on the
@@ -2157,14 +2370,16 @@ struct HomeView: View {
 			// them restarts the clock with a fresh capture.
 			.task(id: _heroRefreshKey) { await _refreshHeroSourcesLoop() }
 			// Catalog publishes / completed loads bump the
-			// rebuild key without Home observing the model:
-			// isFinished flips and other publishes no longer
-			// re-render the page while scrolling.
+			// rebuild key without Home observing the model.
+			// The bump itself is scroll-aware (see
+			// _bumpCatalogRevision): mid-scroll publishes
+			// coalesce and land once at scroll idle instead
+			// of re-rendering the page under the finger.
 			.onReceive(SourcesViewModel.shared.$sources.dropFirst()) { _ in
-				_catalogRevision &+= 1
+				_bumpCatalogRevision()
 			}
 			.onReceive(SourcesViewModel.shared.$completedLoads.dropFirst()) { _ in
-				_catalogRevision &+= 1
+				_bumpCatalogRevision()
 			}
 			.onReceive(SelfUpdateManager.shared.$available) { _availableUpdate = $0 }
 			.onReceive(SelfUpdateManager.shared.$prompted) { _ in
@@ -3551,7 +3766,9 @@ struct HomeView: View {
 				dateText: dateText(dto.app.date),
 				fromGamesSource: HomeView._isGamesSource(
 					name: repo.name, id: repo.id, subtitle: repo.subtitle),
-				downloads: dto.downloads)
+				downloads: dto.downloads,
+				normalizedName: Entry.normalizedName(
+					forNameLower: dto.name.lowercased()))
 		}
 		let table = snap.entries.map(entry)
 		func list(_ indices: [Int]) -> [Entry] {
@@ -4533,22 +4750,29 @@ struct HomeView: View {
 		// app page inside WasmSign, never a browser/store.
 		let linkKey = "\(item.title)|\(item.appID ?? "")|\(source.name ?? "")|\(_lastBuiltRevision)|\(_entries.count)"
 		let cachedLink = _todayLinkCache.values[linkKey]
-		let (ownApp, linkedEntry): (ASRepository.App?, Entry?) = { if let cachedLink { return (cachedLink.app, cachedLink.entry) } else {
-			let ownApp = item.appID.flatMap { id in
+		let link: (app: ASRepository.App?, entry: Entry?) = { [self] in var ownApp: ASRepository.App?
+		var linkedEntry: Entry?
+		if let cachedLink {
+			ownApp = cachedLink.app
+			linkedEntry = cachedLink.entry
+		} else {
+			ownApp = item.appID.flatMap { id in
 				source.apps.first { $0.id == id }
 					?? source.apps.first { $0.id?.lowercased() == id?.lowercased() }
 			} ?? source.apps.first {
 				!$0.currentName.isEmpty
 					&& item.title.localizedCaseInsensitiveContains($0.currentName)
 			}
-			let linkedEntry = ownApp == nil ? _entries.first { entry in
+			linkedEntry = ownApp == nil ? _entries.first { entry in
 				if let id = item.appID, let appID = entry.app.id,
 				   appID.lowercased() == id?.lowercased() { return true }
 				return !entry.name.isEmpty
 					&& item.title.localizedCaseInsensitiveContains(entry.name)
 			} : nil
 			if _todayLinkCache.values.count > 64 { _todayLinkCache.values.removeAll() }
-			_todayLinkCache.values[linkKey] = (ownApp, linkedEntry); return (ownApp, linkedEntry) } }(); let linkedApp = ownApp ?? linkedEntry?.app
+			_todayLinkCache.values[linkKey] = (ownApp, linkedEntry) }; return (ownApp, linkedEntry) }(); let ownApp = link.app; let linkedEntry = link.entry; if false {
+		}
+		let linkedApp = ownApp ?? linkedEntry?.app
 		let linkedSource = linkedEntry?.source ?? source
 		let card = ZStack(alignment: .topLeading) {
 			VStack(spacing: 0) {

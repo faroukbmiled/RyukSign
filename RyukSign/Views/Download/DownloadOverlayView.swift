@@ -64,7 +64,7 @@ struct DownloadMenu: View {
 		// glass rim + top sheen (under the text, see
 		// body) keep the glass look; plain fill, no
 		// blur pass, so scrolling stays free.
-		min(0.99, 0.94 + GlassTransparency.surfaceFrost(_clarity) * 0.30)
+		min(1.0, 0.985 + GlassTransparency.surfaceFrost(_clarity) * 0.30)
 	}
 
 	private var _summary: DownloadProgressSummary { _model.summary }
@@ -76,7 +76,7 @@ struct DownloadMenu: View {
 		// Landscape: 0.68 of ~390pt starves the list; the
 		// presenter already clamps to the safe area, so
 		// allow 0.84 there. Portrait keeps 0.68.
-		let cap = screen * (_isLandscape ? 0.84 : 0.68)
+		let cap = _isLandscape ? max(220, screen - _tabBarClearance - 58) : screen * 0.68
 		guard _fitsContent else { return cap }
 		let recent = _manager.recent.isEmpty ? 0 : _sectionHeight + _rowHeight * CGFloat(_manager.recent.count)
 		let fitted = _headerHeight + _rowHeight * CGFloat(_manager.downloads.count) + recent
@@ -115,7 +115,7 @@ struct DownloadMenu: View {
 				// the title and first rows and washed
 				// them out, worst in light mode.
 				LinearGradient(
-					colors: [.white.opacity(0.16), .white.opacity(0.03), .clear],
+					colors: [.white.opacity(0.05), .white.opacity(0.01), .clear],
 					startPoint: .top, endPoint: .center
 				)
 				.clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))

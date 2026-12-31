@@ -19,6 +19,10 @@ struct WhatsNewItem {
 extension WhatsNewItem {
 	// Tags expire on their own once the app moves two releases past `release`, so this list never needs pruning. Every NewTag(setting:) in the UI needs an entry here, or it can never show.
 	static let all: [WhatsNewItem] = [
+		// v6.23: real Deb to Dylib and Dylib to Deb converter in Settings and on Saved tweak rows, Extract Dylibs in the Library Install menu with Save to Tweaks or Save to Files, Arcade Games feeds the hero when chosen, long-press Sources tab opens Sources settings, tab bar stays clear glass across the slider, white download progress in glass GET buttons, splash matches the approved glass logo, plus fixes for the update card buttons, Home smoothness, download card readability, and Missing FilePickerFix.
+		WhatsNewItem(page: .converter, setting: "converter.debDylib", release: "6.23"),
+		WhatsNewItem(page: .appIcon, setting: "appIcon.glowIcons", release: "6.23"),
+		WhatsNewItem(page: .selfUpdates, release: "6.23"),
 		// v6.22: update card buttons fully inside the card in every state, Home hang root fixes, Home GET buttons show live download progress, install never hangs on Sending Payload with Retry, full-app audit fixes, glass slider visibly changes the tab bar live, Home icons stay cached, hero and Top 10 refresh only every 5 minutes, Arcade Games strictly games only, Tweak of the Day never auto-rotates.
 		WhatsNewItem(page: .appearance, setting: "glass.transparency", release: "6.22"),
 		WhatsNewItem(page: .sources, setting: "sources.arcadeGames", release: "6.22"),

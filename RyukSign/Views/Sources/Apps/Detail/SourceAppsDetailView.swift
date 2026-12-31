@@ -29,6 +29,7 @@ struct SourceAppsDetailView: View {
 	@State private var _appStoreScreenshots: [URL] = []
 	@State private var _appStoreBannerURL: URL?
 	@State private var _metadata = AppMetadataLookup.Metadata()
+	@State private var _reviews: [AppMetadataLookup.Review] = []
 	@State private var _moreFromSource: [ASRepository.App] = []
 	@State private var _moreFromDeveloper: [RelatedApp] = []
 	@State private var _watchNotificationsDenied = false
@@ -563,27 +564,80 @@ extension SourceAppsDetailView {
 
 	@ViewBuilder
 	private var _ratingsSection: some View {
-		if let rating = _metadata.rating {
+		if _metadata.rating != nil || !_reviews.isEmpty {
 			NBSection(String.localized("Ratings & Reviews")) {
-				HStack(alignment: .firstTextBaseline, spacing: 12) {
-					Text(String(format: "%.1f", rating))
-						.font(.wasm(size: 56, weight: .bold))
-					VStack(alignment: .leading, spacing: 4) {
-						_stars(rating)
-						if let count = _metadata.ratingCount {
-							Text(verbatim: String.localized("%@ Ratings", arguments: Self._compactCount(count)))
-								.font(.wasm(.subheadline))
-								.foregroundStyle(.secondary)
+				VStack(alignment: .leading, spacing: 14) {
+					if let rating = _metadata.rating {
+						HStack(alignment: .firstTextBaseline, spacing: 12) {
+							Text(String(format: "%.1f", rating))
+								.font(.wasm(size: 56, weight: .bold))
+							VStack(alignment: .leading, spacing: 4) {
+								_stars(rating)
+								if let count = _metadata.ratingCount {
+									Text(verbatim: String.localized("%@ Ratings", arguments: Self._compactCount(count)))
+										.font(.wasm(.subheadline))
+										.foregroundStyle(.secondary)
+								}
+								Text(verbatim: .localized("From the App Store listing"))
+									.font(.wasm(.caption))
+									.foregroundStyle(.secondary)
+							}
+							Spacer()
 						}
-						Text(verbatim: .localized("From the App Store listing"))
-							.font(.wasm(.caption))
-							.foregroundStyle(.secondary)
 					}
-					Spacer()
+					_reviewCards
 				}
 			}
 			Divider()
 		}
+	}
+
+	/// 2–3 real App Store reviews side by side under the
+	/// rating, App Store-style. Flat glass cards (no live
+	/// blur per card — scrolling stays light); the row
+	/// only exists when Apple actually returned reviews.
+	@ViewBuilder
+	private var _reviewCards: some View {
+		if !_reviews.isEmpty {
+			HStack(alignment: .top, spacing: 10) {
+				ForEach(_reviews) { review in
+					_reviewCard(review)
+				}
+			}
+		}
+	}
+
+	private func _reviewCard(_ review: AppMetadataLookup.Review) -> some View {
+		VStack(alignment: .leading, spacing: 6) {
+			if !review.title.isEmpty {
+				Text(verbatim: review.title)
+					.font(.wasm(.subheadline).weight(.semibold))
+					.lineLimit(2)
+			}
+			_stars(Double(review.rating))
+				.font(.wasm(.caption2))
+			Text(verbatim: review.body)
+				.font(.wasm(.caption))
+				.foregroundStyle(.secondary)
+				.lineLimit(6)
+			Spacer(minLength: 0)
+			VStack(alignment: .leading, spacing: 1) {
+				Text(verbatim: review.author)
+					.font(.wasm(.caption2).weight(.semibold))
+					.lineLimit(1)
+				if let date = review.date {
+					Text(verbatim: date.formatted(date: .abbreviated, time: .omitted))
+						.font(.wasm(.caption2))
+						.foregroundStyle(.secondary)
+						.lineLimit(1)
+				}
+			}
+		}
+		.padding(12)
+		.frame(maxWidth: _reviews.count == 1 ? 280 : .infinity,
+			   minHeight: 168, maxHeight: 168, alignment: .topLeading)
+		.wasmGlassSurface(corner: 18)
+		.accessibilityElement(children: .combine)
 	}
 
 	@ViewBuilder
@@ -933,7 +987,11 @@ extension SourceAppsDetailView {
 		}
 
 		if let bundleID = app.id {
+			// Reviews ride the same lookup (coalesced), so
+			// the cards land with the rating, not after it.
+			async let reviews = AppMetadataLookup.reviews(for: bundleID)
 			_metadata = await AppMetadataLookup.metadata(for: bundleID)
+			_reviews = await reviews
 		}
 	}
 

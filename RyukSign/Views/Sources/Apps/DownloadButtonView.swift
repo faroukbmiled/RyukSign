@@ -213,6 +213,12 @@ struct DownloadProgressButton: View {
 	/// pill to row size the moment a download started.
 	var minWidth: CGFloat = 84
 	var minHeight: CGFloat = 34
+	/// Plain white ring/icon/percent on glass pills over
+	/// artwork or the Home colour field: the phase tint
+	/// (teal accent) washed out against the glass and the
+	/// progress was barely visible. Nil keeps phase tint
+	/// on plain adaptive surfaces.
+	var ink: Color?
 	@State private var _phase: DownloadPhase = .queued
 	@State private var _progress: Double = 0
 
@@ -264,12 +270,16 @@ struct DownloadProgressButton: View {
 		} label: {
 			HStack(spacing: 6) {
 				ZStack {
-					DownloadPhaseRing(phase: _phase, progress: _progress, size: 24, lineWidth: 2.4)
+					DownloadPhaseRing(tint: ink ?? _phase.tint, progress: _progress,
+									  isWaiting: _phase == .signing,
+									  size: 24, lineWidth: 2.4,
+									  trackOpacity: ink == nil ? 0.18 : 0.35)
 					Image(systemName: _symbol)
-						.foregroundStyle(_phase.tint)
+						.foregroundStyle(ink ?? _phase.tint)
 						.font(.wasm(size: 8, weight: .bold))
 				}
 				Text(_label)
+					.foregroundStyle(ink ?? Color.primary)
 					.font(.wasm(size: 13, weight: .bold))
 					.monospacedDigit()
 					.lineLimit(1)

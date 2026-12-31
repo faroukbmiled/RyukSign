@@ -29,6 +29,7 @@ enum SettingsPage: CaseIterable {
 	case reSignApps
 	case signingOptions
 	case tweaks
+	case converter
 	case installation
 	case filesCompression
 	case webManager
@@ -56,6 +57,7 @@ enum SettingsPage: CaseIterable {
 		case .reSignApps: .localized("Re-sign Apps")
 		case .signingOptions: .localized("Signing Options")
 		case .tweaks: .localized("Tweaks")
+		case .converter: .localized("Deb / Dylib Converter")
 		case .installation: .localized("Installation")
 		case .filesCompression: .localized("Files & Compression")
 		case .webManager: .localized("Web Manager")
@@ -89,6 +91,7 @@ enum SettingsPage: CaseIterable {
 		case .reSignApps: "arrow.2.squarepath"
 		case .signingOptions: "signature"
 		case .tweaks: "wrench.and.screwdriver"
+		case .converter: "arrow.triangle.2.circlepath"
 		case .installation: "arrow.down.app"
 		case .filesCompression: "archivebox"
 		case .webManager: "externaldrive.badge.wifi"
@@ -111,7 +114,7 @@ enum SettingsPage: CaseIterable {
 		case .appIcon: .pink
 		case .notifications, .reset: .red
 		case .confirmations, .reSignApps, .tweaks, .filesCompression: .orange
-		case .sources, .webManager: .teal
+		case .sources, .webManager, .converter: .teal
 		case .appUpdates, .certificates, .backup, .library: .green
 		case .history: .indigo
 		}
@@ -135,6 +138,7 @@ enum SettingsPage: CaseIterable {
 		case .reSignApps: ["Move To Certificate", "Re-sign Apps"]
 		case .signingOptions: ["Presets", "Display Names", "Identifiers", "Library Identifiers", "Show Logs While Signing", "PPQ Protection", "Merge Entitlements", "Keychain Isolation", "Block Sandbox Escape", "Remove App Groups", "Scan Before Signing", "Minimum Requirement", "Signing Type", "Injection Path", "Injection Folder", "Inject into Extensions", "Replace Existing Tweaks", "File Sharing", "iTunes File Sharing", "Pro Motion", "Game Mode", "iPad Fullscreen", "Fix File Picker", "Remove URL Scheme", "Remove Extensions", "Remove Provisioning", "Auto Sign", "Install After Signing", "Delete After Signing", "Replace Substrate with ElleKit", "Disable Liquid Glass", "Enable iPhone Duo Support"]
 		case .tweaks: []
+		case .converter: ["Deb / Dylib Converter"]
 		case .installation: ["Installation Type", "Connect With", "Use Server on Mobile Data"]
 		case .filesCompression: ["Compression Level", "Compression Engine", "Show Sheet when Exporting", "Remember Last Export Location", "Import Folders"]
 		case .webManager: ["Enable Server", "Port", "Require Password", "Keep Alive"]
@@ -166,6 +170,7 @@ enum SettingsPage: CaseIterable {
 		case .reSignApps: ReSignAppsView()
 		case .signingOptions: ConfigurationView()
 		case .tweaks: TweakLibraryList().navigationTitle(String.localized("Tweaks"))
+		case .converter: DebDylibConverterView()
 		case .installation: InstallationView()
 		case .filesCompression: FilesCompressionView()
 		case .webManager: WebManagerView()

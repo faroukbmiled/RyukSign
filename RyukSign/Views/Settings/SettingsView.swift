@@ -282,6 +282,7 @@ extension SettingsView {
         NBSection(String.localized("Signing")) {
             _link(.signingOptions)
             _link(.tweaks)
+            _link(.converter)
             _link(.installation)
         }
         case "sourcesUpdates":
