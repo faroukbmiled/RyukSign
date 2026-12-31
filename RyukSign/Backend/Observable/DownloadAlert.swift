@@ -40,9 +40,13 @@ enum DownloadAlert: String, CaseIterable {
 	}
 
 	func send(_ status: String, body: String, id: String) {
+		send(title: body, body: status, id: id)
+	}
+
+	func send(title: String, body: String, id: String) {
 		guard isOn else { return }
 		let content = UNMutableNotificationContent()
-		content.title = "\(_mark) \(status)"
+		content.title = title
 		content.body = body
 		content.sound = .default
 		content.interruptionLevel = .timeSensitive
@@ -61,6 +65,6 @@ enum DownloadAlert: String, CaseIterable {
 			(.finished, .localized("Signed"), signed)
 		}
 		guard !names.isEmpty else { return }
-		alert.send(status, body: names.joined(separator: ", "), id: "signing_\(alert.rawValue)")
+		alert.send(title: names.count == 1 ? names[0] : "WasmSign", body: names.count == 1 ? status : "\(status): \(names.joined(separator: ", "))", id: "signing_\(alert.rawValue)")
 	}
 }

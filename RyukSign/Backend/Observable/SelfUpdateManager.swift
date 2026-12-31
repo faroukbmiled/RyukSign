@@ -402,9 +402,8 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		let defaults = UserDefaults.standard
 		guard defaults.string(forKey: Keys.notifiedTag) != available.tag else { return }
 		let content = UNMutableNotificationContent()
-		content.title = .localized("WasmSign Update Available")
-		let date = available.publishedAt?.formatted(date: .abbreviated, time: .shortened) ?? ""
-		content.body = .localized("%@ is available (%@). Open WasmSign to update.", arguments: available.version, date)
+		content.title = "WasmSign"
+content.body = "Update \(available.version) available"
 		content.sound = .default
 		NotificationRouter.configure(content, kind: .selfUpdate, route: .selfUpdate)
 		// Only remember the tag after the post succeeds, so a
