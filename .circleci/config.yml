@@ -52,4 +52,5 @@ workflows:
           filters:
             branches:
               only:
-                 - main
+                - main
+                - staging-v6.19-20261231
