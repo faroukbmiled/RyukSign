@@ -397,11 +397,16 @@ final class RepoMakerStore: ObservableObject {
 		}
 	}
 
-	/// Re-read drafts from disk (pull-to-refresh).
+	/// Re-read drafts from disk (pull-to-refresh). Decode
+	/// off main: a draft imported from a big catalog makes
+	/// drafts.json megabytes, and this froze the pull.
 	func reload() {
-		if let data = try? Data(contentsOf: Self._file),
-		   let decoded = try? JSONDecoder().decode([RepoDraft].self, from: data) {
-			drafts = decoded.sorted { $0.updatedAt > $1.updatedAt }
+		Task.detached(priority: .userInitiated) { [weak self] in
+			guard let data = try? Data(contentsOf: Self._file),
+			      let decoded = try? JSONDecoder().decode([RepoDraft].self, from: data)
+			else { return }
+			let sorted = decoded.sorted { $0.updatedAt > $1.updatedAt }
+			await MainActor.run { self?.drafts = sorted }
 		}
 	}
 

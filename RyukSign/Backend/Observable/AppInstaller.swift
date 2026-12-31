@@ -374,15 +374,22 @@ final class AppInstaller: ObservableObject {
 			var lastChange = Date()
 			var zeroSince: Date?
 			var nextStateCheck = Date()
+			var lastUpload = -1.0
+			var lastUploadChange = Date()
+			let pollingStarted = Date()
 
 			while !Task.isCancelled {
 				let raw = UIApplication.installProgress(for: bundleID) ?? 0.0
 				let now = Date()
 				let payloadSentAt = await self?._payloadSentAt
-				let delivered = await MainActor.run {
+				let (delivered, upload) = await MainActor.run {
 					let value = min(1.0, max(viewModel.uploadProgress * 0.6, raw) / 0.9)
 					if value > viewModel.installProgress { viewModel.installProgress = value }
-					return viewModel.uploadProgress >= 1
+					return (viewModel.uploadProgress >= 1, viewModel.uploadProgress)
+				}
+				if upload != lastUpload {
+					lastUpload = upload
+					lastUploadChange = now
 				}
 
 				// Until the payload is sent, only a finished install ends the watch.
@@ -399,7 +406,14 @@ final class AppInstaller: ObservableObject {
 				zeroSince = raw == 0 ? zeroSince ?? now : nil
 
 				var endReason: String?
-				if hasStarted, let zeroSince, now.timeIntervalSince(zeroSince) > 2 {
+				if !delivered, payloadSentAt == nil, now.timeIntervalSince(lastUploadChange) > 45 {
+					// installd stopped reading the payload (or never
+					// started): without this the card sat on
+					// "Sending Payload" forever.
+					endReason = "payload stalled at \(Int(upload * 100))%"
+				} else if !delivered, payloadSentAt == nil, now.timeIntervalSince(pollingStarted) > 900 {
+					endReason = "payload timed out"
+				} else if hasStarted, let zeroSince, now.timeIntervalSince(zeroSince) > 2 {
 					endReason = "progress ended"
 				} else if !hasStarted, delivered, let payloadSentAt, now.timeIntervalSince(payloadSentAt) > 20 {
 					endReason = "progress hidden"
@@ -439,7 +453,9 @@ final class AppInstaller: ObservableObject {
 			// generic delete-and-retry.
 			let signedTeam = (app as? Signed).flatMap { CertTransfer.teamID(for: $0.certificate) }
 			let teamMismatch = before?.teamID != nil && signedTeam != nil && before?.teamID != signedTeam
-			let message: String = teamMismatch
+			let message: String = reason.hasPrefix("payload")
+				? String.localized("Sending the app stalled and was stopped. Keep WasmSign open, check your Wi-Fi or VPN connection, then tap Retry.")
+				: teamMismatch
 				? String.localized("iOS refused: this app is installed under a different team, so it can't be replaced by this certificate. Use Re-sign Apps and install it as a copy, or delete the old app first (its data will be lost).")
 				: started || after != nil
 					? String.localized("iOS couldn't install the app. If a copy is already installed, delete it and try again.")

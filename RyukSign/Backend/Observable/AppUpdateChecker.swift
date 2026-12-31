@@ -202,7 +202,11 @@ final class AppUpdateChecker: ObservableObject {
 
 	private func _recompute() {
 		let sources = SourcesViewModel.shared.sources.compactMap { source, repo in
-			source.identifier.map { SourceSnapshot(id: $0, name: source.name ?? repo.name ?? "", repository: repo) }
+			// Arcade Games duplicates every game; scanning
+			// it again doubled update work and overwrote
+			// origin source ids with the aggregate's.
+			guard source.identifier != BuiltInSources.gamesIdentifier else { return nil }
+			return source.identifier.map { SourceSnapshot(id: $0, name: source.name ?? repo.name ?? "", repository: repo) }
 		}
 		let origins = AppOrigins.shared.all
 		let allApps = Storage.shared.getAllApps()
@@ -272,7 +276,7 @@ final class AppUpdateChecker: ObservableObject {
 				|| updates.map({ $0.best.version }) != result.updates.map({ $0.best.version }) {
 				updates = result.updates
 			}
-			hasComputed = true
+			if !hasComputed { hasComputed = true }
 			if cachedUpdateCount != result.updates.count {
 				cachedUpdateCount = result.updates.count
 			}

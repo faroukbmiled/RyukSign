@@ -28,6 +28,10 @@ final class EntitlementsManager: ObservableObject {
 	@Published private(set) var files: [EntitlementsFile]
 
 	private let _fm = FileManager.default
+	/// Parsed entitlements by file id: rows ask for the
+	/// flagged count on every render, which re-read and
+	/// re-parsed the plist from disk each time.
+	private var _loaded: [UUID: [String: Any]] = [:]
 	private var _manifestURL: URL { _fm.entitlementsLibrary.appendingPathComponent("library.json") }
 
 	private init() {
@@ -68,7 +72,10 @@ final class EntitlementsManager: ObservableObject {
 	// MARK: Content
 
 	func load(_ entry: EntitlementsFile) -> [String: Any] {
-		(NSDictionary(contentsOf: fileURL(for: entry)) as? [String: Any]) ?? [:]
+		if let cached = _loaded[entry.id] { return cached }
+		let dict = (NSDictionary(contentsOf: fileURL(for: entry)) as? [String: Any]) ?? [:]
+		_loaded[entry.id] = dict
+		return dict
 	}
 
 	func save(_ entry: EntitlementsFile, dict: [String: Any]) {
@@ -124,6 +131,7 @@ final class EntitlementsManager: ObservableObject {
 	}
 
 	func delete(_ id: UUID) {
+		_loaded[id] = nil
 		guard let index = files.firstIndex(where: { $0.id == id }) else { return }
 		try? _fm.removeFileIfNeeded(at: _fm.entitlementsLibrary(id.uuidString))
 		files.remove(at: index)
@@ -134,5 +142,6 @@ final class EntitlementsManager: ObservableObject {
 		guard let data = try? PropertyListSerialization.data(fromPropertyList: dict, format: .xml, options: 0) else { return }
 		try? _fm.createDirectoryIfNeeded(at: _fm.entitlementsLibrary(entry.id.uuidString))
 		try? data.write(to: fileURL(for: entry), options: .atomic)
+		_loaded[entry.id] = dict
 	}
 }

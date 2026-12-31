@@ -103,6 +103,8 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 	private var _continuations: [Int: CheckedContinuation<URL, Error>] = [:]
 	private var _chunkBytes: [Int: Int64] = [:]
 	private var _chunkTotal: Int64 = 0
+	/// Last half-percent step reported to the main actor.
+	private var _reportedProgressStep = -1
 	private let _downloadLock = NSLock()
 	var backgroundCompletionHandler: (() -> Void)?
 	/// Real background session: pre-download/manual update keep
@@ -1114,7 +1116,7 @@ try? await Task.sleep(nanoseconds: 100_000_000)
 	private func _parallelDownload(from url: URL, tag: String, size: Int64) async throws -> URL {
 		let chunks = 4
 		let partSize = (size + Int64(chunks) - 1) / Int64(chunks)
-		_downloadLock.lock(); _chunkBytes = [:]; _chunkTotal = size; _downloadLock.unlock()
+		_downloadLock.lock(); _chunkBytes = [:]; _chunkTotal = size; _reportedProgressStep = -1; _downloadLock.unlock()
 		let parts = try await withThrowingTaskGroup(of: (Int, URL).self) { group in
 			for i in 0..<chunks {
 				let start = Int64(i) * partSize
@@ -1151,7 +1153,7 @@ try? await Task.sleep(nanoseconds: 100_000_000)
 	}
 
 	private func _singleDownload(from url: URL, tag: String) async throws -> URL {
-		_downloadLock.lock(); _chunkBytes = [:]; _chunkTotal = 0; _downloadLock.unlock()
+		_downloadLock.lock(); _chunkBytes = [:]; _chunkTotal = 0; _reportedProgressStep = -1; _downloadLock.unlock()
 		if let data = try? Data(contentsOf: _resumeFile(tag: tag)), !data.isEmpty {
 			let task = _session.downloadTask(withResumeData: data)
 			task.taskDescription = tag
@@ -1195,6 +1197,18 @@ try? await Task.sleep(nanoseconds: 100_000_000)
 	}
 
 	private func _reportProgress(_ progress: Double) {
+		// didWriteData fires per chunk on the session queue;
+		// spawning a MainActor task and publishing
+		// preDownloadProgress for every chunk kept the main
+		// thread busy for the whole download. Half-percent
+		// steps are all the UI can show.
+		let step = min(200, Int(progress * 200))
+		_downloadLock.lock()
+		let passes = progress >= 1 || step != _reportedProgressStep
+		if passes { _reportedProgressStep = step }
+		_downloadLock.unlock()
+		guard passes else { return }
+
 		Task { @MainActor in
 			self.preDownloadProgress = progress
 			guard case .downloading(let current) = self.phase else { return }
