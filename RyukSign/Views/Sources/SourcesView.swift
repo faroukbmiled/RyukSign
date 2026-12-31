@@ -940,7 +940,7 @@ struct TelegramChannelsShelf: View {
 							_link(chat: chat) {
 								VStack(spacing: 10) {
 									ZStack(alignment: .topTrailing) {
-										ChannelAvatar(chat: chat, size: 80)
+										ChannelAvatar(chat: chat, size: 72)
 										if _pinnedIds.contains(chat.id) {
 											Image(systemName: "pin.fill")
 												.font(.wasm(.footnote).weight(.bold))
@@ -958,8 +958,8 @@ struct TelegramChannelsShelf: View {
 										.font(.wasm(.subheadline))
 										.foregroundStyle(.secondary)
 								}
-								.frame(width: 148)
-								.padding(.vertical, 18)
+								.frame(width: 132)
+								.padding(.vertical, 14)
 								.padding(.horizontal, 10)
 								.homeGlass(corner: 28)
 							}
