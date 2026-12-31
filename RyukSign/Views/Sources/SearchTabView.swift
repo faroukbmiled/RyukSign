@@ -193,7 +193,7 @@ struct SearchTabView: View {
 					}
 					.padding(.horizontal, 16)
 					.padding(.top, _isLandscape ? 14 : 6)
-					.padding(.bottom, 20)
+					.padding(.bottom, _isLandscape ? 84 : 20)
 				}
 				.scrollDismissesKeyboard(.interactively)
 				.wasmPullRefresh(model: _pullRefresh, space: "wasmSearchScroll") {
@@ -299,7 +299,7 @@ struct SearchTabView: View {
 		.wasmGlassButton(corner: 22)
 		.frame(maxWidth: _isLandscape ? 640 : .infinity)
 		.padding(.horizontal, 16)
-		.padding(.bottom, 8)
+		.padding(.bottom, _isLandscape ? 24 : 8)
 		.frame(maxWidth: .infinity, alignment: .center)
 	}
 
@@ -380,45 +380,35 @@ struct SearchTabView: View {
 
 	@ViewBuilder
 	private var _portraitFilterBar: some View {
-		let layout = AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-		layout {
-			// Scope chips: spacious glass pills at normal
-			// height with full labels (Apps / Sources /
-			// Library / Telegram), scrolling sideways when
-			// they outgrow the width. The picked scope is
-			// the inverted white/black glass, the rest quiet.
-			ScrollView(.horizontal, showsIndicators: false) {
-				HStack(spacing: 8) {
-					ForEach(Scope.allCases, id: \.self) { scope in
-						Button {
-							withAnimation(.spring(response: 0.32, dampingFraction: 0.8)) {
-								_scope = scope
-							}
-						} label: {
-							Text(scope.title)
-								.font(.wasm(.subheadline).weight(.semibold))
-								.lineLimit(1)
-								.fixedSize(horizontal: true, vertical: false)
-								.padding(.horizontal, 16)
-								.frame(height: 36)
-								.wasmGlassButton(corner: 18,
-												 tone: _scope == scope ? .adaptive : .adaptiveSurface)
+		// No horizontal scrolling: every chip fits the
+		// width and stays fully visible. 5 scope chips
+		// share the row equally, 3 filter menus share
+		// the row below; labels scale, never clip.
+		VStack(spacing: 8) {
+			HStack(spacing: 6) {
+				ForEach(Scope.allCases, id: \.self) { scope in
+					Button {
+						withAnimation(.spring(response: 0.32, dampingFraction: 0.8)) {
+							_scope = scope
 						}
-						.buttonStyle(.plain)
-						.accessibilityLabel(scope.title)
+					} label: {
+						Text(scope.title)
+							.font(.wasm(.subheadline).weight(.semibold))
+							.lineLimit(1).minimumScaleFactor(0.65)
+							.padding(.horizontal, 2)
+							.frame(maxWidth: .infinity, minHeight: 36)
+							.wasmGlassButton(corner: 18,
+											 tone: _scope == scope ? .adaptive : .adaptiveSurface)
 					}
+					.buttonStyle(.plain)
+					.frame(maxWidth: .infinity)
+					.accessibilityLabel(scope.title)
 				}
-				.padding(.vertical, 2)
 			}
-			.fixedSize(horizontal: false, vertical: false)
-
-			ScrollView(.horizontal, showsIndicators: false) {
-				HStack(spacing: 8) {
-					_categoryMenu
-					_sourceMenu
-					_sortMenu
-				}
-				.padding(.vertical, 2)
+			HStack(spacing: 6) {
+				_categoryMenu.frame(maxWidth: .infinity)
+				_sourceMenu.frame(maxWidth: .infinity)
+				_sortMenu.frame(maxWidth: .infinity)
 			}
 		}
 	}
@@ -492,8 +482,9 @@ struct SearchTabView: View {
 		Button(action: action) {
 			Text(title)
 				.font(.wasm(.subheadline).weight(.semibold))
-				.padding(.horizontal, 14)
-				.padding(.vertical, 8)
+				.lineLimit(1).minimumScaleFactor(0.7)
+				.padding(.horizontal, 8)
+				.frame(maxWidth: .infinity, minHeight: 36)
 				.wasmGlassButton(corner: 16,
 								 tone: selected ? .adaptive : .adaptiveSurface)
 		}
@@ -508,8 +499,7 @@ struct SearchTabView: View {
 		.font(.wasm(.subheadline).weight(.semibold))
 		.padding(.horizontal, 14)
 		.padding(.vertical, 8)
-		.frame(maxWidth: _isLandscape ? .infinity : 220,
-			   minHeight: _isLandscape ? 36 : nil)
+		.frame(maxWidth: .infinity, minHeight: 36)
 		.wasmGlassButton(corner: 16,
 						 tone: active ? .adaptive : .adaptiveSurface)
 	}
@@ -560,20 +550,14 @@ struct SearchTabView: View {
 
 		if !_categories.isEmpty {
 			_sectionHeader(String.localized("Browse Categories"))
-			ScrollView(.horizontal, showsIndicators: false) {
-				HStack(spacing: 8) {
-					ForEach(Array(_categories.prefix(20))) { category in
-						_chip(category.name, selected: false) {
-							_category = category.name
-							_scope = .apps
-							// A category-only browse still needs a query
-							// to leave the empty state; the category name
-							// itself matches every app in it.
-							_query = category.name
-						}
+			LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 8)], spacing: 8) {
+				ForEach(Array(_categories.prefix(20))) { category in
+					_chip(category.name, selected: false) {
+						_category = category.name
+						_scope = .apps
+						_query = category.name
 					}
 				}
-				.padding(.vertical, 2)
 			}
 		}
 

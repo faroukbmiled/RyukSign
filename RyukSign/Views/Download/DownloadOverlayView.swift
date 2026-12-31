@@ -52,7 +52,11 @@ struct DownloadMenu: View {
 	/// shape, never readable text. Plain fill, no blur
 	/// pass, so scrolling the list stays free.
 	private var _readabilityFloor: Double {
-		min(0.88, 0.52 + GlassTransparency.surfaceFrost(_clarity) * 0.5)
+		// A little clearer than before (was 0.52 base /
+		// 0.88 cap): less blur/frost over the page behind,
+		// still enough floor that text behind never reads
+		// through the card's own rows.
+		min(0.80, 0.42 + GlassTransparency.surfaceFrost(_clarity) * 0.45)
 	}
 
 	private var _summary: DownloadProgressSummary { _model.summary }

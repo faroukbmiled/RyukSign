@@ -175,9 +175,9 @@ final class InstallQueue: ObservableObject {
 	}
 
 	/// Install & Open: dismiss the finished card, then
-	/// launch only the verified installed copy (bundle ID
-	/// + installed path re-checked at open time, waiting
-	/// briefly for installd to commit). A failure anywhere
+	/// launch through EXACTLY the context-menu Open path
+	/// (AppOpener.open, retrying briefly while installd
+	/// commits). A failure anywhere
 	/// in the run keeps the card/report instead of
 	/// launching away from it. Returns true when handled.
 	private func _finishOpeningIfPending() -> Bool {
@@ -191,7 +191,7 @@ final class InstallQueue: ObservableObject {
 		DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
 			// A new run started meanwhile owns the queue now.
 			if self?.isFinished == true { self?.clear() }
-			AppOpener.openVerified(entries: [app], waitForInstall: true) { failure in
+			AppOpener.open(entries: [app], waitForInstall: true) { failure in
 				if let failure { AppOpener.presentFailure(failure) }
 			}
 		}

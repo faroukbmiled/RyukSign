@@ -235,6 +235,19 @@ class DownloadManager: NSObject, ObservableObject {
 	@objc private func appDidBecomeActive() {
 		isAppInBackground = false
 		backgroundEntryTime = nil
+		// Everything below (Live Activity teardown, pending
+		// queue, resuming downloads) used to run synchronously
+		// in the didBecomeActive broadcast, competing with
+		// every cell's foreground refresh in frame one.
+		// None of it is frame-critical: run it once the UI
+		// has painted and settled.
+		DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
+			guard let self, !self.isAppInBackground else { return }
+			self._didBecomeActiveDeferred()
+		}
+	}
+
+	private func _didBecomeActiveDeferred() {
 
 		backgroundTaskManager?.stop()
 		backgroundTaskManager = nil

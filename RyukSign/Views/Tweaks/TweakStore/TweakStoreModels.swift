@@ -60,6 +60,9 @@ struct StorePackage: Identifiable, Equatable, Codable {
 	var isCommercial: Bool = false
 
 	var id: String { source.name + "|" + packageID + "|" + version }
+	/// Unique per downloadable build (architecture
+	/// variants share `id`): version-picker identity.
+	var versionRowID: String { id + "|" + architecture + "|" + filename }
 	var isTheme: Bool {
 		section.localizedCaseInsensitiveContains("theme")
 			|| packageID.localizedCaseInsensitiveContains("theme")
@@ -77,6 +80,94 @@ struct StorePackage: Identifiable, Equatable, Codable {
 	}
 	var sizeText: String {
 		size > 0 ? ByteCountFormatter.string(fromByteCount: size, countStyle: .file) : ""
+	}
+}
+
+/// Debian/APT version ordering (dpkg algorithm):
+/// epoch, upstream, revision; `~` sorts before
+/// everything, digit runs compare numerically.
+/// Plain string compare put v3.10 before v3.9 and
+/// could crown an old build as "latest".
+enum DebianVersion {
+	static func compare(_ a: String, _ b: String) -> ComparisonResult {
+		let (epochA, restA) = _splitEpoch(a)
+		let (epochB, restB) = _splitEpoch(b)
+		if epochA != epochB {
+			return epochA < epochB ? .orderedAscending : .orderedDescending
+		}
+		let (upA, revA) = _splitRevision(restA)
+		let (upB, revB) = _splitRevision(restB)
+		let upstream = _comparePart(upA, upB)
+		if upstream != .orderedSame { return upstream }
+		return _comparePart(revA, revB)
+	}
+
+	private static func _splitEpoch(_ v: String) -> (Int, String) {
+		guard let colon = v.firstIndex(of: ":"),
+			let epoch = Int(v[..<colon]) else { return (0, v) }
+		return (epoch, String(v[v.index(after: colon)...]))
+	}
+
+	private static func _splitRevision(_ v: String) -> (String, String) {
+		guard let dash = v.lastIndex(of: "-") else { return (v, "") }
+		return (String(v[..<dash]), String(v[v.index(after: dash)...]))
+	}
+
+	private static func _order(_ c: Character?) -> Int {
+		guard let c else { return 0 }
+		if c == "~" { return -1 }
+		if c.isNumber { return 0 }
+		if c.isLetter { return Int(c.unicodeScalars.first?.value ?? 0) }
+		return Int(c.unicodeScalars.first?.value ?? 0) + 256
+	}
+
+	private static func _comparePart(_ a: String, _ b: String) -> ComparisonResult {
+		var ia = a.startIndex, ib = b.startIndex
+		while ia < a.endIndex || ib < b.endIndex {
+			// Non-digit run.
+			while (ia < a.endIndex && !a[ia].isNumber)
+				|| (ib < b.endIndex && !b[ib].isNumber) {
+				let oa = _order(ia < a.endIndex ? a[ia] : nil)
+				let ob = _order(ib < b.endIndex ? b[ib] : nil)
+				if oa != ob {
+					return oa < ob ? .orderedAscending : .orderedDescending
+				}
+				if ia < a.endIndex { ia = a.index(after: ia) }
+				if ib < b.endIndex { ib = b.index(after: ib) }
+			}
+			// Digit run: skip leading zeros, longer wins,
+			// else first differing digit decides.
+			while ia < a.endIndex && a[ia] == "0" { ia = a.index(after: ia) }
+			while ib < b.endIndex && b[ib] == "0" { ib = b.index(after: ib) }
+			var firstDiff = 0
+			while ia < a.endIndex && ib < b.endIndex
+				&& a[ia].isNumber && b[ib].isNumber {
+				if firstDiff == 0, a[ia] != b[ib] {
+					firstDiff = a[ia] < b[ib] ? -1 : 1
+				}
+				ia = a.index(after: ia)
+				ib = b.index(after: ib)
+			}
+			if ia < a.endIndex && a[ia].isNumber { return .orderedDescending }
+			if ib < b.endIndex && b[ib].isNumber { return .orderedAscending }
+			if firstDiff != 0 {
+				return firstDiff < 0 ? .orderedAscending : .orderedDescending
+			}
+		}
+		return .orderedSame
+	}
+}
+
+extension StorePackage {
+	/// Newest first; ties (same version, other
+	/// architecture/source) prefer a real icon, then
+	/// source name, so the representative row is stable.
+	static func newestFirst(_ a: StorePackage, _ b: StorePackage) -> Bool {
+		let order = DebianVersion.compare(a.version, b.version)
+		if order != .orderedSame { return order == .orderedDescending }
+		if (a.iconURL != nil) != (b.iconURL != nil) { return a.iconURL != nil }
+		if a.source.name != b.source.name { return a.source.name < b.source.name }
+		return a.architecture < b.architecture
 	}
 }
 
@@ -291,11 +382,18 @@ enum TweakStoreAccount {
 		_write(raw, account: _accountKey(source) + "|user")
 	}
 
+	/// Real logout (Mustafa, 2026-12-31): nothing of the
+	/// account stays saved — token, payment secret,
+	/// endpoint, user summary, and every legacy key
+	/// variant (host- and name-keyed) are deleted from
+	/// the Keychain, so signing in again with ANY
+	/// account starts completely clean.
 	static func signOutLocally(for source: TweakSource) {
-		save(token: "", for: source)
-		_write(nil, account: _accountKey(source) + "|payment_secret")
-		_write(nil, account: _accountKey(source) + "|endpoint")
-		saveUserSummary(nil, for: source)
+		for base in Set([_accountKey(source), source.name]) {
+			for suffix in ["", "|payment_secret", "|endpoint", "|user"] {
+				_write(nil, account: base + suffix)
+			}
+		}
 	}
 
 	/// Stable per-install device id in UDID shape (40 hex).
@@ -496,15 +594,38 @@ enum TweakStorePayment {
 		return summary
 	}
 
-	/// Invalidate the token at the vendor, then clear
-	/// every local credential either way.
+	/// Real logout: invalidate the token at the vendor
+	/// (POST /sign_out with token + device, like every
+	/// other authenticated call), then clear EVERYTHING
+	/// local either way — Keychain credentials, cached
+	/// endpoint, cookies and URL cache for the vendor
+	/// and repo hosts — so no information or token
+	/// remains saved and re-login with any account
+	/// starts clean. Local clearing happens even when
+	/// the vendor is unreachable.
 	static func signOut(for source: TweakSource) async {
-		if let endpoint = await endpoint(for: source),
+		let endpoint = await endpoint(for: source)
+		if let endpoint,
 			let token = TweakStoreAccount.token(for: source) {
 			_ = try? await _post(endpoint, path: "sign_out",
-								 body: ["token": token], source: source)
+								 body: _authBody(token: token),
+								 source: source)
 		}
 		TweakStoreAccount.signOutLocally(for: source)
+		_endpointLock.lock()
+		_endpoints[source.url.absoluteString] = nil
+		_endpointLock.unlock()
+		let hosts = Set([source.url.host, endpoint?.host]
+			.compactMap { $0?.lowercased() })
+		for cookie in HTTPCookieStorage.shared.cookies ?? []
+		where hosts.contains(cookie.domain.lowercased()
+			.trimmingCharacters(in: CharacterSet(charactersIn: ".")))
+			|| hosts.contains(where: {
+				cookie.domain.lowercased().hasSuffix("." + $0)
+			}) {
+			HTTPCookieStorage.shared.deleteCookie(cookie)
+		}
+		URLCache.shared.removeAllCachedResponses()
 	}
 
 	static func packageInfo(for package: StorePackage) async -> PackageInfo? {

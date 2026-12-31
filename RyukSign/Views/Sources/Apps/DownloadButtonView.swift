@@ -90,8 +90,10 @@ struct DownloadButtonView: View {
 		} message: {
 			Text(openFailure ?? "")
 		}
-		.animation(hasAppeared ? .easeInOut(duration: 0.25) : nil, value: downloadManager.getDownload(by: app.currentUniqueId) != nil)
-		.animation(hasAppeared ? .easeInOut(duration: 0.25) : nil, value: installedApp != nil)
+		.animation(hasAppeared ? WasmMotion.state : nil, value: downloadManager.getDownload(by: app.currentUniqueId) != nil)
+		.animation(hasAppeared ? WasmMotion.state : nil, value: installedApp != nil)
+		.wasmAnimated(_hasUpdate)
+		.wasmAnimated(isActuallyInstalled)
 	}
 
 	/// OPEN replaces the dead Signed/Imported pill when iOS
@@ -112,7 +114,7 @@ struct DownloadButtonView: View {
 				.frame(minHeight: 40)
 				.wasmGlassButton(corner: 14)
 		}
-		.buttonStyle(.borderless)
+		.buttonStyle(.wasmPress(scale: 0.94, haptic: false))
 		.transition(.scale.combined(with: .opacity))
 	}
 
@@ -123,7 +125,7 @@ struct DownloadButtonView: View {
 		} label: {
 			RowPill(title: title, systemImage: systemImage, style: style)
 		}
-		.buttonStyle(.borderless)
+		.buttonStyle(.wasmPress(scale: 0.94, haptic: false))
 		.transition(.scale.combined(with: .opacity))
 	}
 
@@ -194,7 +196,11 @@ struct DownloadButtonView: View {
             }
         }
         if !appBundleId.isEmpty, !ids.contains(appBundleId) { ids.append(appBundleId) }
-        isActuallyInstalled = AppOpener.isInstalled(anyOf: ids)
+        // Off-main/coalesced: synchronous LS asks from every
+        // visible cell on foreground return froze resume.
+        AppOpener.refreshInstalled(anyOf: ids) { installed in
+            isActuallyInstalled = installed
+        }
 
         isCheckingInstalled = false
     }
