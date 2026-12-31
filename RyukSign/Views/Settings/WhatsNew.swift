@@ -19,6 +19,11 @@ struct WhatsNewItem {
 extension WhatsNewItem {
 	// Tags expire on their own once the app moves two releases past `release`, so this list never needs pruning. Every NewTag(setting:) in the UI needs an entry here, or it can never show.
 	static let all: [WhatsNewItem] = [
+		// v6.24: update card feature list always scrolls with no clipped text, smoother swipe-down to close, internal build notes never shown, new Glow Dark / Glass Light / Wave Light icons fixed, Arcade hero shows the game screenshot or banner, Top 10 posters in the new sash style, and a Top 10 Games row under Top 10 Apps.
+		WhatsNewItem(page: .selfUpdates, release: "6.24"),
+		WhatsNewItem(page: .appIcon, setting: "appIcon.glowIcons", release: "6.24"),
+		WhatsNewItem(page: .appearance, setting: "heroStyle", release: "6.24"),
+		WhatsNewItem(page: .sources, setting: "top10Sources", release: "6.24"),
 		// v6.23: real Deb to Dylib and Dylib to Deb converter in Settings and on Saved tweak rows, Extract Dylibs in the Library Install menu with Save to Tweaks or Save to Files, Arcade Games feeds the hero when chosen, long-press Sources tab opens Sources settings, tab bar stays clear glass across the slider, white download progress in glass GET buttons, splash matches the approved glass logo, plus fixes for the update card buttons, Home smoothness, download card readability, and Missing FilePickerFix.
 		WhatsNewItem(page: .converter, setting: "converter.debDylib", release: "6.23"),
 		WhatsNewItem(page: .appIcon, setting: "appIcon.glowIcons", release: "6.23"),
