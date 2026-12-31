@@ -4750,8 +4750,8 @@ struct HomeView: View {
 		// app page inside WasmSign, never a browser/store.
 		let linkKey = "\(item.title)|\(item.appID ?? "")|\(source.name ?? "")|\(_lastBuiltRevision)|\(_entries.count)"
 		let cachedLink = _todayLinkCache.values[linkKey]
-		let ownApp: ASRepository.App?
-		let linkedEntry: Entry?
+		let link: (app: ASRepository.App?, entry: Entry?) = { [self] in var ownApp: ASRepository.App?
+		var linkedEntry: Entry?
 		if let cachedLink {
 			ownApp = cachedLink.app
 			linkedEntry = cachedLink.entry
@@ -4770,7 +4770,7 @@ struct HomeView: View {
 					&& item.title.localizedCaseInsensitiveContains(entry.name)
 			} : nil
 			if _todayLinkCache.values.count > 64 { _todayLinkCache.values.removeAll() }
-			_todayLinkCache.values[linkKey] = (ownApp, linkedEntry)
+			_todayLinkCache.values[linkKey] = (ownApp, linkedEntry) }; return (ownApp, linkedEntry) }(); let ownApp = link.app; let linkedEntry = link.entry; if false {
 		}
 		let linkedApp = ownApp ?? linkedEntry?.app
 		let linkedSource = linkedEntry?.source ?? source
