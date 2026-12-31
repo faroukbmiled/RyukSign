@@ -123,7 +123,8 @@ private final class HomeTabLongPress: NSObject, UIGestureRecognizerDelegate {
 	}
 
 	func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-		(Self.isEnabled && _isOnTab(touch, .home)) || _isOnTab(touch, .library) || _isOnTab(touch, .sources)
+		_pressedTab = nil
+		return (Self.isEnabled && _isOnTab(touch, .home)) || _isOnTab(touch, .library) || _isOnTab(touch, .sources)
 	}
 
 	func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
@@ -136,11 +137,13 @@ private final class HomeTabLongPress: NSObject, UIGestureRecognizerDelegate {
 			TabSelectionObserver.shared.showLibrarySettings = true
 		case .sources:
 			TabSelectionObserver.shared.showSourcesSettings = true
-		default:
+		case .home:
 			TabSelectionObserver.shared.open(.settings)
+		default:
+			break
 		}
 	}
-	private var _pressedTab: TabEnum = .home
+	private var _pressedTab: TabEnum?
 
 	/// The iOS 18+ bar keeps button views for hidden tabs too, so
 	/// counting controls against visible items always mismatched
@@ -153,9 +156,11 @@ private final class HomeTabLongPress: NSObject, UIGestureRecognizerDelegate {
 			let bar = _controller?.tabBar, !bar.isHidden,
 			let view = touch.view, view.isDescendant(of: bar)
 		else { return false }
-		// Only the tabs inside the bar: the separate round button
-		// beside it is not one of the bar's segments.
-		let tabs = TabBarPreferences.shared.inBarTabs
+		// Match against every rendered tab, separate round
+		// button included: it lives in the same bar hierarchy
+		// and its extent shifts the segment maths, so counting
+		// only in-bar tabs mapped Tweaks onto Sources.
+		let tabs = TabBarPreferences.shared.barTabs
 		guard let homeIndex = tabs.firstIndex(of: tab), !tabs.isEmpty else { return false }
 		let isRTL = bar.effectiveUserInterfaceLayoutDirection == .rightToLeft
 		let visualHomeIndex = isRTL ? tabs.count - 1 - homeIndex : homeIndex
