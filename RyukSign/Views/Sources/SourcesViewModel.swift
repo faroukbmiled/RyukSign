@@ -58,7 +58,11 @@ final class SourcesViewModel: ObservableObject {
 	@MainActor
 	private func _isComplete(_ sourcesArray: [AltSource]) -> Bool {
 		let loaded = Set(sources.compactMap { pair -> String? in
-			guard !pair.value.apps.isEmpty else { return nil }
+			// Arcade Games may legitimately hold zero games
+			// until sources load; present counts as loaded.
+			guard !pair.value.apps.isEmpty
+				|| pair.key.sourceURL.map(BuiltInSources.isGames) == true
+			else { return nil }
 			return pair.key.sourceURL?.absoluteString
 		})
 		return key(for: sourcesArray).isSubset(of: loaded)
@@ -146,7 +150,9 @@ final class SourcesViewModel: ObservableObject {
 		// Skip sources already published: re-decoding their
 		// catalogs on every call was pure launch latency.
 		let loadedURLs = Set(sources.compactMap { pair -> String? in
-			guard !pair.value.apps.isEmpty else { return nil }
+			guard !pair.value.apps.isEmpty
+				|| pair.key.sourceURL.map(BuiltInSources.isGames) == true
+			else { return nil }
 			return pair.key.sourceURL?.absoluteString
 		})
 		let items: [(AltSource, URL)] = sourcesArray.compactMap { source in
@@ -305,9 +311,17 @@ final class SourcesViewModel: ObservableObject {
 			var cachedAt: Date?
 		}
 
+		// Arcade Games is synthesized from the other
+		// catalogs after they load — never fetched.
+		let gamesSources = sourcesArray.filter {
+			$0.sourceURL.map(BuiltInSources.isGames) == true
+		}
 		var items: [FetchItem] = sourcesArray.compactMap { source in
-			guard let url = source.sourceURL else {
-				Logger.misc.error("Source has no URL: \(source.name ?? "Unknown", privacy: .public)")
+			guard let url = source.sourceURL,
+				  !BuiltInSources.isGames(url) else {
+				if source.sourceURL == nil {
+					Logger.misc.error("Source has no URL: \(source.name ?? "Unknown", privacy: .public)")
+				}
 				return nil
 			}
 			return FetchItem(
@@ -342,7 +356,7 @@ final class SourcesViewModel: ObservableObject {
 
 		// Direct cache link: current catalogs are protected
 		// from pruning and always read/stored, every load.
-		SourceCache.protect(items.map(\.url))
+		SourceCache.protect(items.map(\.url) + [BuiltInSources.gamesSourceURL])
 
 		// Seed by URL: the already-loaded copy may be keyed by a
 		// different AltSource instance (Storage vs FetchRequest),
@@ -356,6 +370,11 @@ final class SourcesViewModel: ObservableObject {
 		)
 		for item in items {
 			working[item.source] = loadedByURL[item.source.sourceURL?.absoluteString ?? ""]
+		}
+		// Keep the previous aggregate published while the
+		// other catalogs refresh; it is rebuilt below.
+		for source in gamesSources {
+			working[source] = loadedByURL[BuiltInSources.gamesSourceURL.absoluteString]
 		}
 
 		do {
@@ -490,6 +509,18 @@ final class SourcesViewModel: ObservableObject {
 		}
 		publishIfNeeded(force: true)
 
+		// Arcade Games: rebuild the games-only aggregate
+		// from the catalogs that just loaded (in-memory,
+		// off the network path) and publish it with them.
+		if !gamesSources.isEmpty {
+			let repositories = Array(working.values)
+			let catalog = await Task.detached(priority: .utility) {
+				BuiltInSources.gamesCatalog(from: repositories)
+			}.value
+			for source in gamesSources { working[source] = catalog }
+			sources = working
+		}
+
 		Logger.misc.info("fetchSources DONE: \(working.count, privacy: .public)/\(items.count, privacy: .public) loaded")
 	}
 
@@ -514,6 +545,11 @@ final class SourcesViewModel: ObservableObject {
 		// Built-in TryBox source: no catalog JSON exists to
 		// fetch, the catalog is synthesized and its updates
 		// are probed from the official release URLs.
+		if BuiltInSources.isGames(url) {
+			// Synthesized in _performFetch from loaded
+			// catalogs; nothing to fetch here.
+			return nil
+		}
 		if BuiltInSources.isTryBox(url) {
 			return await BuiltInSources.tryBoxCatalog(forceProbe: forceProbe)
 		}

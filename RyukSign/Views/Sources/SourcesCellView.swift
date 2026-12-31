@@ -110,6 +110,9 @@ extension SourcesCellView {
 				if _sourceIdentifier == BuiltInSources.tryBoxIdentifier {
 					NewTag(setting: "sources.tryBox")
 				}
+				if _sourceIdentifier == BuiltInSources.gamesIdentifier {
+					NewTag(setting: "sources.arcadeGames")
+				}
 				if let _badge {
 					Image(systemName: _badge)
 						.font(.wasm(.caption))
