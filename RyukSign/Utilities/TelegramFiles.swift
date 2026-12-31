@@ -1038,10 +1038,10 @@ final class TelegramFilesModel: ObservableObject {
 			guard let first = fresh.first else { continue }
 			let title = chats.first { $0.id == chatId }?.title ?? String.localized("Pinned channel")
 			let content = UNMutableNotificationContent()
-			content.title = .localized("New file in %@", arguments: title)
+			content.title = title
 			content.body = fresh.count == 1
 				? first.filename
-				: String.localized("%lld new files, newest: %@", arguments: fresh.count, first.filename)
+				: "\(fresh.count) • \(first.filename)"
 			content.sound = .default
 			NotificationRouter.configure(content, kind: .telegram, route: .telegram(chatID: chatId))
 			try? await UNUserNotificationCenter.current().add(UNNotificationRequest(

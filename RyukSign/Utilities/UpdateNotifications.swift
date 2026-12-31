@@ -223,11 +223,10 @@ enum UpdateNotifications {
 		for update in eligible.prefix(_maxIndividual) {
 			_post(
 				id: "update.\(update.id).\(update.best.version)",
-				title: .localized("Update Available"),
-				body: .localized(
-					"%@ %@ is available in %@ (you have %@).",
-					arguments: update.name, update.best.version, update.best.sourceName, update.installedVersion
-				),
+				title: update.name,
+				body: "Update \(update.best.version) available",
+				iconURL: update.best.app.iconURL,
+				bundleID: update.id,
 				kind: .appUpdate,
 				route: .app(appID: update.best.app.currentUniqueId, appName: update.name, sourceID: update.best.sourceID)
 			)
@@ -235,11 +234,8 @@ enum UpdateNotifications {
 		if eligible.count > _maxIndividual {
 			_post(
 				id: "update.summary",
-				title: .localized("Update Available"),
-				body: .localized(
-					"%lld more apps have updates waiting.",
-					arguments: eligible.count - _maxIndividual
-				),
+				title: "WasmSign",
+				body: "\(eligible.count - _maxIndividual) more updates available",
 				kind: .appUpdate, route: .updates
 			)
 		}
@@ -256,6 +252,7 @@ enum UpdateNotifications {
 		let bundleID: String?
 		let version: String
 		let notifyEnabled: Bool
+		let iconURL: URL?
 	}
 
 	/// Pure diff, kept separate so the logic is easy to verify:
@@ -295,7 +292,7 @@ enum UpdateNotifications {
 					continue
 				}
 				current[key] = version
-				details[key] = _Release(key: key, sourceID: sourceID, appID: app.currentUniqueId, sourceName: sourceName, appName: app.currentName, bundleID: app.id, version: version, notifyEnabled: notifyEnabled)
+				details[key] = _Release(key: key, sourceID: sourceID, appID: app.currentUniqueId, sourceName: sourceName, appName: app.currentName, bundleID: app.id, version: version, notifyEnabled: notifyEnabled, iconURL: app.iconURL)
 			}
 		}
 		guard !current.isEmpty else { return }
@@ -344,11 +341,10 @@ enum UpdateNotifications {
 		for release in fresh.prefix(_maxIndividual) {
 			_post(
 				id: "release.\(release.key).\(release.version)",
-				title: .localized("New Release"),
-				body: .localized(
-					"%@ %@ just landed in %@.",
-					arguments: release.appName, release.version, release.sourceName
-				),
+				title: release.appName,
+				body: "Update \(release.version) available",
+				iconURL: release.iconURL,
+				bundleID: release.bundleID,
 				kind: .sourceRelease,
 				route: .app(appID: release.appID, appName: release.appName, sourceID: release.sourceID)
 			)
@@ -356,11 +352,8 @@ enum UpdateNotifications {
 		if fresh.count > _maxIndividual {
 			_post(
 				id: "release.summary",
-				title: .localized("New Releases"),
-				body: .localized(
-					"%lld more new releases in your sources.",
-					arguments: fresh.count - _maxIndividual
-				),
+				title: "WasmSign",
+				body: "\(fresh.count - _maxIndividual) more updates available",
 				kind: .sourceRelease, route: .updates
 			)
 		}
@@ -396,8 +389,8 @@ enum UpdateNotifications {
 				?? .localized("Your certificate")
 			_post(
 				id: "certificate-revoked.\(uuid)",
-				title: .localized("Certificate Revoked"),
-				body: .localized("%@ was revoked. Import a new certificate to keep signing.", arguments: name),
+				title: "WasmSign",
+				body: "Certificate revoked: \(name)",
 				kind: .certificate, route: .certificates
 			)
 		}
@@ -407,14 +400,44 @@ enum UpdateNotifications {
 
 	// MARK: - Posting
 
-	private static func _post(id: String, title: String, body: String, kind: NotificationRouter.Kind, route: NotificationRouter.Route) {
+	private static func _post(id: String, title: String, body: String,
+							  iconURL: URL? = nil, bundleID: String? = nil,
+							  kind: NotificationRouter.Kind, route: NotificationRouter.Route) {
 		let content = UNMutableNotificationContent()
 		content.title = title
 		content.body = body
 		content.sound = .default
 		NotificationRouter.configure(content, kind: kind, route: route)
 		content.badge = NSNumber(value: max(1, AppUpdateChecker.shared.updateCount))
-		Task { try? await UNUserNotificationCenter.current().add(
-			UNNotificationRequest(identifier: id, content: content, trigger: nil)) }
+		Task {
+			let decorated = await NotificationAppIcon.decorate(
+				content, appName: title, bundleID: bundleID, iconURL: iconURL)
+			try? await UNUserNotificationCenter.current().add(
+				UNNotificationRequest(identifier: id, content: decorated, trigger: nil))
+		}
+	}
+}
+
+/// App icon as a side thumbnail attachment on the
+/// notification, when the app is installed. Title stays
+/// the app name; no main-icon replacement.
+enum NotificationAppIcon {
+	static func decorate(_ content: UNMutableNotificationContent,
+						 appName: String, bundleID: String?,
+						 iconURL: URL?) async -> UNNotificationContent {
+		guard let bundleID, !bundleID.isEmpty,
+			  AppOpener.isInstalled(bundleID),
+			  let iconURL,
+			  let (data, _) = try? await URLSession.shared.data(from: iconURL),
+			  UIImage(data: data) != nil
+		else { return content }
+		let file = FileManager.default.temporaryDirectory
+			.appendingPathComponent("notif-icon-\(bundleID).png")
+		if (try? data.write(to: file)) != nil,
+		   let attachment = try? UNNotificationAttachment(
+			identifier: "app-icon", url: file) {
+			content.attachments = [attachment]
+		}
+		return content
 	}
 }
