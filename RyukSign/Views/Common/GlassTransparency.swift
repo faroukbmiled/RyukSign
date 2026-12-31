@@ -73,13 +73,32 @@ enum GlassTransparency {
 	/// slider real across its whole travel: iOS 26
 	/// `.clear` Liquid Glass is constant, and the tone
 	/// wash is only 5-8%, so above the old 0.34 switch
-	/// nothing visibly moved. Now frost runs smoothly
-	/// from 0.72 at Frosted to exactly 0 at Clear, on the
-	/// preview and on the actual buttons/bar alike. A
+	/// nothing visibly moved. Strong range (2026-12-31,
+	/// Chroma-style clear tab bar): frost runs from 0.92
+	/// at Frosted (near-opaque) to exactly 0 at Clear
+	/// (only the system's clear glass + rim remains),
+	/// normalised through the shipped default look
+	/// (~0.13 at 0.72) so the default does not move, with
+	/// a steeper-than-linear run on both sides so every
+	/// part of the travel visibly changes the glass. A
 	/// plain fill, so it costs no blur pass.
 	static func surfaceFrost(_ clarity: Double) -> Double {
-		pow(1 - clamp(clarity), 1.35) * 0.72
+		let clarity = clamp(clarity)
+		let atDefault = 0.13
+		if clarity >= defaultClarity {
+			let t = (1 - clarity) / (1 - defaultClarity)
+			return atDefault * pow(t, 0.8)
+		}
+		let t = (defaultClarity - clarity) / defaultClarity
+		return atDefault + (0.92 - atDefault) * pow(t, 1.2)
 	}
+
+	/// Posted by the slider on every drag tick with the
+	/// draft clarity as an NSNumber, so the native tab
+	/// bar restyles live under the thumb (Chroma-style
+	/// control) without writing AppStorage per tick,
+	/// which invalidated the whole tree and hung.
+	static let draftNotification = Notification.Name("wasm.glassClarityDraft")
 
 	/// Material for the pre-iOS 26 fallback, and for how
 	/// much blur sits under the wash. Nil at (near) fully
@@ -162,7 +181,17 @@ struct GlassTransparencySlider: View {
 	private var _binding: Binding<Double> {
 		Binding(
 			get: { _clarity },
-			set: { _draft = GlassTransparency.clamp($0) }
+			set: {
+				let value = GlassTransparency.clamp($0)
+				_draft = value
+				// Live tab bar only: a plain notification the
+				// bar's setup view listens for. No AppStorage
+				// write per tick, so no tree invalidation.
+				NotificationCenter.default.post(
+					name: GlassTransparency.draftNotification,
+					object: NSNumber(value: value)
+				)
+			}
 		)
 	}
 
