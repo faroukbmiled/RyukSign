@@ -1105,7 +1105,9 @@ struct HomeView: View {
 		// hiding one hid all). Key those by their stored identity
 		// (identifier / URL), never by the empty string.
 		let pairs: [(repo: ASRepository, sourceID: String?, isGitHub: Bool, fallbackKey: String)] =
-			_sourcesVM.sources.enumerated().map { index, pair in
+			_sourcesVM.sources
+				.filter { $0.key.identifier != BuiltInSources.gamesIdentifier }
+				.enumerated().map { index, pair in
 				let (alt, repo) = pair
 				return (repo, alt.identifier,
 						alt.sourceURL.flatMap { GitHubSource.parse($0) } != nil,
