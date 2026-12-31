@@ -32,8 +32,15 @@ extension AppIconView {
 		if let cached = _imageCache.object(forKey: key) { return cached }
 		let base = Bundle.main.bundleURL.appendingPathComponent(name ?? "WasmTeal").path
 		let image = UIImage(contentsOfFile: base + "@3x.png")
-			?? UIImage(contentsOfFile: base + "@2x.png") ?? UIImage()
-		_imageCache.setObject(image, forKey: key)
+			?? UIImage(contentsOfFile: base + "@2x.png")
+			?? UIImage(contentsOfFile: base + ".png") ?? UIImage()
+		// Never cache the empty placeholder: a preview that
+		// failed to load once (file not yet in place) would
+		// stay blank for the whole session instead of
+		// retrying on the next render.
+		if image.size != .zero {
+			_imageCache.setObject(image, forKey: key)
+		}
 		return image
 	}
 }
@@ -95,7 +102,6 @@ struct AppIconView: View {
 		   Self._normalized(UIApplication.shared.alternateIconName) == icon.key {
 			return
 		}
-		let previous = _currentIcon
 		_pendingIcon = .some(icon.key)
 		withAnimation(.easeInOut(duration: 0.2)) { _currentIcon = icon.key }
 		// Watchdog: if the completion never arrives, don't leave
@@ -107,26 +113,38 @@ struct AppIconView: View {
 				_syncFromSystem()
 			}
 		}
-		_apply(icon, previous: previous, attempt: 0)
+		_apply(icon, attempt: 0)
 	}
 
-	/// Applies and then verifies against the system value: a
-	/// completion with no error is not proof the icon changed
-	/// (sideloaded copies can silently keep the old icon), so
-	/// poll `alternateIconName`, retry once, and only then move
-	/// the checkmark for good — otherwise revert and say so.
-	private func _apply(_ icon: AltIcon, previous: String?, attempt: Int, errorRetries: Int = 0) {
+	/// Applies the icon, with bounded retries only: activation
+	/// waits are capped (attempt), POSIX 35 backoff is capped
+	/// (errorRetries), and a stale attempt whose pending slot
+	/// the watchdog already cleared (or a newer tap replaced)
+	/// must not apply or move the checkmark afterwards.
+	private func _apply(_ icon: AltIcon, attempt: Int, errorRetries: Int = 0) {
+		guard _pendingIcon == .some(icon.key) else { return }
 		// LSIconAlertManager refuses (POSIX 35) while the app is
-		// not fully active; wait for activation instead of failing.
+		// not fully active; wait for activation instead of
+		// failing — but at most ~10s, then give up honestly
+		// instead of retrying forever behind the watchdog.
 		guard UIApplication.shared.applicationState == .active else {
+			guard attempt < 20 else {
+				_pendingIcon = nil
+				Toast.error(String.localized("The icon did not change. Try again"))
+				withAnimation(.easeInOut(duration: 0.2)) {
+					_currentIcon = Self._normalized(UIApplication.shared.alternateIconName)
+				}
+				return
+			}
 			Task { @MainActor in
 				try? await Task.sleep(nanoseconds: 500_000_000)
-				_apply(icon, previous: previous, attempt: attempt, errorRetries: errorRetries)
+				_apply(icon, attempt: attempt + 1, errorRetries: errorRetries)
 			}
 			return
 		}
 		UIApplication.shared.setAlternateIconName(icon.key) { error in
 			DispatchQueue.main.async {
+				guard _pendingIcon == .some(icon.key) else { return }
 				if let error {
 					// POSIX 35 "Resource temporarily unavailable" is
 					// transient on current iOS: back off and retry
@@ -137,14 +155,17 @@ struct AppIconView: View {
 						Task { @MainActor in
 							let delay = UInt64(600_000_000) << UInt64(errorRetries)
 							try? await Task.sleep(nanoseconds: delay)
-							_apply(icon, previous: previous, attempt: attempt, errorRetries: errorRetries + 1)
+							_apply(icon, attempt: attempt, errorRetries: errorRetries + 1)
 						}
 						return
 					}
 					_pendingIcon = nil
 					Toast.error(String.localized("The icon did not change. Try again"))
 					withAnimation(.easeInOut(duration: 0.2)) {
-						_currentIcon = Self._normalized(UIApplication.shared.alternateIconName) ?? previous
+						// Nil is the primary icon, a real value —
+						// never fall back to the pre-tap row when
+						// the system says primary is current.
+						_currentIcon = Self._normalized(UIApplication.shared.alternateIconName)
 					}
 					return
 				}
@@ -179,7 +200,9 @@ struct AppIconView: View {
 			AltIcon(displayName: "WasmSign Aqua Dark", author: "Mustafa", key: "WasmAquaDark"),
 			AltIcon(displayName: "WasmSign Glow Dark", author: "Mustafa", key: "WasmGlowDark"),
 			AltIcon(displayName: "WasmSign Glass Light", author: "Mustafa", key: "WasmGlassLight"),
-			AltIcon(displayName: "WasmSign Wave Light", author: "Mustafa", key: "WasmWaveLight")
+			AltIcon(displayName: "WasmSign Wave Light", author: "Mustafa", key: "WasmWaveLight"),
+			AltIcon(displayName: "WasmSign Violet Light", author: "Mustafa", key: "WasmVioletLight"),
+			AltIcon(displayName: "WasmSign Mint Light", author: "Mustafa", key: "WasmMintLight")
 		]),
 		("RyukSign", [
 			AltIcon(displayName: "RyukSign", author: "Ryuk", key: "RyukSign"),
@@ -251,6 +274,12 @@ extension AppIconView {
 				}
 				if ["WasmGlowDark", "WasmGlassLight", "WasmWaveLight"].contains(icon.key ?? "") {
 					NewTag(setting: "appIcon.glowIcons")
+				}
+				if icon.key == "WasmVioletLight" {
+					NewTag(setting: "appIcon.violetIcon")
+				}
+				if icon.key == "WasmMintLight" {
+					NewTag(setting: "appIcon.mintLightIcon")
 				}
 
 				Spacer()
