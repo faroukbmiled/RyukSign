@@ -91,6 +91,20 @@ struct AppIconView: View {
 	}
 
 	private func _select(_ icon: AltIcon) {
+		// Preflight against the INSTALLED bundle: an icon added
+		// in an update that the older signing copy stripped
+		// from CFBundleAlternateIcons can never apply, and the
+		// generic system error hid that for versions. Say so.
+		if let key = icon.key {
+			let declared = ["CFBundleIcons", "CFBundleIcons~ipad"].contains { section in
+				((Bundle.main.infoDictionary?[section] as? [String: Any])?["CFBundleAlternateIcons"]
+					as? [String: Any])?[key] != nil
+			}
+			guard declared else {
+				Toast.error(String.localized("This icon is not in the installed copy. Update WasmSign again to fix it"))
+				return
+			}
+		}
 		guard UIApplication.shared.supportsAlternateIcons else {
 			Toast.error(String.localized("Alternate icons are not supported on this device"))
 			return
@@ -160,7 +174,9 @@ struct AppIconView: View {
 						return
 					}
 					_pendingIcon = nil
-					Toast.error(String.localized("The icon did not change. Try again"))
+					// Carry the system code: a bare "try again"
+					// hid the actual refusal reason for versions.
+					Toast.error(String.localized("The icon did not change. Try again") + " (\(nsError.domain) \(nsError.code))")
 					withAnimation(.easeInOut(duration: 0.2)) {
 						// Nil is the primary icon, a real value —
 						// never fall back to the pre-tap row when
