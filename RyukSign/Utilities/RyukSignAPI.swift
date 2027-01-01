@@ -21,9 +21,7 @@ enum RyukSignAPI {
 	// MARK: - API
 
 	static let apiBaseURL = "https://ryuksign.com/api"
-	/// Key validation (POST, consumes key).
 	static let apiValidateEndpoint = "\(apiBaseURL)/validate"
-	/// URL preview (GET, doesn't consume key).
 	static let apiURLsEndpoint = "\(apiBaseURL)/urls"
 	static let apiHealthEndpoint = "\(apiBaseURL)/health"
 
@@ -35,7 +33,6 @@ enum RyukSignAPI {
 		}
 
 		let urls: [Item]?
-		/// Unix seconds, 0 means it never ends.
 		let expiresAt: Int?
 
 		enum CodingKeys: String, CodingKey {
@@ -45,7 +42,17 @@ enum RyukSignAPI {
 	}
 
 	struct ErrorResponse: Decodable {
+		private struct Problem: Decodable { let msg: String }
+
 		let detail: String
+
+		enum CodingKeys: CodingKey { case detail }
+
+		init(from decoder: Decoder) throws {
+			let container = try decoder.container(keyedBy: CodingKeys.self)
+			detail = try (try? container.decode(String.self, forKey: .detail))
+				?? container.decode([Problem].self, forKey: .detail).map(\.msg).joined(separator: "\n")
+		}
 	}
 
 	// MARK: - Repos
@@ -119,14 +126,12 @@ enum RyukSignAPI {
 		IdentityVault.delete(.premiumExpiresAt)
 	}
 
-	/// Activation survived in the vault but this install has no premium sources.
 	static var hasStoredPremiumButNotLocal: Bool {
 		isPremium && premiumSourceHosts.isEmpty
 	}
 
 	// MARK: - Migration
 
-	/// Rebuilds the vault from this install, so a wiped keychain doesn't cost premium access.
 	static func migrateIfNeeded() {
 		let hosts = premiumSourceHosts
 		guard !hosts.isEmpty else { return }
@@ -183,7 +188,6 @@ enum RyukSignAPI {
 		return premiumSourceHosts.contains(host)
 	}
 
-	/// Unregister a premium source host once no remaining source uses it.
 	static func unregisterPremiumSourceIfNeeded(_ url: URL, remainingSourceURLs: [URL]) {
 		guard let host = url.host?.lowercased() else { return }
 		guard premiumSourceHosts.contains(host) else { return }
@@ -200,14 +204,15 @@ enum RyukSignAPI {
 		}
 	}
 
+	static let authHeader = "ryukSignUUID"
+
 	static func authHeaders(for url: URL) -> [String: String] {
 		guard isPremiumSource(url), let uuid = deviceUUID else {
 			return [:]
 		}
-		return ["ryukSignUUID": uuid]
+		return [authHeader: uuid]
 	}
 
-	/// Lets the server trim the payload instead of downloading the whole catalog first.
 	@MainActor
 	static func catalogURL(for url: URL) -> URL {
 		guard isPremiumSource(url) else { return url }
@@ -228,7 +233,14 @@ enum RyukSignAPI {
 		guard let url = request.url, isPremiumSource(url), let uuid = deviceUUID else {
 			return
 		}
-		request.setValue(uuid, forHTTPHeaderField: "ryukSignUUID")
+		request.setValue(uuid, forHTTPHeaderField: authHeader)
+	}
+
+	static func removingForeignAuth(from request: URLRequest) -> URLRequest {
+		guard let url = request.url, !isPremiumSource(url) else { return request }
+		var request = request
+		request.setValue(nil, forHTTPHeaderField: authHeader)
+		return request
 	}
 
 	// MARK: - Excluded Sources

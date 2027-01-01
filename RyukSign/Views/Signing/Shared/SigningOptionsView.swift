@@ -189,6 +189,21 @@ struct SigningOptionsView: View {
 		}
 		
 		NBSection(.localized("Removal")) {
+			if temporaryOptions == nil {
+				NavigationLink(destination: AlwaysRemoveView(names: $options.alwaysRemove)) {
+					Label {
+						HStack(spacing: 8) {
+							Text(.localized("Always Remove"))
+							NewTag(setting: "alwaysRemove")
+						}
+					} icon: {
+						Image(systemName: "minus.circle")
+					}
+				}
+				.badge(options.alwaysRemove.count)
+				.settingsAnchor(.localized("Always Remove"))
+			}
+
 			_toggle(
 				.localized("Remove URL Scheme"),
 				systemImage: "ellipsis.curlybraces",

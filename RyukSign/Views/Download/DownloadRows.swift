@@ -26,6 +26,7 @@ struct ActiveDownloadRow: View {
 	@StateObject private var _model = DownloadProgressModel()
 
 	private var _status: String {
+		if let note = _model.note { return note }
 		let bytes = "\(_model.bytesDownloaded.formattedByteCount) / \(_model.totalBytes.formattedByteCount)"
 		switch _model.phase {
 		case .downloading where _model.showsByteCount:

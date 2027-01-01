@@ -188,6 +188,9 @@ enum Toast {
 	static func error(_ message: String, systemImage: String? = nil, duration: ToastDuration = .long) {
 		ToastManager.shared.show(message, kind: .error, systemImage: systemImage, duration: duration)
 	}
+	static func error(_ message: String, action title: String, perform: @escaping @MainActor () -> Void) {
+		ToastManager.shared.show(message, kind: .error, duration: .long, action: ToastAction(title: title) { if $0 { Task { @MainActor in perform() } } })
+	}
 	static func info(_ message: String, systemImage: String? = nil, duration: ToastDuration = .normal) {
 		ToastManager.shared.show(message, kind: .info, systemImage: systemImage, duration: duration)
 	}

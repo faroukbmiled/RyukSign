@@ -24,12 +24,33 @@ enum PinnedHeader {
 final class PinnedTitle: ObservableObject {
 	struct State: Equatable {
 		var text: String?
+		var opensDates = false
 		var height: CGFloat = 34
 		/// How far the next title has pushed this one out
 		var push: CGFloat = 0
 	}
 
 	@Published var state = State()
+	var pickDate: () -> Void = {}
+}
+
+struct SectionTitle: View {
+	let text: String
+	let opensDates: Bool
+
+	var body: some View {
+		HStack(spacing: 5) {
+			Text(verbatim: text)
+				.font(.headline)
+			if opensDates {
+				Image(systemName: "chevron.down")
+					.font(.caption2.weight(.bold))
+					.accessibilityHidden(true)
+			}
+		}
+		.accessibilityElement(children: .combine)
+		.accessibilityAddTraits(opensDates ? .isButton : [])
+	}
 }
 
 struct PinnedTitleView: View {
@@ -37,8 +58,7 @@ struct PinnedTitleView: View {
 
 	var body: some View {
 		if let text = title.state.text {
-			Text(verbatim: text)
-				.font(.headline)
+			SectionTitle(text: text, opensDates: title.state.opensDates)
 				.foregroundStyle(.secondary)
 				.frame(maxWidth: .infinity, alignment: .leading)
 				.padding(.horizontal, 20)
@@ -47,6 +67,7 @@ struct PinnedTitleView: View {
 				.frame(height: title.state.height)
 				// The list keeps its place, only the header's blur grows
 				.padding(.bottom, -title.state.height)
+				.allowsHitTesting(false)
 		}
 	}
 }

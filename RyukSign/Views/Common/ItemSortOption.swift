@@ -44,9 +44,9 @@ enum ItemSortOption: String, CaseIterable, Identifiable {
 	func comparator<T: SortableItem>() -> (T, T) -> Bool {
 		switch self {
 		case .nameAZ:
-			return { $0.sortName.localizedCaseInsensitiveCompare($1.sortName) == .orderedAscending }
+			return { $0.sortName.localizedStandardCompare($1.sortName) == .orderedAscending }
 		case .nameZA:
-			return { $0.sortName.localizedCaseInsensitiveCompare($1.sortName) == .orderedDescending }
+			return { $0.sortName.localizedStandardCompare($1.sortName) == .orderedDescending }
 		case .dateNewest:
 			return { $0.sortDate > $1.sortDate }
 		case .dateOldest:

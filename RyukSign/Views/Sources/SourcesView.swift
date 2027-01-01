@@ -584,7 +584,6 @@ struct SourcesView: View {
 	}
 
 	private func toggleSelection(for source: AltSource) {
-		// Don't allow selecting premium sources
 		if let url = source.sourceURL, RyukSignAPI.isPremiumSource(url) { return }
 		if _selectedSources.contains(source) {
 			_selectedSources.remove(source)
@@ -607,7 +606,6 @@ struct SourcesView: View {
 	}
 
 	private func deleteSelectedSources() {
-		// Premium sources can only be removed via Reset Premium.
 		let sources = _selectedSources.filter { source in
 			source.sourceURL.map { !RyukSignAPI.isPremiumSource($0) } ?? true
 		}

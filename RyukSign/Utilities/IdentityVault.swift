@@ -8,7 +8,6 @@
 import Foundation
 import Security
 
-/// Keychain gets wiped by dev tooling and restores, so values are mirrored and missing ones heal on the next read
 enum IdentityVault {
 	enum Key: String {
 		case deviceUUID
@@ -37,7 +36,6 @@ enum IdentityVault {
 
 		var defaultsKey: String { "RyukSign.vault.\(rawValue)" }
 
-		/// Stays in the keychain, the file is only for signatures that can't use it
 		var isSecret: Bool { self == .gitHubTokens }
 	}
 

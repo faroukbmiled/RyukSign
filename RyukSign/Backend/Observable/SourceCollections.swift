@@ -51,6 +51,7 @@ final class SourceCollections: ObservableObject {
 		static let favoriteApps = "RyukSign.favoriteApps"
 		static let hiddenApps = "RyukSign.hiddenApps"
 		static let filters = "RyukSign.sourceFilters"
+		static let isCurated = "RyukSign.curatedCatalog"
 		static let favoriteScope = "RyukSign.favoriteAppsSources"
 		static let groups = "RyukSign.sourceGroups"
 		static let home = "RyukSign.sourcesHome"
@@ -90,6 +91,7 @@ final class SourceCollections: ObservableObject {
 		} else {
 			home = _defaults.bool(forKey: Key.legacyShowAll) ? .all : .list
 		}
+		refreshCuration()
 	}
 
 	// MARK: Sources
@@ -146,6 +148,19 @@ final class SourceCollections: ObservableObject {
 
 	func setHidden(_ keys: Set<String>, hidden isHidden: Bool) {
 		if isHidden { hidden.keys.formUnion(keys) } else { hidden.keys.subtract(keys) }
+	}
+
+	var isCurated: Bool {
+		get { hidden.isCurated }
+		set {
+			_defaults.set(newValue, forKey: Key.isCurated)
+			refreshCuration()
+		}
+	}
+
+	func refreshCuration() {
+		let isCurated = CleanupRules.hidesListings && _defaults.object(forKey: Key.isCurated) as? Bool ?? true
+		if hidden.isCurated != isCurated { hidden.isCurated = isCurated }
 	}
 
 	func save(_ filter: SourceFilter) {

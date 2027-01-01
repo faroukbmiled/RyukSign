@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import Combine
 import NimbleExtensions
 
 struct FileRoute: Identifiable {
@@ -46,9 +47,13 @@ struct FileSearch {
 
 @MainActor
 final class FilesModel: ObservableObject {
+	static let sortKey = "RyukSign.filesSort"
+
 	let directory: URL
 	let isRoot: Bool
 
+	@Published private(set) var entries: [StorageEntry]?
+	@Published private(set) var listed: [StorageEntry] = []
 	@Published var busy: FileBusy?
 	@Published var route: FileRoute?
 	@Published var transfer: FileTransfer?
@@ -59,27 +64,51 @@ final class FilesModel: ObservableObject {
 
 	private let _manager = StorageManager.shared
 	private var _walk: Task<Void, Never>?
+	private var _query = ""
+	private var _changes: AnyCancellable?
 
 	init(directory: URL = .documentsDirectory) {
 		self.directory = directory
 		self.isRoot = directory.standardizedFileURL == URL.documentsDirectory.standardizedFileURL
+		_changes = _manager.$entries
+			.map { $0[.directory(directory)] }
+			.removeDuplicates()
+			.sink { [weak self] in self?._show($0) }
 	}
 
 	var location: StorageLocation { .directory(directory) }
 	var canAddFiles: Bool { StorageManager.canHoldFiles(directory) }
-
-	var entries: [StorageEntry]? {
-		_manager.entries[location]
-	}
 
 	func reload() async {
 		if let search { _find(search.query, quietly: !search.isRunning) }
 		await _manager.refreshEntries(at: location)
 	}
 
+	// MARK: Listing
+
+	func sort() {
+		_show(entries)
+		search?.levels = search?.levels.map(_sorted) ?? []
+	}
+
+	private func _show(_ new: [StorageEntry]?) {
+		let sorted = new.map(_sorted)
+		if entries != sorted { entries = sorted }
+		let visible = (sorted ?? []).filter { _query.isEmpty || $0.name.localizedCaseInsensitiveContains(_query) }
+		if listed != visible { listed = visible }
+	}
+
+	private func _sorted(_ entries: [StorageEntry]) -> [StorageEntry] {
+		let option = UserDefaults.standard.string(forKey: Self.sortKey).flatMap(ItemSortOption.init) ?? .nameAZ
+		let sorted = entries.sorted(by: option.comparator())
+		return sorted.filter(\.isDirectory) + sorted.filter { !$0.isDirectory }
+	}
+
 	// MARK: Searching
 
 	func find(_ query: String) {
+		_query = query
+		_show(entries)
 		_walk?.cancel()
 		search = query.isEmpty ? nil : FileSearch(query: query)
 		if !query.isEmpty { _find(query) }
@@ -98,7 +127,7 @@ final class FilesModel: ObservableObject {
 			var found = FileSearch(query: query)
 			for await level in _manager.search(query, below: directory, limit: FileSearch.limit) {
 				guard !Task.isCancelled else { return }
-				found.levels.append(level)
+				found.levels.append(_sorted(level))
 				if !quietly { search = found }
 			}
 			guard !Task.isCancelled else { return }

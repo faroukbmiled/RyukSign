@@ -306,7 +306,6 @@ enum FR {
 		}
 	}
 
-	/// Applies premium auth and catalog filtering to the sources that need it.
 	static func fetchRepositories(from urls: [URL]) async -> [(url: URL, data: ASRepository)] {
 		let requests: [(url: URL, request: URL, headers: [String: String])] = await MainActor.run {
 			urls.map { GitHubSource($0)?.url ?? $0 }.map { ($0, RyukSignAPI.catalogURL(for: $0), RyukSignAPI.authHeaders(for: $0).merging(UserAgentSettings.headers(forSource: nil)) { $1 }) }

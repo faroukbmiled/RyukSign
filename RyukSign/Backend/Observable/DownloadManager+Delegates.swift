@@ -17,14 +17,8 @@ extension DownloadManager: URLSessionDownloadDelegate {
 	func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
 		guard let download = getDownloadTask(by: downloadTask) ?? adopt(downloadTask) else { return }
 
-		if let status = (downloadTask.response as? HTTPURLResponse)?.statusCode, !(200..<300).contains(status) {
-			let reason = HTTPURLResponse.localizedString(forStatusCode: status)
-			let error = NSError(domain: NSURLErrorDomain, code: NSURLErrorBadServerResponse, userInfo: [
-				NSLocalizedDescriptionKey: String.localized("The server answered %lld, %@", arguments: status, reason)
-			])
-			removeResumeData(for: download)
-			fail(download, error: error, status: .localized("Download failed"))
-			return
+		if let failure = DownloadFailure(downloadTask.response, file: location, for: download.url) {
+			return handle(failure, for: download)
 		}
 
 		if isAppInBackground {
@@ -41,7 +35,8 @@ extension DownloadManager: URLSessionDownloadDelegate {
 			try FileManager.default.createDirectoryIfNeeded(at: customTempDir)
 
 			let suggestedFileName = downloadTask.response?.suggestedFilename ?? download.url.lastPathComponent
-			let destinationURL = customTempDir.appendingPathComponent(suggestedFileName)
+			let isNamed = ["ipa", "tipa", "zip"].contains((suggestedFileName as NSString).pathExtension.lowercased())
+			let destinationURL = customTempDir.appendingPathComponent(isNamed ? suggestedFileName : suggestedFileName + ".ipa")
 
 			try FileManager.default.removeFileIfNeeded(at: destinationURL)
 			try FileManager.default.moveItem(at: location, to: destinationURL)
@@ -60,7 +55,7 @@ extension DownloadManager: URLSessionDownloadDelegate {
 
 			try handlePackageFile(url: destinationURL, dl: download)
 		} catch {
-			fail(download, error: error, status: .localized("Download failed"))
+			fail(download, error: error)
 		}
 	}
 	
@@ -122,27 +117,36 @@ extension DownloadManager: URLSessionDownloadDelegate {
 			return
 		}
 
-		var lostCodes = [NSURLErrorNetworkConnectionLost, NSURLErrorNotConnectedToInternet, NSURLErrorTimedOut, NSURLErrorDNSLookupFailed]
+		var lostCodes = [NSURLErrorNetworkConnectionLost, NSURLErrorNotConnectedToInternet, NSURLErrorTimedOut]
 		// The server answered before, so it's the network
-		if download.bytesDownloaded > 0 { lostCodes += [NSURLErrorCannotFindHost, NSURLErrorCannotConnectToHost] }
+		if download.bytesDownloaded > 0 { lostCodes += [NSURLErrorCannotFindHost, NSURLErrorCannotConnectToHost, NSURLErrorDNSLookupFailed] }
 		if lostCodes.contains(nsError.code) { return continueLater(download, after: nsError) }
 
-		let cannotConnect = [
-			NSURLErrorCannotFindHost,
-			NSURLErrorCannotConnectToHost,
-			NSURLErrorBadURL,
-			NSURLErrorUnsupportedURL,
-			NSURLErrorResourceUnavailable,
-			NSURLErrorFileDoesNotExist,
-			NSURLErrorNoPermissionsToReadFile
-		].contains(nsError.code)
+		if let failure = DownloadFailure(nsError, for: download.url) { return handle(failure, for: download) }
+		fail(download, error: nsError)
+	}
 
-		fail(download, error: nsError, status: cannotConnect ? .localized("Download failed, cannot connect to server") : .localized("Download failed"))
+	func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+		completionHandler(RyukSignAPI.removingForeignAuth(from: request))
+	}
+
+	private func handle(_ failure: DownloadFailure, for download: Download) {
+		if case .outdatedResume = failure, download.resumeData != nil { download.retries = 0 }
+		download.resumeData = nil
+		removeResumeData(for: download)
+
+		guard let delay = failure.delay(after: download.retries) else {
+			if case .unavailable = failure, let source = download.origin?.source {
+				Task { @MainActor in await SourcesViewModel.shared.reload(Storage.shared.getSources().filter { $0.identifier == source }) }
+			}
+			return fail(download, error: failure)
+		}
+		download.bytesDownloaded = 0
+		download.progress = 0
+		retry(download, in: delay, note: failure.note)
 	}
 
 	private func continueLater(_ download: Download, after error: NSError) {
-		download.isPaused = true
-		download.isActive = false
 		if let resumeData = error.userInfo[NSURLSessionDownloadTaskResumeData] as? Data {
 			download.resumeData = resumeData
 			saveResumeData(for: download)
@@ -152,9 +156,18 @@ extension DownloadManager: URLSessionDownloadDelegate {
 			download.retries = 0
 			download.bytesWhenLost = download.bytesDownloaded
 		}
-		guard download.retries < 5 else { return reportPaused(download) }
+		guard download.retries < 5 else {
+			download.isPaused = true
+			download.isActive = false
+			return reportPaused(download)
+		}
+		retry(download, in: download.retries == 0 ? 0 : pow(2, Double(download.retries)), note: .localized("Connection lost, resuming…"))
+	}
 
-		let delay = download.retries == 0 ? 0 : pow(2, Double(download.retries))
+	private func retry(_ download: Download, in delay: TimeInterval, note: String) {
+		download.note = note
+		download.isPaused = true
+		download.isActive = false
 		download.retries += 1
 		if delay > 0 { showPausedActivity() }
 		DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [task = download.task] in
@@ -183,9 +196,13 @@ extension DownloadManager: URLSessionDownloadDelegate {
 		updateLiveActivityWithPausedState(activeDownloads: downloads)
 	}
 
-	private func fail(_ download: Download, error: Error, status: String) {
+	private func fail(_ download: Download, error: Error) {
+		let failure = error as? DownloadFailure
+		let status = failure?.localizedDescription ?? .localized("Download failed")
 		if isAppInBackground {
 			send(.problem, for: download, status: status)
+		} else if case .premiumInactive = failure {
+			Toast.error(status, action: .localized("Premium")) { AppRoute.premium.open() }
 		} else {
 			Toast.error(status)
 		}

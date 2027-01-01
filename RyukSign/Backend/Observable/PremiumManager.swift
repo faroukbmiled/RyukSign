@@ -22,7 +22,6 @@ final class PremiumManager: ObservableObject {
 		case access(String)
 		case message(String)
 
-		/// The key itself is the problem, so the dashboard or shop can fix it.
 		var isKeyIssue: Bool {
 			switch self {
 			case .notActivated, .invalidKey, .access: return true
@@ -76,6 +75,7 @@ final class PremiumManager: ObservableObject {
 		sourceCount = Storage.shared.getSources().filter { source in
 			source.sourceURL.map { RyukSignAPI.isPremiumSource($0) } ?? false
 		}.count
+		SourceCollections.shared.refreshCuration()
 	}
 
 	func redeem(key: String) async throws -> Int {
@@ -140,7 +140,6 @@ final class PremiumManager: ObservableObject {
 		refresh()
 	}
 
-	/// Picks up the end date for activations made before the server sent one, or after a renewal.
 	func refreshTerm() async {
 		guard isActive, !isWorking, let request = _urlsRequest() else { return }
 		guard let expiresAt = try? await _requestURLs(request, missingAccess: "").expiresAt else { return }
@@ -151,7 +150,7 @@ final class PremiumManager: ObservableObject {
 	private func _urlsRequest() -> URLRequest? {
 		guard let uuid = RyukSignAPI.deviceUUID, let endpoint = URL(string: RyukSignAPI.apiURLsEndpoint) else { return nil }
 		var request = URLRequest(url: endpoint)
-		request.setValue(uuid, forHTTPHeaderField: "ryukSignUUID")
+		request.setValue(uuid, forHTTPHeaderField: RyukSignAPI.authHeader)
 		return request
 	}
 

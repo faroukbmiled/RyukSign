@@ -1,0 +1,14 @@
+{
+  "files": [],
+  "listings": [],
+  "leftovers": [
+    "SC_Info",
+    "__MACOSX",
+    ".DS_Store",
+    "iTunesMetadata.plist",
+    "archived-expanded-entitlements.xcent",
+    "Frameworks/*.framework/Headers",
+    "Frameworks/*.framework/PrivateHeaders",
+    "Frameworks/*.framework/Modules"
+  ]
+}

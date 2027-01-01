@@ -10,10 +10,9 @@ import NimbleViews
 
 // MARK: - View
 struct FilesView: View {
-	@ObservedObject private var _manager = StorageManager.shared
 	@StateObject private var _model: FilesModel
 
-	@AppStorage("RyukSign.filesSort") private var _sortRaw = ItemSortOption.nameAZ.rawValue
+	@AppStorage(FilesModel.sortKey) private var _sortRaw = ItemSortOption.nameAZ.rawValue
 	@AppStorage("RyukSign.filesGrid") private var _isGrid = false
 	@State private var _query = ""
 	@State private var _isEditing = false
@@ -28,25 +27,13 @@ struct FilesView: View {
 		_name = name
 	}
 
-	private var _sort: ItemSortOption { ItemSortOption(rawValue: _sortRaw) ?? .nameAZ }
 	private var _all: [StorageEntry] { _model.entries ?? [] }
-
+	private var _entries: [StorageEntry] { _model.listed }
+	private var _nested: [StorageEntry] { _model.search?.levels.flatMap { $0 } ?? [] }
 	private var _trimmedQuery: String { _query.trimmingCharacters(in: .whitespaces) }
-
-	private var _entries: [StorageEntry] {
-		let query = _trimmedQuery
-		return _sorted(query.isEmpty ? _all : _all.filter { $0.name.localizedCaseInsensitiveContains(query) })
-	}
-
-	private var _nested: [StorageEntry] { _model.search?.levels.flatMap(_sorted) ?? [] }
 
 	private var _picked: [StorageEntry] {
 		(_all + _nested).filter { _selection.contains($0.id) && !_isInsidePicked($0) }
-	}
-
-	private func _sorted(_ entries: [StorageEntry]) -> [StorageEntry] {
-		let sorted = entries.sorted(by: _sort.comparator())
-		return sorted.filter(\.isDirectory) + sorted.filter { !$0.isDirectory }
 	}
 
 	private func _isInsidePicked(_ entry: StorageEntry) -> Bool {
@@ -121,6 +108,7 @@ private extension FilesView {
 			_selection.formIntersection(_all.map(\.id))
 			_model.find(query)
 		}
+		.onChange(of: _sortRaw) { _ in _model.sort() }
 		.navigationDestination(isPresented: Binding(get: { _model.revealed != nil }, set: { if !$0 { _model.revealed = nil } })) {
 			if let entry = _model.revealed {
 				FilesView(directory: entry.url.deletingLastPathComponent(), name: entry.folders.last, revealing: entry.id)
@@ -248,102 +236,16 @@ private extension FilesView {
 		}
 	}
 
-	func _label(_ entry: StorageEntry) -> some View {
-		HStack(spacing: 12) {
-			FileThumbnail(entry: entry)
-			StorageEntryLabel(entry: entry)
-		}
-		.contentShape(Rectangle())
-	}
-
-	@ViewBuilder
 	func _row(_ entry: StorageEntry) -> some View {
-		_item(entry) {
-			HStack(spacing: 12) {
-				if _isEditing { _checkmark(entry) }
-				_label(entry)
-			}
-		}
-		.listRowBackground(entry.id == _revealed ? Color(.secondarySystemGroupedBackground).overlay(Color.accentColor.opacity(0.3)) : nil)
-		.swipeActions(edge: .trailing) {
-			if !_isEditing {
-				if !entry.isProtected {
-					Button(.localized("Delete"), systemImage: "trash", role: Confirmation.deleteFiles.swipeRole()) { _model.delete([entry]) }
-						.tint(.red)
-				}
-				Button(.localized("Share"), systemImage: "square.and.arrow.up") { _model.share([entry]) }
-					.tint(.accentColor)
-			}
+		FileRow(entry: entry, model: _model, isEditing: _isEditing, isSelected: _selection.contains(entry.id), isRevealed: entry.id == _revealed) {
+			_selection.formSymmetricDifference([entry.id])
 		}
 	}
 
 	func _gridCell(_ entry: StorageEntry) -> some View {
-		_item(entry) {
-			VStack(spacing: 6) {
-				FileThumbnail(entry: entry, size: 54)
-					.frame(height: 60)
-					.overlay(alignment: .topTrailing) {
-						if _isEditing {
-							_checkmark(entry)
-								.background(Circle().fill(Color(.systemBackground)))
-								.offset(x: 8, y: -4)
-						}
-					}
-				Text(entry.name)
-					.font(.caption.weight(.medium))
-					.lineLimit(2)
-					.multilineTextAlignment(.center)
-				Text(entry.location ?? entry.version ?? (entry.isDirectory ? .localized("%lld items", arguments: entry.childCount) : (entry.isMeasured ? entry.size.formattedFileSize : "")))
-					.font(.caption2)
-					.foregroundStyle(.secondary)
-					.lineLimit(2)
-					.truncationMode(.middle)
-					.multilineTextAlignment(.center)
-			}
-			.frame(maxWidth: .infinity, alignment: .top)
-			.padding(.vertical, 10)
-			.padding(.horizontal, 4)
-			.background(
-				RoundedRectangle(cornerRadius: 16, style: .continuous)
-					.fill(_selection.contains(entry.id) || entry.id == _revealed ? Color.accentColor.opacity(0.14) : Color.clear)
-			)
-			.contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+		FileGridCell(entry: entry, model: _model, isEditing: _isEditing, isSelected: _selection.contains(entry.id), isRevealed: entry.id == _revealed) {
+			_selection.formSymmetricDifference([entry.id])
 		}
-	}
-
-	@ViewBuilder
-	func _item<Label: View>(_ entry: StorageEntry, @ViewBuilder label: () -> Label) -> some View {
-		if _isEditing {
-			Button {
-				_selection.formSymmetricDifference([entry.id])
-			} label: {
-				label()
-			}
-			.buttonStyle(.plain)
-		} else {
-			Group {
-				if entry.isDirectory {
-					NavigationLink(destination: FilesView(directory: entry.url, name: entry.name)) { label() }
-				} else if let open = _model.defaultAction(for: entry) {
-					Button(action: open) { label() }
-				} else {
-					Menu {
-						FileActions(entry: entry, model: _model)
-					} label: {
-						label()
-					}
-				}
-			}
-			.buttonStyle(.plain)
-			.contextMenu { FileActions(entry: entry, model: _model) }
-		}
-	}
-
-	func _checkmark(_ entry: StorageEntry) -> some View {
-		let isSelected = _selection.contains(entry.id)
-		return Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-			.font(.title3)
-			.foregroundStyle(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
 	}
 
 	@ViewBuilder

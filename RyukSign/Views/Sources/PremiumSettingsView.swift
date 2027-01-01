@@ -12,6 +12,8 @@ import NimbleViews
 struct PremiumSettingsView: View {
 	@ObservedObject private var _premium = PremiumManager.shared
 	@ObservedObject private var _prefs = PremiumFilterPreferences.shared
+	@ObservedObject private var _collections = SourceCollections.shared
+	@AppStorage(AppCleaner.enabledKey) private var _cleansApps = true
 
 	@State private var _isCustomLimit: Bool
 	@State private var _customLimit: String
@@ -29,6 +31,7 @@ struct PremiumSettingsView: View {
 			_statusSection
 			if _premium.isActive {
 				_filterSection
+				_cleanUpSection
 			} else {
 				_redeemSection
 			}
@@ -147,6 +150,40 @@ struct PremiumSettingsView: View {
 		} footer: {
 			Text(_prefs.mode.footer)
 		}
+	}
+
+	// MARK: Clean up
+	@ViewBuilder
+	private var _cleanUpSection: some View {
+		if CleanupRules.isAvailable {
+			NBSection(.localized("Clean Up")) {
+				_toggle(.localized("Clean Apps"), systemImage: "bubbles.and.sparkles", newTag: "cleanApps", isOn: $_cleansApps)
+				if CleanupRules.hidesListings {
+					_toggle(.localized("Curated Catalog"), systemImage: "checkmark.seal", newTag: "curatedCatalog", isOn: $_collections.isCurated)
+				}
+			} footer: {
+				VStack(alignment: .leading, spacing: 12) {
+					Text(.localized("Removes ads, popups and leftovers from apps you sign. This deletes or changes files inside them, and the signing log lists each one."))
+					if CleanupRules.hidesListings {
+						Text(.localized("Curated Catalog hides apps that don't work on their own."))
+					}
+				}
+			}
+		}
+	}
+
+	private func _toggle(_ title: String, systemImage: String, newTag: String, isOn: Binding<Bool>) -> some View {
+		Toggle(isOn: isOn) {
+			Label {
+				HStack(spacing: 8) {
+					Text(title)
+					NewTag(setting: newTag)
+				}
+			} icon: {
+				Image(systemName: systemImage)
+			}
+		}
+		.settingsAnchor(title)
 	}
 
 	@ViewBuilder

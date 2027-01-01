@@ -84,7 +84,7 @@ struct HiddenAppsView: View {
 		.searchable(text: $_query, placement: .navigationBarDrawer(displayMode: .automatic))
 		.noResults(!_query.isEmpty && _filters.isEmpty && _sections.isEmpty)
 		.overlay {
-			if _collections.hidden.isEmpty {
+			if _collections.hidden.count == 0 {
 				NBContentUnavailable(
 					.localized("No Hidden Apps"),
 					systemImage: "eye.slash",
@@ -98,7 +98,7 @@ struct HiddenAppsView: View {
 					Button(.localized("New Filter"), systemImage: "text.magnifyingglass") {
 						SourceFilterEditorView.present(SourceFilter())
 					}
-					if !_collections.hidden.isEmpty {
+					if _collections.hidden.count > 0 {
 						Button(.localized("Unhide All"), systemImage: "eye", role: .destructive) {
 							_unhideAll()
 						}
@@ -195,7 +195,7 @@ struct HiddenAppsView: View {
 
 	private func _unhideAll() {
 		let previous = _collections.hidden
-		_collections.hidden = HiddenApps()
+		_collections.hidden = HiddenApps(isCurated: previous.isCurated)
 		Toast.undo(.localized("Unhid all apps"), systemImage: "eye", restore: {
 			var hidden = _collections.hidden
 			hidden.keys.formUnion(previous.keys)

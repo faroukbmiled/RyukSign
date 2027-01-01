@@ -19,6 +19,7 @@ class Download: Identifiable, @unchecked Sendable {
 	@Published var isPaused: Bool = false
 	@Published var isImporting: Bool = false
 	@Published var isSigning: Bool = false
+	@Published var note: String?
 
 	/// Network drops resume on their own, this one waits for the user
 	var isPausedByUser = false

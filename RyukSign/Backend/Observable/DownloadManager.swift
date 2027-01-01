@@ -559,7 +559,6 @@ class DownloadManager: NSObject, ObservableObject {
 		request.allowsConstrainedNetworkAccess = true
 		request.setValue("gzip, deflate, br", forHTTPHeaderField: "Accept-Encoding")
 
-		// Auth headers for premium sources.
 		RyukSignAPI.applyAuthHeaders(to: &request)
 		GitHubToken.authorize(&request)
 		request.setValue(UserAgentSettings.value(forSource: origin?.source), forHTTPHeaderField: "User-Agent")
@@ -645,6 +644,7 @@ class DownloadManager: NSObject, ObservableObject {
 	
 	func resumeDownload(_ download: Download, isRetry: Bool = false) {
 		download.isPausedByUser = false
+		download.note = nil
 		if !isRetry { download.retries = 0 }
 		if download.resumeData == nil {
 			download.resumeData = loadResumeData(for: download)
@@ -690,6 +690,7 @@ class DownloadManager: NSObject, ObservableObject {
 
 	func pauseDownload(_ download: Download, byUser: Bool = true) {
 		guard download.canPause else { return }
+		download.note = nil
 		download.isPausedByUser = byUser
 		download.task?.cancel { resumeData in
 			download.resumeData = resumeData

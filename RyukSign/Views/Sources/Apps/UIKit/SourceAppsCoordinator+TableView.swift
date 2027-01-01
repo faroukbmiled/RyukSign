@@ -86,14 +86,17 @@ extension SourceAppsTableRepresentableView.Coordinator {
         func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
             let headerView = tableView.dequeueReusableHeaderFooterView(withIdentifier: "SectionHeader")
             let title = getSectionTitle(for: section)
-            
+
+            if let headerView, headerView.gestureRecognizers?.isEmpty ?? true {
+                headerView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(openDates)))
+                headerView.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(openDates)))
+            }
             headerView?.configurationUpdateHandler = { header, state in
                 header.backgroundConfiguration = PinnedHeader.background(isPinned: state.isPinned)
             }
-            headerView?.contentConfiguration = UIHostingConfiguration {
+            headerView?.contentConfiguration = UIHostingConfiguration { [opensDates = cache.hasDates] in
                 HStack {
-                    Text(verbatim: title)
-                        .font(.headline)
+                    SectionTitle(text: title, opensDates: opensDates)
                     Spacer()
                 }
             }
@@ -113,6 +116,7 @@ extension SourceAppsTableRepresentableView.Coordinator {
 
             let state = PinnedTitle.State(
                 text: pinned.map(getSectionTitle).flatMap { $0.isEmpty ? nil : $0 },
+                opensDates: cache.hasDates,
                 height: height,
                 push: max(0, height - next)
             )
@@ -136,7 +140,11 @@ extension SourceAppsTableRepresentableView.Coordinator {
         }
         
         func tableView(_ tableView: UITableView, contextMenuConfigurationForRowAt indexPath: IndexPath, point: CGPoint) -> UIContextMenuConfiguration? {
-            guard let entry = getEntry(at: indexPath) else { return nil }
+            // A stuck date covers the row below it
+            let isOnHeader = (tableView.indexPathsForVisibleRows ?? []).contains {
+                tableView.headerView(forSection: $0.section)?.frame.contains(point) == true
+            }
+            guard !isOnHeader, let entry = getEntry(at: indexPath) else { return nil }
 
             return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
                 self?.menu(for: entry)
@@ -204,7 +212,7 @@ extension SourceAppsTableRepresentableView.Coordinator {
                 bottom.append(UIAction(title: .localized("Edit Filter"), image: UIImage(systemName: "eye")) { _ in
                     SourceFilterEditorView.present(filter)
                 })
-            } else if collections.hidden.contains(app, in: entry.source) {
+            } else if collections.hidden.containsKey(of: app, in: entry.source) {
                 bottom.append(UIAction(title: .localized("Unhide"), image: UIImage(systemName: "eye")) { _ in
                     collections.unhide(app, in: entry.source)
                 })

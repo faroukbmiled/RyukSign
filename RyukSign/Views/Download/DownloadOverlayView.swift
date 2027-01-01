@@ -26,7 +26,7 @@ struct DownloadMenu: View {
 
 	private var _summary: DownloadProgressSummary { _model.summary }
 	private var _isPaused: Bool { _summary.phase == .paused }
-	private var _isIdle: Bool { _manager.downloads.isEmpty && _manager.failedDownloads.isEmpty }
+	private var _isIdle: Bool { _manager.downloads.isEmpty && _manager.recent.isEmpty }
 
 	private var _height: CGFloat {
 		let screen = UIScreen.main.bounds.height
@@ -40,7 +40,10 @@ struct DownloadMenu: View {
 	}
 
 	private var _status: String {
-		guard !_manager.downloads.isEmpty else { return .localized("%lld failed", arguments: _manager.failedDownloads.count) }
+		guard !_manager.downloads.isEmpty else {
+			let failures = _manager.failedDownloads.count
+			return failures > 0 ? .localized("%lld failed", arguments: failures) : .localized("Completed")
+		}
 		guard _summary.phase == .downloading, _model.speed > 0 else { return _summary.detail }
 		let left = Double(_model.bytesExpected - _model.bytesDownloaded) / Double(_model.speed)
 		return "\(_model.speed.formattedByteCount)/s" + (left > 0 ? " · \(DownloadTime.left(left))" : "")
@@ -57,7 +60,7 @@ struct DownloadMenu: View {
 		}
 		.cardHeight(_height)
 		.task(id: _manager.downloads.map(\.id)) { _model.bind(to: _manager.downloads) }
-		.onChange(of: _isIdle) { if $0 { isPresented = false } }
+		.task(id: _isIdle) { if _isIdle { isPresented = false } }
 	}
 
 	private var _header: some View {

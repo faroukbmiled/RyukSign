@@ -9,18 +9,24 @@
 import SwiftUI
 import UIKit
 
-struct SigningToggleCellView<T>: View {
+struct SigningToggleCellView: View {
 	let title: String
-	@Binding var options: T?
-	let arrayKeyPath: WritableKeyPath<T, [String]>
+	@Binding var options: Options?
+	let arrayKeyPath: WritableKeyPath<Options, [String]>
 	/// When set and the file still exists, the row offers Send to Tweak Manager / Share.
 	var fileURL: URL? = nil
+
+	@ObservedObject private var _manager = OptionsManager.shared
+
+	private var _fileName: String? {
+		title.split(separator: "/").map(String.init).first { ["dylib", "framework", "appex"].contains(($0 as NSString).pathExtension) }
+	}
 
 	var body: some View {
 		Toggle(title, isOn: Binding(
 			get: {
 				guard let options = options else { return false }
-				return !options[keyPath: arrayKeyPath].contains(title)
+				return !options[keyPath: arrayKeyPath].contains(title) && !(_fileName.map(options.alwaysRemove.matches) ?? false)
 			},
 			set: { isOn in
 				if isOn {
@@ -31,6 +37,9 @@ struct SigningToggleCellView<T>: View {
 			}
 		))
 		.contextMenu {
+			if let name = _fileName {
+				Toggle(.localized("Always Remove"), systemImage: "minus.circle", isOn: _alwaysRemoved(name))
+			}
 			if _exportableURL != nil { _exportActions }
 		}
 		.swipeActions(edge: .trailing) {
@@ -60,9 +69,25 @@ struct SigningToggleCellView<T>: View {
 		}
 	}
 
+	private func _alwaysRemoved(_ name: String) -> Binding<Bool> {
+		Binding(
+			get: { _manager.options.alwaysRemove.contains(name) },
+			set: { isRemoved in
+				_manager.options.alwaysRemove.removeAll { $0 == name }
+				options?.alwaysRemove.removeAll { $0 == name }
+				if isRemoved {
+					_manager.options.alwaysRemove.append(name)
+					options?.alwaysRemove.append(name)
+				}
+				_manager.saveOptions()
+			}
+		)
+	}
+
 	private func _removeItem() {
 		guard var opts = options else { return }
 		opts[keyPath: arrayKeyPath].removeAll { $0 == title }
+		if let name = _fileName { opts.alwaysRemove.removeAll { [$0].matches(fileName: name) } }
 		options = opts
 	}
 	

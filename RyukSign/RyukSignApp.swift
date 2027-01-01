@@ -253,7 +253,6 @@ struct RyukSignApp: App {
 		} else if let route = url.scheme == "ryuksign" ? url.host.flatMap(AppRoute.init(rawValue:)) : nil {
 			route.open()
 		} else if url.scheme == "ryuksign" {
-			/// ryuksign://premium?key=RYK-XXXX-XXXX-XXXX
 			guard
 				url.host == "premium",
 				let value = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "key" })?.value,

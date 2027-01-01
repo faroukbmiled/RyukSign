@@ -179,7 +179,7 @@ struct SourceAppMenu: View {
 					Button(.localized("Edit Filter"), systemImage: "eye") {
 						SourceFilterEditorView.present(filter)
 					}
-				} else if _collections.hidden.contains(app, in: repository) {
+				} else if _collections.hidden.containsKey(of: app, in: repository) {
 					Button(.localized("Unhide"), systemImage: "eye") {
 						_collections.unhide(app, in: repository)
 					}

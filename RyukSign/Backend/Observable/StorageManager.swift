@@ -73,7 +73,7 @@ enum StorageLocation: Hashable {
 	}
 }
 
-struct StorageEntry: Identifiable, SortableItem {
+struct StorageEntry: Identifiable, Equatable, SortableItem {
 	let id: String
 	let name: String
 	let version: String?

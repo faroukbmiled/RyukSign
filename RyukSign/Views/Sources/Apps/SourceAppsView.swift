@@ -162,7 +162,6 @@ struct SourceAppsView: View {
                     .scrollDisabled(true)
                     .padding(.top, 16)
             } else {
-                // Load finished and genuinely empty (e.g. premium auth rejected) — actionable empty state, not an infinite spinner.
                 _emptyStateView
             }
 
@@ -252,6 +251,10 @@ struct SourceAppsView: View {
 
         if _sortOption != .default {
             SortOrderPicker(ascending: $_sortAscending)
+        }
+
+        if _sortOption == .date, !_showsUpdates, _sources?.contains(where: { $0.apps.contains { $0.currentDate != nil } }) == true {
+            Button(.localized("Go to Date"), systemImage: "calendar") { _pinnedTitle.pickDate() }
         }
 
         Section {

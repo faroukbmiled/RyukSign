@@ -84,15 +84,20 @@ struct HiddenApps: Equatable, Sendable {
 	/// A bundle ID (every source) or an `appKey` (one source)
 	var keys: Set<String> = []
 	var filters: [SourceFilter] = []
+	var isCurated = false
 
-	var isEmpty: Bool { keys.isEmpty && filters.isEmpty }
+	var isEmpty: Bool { count == 0 && !isCurated }
 	var count: Int { keys.count + filters.count }
 
 	func contains(_ app: ASRepository.App, in repository: ASRepository) -> Bool {
-		if !keys.isEmpty, let id = app.id, keys.contains(id) || keys.contains(SourceCollections.appKey(app, in: repository)) {
-			return true
-		}
-		return filter(hiding: app, in: repository) != nil
+		containsKey(of: app, in: repository)
+			|| (isCurated && CleanupRules.shared?.listings.contains { $0.matches(app) } == true)
+			|| filter(hiding: app, in: repository) != nil
+	}
+
+	func containsKey(of app: ASRepository.App, in repository: ASRepository) -> Bool {
+		guard !keys.isEmpty, let id = app.id else { return false }
+		return keys.contains(id) || keys.contains(SourceCollections.appKey(app, in: repository))
 	}
 
 	func filter(hiding app: ASRepository.App, in repository: ASRepository) -> SourceFilter? {
@@ -100,7 +105,7 @@ struct HiddenApps: Equatable, Sendable {
 	}
 }
 
-private extension String {
+extension String {
 	// Foundation needs a second per filter for the descriptions of 20,000 apps
 	func contains(ignoringCase text: String) -> Bool {
 		text.utf8.allSatisfy { $0 < 0x80 }

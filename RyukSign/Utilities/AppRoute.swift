@@ -16,6 +16,7 @@ enum AppRoute: String, CaseIterable {
 	case vpn
 	case certificates
 	case tabBar
+	case premium = "premiumSettings"
 
 	@MainActor
 	func open() {
@@ -27,7 +28,7 @@ enum AppRoute: String, CaseIterable {
 			AppNavigationManager.shared.open(self, in: .sources)
 		case .downloads:
 			DownloadsNavigator.shared.open()
-		case .certificates, .downloadSettings, .tabBar:
+		case .certificates, .downloadSettings, .tabBar, .premium:
 			AppNavigationManager.shared.open(self, in: .settings)
 		case .vpn:
 			guard BuiltInTunnel.isEnabled else { return AppNavigationManager.shared.open(self, in: .settings) }
@@ -56,6 +57,7 @@ enum AppRoute: String, CaseIterable {
 			SettingsRoute(page: .installation, focus: .localized(UserDefaults.standard.integer(forKey: "Feather.installationMethod") == 1 ? "Connect With" : "Installation Type"))
 		case .downloadSettings: SettingsRoute(page: .downloads)
 		case .tabBar: SettingsRoute(page: .tabBar)
+		case .premium: SettingsRoute(page: .premium)
 		case .importApps, .updates, .downloads: nil
 		}
 	}

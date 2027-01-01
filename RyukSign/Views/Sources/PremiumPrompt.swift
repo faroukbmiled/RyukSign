@@ -67,7 +67,6 @@ enum PremiumPrompt {
 		UIAlertController.showAlert(presenter, title: .localized("Error"), message: error.localizedDescription, actions: actions)
 	}
 
-	// Walking into tab children would present on a tab that a deep link is about to hide.
 	private static var _presenter: UIViewController? {
 		var top = UIApplication.shared.keyWindow?.rootViewController
 		while let presented = top?.presentedViewController, !presented.isBeingDismissed {

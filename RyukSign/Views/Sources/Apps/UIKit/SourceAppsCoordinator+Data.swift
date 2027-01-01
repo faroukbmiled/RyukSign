@@ -245,6 +245,7 @@ struct SourceAppsBuilder {
         }
 
         cache.sectionTitles = sortedDates.map { formatter.string(from: $0) }
+        cache.sectionDates = sortedDates
 
         let sorted = sortedDates.flatMap { date -> [(source: ASRepository, app: ASRepository.App)] in
             let key = formatter.string(from: date)

@@ -155,7 +155,7 @@ final class BackupManager {
 		Storage.selectedCertificateKey,      // restored from the manifest only when that cert comes back
 		"feather.selectedCert",
 		"RyukSign.gitHubTokenSources",
-		"RyukSign.premiumSourceHosts",       // premium activation is install-bound
+		"RyukSign.premiumSourceHosts",
 		"RyukSign.defaultImportFolderName",
 		"RyukSign.offloadedApps",
 		"RyukSign.defaultImportFolderBookmark", // security-scoped, dead on another install

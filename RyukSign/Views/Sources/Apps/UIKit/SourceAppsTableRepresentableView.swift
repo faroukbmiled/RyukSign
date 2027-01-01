@@ -31,6 +31,7 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
             tableView.onLayout = { [weak coordinator = context.coordinator, pinnedTitle] in coordinator?.updatePinnedTitle(pinnedTitle, in: $0) }
         }
         configureTableView(tableView, context: context)
+        pinnedTitle.pickDate = { [weak coordinator = context.coordinator] in coordinator?.pickDate() }
         context.coordinator.news = _news
         setupTableHeader(tableView, context: context)
         setupRefreshControl(tableView, context: context)
@@ -204,9 +205,12 @@ extension SourceAppsTableRepresentableView {
             var groupedByName: [String: [(source: ASRepository, app: ASRepository.App)]] = [:]
             var groupedByDate: [String: [(source: ASRepository, app: ASRepository.App)]] = [:]
             var sectionTitles: [String] = []
+            var sectionDates: [Date] = []
             // Rows per section + running offset before each; drives the cross-section render window.
             var sectionRowCounts: [Int] = []
             var sectionCumulative: [Int] = []
+
+            var hasDates: Bool { sectionDates.contains { $0 != .distantPast } }
 
             /// Clears the heavy base arrays; rebuild only when repositories change.
             mutating func clearBase() {
@@ -219,6 +223,7 @@ extension SourceAppsTableRepresentableView {
                 groupedByName = [:]
                 groupedByDate = [:]
                 sectionTitles = []
+                sectionDates = []
                 sectionRowCounts = []
                 sectionCumulative = []
             }
@@ -365,6 +370,47 @@ extension SourceAppsTableRepresentableView {
             }
         }
         
+        // MARK: - Dates
+
+        @objc func openDates(_ gesture: UIGestureRecognizer) {
+            let isHold = gesture is UILongPressGestureRecognizer
+            guard gesture.state == (isHold ? .began : .ended), cache.hasDates, let header = gesture.view as? UITableViewHeaderFooterView else { return }
+            if isHold { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
+            pickDate(from: header)
+        }
+
+        func pickDate(from header: UITableViewHeaderFooterView? = nil) {
+            guard let tableView = uiTableView else { return }
+            let visible = Set((tableView.indexPathsForVisibleRows ?? []).map(\.section)).sorted()
+            let section = visible.first { header == nil || tableView.headerView(forSection: $0) === header }
+            let days = cache.sectionDates.filter { $0 != .distantPast }
+            guard let picker = SourceDatePicker(days: days, current: section.flatMap { cache.sectionDates[safe: $0] }, onPick: { [weak self] in
+                self?.scroll(to: $0)
+            }) else { return }
+
+            let top = (header ?? section.flatMap(tableView.headerView))?.frame.minY ?? tableView.contentOffset.y + tableView.adjustedContentInset.top
+            picker.popoverPresentationController?.sourceView = tableView
+            picker.popoverPresentationController?.sourceRect = CGRect(x: 20, y: top, width: 140, height: 34)
+            Presentation.afterDismiss { UIApplication.topViewController()?.present(picker, animated: true) }
+        }
+
+        private func scroll(to day: Date) {
+            guard let section = cache.sectionDates.firstIndex(of: day), let tableView = uiTableView else { return }
+            displayLimit = max(displayLimit, min((cache.sectionCumulative[safe: section] ?? 0) + pageSize, cache.sortedApps.count))
+            tableView.reloadData()
+
+            let first = IndexPath(row: 0, section: section)
+            tableView.scrollToRow(at: first, at: .top, animated: false)
+            guard PinnedHeader.isInBar else { return }
+
+            // Just far enough for the bar to take over the title
+            tableView.layoutIfNeeded()
+            let height = tableView.headerView(forSection: section)?.bounds.height ?? 0
+            let insets = tableView.adjustedContentInset
+            let end = tableView.contentSize.height + insets.bottom - tableView.bounds.height
+            tableView.contentOffset.y = min(tableView.rectForRow(at: first).minY - height - insets.top + 1, max(end, -insets.top))
+        }
+
         func retryScrollAfterDelay(appId: String) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
                 guard let self = self else { return }
@@ -437,6 +483,9 @@ private final class TopAnchoredTableView: UITableView {
     var onLayout: ((UITableView) -> Void)?
     var isCovered = false { didSet { if isCovered != oldValue { connectToPage(isCovered: isCovered) } } }
     private var _top: CGFloat = 0
+
+    /// iOS 16 adds the bars to the height of rows measured below them
+    override var safeAreaInsets: UIEdgeInsets { .zero }
 
     override func layoutSubviews() {
         super.layoutSubviews()

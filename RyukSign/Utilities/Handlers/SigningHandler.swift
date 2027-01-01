@@ -115,6 +115,8 @@ final class SigningHandler: NSObject {
 			try await _removeFiles(for: movedAppPath, from: _options.removeFiles)
 		}
 
+		try _clean(movedAppPath)
+
 		try await _removePresetFiles(for: movedAppPath)
 		try await _removeWatchIfNeeded(for: movedAppPath)
 
@@ -252,6 +254,21 @@ final class SigningHandler: NSObject {
 }
 
 extension SigningHandler {
+	private func _clean(_ app: URL) throws {
+		for name in try AppComponents(app: app).remove(matching: _options.alwaysRemove) {
+			SigningLog.shared.info(.localized("Removed %@", arguments: name))
+		}
+
+		guard AppCleaner.isEnabled, let rules = CleanupRules.shared else { return }
+		do {
+			let result = try AppCleaner(app: app, rules: rules).clean()
+			for name in result.removed { SigningLog.shared.info(.localized("Removed %@", arguments: name)) }
+			for name in result.changed { SigningLog.shared.info(.localized("Changed %@", arguments: name)) }
+		} catch {
+			SigningLog.shared.error(error.localizedDescription)
+		}
+	}
+
 	private func _extensionProfiles(in app: URL) throws -> [String: (provision: String, entitlements: String)] {
 		guard let mainProfile = _profile else { return [:] }
 

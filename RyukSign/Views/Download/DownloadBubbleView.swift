@@ -46,7 +46,7 @@ struct DownloadBubbleOverlay: View {
 			size: _size,
 			trailingClearance: _tabs.extraTab == nil ? 0 : ExtraTabButton.size + ExtraTabButton.margin,
 			title: .localized("Downloads"),
-			onOpen: { _isOpen = true },
+			onOpen: _open,
 			onDismiss: { _dismissed = _ids; _isDone = false }
 		) {
 			DownloadBubbleFace(state: _face, size: _size)
@@ -57,6 +57,14 @@ struct DownloadBubbleOverlay: View {
 			DownloadMenu(isPresented: $_isOpen, afterClose: $_afterClose)
 		}
 		.allowsHitTesting(false)
+	}
+
+	private func _open() {
+		if _manager.downloads.isEmpty, _manager.recent.isEmpty {
+			DownloadsNavigator.shared.open()
+		} else {
+			_isOpen = true
+		}
 	}
 
 	private func _update(_ downloads: [Download]) {

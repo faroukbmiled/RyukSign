@@ -90,7 +90,6 @@ final class PremiumFilterPreferences: ObservableObject {
 		}
 	}
 
-	/// Identity of the request the client would make, so callers can watch for changes.
 	var stamp: String {
 		queryItems.map { "\($0.name)=\($0.value ?? "")" }.joined(separator: "&")
 	}

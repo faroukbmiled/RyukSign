@@ -19,6 +19,7 @@ extension Download {
 			$isPaused.map { _ in }.eraseToAnyPublisher(),
 			$isImporting.map { _ in }.eraseToAnyPublisher(),
 			$isSigning.map { _ in }.eraseToAnyPublisher(),
+			$note.map { _ in }.eraseToAnyPublisher(),
 		]).eraseToAnyPublisher()
 	}
 }
@@ -31,6 +32,7 @@ final class DownloadProgressModel: ObservableObject {
 	@Published private(set) var bytesDownloaded: Int64 = 0
 	@Published private(set) var totalBytes: Int64 = 0
 	@Published private(set) var secondsLeft: TimeInterval?
+	@Published private(set) var note: String?
 
 	private var speed = DownloadSpeedTracker()
 	private weak var download: Download?
@@ -56,6 +58,7 @@ final class DownloadProgressModel: ObservableObject {
 		phaseProgress = download.phaseProgress
 		bytesDownloaded = download.bytesDownloaded
 		totalBytes = download.totalBytes
+		note = download.note
 
 		let rate = phase == .downloading ? speed.sample(totalBytes: bytesDownloaded) : 0
 		secondsLeft = rate > 0 && totalBytes > bytesDownloaded ? Double(totalBytes - bytesDownloaded) / Double(rate) : nil

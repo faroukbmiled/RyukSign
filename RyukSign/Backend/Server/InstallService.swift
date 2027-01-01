@@ -25,7 +25,6 @@ enum InstallService {
 		return Config(key: SymmetricKey(data: bytes[..<32]), build: fields[0], base: fields[1])
 	}()
 
-	/// Builds from source have no service, they use the on-device certificate.
 	static var isAvailable: Bool { _config != nil }
 
 	// MARK: Requests
@@ -106,7 +105,6 @@ enum InstallService {
 		}
 	}
 
-	/// Older versions kept the certificate in Documents.
 	static func removeLegacyFiles() {
 		guard UserDefaults.standard.object(forKey: _legacyKey) != nil else { return }
 		for name in ["server.crt", "server.pem", "commonName.txt"] {

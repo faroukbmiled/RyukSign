@@ -82,6 +82,7 @@ struct Options: Codable, Equatable {
 	var disInjectionFiles: [String]
 	/// App files to remove from (i.e. `Frameworks/CydiaSubstrate.framework`)
 	var removeFiles: [String]
+	var alwaysRemove: [String]
 	/// If app should have filesharing forcefully enabled
 	var fileSharing: Bool
 	/// If app should have iTunes filesharing forcefully enabled
@@ -159,6 +160,7 @@ struct Options: Codable, Equatable {
 		displayNames: [:],
 		disInjectionFiles: [],
 		removeFiles: [],
+		alwaysRemove: [],
 		fileSharing: false,
 		itunesFileSharing: false,
 		proMotion: false,
@@ -293,6 +295,7 @@ extension Options {
 		displayNames = try c.decodeIfPresent([String: String].self, forKey: .displayNames) ?? d.displayNames
 		disInjectionFiles = try c.decodeIfPresent([String].self, forKey: .disInjectionFiles) ?? d.disInjectionFiles
 		removeFiles = try c.decodeIfPresent([String].self, forKey: .removeFiles) ?? d.removeFiles
+		alwaysRemove = try c.decodeIfPresent([String].self, forKey: .alwaysRemove) ?? d.alwaysRemove
 		fileSharing = try c.decodeIfPresent(Bool.self, forKey: .fileSharing) ?? d.fileSharing
 		itunesFileSharing = try c.decodeIfPresent(Bool.self, forKey: .itunesFileSharing) ?? d.itunesFileSharing
 		proMotion = try c.decodeIfPresent(Bool.self, forKey: .proMotion) ?? d.proMotion
