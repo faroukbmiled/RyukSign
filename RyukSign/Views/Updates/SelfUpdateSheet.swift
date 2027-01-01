@@ -848,11 +848,11 @@ struct SelfUpdateSheet: View {
 		self.release = release
 		self.offersReminders = offersReminders
 		self.onClose = onClose
-		__subtitle = State(initialValue: Self._makeSubtitle(release))
-		__hasDownloadedIPA = State(initialValue:
+		_subtitle = State(initialValue: Self._makeSubtitle(release))
+		_hasDownloadedIPA = State(initialValue:
 			SelfUpdateManager.shared.hasDownloadedIPA(for: release))
-		__certLabel = State(initialValue: Self._makeCertLabel())
-		__showVPNButton = State(initialValue: Self._makeShowVPNButton())
+		_certLabel = State(initialValue: Self._makeCertLabel())
+		_showVPNButton = State(initialValue: Self._makeShowVPNButton())
 	}
 
 	private static func _makeCertLabel() -> String? {
@@ -1289,7 +1289,13 @@ struct PostUpdateSheet: View {
 		}
 		.environment(\.layoutDirection, .leftToRight)
 		.environment(\.locale, Locale(identifier: "en_US"))
-		.onDisappear { SelfUpdateManager.shared.markPostUpdateSeen() }
+		// Same bubble rule as the update card: the download
+		// bubble stays hidden while this card is up.
+		.onAppear { SelfUpdateManager.shared.setShown(true) }
+		.onDisappear {
+			SelfUpdateManager.shared.setShown(false)
+			SelfUpdateManager.shared.markPostUpdateSeen()
+		}
 	}
 
 	private func _close() {
