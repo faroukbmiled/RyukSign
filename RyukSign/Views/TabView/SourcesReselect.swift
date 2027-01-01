@@ -154,69 +154,188 @@ private final class HomeTabLongPress: NSObject, UIGestureRecognizerDelegate {
 	private var _pressedTab: TabEnum?
 
 	/// The tab actually under the touch, or nil when it
-	/// cannot be identified exactly. The visible controls
-	/// (left to right) are trusted only when their count
-	/// matches a known rendered set exactly: every bar tab
-	/// with the separate round button included, or the
-	/// in-bar tabs alone when that button is not a control
-	/// in the bar hierarchy. Any other structure — a
-	/// minimized bar, hidden-tab buttons kept around,
-	/// unfamiliar iOS 26 glass nesting — claims nothing.
-	/// Guessing with equal segments across the controls'
-	/// extent is what mapped a Tweaks long-press onto
-	/// Sources and opened the wrong sheet; never guess.
+	/// cannot be identified. Identity first, geometry
+	/// last, and never equal-segment guessing (that is
+	/// what mapped a Tweaks long-press onto Sources):
+	///
+	/// 1. The pressed button's own title — its
+	///    accessibility label or title label text — matched
+	///    against the rendered tabs' titles. Exact on
+	///    every bar shape, minimized included, whatever
+	///    controls iOS nests inside the glass.
+	/// 2. A pressed control the system marks selected is
+	///    the selected tab (the minimized circle).
+	/// 3. Clustered control geometry, trusted only when
+	///    the cluster count matches a known rendered set
+	///    exactly: every bar tab with the separate round
+	///    button included, or the in-bar tabs alone when
+	///    that button is not a control in the bar.
+	///
+	/// v6.25 trusted only (3) with a raw control count;
+	/// on the iOS 27 glass bar that count never matched
+	/// (nested/extra controls, minimized bar showing just
+	/// the selected tab + Search), so no long-press was
+	/// ever claimed and the shortcut read as dead.
 	private func _tab(at touch: UITouch) -> TabEnum? {
 		guard
 			let bar = _controller?.tabBar, !bar.isHidden,
 			let view = touch.view, view.isDescendant(of: bar)
 		else { return nil }
 		let prefs = TabBarPreferences.shared
-		let controls = _visibleControls(in: bar)
+		if let tab = _tabByTitle(from: view, in: bar, tabs: prefs.barTabs) {
+			return tab
+		}
+		if let control = sequence(first: view, next: \.superview)
+			.first(where: { $0 is UIControl }) as? UIControl,
+		   control.isSelected,
+		   prefs.barTabs.contains(TabSelectionObserver.shared.selectedTab) {
+			return TabSelectionObserver.shared.selectedTab
+		}
+		return _tabByGeometry(at: touch, in: bar, prefs: prefs)
+	}
+
+	/// Match a rendered tab by the pressed button's own
+	/// title. Ancestors up to the bar are checked, plus —
+	/// for a control ancestor — its subtree, since the
+	/// hit view can be icon/label plumbing inside the
+	/// button. A subtree naming several tabs is a
+	/// container, not a button, and identifies nothing.
+	private func _tabByTitle(from view: UIView, in bar: UITabBar, tabs: [TabEnum]) -> TabEnum? {
+		var current: UIView? = view
+		while let ancestor = current, ancestor !== bar {
+			if let tab = _tab(named: ancestor.accessibilityLabel, in: tabs) {
+				return tab
+			}
+			if let label = ancestor as? UILabel,
+			   let tab = _tab(named: label.text, in: tabs) {
+				return tab
+			}
+			if ancestor is UIControl {
+				let named = _tabsNamed(in: ancestor, tabs: tabs)
+				if named.count == 1 { return named.first }
+				if named.count > 1 { return nil }
+			}
+			current = ancestor.superview
+		}
+		return nil
+	}
+
+	/// Distinct rendered tabs named anywhere in a subtree
+	/// (accessibility labels and label texts), bounded so
+	/// a container-sized subtree stays cheap per touch.
+	private func _tabsNamed(in root: UIView, tabs: [TabEnum]) -> Set<TabEnum> {
+		var named: Set<TabEnum> = []
+		var stack = [root]
+		var visited = 0
+		while let view = stack.popLast(), visited < 200 {
+			visited += 1
+			if let tab = _tab(named: view.accessibilityLabel, in: tabs) {
+				named.insert(tab)
+			}
+			if let label = view as? UILabel,
+			   let tab = _tab(named: label.text, in: tabs) {
+				named.insert(tab)
+			}
+			if named.count > 1 { return named }
+			stack.append(contentsOf: view.subviews)
+		}
+		return named
+	}
+
+	/// A title match is exact, or the title followed by
+	/// the badge phrasing iOS appends ("Home, 18
+	/// notifications"). Titles are distinct, so no tab's
+	/// title is a prefix of another's.
+	private func _tab(named name: String?, in tabs: [TabEnum]) -> TabEnum? {
+		guard let name, !name.isEmpty else { return nil }
+		return tabs.first {
+			name == $0.title
+				|| name.hasPrefix($0.title + ",")
+				|| name.hasPrefix($0.title + " ")
+		}
+	}
+
+	/// Geometry fallback: visible controls clustered by
+	/// substantial x-overlap (a button, its icon control
+	/// and its badge are one tab; adjacent tab segments
+	/// merely touch and stay separate, as does the
+	/// detached round button across its gap). Trusted
+	/// only on an exact cluster-count match, and only
+	/// when the touch lands inside a cluster.
+	private func _tabByGeometry(at touch: UITouch, in bar: UITabBar, prefs: TabBarPreferences) -> TabEnum? {
+		let clusters = _controlClusters(in: bar)
 		let tabs: [TabEnum]
-		if controls.count == prefs.barTabs.count {
+		if clusters.count == prefs.barTabs.count {
 			tabs = prefs.barTabs
-		} else if controls.count == prefs.inBarTabs.count {
+		} else if clusters.count == prefs.inBarTabs.count {
 			tabs = prefs.inBarTabs
 		} else {
 			return nil
 		}
 		guard !tabs.isEmpty else { return nil }
-		// Controls are sorted visually left to right; in
+		// Clusters are sorted visually left to right; in
 		// RTL the first tab sits rightmost.
 		let ordered = bar.effectiveUserInterfaceLayoutDirection == .rightToLeft
 			? Array(tabs.reversed()) : tabs
-		// The pressed control itself first…
-		if let control = sequence(first: view, next: \.superview)
-			.first(where: { $0 is UIControl }) as? UIControl,
-		   let index = controls.firstIndex(where: { $0 === control }) {
-			return ordered[index]
-		}
-		// …else the control whose real frame holds the
-		// touch (the hit view can be plumbing inside the
-		// button, or the button's own background).
 		let point = touch.location(in: bar)
-		guard let index = controls.firstIndex(where: {
-			$0.convert($0.bounds, to: bar).contains(point)
+		guard let index = clusters.firstIndex(where: {
+			point.x >= $0.minX - 4 && point.x <= $0.maxX + 4
 		}) else { return nil }
 		return ordered[index]
 	}
 
-	/// Outermost visible controls in the bar, left to right.
-	private func _visibleControls(in view: UIView) -> [UIControl] {
+	/// One rect per tab-sized cluster of visible controls
+	/// in the bar, left to right, in bar coordinates.
+	/// Pill-wide background controls are not tabs and are
+	/// dropped before clustering.
+	private func _controlClusters(in bar: UITabBar) -> [CGRect] {
+		let rects = _visibleControls(in: bar)
+			.map { $0.convert($0.bounds, to: bar) }
+			.filter { $0.width <= bar.bounds.width * 0.6 }
+			.sorted { $0.minX < $1.minX }
+		var clusters: [CGRect] = []
+		for rect in rects {
+			if let last = clusters.last {
+				let overlap = min(last.maxX, rect.maxX) - max(last.minX, rect.minX)
+				if overlap > min(last.width, rect.width) * 0.5 {
+					clusters[clusters.count - 1] = last.union(rect)
+					continue
+				}
+			}
+			clusters.append(rect)
+		}
+		return clusters
+	}
+
+	/// Outermost controls in the bar that are actually on
+	/// screen: the control and every ancestor up to the
+	/// bar shown (a minimized bar hides the unselected
+	/// items, possibly via their container).
+	private func _visibleControls(in bar: UITabBar) -> [UIControl] {
 		var found: [UIControl] = []
 		func walk(_ current: UIView) {
-			for subview in current.subviews where !subview.isHidden && subview.alpha > 0.01 {
-				if let control = subview as? UIControl, control.bounds.width > 10, control.bounds.height > 10 {
-					found.append(control)
+			for subview in current.subviews {
+				if let control = subview as? UIControl {
+					if control.bounds.width > 10, control.bounds.height > 10,
+					   _isVisible(control, in: bar) {
+						found.append(control)
+					}
 				} else {
 					walk(subview)
 				}
 			}
 		}
-		walk(view)
-		return found.sorted {
-			$0.convert($0.bounds, to: view).minX < $1.convert($1.bounds, to: view).minX
+		walk(bar)
+		return found
+	}
+
+	private func _isVisible(_ control: UIControl, in bar: UITabBar) -> Bool {
+		var view: UIView? = control
+		while let current = view, current !== bar {
+			if current.isHidden || current.alpha <= 0.01 { return false }
+			view = current.superview
 		}
+		return view === bar
 	}
 }
 
