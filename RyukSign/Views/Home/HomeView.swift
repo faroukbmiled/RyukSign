@@ -5131,7 +5131,7 @@ struct HomeView: View {
 	private func _todayLinked(source: ASRepository,
 							  item: ASRepository.News)
 		-> (app: ASRepository.App?, source: ASRepository, entry: Entry?) {
-		let linkKey = "\(item.title)|\(item.appID ?? "")|\(source.name ?? "")|\(_lastBuiltRevision)|\(_entries.count)"
+		let linkKey = "\(item.title)|\((item.appID ?? nil) ?? "")|\(source.name ?? "")|\(_lastBuiltRevision)|\(_entries.count)"
 		if let cached = _todayLinkCache.values[linkKey] {
 			return (cached.app, cached.entry?.source ?? source, cached.entry)
 		}
@@ -5165,7 +5165,7 @@ struct HomeView: View {
 			_todayLinkCache.values.removeAll()
 		}
 		var linkedEntry: Entry?
-		if let id = item.appID?.lowercased(), !id.isEmpty {
+		if let id = (item.appID ?? nil)?.lowercased(), !id.isEmpty {
 			linkedEntry = _todayLinkCache.byBundle[id]
 		}
 		if linkedEntry == nil {
