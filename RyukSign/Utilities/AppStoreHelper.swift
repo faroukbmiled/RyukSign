@@ -27,6 +27,44 @@ struct AppStoreHelper {
 		let artworkUrl100: String?
 	}
 
+	/// Original-resolution variants of an App Store
+	/// (mzstatic) thumbnail URL, best first, original
+	/// last as fallback. iTunes lookups hand back small
+	/// thumbnails — 392x696 screenshots, 512x512 icons —
+	/// which pixelate the moment a hero shows them at
+	/// @3x; the same CDN path serves the original
+	/// picture when the size token asks for it. The
+	/// token is scaled up (x3, capped at the largest
+	/// real App Store dimension) keeping its aspect;
+	/// non-mzstatic URLs and already-large tokens pass
+	/// through untouched as a single-element list.
+	static func highResolutionVariants(_ url: URL) -> [URL] {
+		guard let host = url.host, host.contains("mzstatic.com")
+		else { return [url] }
+		let name = url.lastPathComponent
+		// "<w>x<h>bb.jpg" / "<w>x<h>.png" size token.
+		let stem = (name as NSString).deletingPathExtension
+		let ext = (name as NSString).pathExtension
+		let core = stem.hasSuffix("bb") ? String(stem.dropLast(2)) : stem
+		let parts = core.split(separator: "x")
+		guard parts.count == 2,
+			  let width = Int(parts[0]), let height = Int(parts[1]),
+			  width > 0, height > 0, !ext.isEmpty
+		else { return [url] }
+		let longest = max(width, height)
+		// 2796 = tallest iPhone screenshot; asking past
+		// the original only makes the CDN upscale.
+		let factor = min(3.0, 2796.0 / Double(longest))
+		guard factor > 1.05 else { return [url] }
+		let newWidth = Int((Double(width) * factor).rounded())
+		let newHeight = Int((Double(height) * factor).rounded())
+		let suffix = stem.hasSuffix("bb") ? "bb" : ""
+		let upgraded = url.deletingLastPathComponent()
+			.appendingPathComponent("\(newWidth)x\(newHeight)\(suffix).\(ext)")
+		guard upgraded != url else { return [url] }
+		return [upgraded, url]
+	}
+
 	/// Storefront for lookups, so non-US-only apps still resolve.
 	private static var _country: String {
 		Locale.current.region?.identifier ?? "US"
