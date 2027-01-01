@@ -3256,10 +3256,15 @@ struct HomeView: View {
 		for url in [entry.app.bannerURL, cachedBanner].compactMap({ $0 })
 			+ Array(entry.app.currentScreenshotURLs.prefix(6))
 			+ [entry.source.headerURL].compactMap({ $0 }) {
-			guard url.absoluteString != icon,
-				  seen.insert(url.absoluteString).inserted
-			else { continue }
-			out.append(url)
+			guard url.absoluteString != icon else { continue }
+			// App Store URLs arrive as small thumbnails
+			// (392x696 screenshots): ask the CDN for the
+			// original-resolution variant first, keep the
+			// listed URL as the fallback if it refuses.
+			for variant in AppStoreHelper.highResolutionVariants(url)
+			where seen.insert(variant.absoluteString).inserted {
+				out.append(variant)
+			}
 		}
 		return out
 	}
@@ -3904,7 +3909,7 @@ struct HomeView: View {
 		}
 		guard !Task.isCancelled else { return }
 		// Artwork/icon predecode in parallel too, with the
-		// exact requests the pages themselves make (1200px
+		// exact requests the pages themselves make (2560px
 		// artwork cap, 560px icon tile) so a neighbour page
 		// built mid-swipe hits memory cache — no decode or
 		// texture upload on the gesture path. The old serial
@@ -3913,12 +3918,17 @@ struct HomeView: View {
 		// Resolve candidate URLs here (sync, main actor);
 		// only URLs/ids cross into the parallel tasks.
 		// Arcade pages prewarm artwork in either style.
-		let jobs: [(artwork: URL?, bundleID: String?, icon: URL?, wantsArtwork: Bool)] =
+		let jobs: [(artwork: URL?, bundleID: String?, icon: URL?, wantsArtwork: Bool, decodeWidth: CGFloat)] =
 			entries.map { entry in
-				let wants = artwork
-					|| entry.sourceID == BuiltInSources.gamesIdentifier
+				let isArcade = entry.sourceID == BuiltInSources.gamesIdentifier
+				let wants = artwork || isArcade
 				return (wants ? _heroArtworkCandidates(entry).first : nil,
-					 entry.app.id, entry.app.iconURL, wants)
+					 entry.app.id, entry.app.iconURL, wants,
+					 // Every hero poster (game or app, Card
+					 // or Full Screen) decodes at the same
+					 // high-res cap: prewarm at that cap so
+					 // the page itself is a cache hit.
+					 2560)
 			}
 		await withTaskGroup(of: Void.self) { group in
 			for job in jobs {
@@ -3930,7 +3940,7 @@ struct HomeView: View {
 					if let first {
 						_ = try? await ImagePipeline.shared.image(
 							for: ImageRequest(url: first,
-											  processors: [.resize(width: 1200)]))
+											  processors: [.resize(width: job.decodeWidth)]))
 					}
 					if let iconURL = job.icon {
 						_ = try? await ImagePipeline.shared.image(
@@ -4299,7 +4309,8 @@ struct HomeView: View {
 				iconURL: entry.app.iconURL?.absoluteString,
 				palette: entry.app.iconURL.flatMap {
 					_HeroColourField.cachedComponents(iconURL: $0)
-				})
+				},
+				isArcadeGame: entry.sourceID == BuiltInSources.gamesIdentifier)
 		}
 		// Prefetch only the visible newest ten: there is no
 		// next older batch to warm.
@@ -4414,44 +4425,38 @@ struct HomeView: View {
 							.clipped()
 					}
 					if let image {
-						if _heroArtworkStyle == .icons {
-							// Icons: the icon as a tile on its own
-							// colours. A snapshot saved under Full
-							// Artwork holds a screenshot, not an
-							// icon — never tile that; the tint
-							// field + letter tile carries the
-							// first frame until the live card lands.
-							if item.isIconArtwork {
-								_HeroIconTileImage(image: image,
-												   pageWidth: pageWidth,
-												   height: _heroHeight,
-												   fullScreen: _heroStyle != .card,
-											   landscape: _isLandscape)
-							} else {
-								_HeroLetterTile(name: item.name,
-												pageWidth: pageWidth,
-												height: _heroHeight,
-												fullScreen: _heroStyle != .card,
-											   landscape: _isLandscape)
-							}
-						} else if !item.isIconArtwork,
-								  !_HeroArtworkImage.isIconLike(image) {
-							// Full Artwork: whole banner/screenshot,
-							// aspect-fit, never cropped/pixelated.
-							_HeroWholeImage(image: image,
-											pageWidth: pageWidth, height: _heroHeight,
-											landscape: _isLandscape)
-						} else {
-							// Saved "artwork" that is really the
-							// app icon (square, or flagged icon
-							// by an older build): a tile on the
-							// tint field, grouped with the title
-							// below — never blown up to fill.
+						if !item.isIconArtwork,
+						   !_HeroArtworkImage.isIconLike(image),
+						   item.isArcadeGame == true
+							|| _heroArtworkStyle == .fullArtwork {
+							// Every game/app poster, restored
+							// frame included: the artwork
+							// itself fills the card/screen
+							// edge-to-edge, sharp, minimal
+							// crop — Card and Full Screen.
+							_HeroPosterFillImage(image: image,
+													 pageWidth: pageWidth,
+													 height: _heroHeight,
+													 fullScreen: _heroStyle != .card,
+													 landscape: _isLandscape)
+						} else if item.isIconArtwork
+								|| _HeroArtworkImage.isIconLike(image) {
+							// Icon (or icon in disguise): a tile
+							// on the tint field, never blown up.
 							_HeroIconTileImage(image: image,
 											   pageWidth: pageWidth,
 											   height: _heroHeight,
 											   fullScreen: _heroStyle != .card,
 											   landscape: _isLandscape)
+						} else {
+							// Icons style with a saved screenshot:
+							// never tile that; letter tile until
+							// the live icon lands.
+							_HeroLetterTile(name: item.name,
+											pageWidth: pageWidth,
+											height: _heroHeight,
+											fullScreen: _heroStyle != .card,
+											landscape: _isLandscape)
 						}
 					} else {
 						// No saved picture at all: letter tile in
@@ -5160,7 +5165,7 @@ struct HomeView: View {
 			_todayLinkCache.values.removeAll()
 		}
 		var linkedEntry: Entry?
-		if let id = item.appID??.lowercased(), !id.isEmpty {
+		if let id = item.appID?.lowercased(), !id.isEmpty {
 			linkedEntry = _todayLinkCache.byBundle[id]
 		}
 		if linkedEntry == nil {
@@ -5499,10 +5504,13 @@ struct HomeView: View {
 
 	private func _top10PosterCard(_ entry: Entry,
 								  colors: [Color]) -> some View {
-		// Exact reference poster shape: full-bleed artwork,
-		// category sash flush with the top-centre edge, deep
-		// bottom gradient carrying centred title/meta, then
-		// GET. Rank remains outside/behind, separated.
+		// Exact reference poster shape: the card itself
+		// is the poster, artwork filled edge-to-edge
+		// (see _Top10Poster), category sash flush with
+		// the top-centre edge, deep bottom gradient in
+		// the app's own colours carrying centred
+		// title/meta, then GET. Rank remains
+		// outside/behind, separated.
 		ZStack(alignment: .bottom) {
 			LinearGradient(colors: colors,
 						   startPoint: .topLeading,
@@ -6883,92 +6891,84 @@ struct WasmProfileCropView: View {
 }
 
 
-/// Whole banner/screenshot at highest quality: aspect-fit
-/// (NO crop), centred over the colour field which fills
-/// the remaining space, and never upscaled past native
-/// pixels — a small image shows at native-ish size
-/// (pixels / screen scale) instead of stretched blur.
-/// Rounded artwork card above the title; no scrim/shadow band.
-private struct _HeroWholeImage: View {
+/// Every hero poster — game or app, Card or Full
+/// Screen, live or restored snapshot — IS the hero:
+/// the artwork itself fills the card / screen
+/// edge-to-edge in the Poster+ shape. No poster
+/// floating inside the card, no blurred backdrop,
+/// no colour void, no border inset. Aspect-fill
+/// with the least crop the shape allows: a taller
+/// picture anchors to the top (its title art stays),
+/// a wider one centres; and the load walk prefers
+/// the candidate whose aspect is closest to the
+/// hero, so the crop itself is minimal. Decode is
+/// capped high (2560px, see _HeroArtworkImage) and
+/// the walk prefers candidates that cover the hero
+/// at native pixels, so the fill stays sharp at
+/// @3x in both styles and both orientations. The
+/// deep Poster+ bottom melt carries
+/// title/description/GET/dots.
+private struct _HeroPosterFillImage: View {
 	let image: UIImage
 	let pageWidth: CGFloat
 	let height: CGFloat
-	// Real orientation from the caller, NEVER inferred
-	// from pageWidth > height: portrait Full Screen is
-	// 390 wide and was ~385-392 tall, so inference flipped
-	// to landscape and seated the tile/artwork in the
-	// leading side zone under the portrait title.
+	var fullScreen: Bool = false
 	var landscape: Bool = false
-	@Environment(\.layoutDirection) private var _layoutDirection
 
 	var body: some View {
 		let nativeW = CGFloat(image.cgImage?.width ?? Int(image.size.width))
 		let nativeH = CGFloat(image.cgImage?.height ?? Int(image.size.height))
-		let scale = max(UIScreen.main.scale, 1)
-		let aspect = nativeH > 0 ? nativeW / nativeH : 1
-		// Landscape: artwork lives in the leading zone
-		// (<=38% of page width, centred at 22%), text in
-		// the trailing 54% starting at 43% — a wide
-		// banner can never run under the title.
-		// Artwork is a rounded card in its own zone ABOVE
-		// the title (portrait title starts 160pt into the
-		// hero): zone capped at 120 + 16 top padding ends
-		// at 136, a clear 24pt gap above the headline in
-		// Cards and Full Screen alike — never a raw
-		// full-height rectangle running under the title.
-		// Aspect-fit, no crop, never upscaled past native.
-		// Portrait game screenshots get a taller zone
-		// (aspect-fit, whole, never cropped/upscaled):
-		// in the old 120pt cap a 0.46-aspect shot was a
-		// 55pt sliver. Banners keep the calmer cap.
-		let zoneHeight = landscape ? height * 0.84
-			: (aspect < 0.75 ? min(height * 0.42, 210)
-				: min(height * 0.34, 140))
-		let zoneWidth = landscape ? pageWidth * 0.36 : pageWidth - 64
-		let width = max(1, min(zoneWidth, zoneHeight * aspect, nativeW / scale))
-		let displayHeight = max(1, min(zoneHeight, width / max(aspect, 0.01),
-									   nativeH / scale))
-		return ZStack(alignment: landscape ? .center : .top) {
-			// NO top fade/scrim: that full-width black
-			// gradient was the shadow band under the
-			// For You row. The colour field runs seamless
-			// from greeting through row into the hero.
+		let imageAspect = nativeH > 0 ? nativeW / nativeH : 1
+		let heroAspect = height > 0 ? pageWidth / height : 1
+		// Taller than the hero: fill crops top/bottom —
+		// anchor top so poster title art survives.
+		// Wider: fill crops the sides — centre the
+		// subject. Either way the picture itself is
+		// the whole card/screen, edge to edge.
+		let alignment: Alignment = imageAspect < heroAspect ? .top : .center
+		return ZStack {
 			Image(uiImage: image).resizable()
 				.interpolation(.high)
-				.scaledToFit()
-				.frame(width: width, height: displayHeight)
-				.clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-				.overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
-					.strokeBorder(.white.opacity(0.18), lineWidth: 0.7))
-				// Centre a short wide banner in its
-				// 120pt zone instead of top-anchoring
-				// it: top-anchored, a 4:1 banner left
-				// a ~77pt void above the title while
-				// a screenshot filled the zone exactly.
-				.padding(.top, landscape ? 0
-					: max(0, height - 261 - zoneHeight)
-						+ max(0, (zoneHeight - displayHeight) / 2))
+				.scaledToFill()
+				.frame(width: pageWidth, height: height,
+					   alignment: alignment)
+				.clipped()
+			// Poster+ bottom melt: clear through the
+			// artwork, deepening to near-black where
+			// the headline block and dots sit.
+			LinearGradient(
+				stops: [
+					.init(color: .clear, location: 0.38),
+					.init(color: .black.opacity(0.45), location: 0.68),
+					.init(color: .black.opacity(0.88), location: 1),
+				],
+				startPoint: .top, endPoint: .bottom)
+			.frame(width: pageWidth, height: height)
 		}
-		// Frame alignment is the root fix: the ZStack is
-		// only as tall as the artwork, so a default-centred
-		// frame seated it mid-hero (126-258 in a 385 card)
-		// under the title at 160 with a huge empty top.
-		// Top-anchored, it sits 16-136 grouped above the
-		// title; landscape stays centred in its side zone.
-		.frame(width: pageWidth, height: height,
-			   alignment: landscape ? .center : .top)
-		.offset(x: landscape
-			? -pageWidth * 0.28 * (_layoutDirection == .rightToLeft ? -1 : 1) : 0)
+		.frame(width: pageWidth, height: height)
 		.clipped()
 		.allowsHitTesting(false)
 	}
 }
 
-/// Full Artwork picture: the real source artwork filling
-/// the hero, sharp (1170px decode = @3x page width,
-/// aspect-fill, top-anchored so a portrait screenshot's
-/// subject in its top third is not centre-cropped away),
-/// with one cheap opacity crossfade when it lands.
+/// Full Artwork picture for EVERY hero page — game or
+/// app, Card or Full Screen: the real artwork whole
+/// and sharp in the Poster+ shape (see
+/// _HeroPosterFillImage), with one cheap opacity
+/// crossfade when it lands.
+///
+/// Quality walk: candidates are tried best-first, but
+/// a candidate that cannot FILL the hero at native
+/// pixels (it would have to upscale = pixelate), or
+/// whose aspect is far from the hero's (filling
+/// would crop most of it away — a landscape banner
+/// in the tall card), does not end the walk — it
+/// shows as the placeholder while later candidates,
+/// the App Store banner and App Store screenshots
+/// get their chance, and only a sharper, closer-
+/// aspect picture replaces it. App Store thumbnail
+/// URLs are upgraded to original resolution first
+/// (original kept as fallback).
 ///
 /// The shape check is the artwork fix: sources routinely
 /// list the app icon as a "screenshot" (sometimes the
@@ -7022,9 +7022,11 @@ private struct _HeroArtworkImage: View {
 									   landscape: landscape)
 						.transition(.opacity)
 				} else {
-					_HeroWholeImage(image: _image,
-									pageWidth: pageWidth, height: height,
-									landscape: landscape)
+					_HeroPosterFillImage(image: _image,
+										 pageWidth: pageWidth,
+										 height: height,
+										 fullScreen: fullScreen,
+										 landscape: landscape)
 						.transition(.opacity)
 				}
 			} else {
@@ -7073,62 +7075,156 @@ private struct _HeroArtworkImage: View {
 		}
 	}
 
+	/// Native pixel area — the sharpness currency when
+	/// several candidates decode.
+	private func _pixelArea(_ image: UIImage) -> CGFloat {
+		CGFloat(image.cgImage?.width ?? Int(image.size.width))
+			* CGFloat(image.cgImage?.height ?? Int(image.size.height))
+	}
+
+	/// True when the image FILLS this hero at native
+	/// pixels — aspect-fill needs no upscale, so it
+	/// cannot pixelate. Fill scale is the MAX of the
+	/// two axes (the binding one), not the min the
+	/// old whole-artwork fit used. A small original
+	/// (a 392px thumbnail that refused its high-res
+	/// variant, a tiny source banner) fails this and
+	/// the walk keeps looking for sharper.
+	private func _isSharpEnough(_ image: UIImage) -> Bool {
+		_fillScale(image) <= 1.02
+	}
+
+	/// Upscale factor aspect-fill would need (>1 =
+	/// pixelation); 0 for a degenerate image.
+	private func _fillScale(_ image: UIImage) -> CGFloat {
+		let nativeW = CGFloat(image.cgImage?.width ?? Int(image.size.width))
+		let nativeH = CGFloat(image.cgImage?.height ?? Int(image.size.height))
+		guard nativeW > 0, nativeH > 0 else { return 0 }
+		let scale = max(UIScreen.main.scale, 1)
+		return max(pageWidth * scale / nativeW,
+				   height * scale / nativeH)
+	}
+
+	/// Fraction of the picture still visible after
+	/// aspect-fill crops it to the hero shape: 1 when
+	/// the aspects match, ~0.37 for a 16:9 banner in
+	/// the tall portrait card. The walk prefers the
+	/// candidate that loses the least to the crop.
+	private func _visibleFraction(_ image: UIImage) -> CGFloat {
+		let nativeW = CGFloat(image.cgImage?.width ?? Int(image.size.width))
+		let nativeH = CGFloat(image.cgImage?.height ?? Int(image.size.height))
+		guard nativeW > 0, nativeH > 0, height > 0 else { return 0 }
+		let imageAspect = nativeW / nativeH
+		let heroAspect = pageWidth / height
+		return min(imageAspect, heroAspect)
+			/ max(imageAspect, heroAspect)
+	}
+
+	/// One score for "sharp fill, minimal crop":
+	/// visible fraction, discounted when filling
+	/// would upscale. Higher wins; the walk stops
+	/// early only on a sharp picture that keeps most
+	/// of itself (see _load).
+	private func _fillScore(_ image: UIImage) -> CGFloat {
+		let fill = _fillScale(image)
+		guard fill > 0 else { return 0 }
+		return _visibleFraction(image)
+			* (0.5 + 0.5 * min(1, 1 / fill))
+	}
+
 	private func _load() async {
-		// Artwork candidates at hero decode size; the icon
-		// last, at tile size, as the icon-on-tint fallback.
-		// Banner/screenshot capped at 1200px wide: above
-		// the @3x display width in portrait AND landscape,
-		// so on screen it is still full quality, aspect-fit,
-		// never cropped or upscaled past native — but a
-		// 4000px+ original no longer uploads a giant
-		// texture mid-swipe. Icon tile decodes at 560px.
-		var queue: [(url: URL, width: CGFloat?)] =
-			candidates.map { ($0, 1200) }
+		// Every hero poster decodes at 2560px wide —
+		// game or app, Card or Full Screen: it covers
+		// the landscape Full Screen width at @3x
+		// (~2532px) and a portrait App Store screenshot
+		// (1242-1290px native) is never downscaled.
+		// Resize only downsamples — originals smaller
+		// than the cap pass through untouched; the
+		// walk below then prefers a candidate that
+		// fills at native pixels over upscaling one.
+		// (The old 1200px non-Arcade cap upscaled ~2x
+		// in landscape Full Screen: visibly pixelated.)
+		// Icon tile decodes at 560px (140pt at 4x).
+		let artworkWidth: CGFloat = 2560
+		var queue: [(url: URL, width: CGFloat)] =
+			candidates.map { ($0, artworkWidth) }
 		if let iconURL, !candidates.contains(iconURL) {
 			queue.append((iconURL, 560))
 		}
+		// Best artwork shown so far this walk, by
+		// fill score (sharp + minimal crop). A sharp
+		// picture that keeps most of itself ends the
+		// walk; a small or far-aspect one (landscape
+		// banner in the tall card) is only a
+		// placeholder until a closer, sharper one
+		// lands — never replaced by a worse score.
+		var bestArea: CGFloat = 0
+		var bestScore: CGFloat = 0
+		var bestSharp = false
+		if let current = _image, _imageKey == _key, !_isIconLike {
+			bestArea = _pixelArea(current)
+			bestScore = _fillScore(current)
+			bestSharp = _isSharpEnough(current)
+			if bestSharp, _visibleFraction(current) >= 0.62 { return }
+		}
+		func consider(_ image: UIImage) -> Bool {
+			// Returns true when the walk can stop.
+			let score = _fillScore(image)
+			guard score > bestScore + 0.02 else { return false }
+			_image = image
+			_isIconLike = false
+			_imageKey = _key
+			bestArea = _pixelArea(image)
+			bestScore = score
+			bestSharp = _isSharpEnough(image)
+			return bestSharp && _visibleFraction(image) >= 0.62
+		}
 		for item in queue {
 			guard let image = await _loadImage(item.url,
-											   width: item.width ?? 1200)
+											   width: item.width)
 			else { continue }
 			guard !Task.isCancelled else { return }
 			if Self.isIconLike(image) {
-				// Icon in disguise: tile for now, keep
-				// walking — a later candidate may be
-				// real artwork.
-				if _image == nil || _imageKey != _key {
+				// Icon in disguise: tile for now (only
+				// when no artwork placeholder is up),
+				// keep walking — a later candidate may
+				// be real artwork.
+				if bestArea == 0,
+				   _image == nil || _imageKey != _key {
 					_image = image
 					_isIconLike = true
 					_imageKey = _key
 				}
 				continue
 			}
-			_image = image
-			_isIconLike = false
-			_imageKey = _key
-			break
+			if consider(image) { return }
 		}
-		// Banner priority: if no banner was cached/known
-		// when the queue was built, resolve the App Store
-		// banner now and let it replace a screenshot/icon/
-		// letter — the banner is the hero picture.
-		if let bundleID, !bundleID.isEmpty,
-		   AppStoreHelper.cachedBannerURL(for: bundleID) == nil,
-		   let banner = await AppStoreHelper.bannerURL(for: bundleID),
-		   !queue.contains(where: { $0.url == banner }),
-		   let image = await _loadImage(banner, width: 1200),
-		   !Task.isCancelled, !Self.isIconLike(image) {
-			_image = image
-			_isIconLike = false
-			_imageKey = _key
-			return
+		guard let bundleID, !bundleID.isEmpty else { return }
+		// Banner: if no banner was cached/known when
+		// the queue was built, resolve the App Store
+		// banner now and let it compete on fill score
+		// like everything else — in landscape it is
+		// the designed hero picture and wins; in the
+		// tall portrait card its crop loses to a
+		// portrait screenshot already up.
+		if AppStoreHelper.cachedBannerURL(for: bundleID) == nil,
+		   let banner = await AppStoreHelper.bannerURL(for: bundleID) {
+			for variant in AppStoreHelper.highResolutionVariants(banner)
+			where !queue.contains(where: { $0.url == variant }) {
+				guard !Task.isCancelled else { return }
+				if let image = await _loadImage(variant,
+												width: artworkWidth),
+				   !Self.isIconLike(image), consider(image) {
+					return
+				}
+			}
 		}
-		// Still only an icon tile / letter: the game's
-		// real App Store screenshots (cached 7 days by
-		// AppStoreHelper) become the hero picture —
-		// sources for games routinely ship none.
-		if (_image == nil || _imageKey != _key || _isIconLike),
-		   let bundleID, !bundleID.isEmpty {
+		// Still no sharp artwork: the real App Store
+		// screenshots (cached 7 days by AppStoreHelper,
+		// upgraded to original resolution) become the
+		// hero picture — sources routinely ship none,
+		// or only small ones.
+		if !bestSharp {
 			// Metadata screenshots first: Top 10 Games
 			// ranking already batch-caches them for Arcade
 			// games, so this is usually a cache hit, not a
@@ -7138,15 +7234,15 @@ private struct _HeroArtworkImage: View {
 			if shots.isEmpty {
 				shots = await AppStoreHelper.screenshots(for: bundleID)
 			}
-			for shot in shots.prefix(3)
-			where !queue.contains(where: { $0.url == shot }) {
-				guard !Task.isCancelled else { return }
-				if let image = await _loadImage(shot, width: 1200),
-				   !Self.isIconLike(image) {
-					_image = image
-					_isIconLike = false
-					_imageKey = _key
-					return
+			for shot in shots.prefix(3) {
+				for variant in AppStoreHelper.highResolutionVariants(shot)
+				where !queue.contains(where: { $0.url == variant }) {
+					guard !Task.isCancelled else { return }
+					if let image = await _loadImage(variant,
+													width: artworkWidth),
+					   !Self.isIconLike(image), consider(image) {
+						return
+					}
 				}
 			}
 		}
@@ -7154,8 +7250,7 @@ private struct _HeroArtworkImage: View {
 		// none existed): the real App Store icon for the
 		// bundle ID becomes the tile before the letter
 		// tile has to carry the page alone.
-		if (_image == nil || _imageKey != _key),
-		   let bundleID, !bundleID.isEmpty,
+		if bestArea == 0, _image == nil || _imageKey != _key,
 		   let artwork = await AppMetadataLookup.metadata(for: bundleID).artworkURL,
 		   !queue.contains(where: { $0.url == artwork }) {
 			let request = ImageRequest(url: artwork, processors: [.resize(width: 560)])
@@ -7815,10 +7910,14 @@ private struct _OutlinedRank: View {
 
 private struct _Top10Poster: View {
 	let entry: HomeView.Entry
-	/// Decoded original poster (banner/screenshot), shown
-	/// WHOLE: aspect-fit, no crop, never upscaled past its
-	/// native pixels — a small image sits at native size
-	/// on the colour field instead of stretched blur.
+	/// Decoded original poster (banner/screenshot). Like
+	/// the hero, the card IS the poster: the artwork
+	/// fills the whole 140x252 card edge-to-edge in the
+	/// Poster+ shape — no poster floating inside the
+	/// card, no colour void around it. The load walk
+	/// prefers the candidate that fills sharp at native
+	/// pixels with the least crop (see _load), so the
+	/// fill is high-resolution, never pixelated.
 	@State private var _image: UIImage?
 	/// Owner of the stored image: identity reuse must never
 	/// show the previous app's poster.
@@ -7895,7 +7994,7 @@ private struct _Top10Poster: View {
 			_fallback
 				.offset(y: -48)
 			if let _image, _imageKey == _key {
-				_wholePoster(_image)
+				_fillPoster(_image)
 					.transition(.opacity)
 			}
 		}
@@ -7938,64 +8037,141 @@ private struct _Top10Poster: View {
 		.task(id: _key) { await _load() }
 	}
 
-	/// The original poster, whole and sharp: aspect-fit in
-	/// the 140×252 card, top-anchored, display size capped
-	/// at native pixels / screen scale so it is never
-	/// upscaled into pixelation and never cropped.
-	private func _wholePoster(_ image: UIImage) -> some View {
+	/// The card itself is the poster: artwork fills the
+	/// whole 140x252 card edge-to-edge, aspect-fill with
+	/// the least crop its shape allows — taller than the
+	/// card anchors to the top (poster title art stays,
+	/// crop falls at the bottom under the melt), wider
+	/// centres. Same treatment as the hero poster
+	/// (_HeroPosterFillImage); the Poster+ sash stays
+	/// flush with the top edge (overlay above) and the
+	/// deep same-colour bottom melt + title/meta/GET
+	/// sit over it in _top10PosterCard.
+	private func _fillPoster(_ image: UIImage) -> some View {
 		let nativeW = CGFloat(image.cgImage?.width ?? Int(image.size.width))
 		let nativeH = CGFloat(image.cgImage?.height ?? Int(image.size.height))
-		let scale = max(UIScreen.main.scale, 1)
-		let aspect = nativeH > 0 ? nativeW / nativeH : 1
-		let width = max(1, min(140, 252 * aspect, nativeW / scale))
-		let height = max(1, min(252, width / max(aspect, 0.01),
-								nativeH / scale))
+		let imageAspect = nativeH > 0 ? nativeW / nativeH : 1
+		let cardAspect: CGFloat = 140 / 252
+		let alignment: Alignment = imageAspect < cardAspect ? .top : .center
 		return Image(uiImage: image).resizable()
 			.interpolation(.high)
-			.scaledToFit()
-			.frame(width: width, height: height)
-			.frame(width: 140, height: 252, alignment: .top)
+			.scaledToFill()
+			.frame(width: 140, height: 252, alignment: alignment)
+			.clipped()
+	}
+
+	/// Upscale factor aspect-fill would need (>1 =
+	/// pixelation) at this screen's scale; 0 for a
+	/// degenerate image. Fill scale is the MAX of the
+	/// two axes — the binding one.
+	private func _fillScale(_ image: UIImage) -> CGFloat {
+		let nativeW = CGFloat(image.cgImage?.width ?? Int(image.size.width))
+		let nativeH = CGFloat(image.cgImage?.height ?? Int(image.size.height))
+		guard nativeW > 0, nativeH > 0 else { return 0 }
+		let scale = max(UIScreen.main.scale, 1)
+		return max(140 * scale / nativeW, 252 * scale / nativeH)
+	}
+
+	/// Fraction of the picture still visible after
+	/// aspect-fill crops it to the card shape: 1 when
+	/// aspects match, ~0.31 for a 16:9 banner in this
+	/// tall card, ~0.83 for a portrait screenshot.
+	private func _visibleFraction(_ image: UIImage) -> CGFloat {
+		let nativeW = CGFloat(image.cgImage?.width ?? Int(image.size.width))
+		let nativeH = CGFloat(image.cgImage?.height ?? Int(image.size.height))
+		guard nativeW > 0, nativeH > 0 else { return 0 }
+		let imageAspect = nativeW / nativeH
+		let cardAspect: CGFloat = 140 / 252
+		return min(imageAspect, cardAspect)
+			/ max(imageAspect, cardAspect)
+	}
+
+	/// One score for "sharp fill, minimal crop", same
+	/// as the hero walk: visible fraction discounted
+	/// when filling would upscale. Higher wins; a
+	/// sharp picture keeping most of itself ends the
+	/// walk, anything else is only a placeholder while
+	/// sharper / closer-aspect candidates compete.
+	private func _fillScore(_ image: UIImage) -> CGFloat {
+		let fill = _fillScale(image)
+		guard fill > 0 else { return 0 }
+		return _visibleFraction(image)
+			* (0.5 + 0.5 * min(1, 1 / fill))
+	}
+
+	private func _isSharpEnough(_ image: UIImage) -> Bool {
+		_fillScale(image) <= 1.02
 	}
 
 	private func _load() async {
-		// Decode cap 480px wide: above the @3x card width
-		// (420) so on screen it stays full quality, while a
-		// giant original never uploads a huge texture.
-		// Resize only downsamples — native size is preserved
-		// for the no-upscale cap in _wholePoster.
-		var queue = _candidates
-		for url in queue {
-			guard let image = try? await ImagePipeline.shared.image(
-				for: ImageRequest(url: url,
-								  processors: [.resize(width: 480)]))
-			else { continue }
-			guard !Task.isCancelled else { return }
-			// Square decode = the icon listed as a
-			// "screenshot": not a poster, keep walking.
-			if _HeroArtworkImage.isIconLike(image) { continue }
+		// Decode cap 1080px wide: the card is 420x756
+		// at @3x, so a portrait screenshot decodes far
+		// above display size on both axes and the fill
+		// cannot pixelate; a landscape banner keeps
+		// 1080px of width for its centre crop. Resize
+		// only downsamples — smaller originals pass
+		// through untouched and simply score lower in
+		// the walk below. (The old 480px cap + whole-
+		// poster fit left the picture small inside the
+		// card on a colour void.)
+		let decodeWidth: CGFloat = 1080
+		var bestScore: CGFloat = 0
+		var bestSharp = false
+		if let current = _image, _imageKey == _key {
+			bestScore = _fillScore(current)
+			bestSharp = _isSharpEnough(current)
+			if bestSharp, _visibleFraction(current) >= 0.62 { return }
+		}
+		func consider(_ image: UIImage) -> Bool {
+			// Returns true when the walk can stop.
+			let score = _fillScore(image)
+			guard score > bestScore + 0.02 else { return false }
 			_image = image
 			_imageKey = _key
-			return
+			bestScore = score
+			bestSharp = _isSharpEnough(image)
+			return bestSharp && _visibleFraction(image) >= 0.62
 		}
-		// No usable source poster: the game's original App
-		// Store screenshots (cached 7 days) are the poster.
+		var tried = Set<String>()
+		func walk(_ urls: [URL]) async -> Bool {
+			// Returns true when a sharp, close-aspect
+			// poster ended the walk. App Store thumbnail
+			// URLs are upgraded to original resolution
+			// first (original kept as fallback).
+			for url in urls {
+				for variant in AppStoreHelper.highResolutionVariants(url)
+				where tried.insert(variant.absoluteString).inserted {
+					guard let image = try? await ImagePipeline.shared.image(
+						for: ImageRequest(url: variant,
+										  processors: [.resize(width: decodeWidth)]))
+					else { continue }
+					guard !Task.isCancelled else { return true }
+					// Square decode = the icon listed as a
+					// "screenshot": not a poster, keep walking.
+					if _HeroArtworkImage.isIconLike(image) { continue }
+					if consider(image) { return true }
+				}
+			}
+			return false
+		}
+		if await walk(_candidates) { return }
+		guard !Task.isCancelled else { return }
+		// No sharp close-aspect source poster (only a
+		// landscape banner, small artwork, or none): the
+		// game's original App Store screenshots compete
+		// on the same fill score — a portrait screenshot
+		// fills this tall card sharp with far less crop
+		// than a banner. Metadata screenshots first
+		// (Top 10 Games ranking already batch-caches
+		// them), then the helper's cached lookup.
 		guard let bundleID = entry.app.id, !bundleID.isEmpty else { return }
 		let meta = await AppMetadataLookup.metadata(for: bundleID)
 		_artwork = meta.artworkURL
-		queue = (meta.screenshotURLs ?? [])
-			+ (await AppStoreHelper.screenshots(for: bundleID))
-		var seen = Set<String>()
-		for url in queue where seen.insert(url.absoluteString).inserted {
-			guard let image = try? await ImagePipeline.shared.image(
-				for: ImageRequest(url: url,
-								  processors: [.resize(width: 480)])),
-				  !Task.isCancelled,
-				  !_HeroArtworkImage.isIconLike(image)
-			else { continue }
-			_image = image
-			_imageKey = _key
-			return
+		var shots = meta.screenshotURLs ?? []
+		if shots.isEmpty {
+			shots = await AppStoreHelper.screenshots(for: bundleID)
 		}
+		_ = await walk(Array(shots.prefix(3)))
 	}
 
 	/// No decent poster image: the app's colour gradient

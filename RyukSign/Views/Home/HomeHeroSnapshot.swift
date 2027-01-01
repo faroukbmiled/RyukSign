@@ -40,6 +40,10 @@ struct HomeHeroSnapshotItem: Codable, Identifiable, Sendable {
 	/// First frame paints the finished gradient immediately —
 	/// no slate placeholder, no icon fetch, no re-extraction.
 	var palette: [Double]? = nil
+	/// Arcade Games hero page: its poster fills the
+	/// whole hero in Card and Full Screen; nil in
+	/// older payloads.
+	var isArcadeGame: Bool? = nil
 
 	var tint: Color { Color(red: tintRed, green: tintGreen, blue: tintBlue) }
 }
@@ -82,7 +86,11 @@ enum HomeHeroSnapshotStore {
 	private static let _decodedCache: NSCache<NSString, UIImage> = {
 		let cache = NSCache<NSString, UIImage>()
 		cache.countLimit = 12
-		cache.totalCostLimit = 16 * 1024 * 1024
+		// 48MB: one hero poster decoded at poster
+		// resolution (2560px) costs ~15MB alone; a
+		// smaller limit evicted it (and its neighbours)
+		// on every insert.
+		cache.totalCostLimit = 48 * 1024 * 1024
 		return cache
 	}()
 
@@ -207,13 +215,18 @@ enum HomeHeroSnapshotStore {
 		if let cached = _decodedCache.object(forKey: key) { return cached }
 		// Downsample during decode (ImageIO thumbnail) instead of
 		// decoding the full JPEG and scaling it on every draw.
-		// The hero is ~390pt wide at @3x, so artwork is kept
-		// at 1170px — the old 780px cap upscaled 1.5x on the
-		// first frame and read as pixelated.
+		// EVERY hero poster (game or app, Card or Full
+		// Screen) decodes at poster resolution: the old
+		// flat 1170px max-dimension cap shrank a portrait
+		// screenshot to ~540x1170 and the restored first
+		// frame upscaled it over a 1500px-tall hero —
+		// visibly pixelated until the live card landed.
+		// Only an icon tile (140pt) decodes smaller.
+		let maxPixelSize = item.isIconArtwork ? 1170 : 2560
 		guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
 			  let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, [
 				kCGImageSourceCreateThumbnailFromImageAlways: true,
-				kCGImageSourceThumbnailMaxPixelSize: 1170,
+				kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
 				kCGImageSourceCreateThumbnailWithTransform: true
 			  ] as CFDictionary)
 		else { return nil }
@@ -254,8 +267,14 @@ enum HomeHeroSnapshotStore {
 									  uniquingKeysWith: { first, _ in first })
 				for index in saved.indices {
 					guard let old = byID[saved[index].id] else { continue }
+					// Reuse only current-generation files:
+					// an older downscaled copy (hero4 /
+					// hero-arcade6) must never be served
+					// again as the sharp first frame.
 					if saved[index].artworkFile == nil,
 					   let file = old.artworkFile,
+					   file.hasPrefix(saved[index].isIconArtwork
+							? "hero-icon" : "hero-poster7-"),
 					   fm.fileExists(atPath: directory.appendingPathComponent(file).path) {
 						saved[index].artworkFile = file
 					}
@@ -272,21 +291,30 @@ enum HomeHeroSnapshotStore {
 			_writePayload(saved, page: page)
 			// Warm the pipeline for the visible window + next
 			// batch, a few at a time. The request must match
-			// the hero view's exactly — artwork resize(width:
-			// 1170), icon tile 560. (The old 160px ambient twin
-			// has no consumer since the colour-field hero and
-			// doubled every prefetch; dropped.)
+			// the hero view's exactly, per page: every poster
+			// (game or app, Card or Full Screen) 2560, icon
+			// tile 560. (The old 1200px artwork prefetch
+			// never warmed the poster's real request, so its
+			// page decoded cold mid-swipe — and upscaled in
+			// landscape Full Screen.)
+			let widthByURL: [String: CGFloat] = Dictionary(
+				saved.compactMap { item -> (String, CGFloat)? in
+					guard let raw = item.artworkURL else { return nil }
+					if !item.isIconArtwork,
+					   item.isArcadeGame == true || !iconStyle {
+						return (raw, 2560)
+					}
+					return (raw, 560)
+				},
+				uniquingKeysWith: { first, _ in first })
 			var seen = Set<String>()
-			// Artwork prefetches at the hero's 1200px cap to
-			// match the hero view's request exactly (highest
-			// quality, cache hit on swipe); icons at tile size.
-			let requests: [ImageRequest] = prefetchURLs.enumerated().compactMap { index, url in
+			let requests: [ImageRequest] = prefetchURLs.compactMap { url in
 				guard seen.insert(url.absoluteString).inserted else { return nil }
-				return iconStyle
-					? ImageRequest(url: url, processors: [.resize(width: 560)],
-								   priority: .low)
-					: ImageRequest(url: url, processors: [.resize(width: 1200)],
-								   priority: .low)
+				let width = widthByURL[url.absoluteString]
+					?? (iconStyle ? 560 : 2560)
+				return ImageRequest(url: url,
+									processors: [.resize(width: width)],
+									priority: .low)
 			}
 			for start in stride(from: 0, to: requests.count, by: 4) {
 				let chunk = Array(requests[start..<min(start + 4, requests.count)])
@@ -315,14 +343,21 @@ enum HomeHeroSnapshotStore {
 							// Stable across launches (String.hashValue is not).
 							var hash: UInt64 = 5381
 							for byte in raw.utf8 { hash = hash &* 33 &+ UInt64(byte) }
-							let name = item.isIconArtwork ? "hero-icon4-\(hash).jpg" : "hero4-\(hash).jpg"
+							let name = item.isIconArtwork ? "hero-icon4-\(hash).jpg" : "hero-poster7-\(hash).jpg"
 							let file = directory.appendingPathComponent(name)
 							if fm.fileExists(atPath: file.path) {
 								return (index, name)
 							}
-							// Artwork fills the hero at @3x (1170px);
-							// an icon is only a 140pt tile (560px).
-							let width: CGFloat = item.isIconArtwork ? 560 : 1170
+							// Every poster keeps a poster-
+							// resolution local copy (2560px,
+							// matching the live decode) so the
+							// restored first frame is sharp at
+							// @3x in Card and Full Screen,
+							// never an upscaled downscale; an
+							// icon is only a 140pt tile (560px).
+							// Filename bumped (hero-poster7) so
+							// no older copy is ever reused.
+							let width: CGFloat = item.isIconArtwork ? 560 : 2560
 							let request = ImageRequest(
 								url: url,
 								processors: [.resize(width: width)]
@@ -426,7 +461,7 @@ enum HomeHeroSnapshotStore {
 		format.scale = 1
 		let rendered = UIGraphicsImageRenderer(size: size, format: format)
 			.image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
-		return rendered.jpegData(compressionQuality: 0.9)
+		return rendered.jpegData(compressionQuality: 0.95)
 	}
 }
 
