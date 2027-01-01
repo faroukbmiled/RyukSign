@@ -82,6 +82,11 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 	/// update keeps running behind a floating pill; tapping the
 	/// pill reopens the card. Nil while the card is up / dismissed.
 	@Published private(set) var hiddenRelease: SelfUpdateRelease?
+	/// True while any self-update card is on screen, whichever
+	/// surface presented it (root prompt, Home, or Settings).
+	/// The floating download bubble watches this so it never
+	/// floats over the update card; it returns on close/hide.
+	@Published private(set) var isCardShown = false
 
 	var isCardHidden: Bool { hiddenRelease != nil }
 
@@ -129,6 +134,10 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 	}()
 	private var _flow: Task<Void, Never>?
 	private var _isShown = false
+	/// Presented-card count behind `isCardShown`: more than one
+	/// surface can hold a card, and closing one must not
+	/// restore the download bubble under another.
+	private var _shownCardCount = 0
 	private var _downloadEntry: Download?
 	private var _downloadTasks: [URLSessionDownloadTask] = []
 	@Published private(set) var preDownloadProgress: Double = 0
@@ -905,8 +914,12 @@ content.body = "Update \(available.version) available"
 	/// leaves the update running behind the floating pill.
 	@MainActor
 	func setShown(_ isShown: Bool) {
-		_isShown = isShown
-		if !isShown, !isCardHidden, phase != .installing { endFlow() }
+		_shownCardCount = isShown
+			? _shownCardCount + 1
+			: max(0, _shownCardCount - 1)
+		_isShown = _shownCardCount > 0
+		if isCardShown != _isShown { isCardShown = _isShown }
+		if !_isShown, !isCardHidden, phase != .installing { endFlow() }
 	}
 
 	@MainActor
@@ -1043,13 +1056,36 @@ content.body = "Update \(available.version) available"
 		guard let link, let url = URL(string: link) else {
 			throw NSError(domain: "SelfUpdate", code: -6, userInfo: [NSLocalizedDescriptionKey: String.localized("Could not build the installation link, check your connection and try again.")])
 		}
+		// Opening itms-services while the update card is still
+		// presenting (or the app is momentarily inactive) can
+		// report success yet never show iOS's install prompt —
+		// the classic first-attempt failure that only worked on
+		// Try Again. Wait for a settled, active app first; the
+		// server is already proven reachable by selfCheck above
+		// (fully-local) or by the manifest probe (semi-local).
+		await _waitUntilActiveForInstallPrompt()
+		try Task.checkCancellation()
 		FileLogger.log("Server update \(release.version): opening OTA install link", category: "update")
 		guard await UIApplication.shared.open(url) else {
 			// Fall back to the server's own redirect page.
 			guard await UIApplication.shared.open(server.pageEndpoint) else { return false }
-			return await pollInstallProgress(keepingAlive: server, viewModel: viewModel)
+			return await pollInstallProgress(keepingAlive: server, viewModel: viewModel, retryURL: server.pageEndpoint)
 		}
-		return await pollInstallProgress(keepingAlive: server, viewModel: viewModel)
+		return await pollInstallProgress(keepingAlive: server, viewModel: viewModel, retryURL: url)
+	}
+
+	/// Bounded wait for the app to be active, plus a short settle
+	/// so the card's presentation animation is finished before
+	/// iOS is asked to put its install prompt over it.
+	@MainActor
+	private func _waitUntilActiveForInstallPrompt() async {
+		let deadline = Date().addingTimeInterval(5)
+		while UIApplication.shared.applicationState != .active,
+		      Date() < deadline,
+		      !Task.isCancelled {
+			try? await Task.sleep(nanoseconds: 100_000_000)
+		}
+		try? await Task.sleep(nanoseconds: 350_000_000)
 	}
 
 	/// False when the install never starts, like after a dismissed prompt.
@@ -1060,11 +1096,13 @@ content.body = "Update \(available.version) available"
 	/// local server must stay alive until then — closing earlier would
 	/// cut the download installd is pulling from it.
 	@MainActor
-	private func pollInstallProgress(keepingAlive server: ServerInstaller? = nil, viewModel: InstallerStatusViewModel? = nil) async -> Bool {
+	private func pollInstallProgress(keepingAlive server: ServerInstaller? = nil, viewModel: InstallerStatusViewModel? = nil, retryURL: URL? = nil) async -> Bool {
 		_ = server // local OTA server must outlive the install prompt
 		guard let bundleId = Bundle.main.bundleIdentifier else { return false }
 		var started = false
 		var deliveredAt: Date?
+		var didRetryOpen = false
+		var lastOpenAt = Date()
 		let pollStart = Date()
 		while Date().timeIntervalSince(pollStart) < 600 && !Task.isCancelled {
 			let raw = UIApplication.installProgress(for: bundleId) ?? 0
@@ -1085,7 +1123,29 @@ content.body = "Update \(available.version) available"
 				_closeForUpdate()
 				return true
 			}
-			if !started && deliveredAt == nil && Date().timeIntervalSince(pollStart) > 40 { return false }
+			// No manifest fetch, no payload, no install progress
+			// 12s after opening means iOS never took the link
+			// (prompt suppressed / server not yet accepting when
+			// installd first called). Re-open the same link once,
+			// internally, instead of failing the whole update and
+			// making the user tap Try Again; the server and the
+			// signed package are still alive and unchanged.
+			let serverIdle: Bool = {
+				guard (viewModel?.uploadProgress ?? 0) == 0 else { return false }
+				guard let status = viewModel?.status else { return true }
+				switch status {
+				case .none, .ready: return true
+				default: return false
+				}
+			}()
+			if let retryURL, !didRetryOpen, !started, deliveredAt == nil, serverIdle,
+			   Date().timeIntervalSince(lastOpenAt) > 12 {
+				didRetryOpen = true
+				lastOpenAt = Date()
+				FileLogger.log("Server update: no install activity after first open, retrying OTA link once", category: "update")
+				_ = await UIApplication.shared.open(retryURL)
+			}
+			if !started && deliveredAt == nil && Date().timeIntervalSince(lastOpenAt) > 40 { return false }
 try? await Task.sleep(nanoseconds: 100_000_000)
 		}
 		return started
