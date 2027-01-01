@@ -149,15 +149,15 @@ def check_icon_dict(bundle, section, name, value):
         error(f"{label} has unexpected keys {sorted(unexpected)}: {value!r}")
     if value.get("CFBundleIconName") != name:
         error(f"{label} CFBundleIconName is {value.get('CFBundleIconName')!r}")
-    if "CFBundleIconFiles" in value:
-        files = value["CFBundleIconFiles"]
-        if not isinstance(files, list) or not files:
-            error(f"{label} CFBundleIconFiles is not a non-empty list: {files!r}")
-        else:
-            if len(set(files)) != len(files):
-                error(f"{label} CFBundleIconFiles has duplicates: {files!r}")
-            for base in files:
-                declared_file_resolves(bundle, base, label)
+    # Name-only dicts are the refusal root cause: actool emits
+    # them, self-signing + current iOS rejects them. The loose
+    # file list is mandatory, exactly the alternate's own name.
+    files = value.get("CFBundleIconFiles")
+    if files != [name]:
+        error(f"{label} CFBundleIconFiles must be [{name!r}], "
+              f"got {files!r}")
+    else:
+        declared_file_resolves(bundle, name, label)
 
 
 def check_primary(bundle, section, icons):
@@ -174,8 +174,10 @@ def check_primary(bundle, section, icons):
         return
     if "AppIcon60x60" not in files:
         error(f"{label} does not declare AppIcon60x60: {files!r}")
-    if section == "CFBundleIcons~ipad" and "AppIcon76x76" not in files:
-        error(f"{label} does not declare AppIcon76x76: {files!r}")
+    if section == "CFBundleIcons~ipad":
+        for base in ("AppIcon76x76", "AppIcon83.5x83.5"):
+            if base not in files:
+                error(f"{label} does not declare {base}: {files!r}")
     for base in files:
         declared_file_resolves(bundle, base, label)
 
@@ -259,18 +261,14 @@ def main():
         check_png(bundle, name + "@2x.png", 120)
         check_png(bundle, name + "@3x.png", 180)
 
-    # Primary renditions at both phone scales, whichever base
-    # name actool emitted them under, with exact dimensions.
-    for candidates, side in ((("AppIcon60x60@2x.png", "AppIcon@2x.png"), 120),
-                             (("AppIcon60x60@3x.png", "AppIcon@3x.png"), 180)):
-        present = [c for c in candidates if bundle.read(c)]
-        if not present:
-            error(f"no {side}px primary icon file ({' or '.join(candidates)})")
-        for candidate in present:
-            check_png(bundle, candidate, side)
+    # Primary renditions under the exact declared base names:
+    # AppIcon@3x.png existing does not satisfy a declaration of
+    # AppIcon60x60 on an @3x phone (the v6.25 bundle shipped
+    # exactly that hole and the old check waved it through).
+    check_png(bundle, "AppIcon60x60@2x.png", 120)
+    check_png(bundle, "AppIcon60x60@3x.png", 180)
     check_png(bundle, "AppIcon76x76@2x~ipad.png", 152)
-    if bundle.read("AppIcon83.5x83.5@2x~ipad.png"):
-        check_png(bundle, "AppIcon83.5x83.5@2x~ipad.png", 167)
+    check_png(bundle, "AppIcon83.5x83.5@2x~ipad.png", 167)
 
     car = bundle.read("Assets.car")
     if not car:
