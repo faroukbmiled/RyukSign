@@ -604,12 +604,39 @@ extension SigningHandler {
 		// NEWER update. Replacing CFBundleAlternateIcons with only
 		// the names this version knows strips every icon added in
 		// the update (the recurring "new icons are blank/refused"
-		// breakage), and rebuilding a declared dict strips the
-		// file list/keys that build chose for it. So each
-		// section starts from its incoming dicts verbatim, known
-		// or not; a name declared in only one section is copied
-		// verbatim into the other, and only a known name missing
-		// from both is synthesized.
+		// breakage) — that is exactly why Violet/Mint refused in
+		// the installed v6.25, which v6.24's signer had stripped.
+		// Each section therefore starts from its incoming dicts,
+		// known or not, unioned across sections. But verbatim is
+		// not enough either: actool emits name-only alternate
+		// dicts (CFBundleIconName, no CFBundleIconFiles) backed by
+		// a single-size 1024 Assets.car rendition, and after
+		// self-signing LaunchServices on current iOS refuses
+		// those. Every alternate is therefore normalized below
+		// to also declare its loose @2x/@3x files, which ship at
+		// the bundle root for exactly this.
+		// Materialize the primary renditions actool/resource-copy
+		// drops (AppIcon60x60@3x and the 83.5 iPad file never
+		// reach the bundle): a primary declaring AppIcon60x60
+		// with no @3x file on an @3x phone poisons the icon set.
+		for (source, destination) in [
+			("AppIcon@2x.png", "AppIcon60x60@2x.png"),
+			("AppIcon@3x.png", "AppIcon60x60@3x.png"),
+			("WasmTeal@2x.png", "AppIcon60x60@2x.png"),
+			("WasmTeal@3x.png", "AppIcon60x60@3x.png")
+		] {
+			let destinationURL = app.appendingPathComponent(destination)
+			let sourceURL = app.appendingPathComponent(source)
+			if !_fileManager.fileExists(atPath: destinationURL.path),
+			   _fileManager.fileExists(atPath: sourceURL.path) {
+				try? _fileManager.copyItem(at: sourceURL, to: destinationURL)
+			}
+		}
+		let ipadProIcon = app.appendingPathComponent("AppIcon83.5x83.5@2x~ipad.png")
+		if !_fileManager.fileExists(atPath: ipadProIcon.path),
+		   let primary = UIImage(contentsOfFile: app.appendingPathComponent("AppIcon@3x.png").path) {
+			try? primary.resize(167, 167).pngData()?.write(to: ipadProIcon)
+		}
 		var declaredBySection: [String: [String: Any]] = [:]
 		for key in ["CFBundleIcons", "CFBundleIcons~ipad"] {
 			declaredBySection[key] = ((infoDictionary[key] as? [String: Any])?["CFBundleAlternateIcons"]
@@ -642,6 +669,21 @@ extension SigningHandler {
 			for (name, declared) in declaredBySection[otherKey] ?? [:]
 			where alternates[name] == nil {
 				alternates[name] = declared
+			}
+			// Normalize EVERY alternate dict (incoming, copied or
+			// synthesized): correct asset name, plus the loose
+			// file list whenever both phone scales ship. Extra
+			// keys a newer build chose are preserved.
+			for (name, value) in alternates {
+				var dict = (value as? [String: Any]) ?? [:]
+				dict["CFBundleIconName"] = name
+				let hasLoosePair = ["@2x.png", "@3x.png"].allSatisfy {
+					_fileManager.fileExists(atPath: app.appendingPathComponent(name + $0).path)
+				}
+				if hasLoosePair {
+					dict["CFBundleIconFiles"] = [name]
+				}
+				alternates[name] = dict
 			}
 			var icons = (infoDictionary[key] as? [String: Any]) ?? [:]
 			// Declare only primary files that actually ship (the
