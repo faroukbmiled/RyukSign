@@ -848,11 +848,11 @@ struct SelfUpdateSheet: View {
 		self.release = release
 		self.offersReminders = offersReminders
 		self.onClose = onClose
-		_subtitle = State(initialValue: Self._makeSubtitle(release))
-		_hasDownloadedIPA = State(initialValue:
+		__subtitle = State(initialValue: Self._makeSubtitle(release))
+		__hasDownloadedIPA = State(initialValue:
 			SelfUpdateManager.shared.hasDownloadedIPA(for: release))
-		_certLabel = State(initialValue: Self._makeCertLabel())
-		_showVPNButton = State(initialValue: Self._makeShowVPNButton())
+		__certLabel = State(initialValue: Self._makeCertLabel())
+		__showVPNButton = State(initialValue: Self._makeShowVPNButton())
 	}
 
 	private static func _makeCertLabel() -> String? {
