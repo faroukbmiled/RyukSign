@@ -3,7 +3,7 @@
 <h1 align="center">WasmSign</h1>
 
 <p align="center"><strong>Sign and install iOS apps on your device, with your own certificate — your mark, your apps.</strong><br>
-Version <strong>6.25</strong> · personal fork of <a href="https://github.com/faroukbmiled/RyukSign">RyukSign</a></p>
+Version <strong>6.26</strong> · personal fork of <a href="https://github.com/faroukbmiled/RyukSign">RyukSign</a></p>
 
 <p align="center">
   <a href="https://github.com/MustafaMohammed12/WasmSign/releases"><img alt="Release" src="https://img.shields.io/github/v/release/MustafaMohammed12/WasmSign?include_prereleases&label=release&color=0fb5ae"></a>
@@ -27,6 +27,12 @@ Version <strong>6.25</strong> · personal fork of <a href="https://github.com/fa
 ## ⬇️ Download
 
 > Get the latest unsigned **`WasmSign.ipa`** from [**Releases**](https://github.com/MustafaMohammed12/WasmSign/releases) and sign it with your own certificate. **iOS 16+.** New versions can then update themselves from inside the app.
+
+**AltStore source** — add WasmSign to AltStore, SideStore, Feather/WasmSign or any AltStore-compatible app with this source link:
+
+```
+https://raw.githubusercontent.com/MustafaMohammed12/WasmSign/main/app-repo.json
+```
 
 ---
 

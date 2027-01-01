@@ -56,6 +56,7 @@ $(SCHEMES):
 	# declarations (both sections), loose @2x/@3x at the bundle root
 	# (preview loads them; LaunchServices refuses name-only icons
 	# after self-signing) and Assets.car renditions.
+	python3 scripts/normalize-alternate-icons.py "$(STAGE)/Payload/$@.app"
 	python3 scripts/verify-alternate-icons.py "$(STAGE)/Payload/$@.app"
 
 	chmod -R 0755 "$(STAGE)/Payload/$@.app"
