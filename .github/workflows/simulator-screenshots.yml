@@ -296,20 +296,129 @@ jobs:
           # Seed real artwork sources (all already in the app's
           # recommended list, verified live with screenshots on
           # every app): AltStore (apps + Delta), crystall1ne
-          # (games), PokeMMO (game). feather://source/<url> is
-          # the app's own add-source deep link; first launch
-          # first so the handler is registered, then one openurl
-          # per source with time to fetch + cache each catalog.
+          # (games), PokeMMO (game). NOT via feather://source/
+          # openurl: iOS puts an "Open in WasmSign?" prompt over
+          # the app for custom-scheme links and nothing on a
+          # runner can tap it, so the sources never landed.
+          # Instead write the AltSource rows straight into the
+          # app's CoreData store, exactly as Storage.addSource
+          # would (name/date/identifier/sourceURL/iconURL).
+          # First launch creates the store (and seeds the
+          # built-ins); terminate so no live context can
+          # overwrite the rows, insert, and the capture launches
+          # below fetch + cache each catalog (first capture
+          # waits SETTLE for that).
           xcrun simctl launch "$UDID" "$BUNDLE_ID"
           sleep 10
-          for src in "https://apps.altstore.io" \
-                     "https://alt.crystall1ne.dev" \
-                     "https://pokemmo.com/altstore"; do
-            xcrun simctl openurl "$UDID" "feather://source/$src" || true
-            sleep 8
-          done
-          # Catalogs + artwork settle before the first capture.
-          sleep "$SETTLE"
+          xcrun simctl terminate "$UDID" "$BUNDLE_ID" || true
+          sleep 3
+          python3 - "$UDID" "$BUNDLE_ID" <<'PY'
+          import glob, json, os, sqlite3, subprocess, sys, time
+          import urllib.request
+
+          # (catalog URL, fallback name, fallback identifier)
+          SOURCES = [
+              ("https://apps.altstore.io",
+               "AltStore", "com.rileytestut.AltStore"),
+              ("https://alt.crystall1ne.dev",
+               "crystall1ne.dev", "dev.crystall1ne.alt"),
+              ("https://pokemmo.com/altstore",
+               "PokeMMO", "eu.pokemmo.altstore"),
+          ]
+
+          def fetch_source(url, name, identifier):
+              """Mirror FR.handleSource: name/identifier/iconURL
+              from the catalog (icon falls back to first app)."""
+              try:
+                  req = urllib.request.Request(
+                      url, headers={"User-Agent": "WasmSign"})
+                  with urllib.request.urlopen(req, timeout=30) as r:
+                      repo = json.load(r)
+                  icon = repo.get("iconURL")
+                  if not icon and repo.get("apps"):
+                      icon = repo["apps"][0].get("iconURL")
+                  return (repo.get("name") or name,
+                          repo.get("identifier") or identifier,
+                          icon)
+              except Exception as e:
+                  print("catalog fetch failed for %s (%s); "
+                        "seeding fallback row" % (url, e),
+                        file=sys.stderr)
+                  return (name, identifier, None)
+
+          def main():
+              udid, bundle = sys.argv[1], sys.argv[2]
+              container = subprocess.check_output(
+                  ["xcrun", "simctl", "get_app_container",
+                   udid, bundle, "data"], text=True).strip()
+              stores = glob.glob(os.path.join(
+                  container, "**", "Feather.sqlite"),
+                  recursive=True)
+              if not stores:
+                  sys.exit("Feather.sqlite not found under "
+                           + container)
+              store = stores[0]
+              print("CoreData store:", store)
+              db = sqlite3.connect(store, timeout=30)
+              try:
+                  cols = {r[1].upper() for r in db.execute(
+                      "PRAGMA table_info(ZALTSOURCE)")}
+                  need = {"Z_PK", "Z_ENT", "Z_OPT", "ZDATE",
+                          "ZIDENTIFIER", "ZNAME", "ZSOURCEURL",
+                          "ZICONURL"}
+                  if not need <= cols:
+                      sys.exit("unexpected ZALTSOURCE columns: "
+                               + repr(sorted(cols)))
+                  row = db.execute(
+                      "SELECT Z_ENT, Z_MAX FROM Z_PRIMARYKEY "
+                      "WHERE Z_NAME = 'AltSource'").fetchone()
+                  if not row:
+                      sys.exit("AltSource missing from "
+                               "Z_PRIMARYKEY")
+                  ent, pk = row
+                  pk = max(pk or 0, db.execute(
+                      "SELECT COALESCE(MAX(Z_PK), 0) "
+                      "FROM ZALTSOURCE").fetchone()[0])
+                  existing = {r[0] for r in db.execute(
+                      "SELECT ZIDENTIFIER FROM ZALTSOURCE")}
+                  # CoreData Date = seconds since 2001-01-01.
+                  stamp = time.time() - 978307200
+                  for url, name, identifier in SOURCES:
+                      name, identifier, icon = fetch_source(
+                          url, name, identifier)
+                      if identifier in existing:
+                          print("already seeded:", identifier)
+                          continue
+                      pk += 1
+                      db.execute(
+                          "INSERT INTO ZALTSOURCE (Z_PK, Z_ENT, "
+                          "Z_OPT, ZDATE, ZIDENTIFIER, ZNAME, "
+                          "ZSOURCEURL, ZICONURL) "
+                          "VALUES (?, ?, 1, ?, ?, ?, ?, ?)",
+                          (pk, ent, stamp, identifier, name,
+                           url, icon))
+                      existing.add(identifier)
+                      print("seeded source:", identifier, url)
+                  db.execute(
+                      "UPDATE Z_PRIMARYKEY SET Z_MAX = ? "
+                      "WHERE Z_NAME = 'AltSource'", (pk,))
+                  db.commit()
+                  db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+                  seeded = [r[0] for r in db.execute(
+                      "SELECT ZIDENTIFIER FROM ZALTSOURCE "
+                      "ORDER BY Z_PK")]
+                  print("AltSource rows now:", seeded)
+                  missing = [i for _, _, i in SOURCES
+                             if i not in seeded]
+                  if missing:
+                      sys.exit("seeding failed for: "
+                               + ", ".join(missing))
+              finally:
+                  db.close()
+
+          if __name__ == "__main__":
+              main()
+          PY
 
           mkdir -p screenshots
           capture() {
