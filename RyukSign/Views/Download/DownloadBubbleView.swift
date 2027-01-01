@@ -20,6 +20,7 @@ struct DownloadBubbleOverlay: View {
 	@AppStorage(DownloadBubble.sizeKey) private var _size = DownloadBubble.defaultSize
 
 	@State private var _isOpen = false
+	@State private var _isSelfUpdateCardShown = false
 	@State private var _afterClose: (() -> Void)?
 	@State private var _isDone = false
 	@State private var _last: [Download] = []
@@ -31,11 +32,15 @@ struct DownloadBubbleOverlay: View {
 	}
 
 	private var _isShown: Bool {
-		// While the card is open the bubble must be gone:
-		// it floats in the window behind the card, so through
-		// the clear glass it read as a second stacked card
-		// (ring clipped at the trailing edge, over the rows).
-		!_isOpen && !_navigator.isPageVisible && (_isDone || !_ids.isSubset(of: _dismissed))
+		// While the download card or a self-update card is
+		// open the bubble must be gone: it floats in the
+		// window above the app, so over the update card it
+		// read as a second stacked card (ring clipped at
+		// the trailing edge, over the progress rows). The
+		// update card reports through SelfUpdateManager, so
+		// every presentation surface is covered, and closing
+		// or hiding it restores the bubble as it was.
+		!_isOpen && !_isSelfUpdateCardShown && !_navigator.isPageVisible && (_isDone || !_ids.isSubset(of: _dismissed))
 	}
 
 	private var _face: DownloadBubbleFace.State {
@@ -56,6 +61,11 @@ struct DownloadBubbleOverlay: View {
 		}
 		.ignoresSafeArea()
 		.onReceive(_manager.$downloads, perform: _update)
+		// Only this one flag, not the whole manager: update
+		// progress ticks must not re-render the bubble.
+		.onReceive(SelfUpdateManager.shared.$isCardShown) {
+			_isSelfUpdateCardShown = $0
+		}
 		.bottomCard(isPresented: $_isOpen, onDismiss: _closed) {
 			DownloadMenu(isPresented: $_isOpen, afterClose: $_afterClose)
 		}
